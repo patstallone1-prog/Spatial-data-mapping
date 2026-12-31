@@ -43,7 +43,7 @@ from one body for everybody, with no thickness. `girth.json` says how thick each
 struck (`touch.py --girth <people>`, then build and import again).
 
 `touch.py <moves.bin> <people>` does what the game does and measures on the drawn skin and clothes, for every pair on
-five bodies (small 1.58 m, tall 2.0 m, heavy, thin, in a thick coat):
+five bodies (small 1.58 m, tall 2.0 m, heavy, thin, thickly dressed; the tall and the thickly dressed are one person at two sizes):
 
 | | before | now |
 |---|---|---|
@@ -54,6 +54,14 @@ five bodies (small 1.58 m, tall 2.0 m, heavy, thin, in a thick coat):
 
 (The 123 fewer are blows whose arm cannot get there on those two bodies; they are no longer thrown.) `tests/test_fight_touch.py`
 fails above 6 cm or deeper than 4 cm. This is the rule measured outside the game, not a picture of the game.
+
+The table is the moment it lands. For four tenths of a second after it the fist goes along the skin, not on through it
+(`Touches`); some blows are still up to 12 cm in for a few frames then, mostly where the other's own arm swings by.
+
+## Room round a fight
+
+While two fight, and while you are taken down, nobody else comes nearer than 1.5 m (`RoomFor`, `KeepOff`): people go round
+at a walk, and whoever stands inside walks out. Two seconds after a blow it is over, so that help gets to who lies there.
 
 ## Climbs
 
@@ -78,3 +86,9 @@ you for 3.5 s, after 45 s, or when the police have you. Children are never struc
 `play.fight.takedown` names the officer. Two shots: the officer pulls you round by the elbow, then stands behind you
 and cuffs you, your hands put behind your back. Nobody kneels: no take of an officer over somebody on the ground was
 good enough. E, Space, Enter or a click skips. The police's own clock waits for it, nine seconds at most.
+
+How far behind you the officer stands is worked out for the two bodies (`Behind`): at least 15 cm between chest and back.
+Their palms are at your wrists, and your wrists come up and back to where those arms get to (`Hold`). A very tall officer
+behind a very small person still has a forearm up to 8 cm in their own coat. The camera takes the side with nobody in the
+way; who still stands there is not drawn for the shot. Nothing is written over the two shots, and no answer is taken.
+`touch.py <moves.bin> <people> --cuffs` measures it.

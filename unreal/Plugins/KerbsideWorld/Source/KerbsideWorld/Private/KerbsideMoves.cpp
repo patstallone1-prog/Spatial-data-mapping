@@ -80,6 +80,8 @@ namespace
     }
     /** The furthest an arm is brought out of its captured way to its mark (m). */
     constexpr float ReachMostM = .5f;
+    /** Further to the side of where it landed than this, a blow goes past the body (m). */
+    constexpr float BesideM = .16f;
     float Smooth(float A, float B, float X) { return FMath::SmoothStep(A, B, X); }
     const TCHAR* EndWord(EKerbsideEnd End)
     {
@@ -454,7 +456,7 @@ EKerbsideEnd UKerbsideMoves::EndFor(float Roll, float Block, float Dodge, float 
     return Left < Falls ? EKerbsideEnd::Fall : Left < Falls + Hard ? EKerbsideEnd::Hard : EKerbsideEnd::Hit;
 }
 
-int32 UKerbsideMoves::Marks(const FKerbsideMoves& Book, const FKerbsideMovePair& Pair, const FFighter& B, float T, float High, FVector (&Out)[2])
+int32 UKerbsideMoves::Marks(const FKerbsideMoves& Book, const FKerbsideMovePair& Pair, const FFighter& B, float T, float High, FVector (&Out)[2], float More)
 {
     const FKerbsideMove &MA = Book.Moves[Pair.A], &MB = Book.Moves[Pair.B];
     const float K = Into(Pair, T);
@@ -471,11 +473,11 @@ int32 UKerbsideMoves::Marks(const FKerbsideMoves& Book, const FKerbsideMovePair&
     {
         // On the arm that is put up, wherever along it the fist comes by: a small one lower down on a tall one's arm.
         const int32 Fore = MB.Limb == FName(TEXT("LeftForeArm")) ? FKerbsideMoves::LeftForeArm : FKerbsideMoves::RightForeArm;
-        const auto Arm = [Fore, High, &B](const FKerbsidePose& P)
+        const auto Arm = [Fore, High, More, &B](const FKerbsidePose& P)
         {
             const FVector Long = P.At[Fore + 1] - P.At[Fore], Along = Long.GetSafeNormal(), Off = FVector(0, 0, 1) - Along * Along.Z;
             const double U = FMath::Abs(Long.Y) < .04 ? .55 : FMath::Clamp((High - P.At[Fore].Y) / Long.Y, .15, .95);
-            return P.At[Fore] + Long * U + Off / FMath::Max(.2, Off.Size()) * B.Girth.M[FKerbsideGirth::Fore];
+            return P.At[Fore] + Long * U + Off / FMath::Max(.2, Off.Size()) * (B.Girth.M[FKerbsideGirth::Fore] + More);
         };
         Out[0] = Out[1] = FMath::Lerp(Arm(B.Stand), Arm(Is), static_cast<double>(K));
         return 1;
@@ -486,7 +488,7 @@ int32 UKerbsideMoves::Marks(const FKerbsideMoves& Book, const FKerbsideMovePair&
     const int32 Which = SpotFor(Pair.Zone, bBehind, !FKerbsideMoves::IsLeft(MA.Limb), MA.bBoth);
     // (The right hand on their left as they face it, on their right from behind.)
     const double Side = (FKerbsideMoves::IsLeft(MA.Limb) ? -1.0 : 1.0) * (bBehind ? -1.0 : 1.0);
-    for (int32 I = 0; I < (MA.bBoth ? 2 : 1); ++I) { const double S = MA.bBoth ? (I ? -Side : Side) : 1.0; Out[I] = FMath::Lerp(OnBody(B.Stand, B.Girth, Which, S), OnBody(Is, B.Girth, Which, S), static_cast<double>(K)); }
+    for (int32 I = 0; I < (MA.bBoth ? 2 : 1); ++I) { const double S = MA.bBoth ? (I ? -Side : Side) : 1.0; Out[I] = FMath::Lerp(OnBody(B.Stand, B.Girth, Which, S, More), OnBody(Is, B.Girth, Which, S, More), static_cast<double>(K)); }
     return MA.bBoth ? 2 : 1;
 }
 
@@ -979,6 +981,22 @@ void UKerbsideMoves::Touches(double Now)
         }
         Touch.Tip = TipOf(Touch.Limb, B.Blow->Tool); Touch.Want = InBody(*A, B.Mark[0]); Touch.bBoth = B.Blow->bBoth && B.Pair.End != EKerbsideEnd::Block && B.Pair.End != EKerbsideEnd::Dodge; Touch.WantOther = InBody(*A, B.Mark[1]); Touch.MostM = ReachMostM;
         Touch.Share = Smooth(-.17f, -.01f, static_cast<float>(Now - B.Lands)) * (1.f - Smooth(.05f, .2f, static_cast<float>(Now - B.Lands)));
+        if (const float After = static_cast<float>(Now - B.Lands); After > 0.f && After < .4f && B.Pair.End != EKerbsideEnd::Dodge)
+        {
+            // It has landed: it goes on from there as it was captured, but along the skin, not through it.
+            FKerbsideTurns Pose; FKerbsidePose Is; Book->Sample(*A->Move, A->In + static_cast<float>(Now - A->Begins), Pose); A->Wear->Pose(*Book, Pose, Is);
+            FVector On[2], Out[2]; const float T = static_cast<float>(Now - A->Begins);
+            const int32 N = Marks(*Book, B.Pair, B.Other, T, B.High, On); Marks(*Book, B.Pair, B.Other, T, B.High, Out, .1f);
+            const auto Along = [&](int32 I, int32 Limb, const FVector& Tip, const FVector& Landed)
+            {
+                const FVector Goes = Is.At[Limb] + Is.Q[Limb].RotateVector(Tip), Skin = InBody(*A, WorldOf(*O, On[I])), Away = (InBody(*A, WorldOf(*O, Out[I])) - Skin).GetSafeNormal();
+                const FVector At = FMath::Lerp(Landed, Goes, static_cast<double>(Smooth(.05f, .2f, After))), Off = At - Skin; const double Deep = -(Off | Away);
+                // (Further to the side it goes past the body, not into it.)
+                return Deep > 0.0 && (Off + Away * Deep).Size() < BesideM ? At + Away * Deep : At;
+            };
+            Touch.Share = 1.f; Touch.Want = Along(0, Touch.Limb, Touch.Tip, Touch.Want);
+            if (Touch.bBoth && N > 1) Touch.WantOther = Along(1, Touch.Limb == FKerbsideMoves::RightHand ? FKerbsideMoves::LeftHand : FKerbsideMoves::RightHand, FVector(-Touch.Tip.X, Touch.Tip.Y, Touch.Tip.Z), Touch.WantOther);
+        }
         Gait->Touch = Touch;
     }
 }

@@ -43,6 +43,8 @@ WIDE = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
 SHORT = .08
 #: What is further off than this for the arm at its longest is not thrown: another is chosen (m).
 MOST_MISS = .04
+#: Further to the side of where it landed than this, it goes past the body, not into it (m).
+BESIDE = .16
 #: How much higher or lower than it was captured a blow may have to go (m).
 MOST_LIFT = .30
 
@@ -324,7 +326,7 @@ class Bout:
         P, R = blend(self.B.stand, (P, R), k, self.B)
         return P, R, at
 
-    def marks(self, t, captured=False):
+    def marks(self, t, captured=False, more=0.0):
         """Where on the other it is to land, from where they began (their own frame): UKerbsideMoves::Marks."""
         begins, into = max(0.0, self.p["b_at"]), max(0.0, -self.p["b_at"])
         Pc, Rc, went = self.book.at(self.B, self.p["b"], into + max(0.0, t - begins))
@@ -345,13 +347,13 @@ class Bout:
                 out = np.array([0, 0, 1.0]) if self.old else np.array([0, 0, 1.0]) - along * along[2]
                 # (Wherever along it the fist comes by: a small one lower down on a tall one's arm.)
                 u = .55 if self.old or abs(P[f + 1][1] - P[f][1]) < .04 else np.clip((self.high / self.sB - P[f][1]) / (P[f + 1][1] - P[f][1]), .15, .95)
-                return [P[f] + (P[f + 1] - P[f]) * u + out / max(np.linalg.norm(out), .2) * self.B.girth["fore"]]
+                return [P[f] + (P[f + 1] - P[f]) * u + out / max(np.linalg.norm(out), .2) * (self.B.girth["fore"] + more)]
         else:
             # (The right hand on what is to its own right: their left, face to face.)
             key, side = key_of(self.p["zone"], self.end, self.left, both), (-1.0 if self.left else 1.0) * (-1.0 if self.end == "behind" else 1.0)
 
             def of(P, R):
-                return [spot(self.B, key, P, R, q) for q in ((side, -side) if both else (1.0,))]
+                return [spot(self.B, key, P, R, q, more) for q in ((side, -side) if both else (1.0,))]
         pts = [a * (1 - k) + b * k for a, b in zip(of(*self.B.stand), of(Pc, Rc))]
         return [(q @ turn_y(at[3]).T + at[:3] * [1, 0, 1]) * self.sB for q in pts]
 
@@ -405,6 +407,20 @@ class Bout:
             self.limbs.append(o)
             if self.old:
                 pts.append(P[I[o]] + R[I[o]] @ self.tip(o) + pts[0] - tip)
+        after = t - self.t
+        if not self.old and self.end != "dodge" and 0 < after < .4:
+            # It has landed: it goes on from there as it was captured, but along the skin, not through it.
+            share, live, out = 1.0, self.marks(t), self.marks(t, more=.1)
+            for i, limb in enumerate(self.limbs[:len(pts)]):
+                now, on = P[I[limb]] + R[I[limb]] @ self.tip(limb), self.world(live[i]) / self.sA
+                n = self.world(out[i]) / self.sA - on
+                n /= np.linalg.norm(n)
+                at = pts[i] + (now - pts[i]) * smooth(.05, .2, after)
+                off = at - on
+                deep = -(off @ n)
+                if deep > 0 and np.linalg.norm(off + n * deep) < BESIDE:
+                    at = at + n * deep
+                pts[i] = at
         for limb, want in zip(self.limbs, pts):
             P, R = reach(P, R, self.A, limb, self.tip(limb), want, .3 if self.old else .5, share)
         if self.end == "block":
@@ -531,7 +547,14 @@ class Cuff:
 def cuffs(book, people, old=False):
     girth = json.loads(GIRTH.read_text())
     cast = [(person(people, n, girth), s) for n, s in girth["cast"]]
-    return [(A.name, B.name, c.apart, *c.measure()) for A, sA in cast for B, sB in cast for c in [Cuff(book, A, sA, B, sB, old)]]
+    out = []
+    for A, sA in cast:
+        for B, sB in cast:
+            c = Cuff(book, A, sA, B, sB, old)
+            # (The worst of the shot, from when the hands are there.)
+            m = [c.measure(t) for t in (.6, 1.6, 2.5)]
+            out.append((A.name, B.name, c.apart, min(q[0] for q in m), max((q[1] for q in m), key=abs), min(q[2] for q in m), min(q[3] for q in m)))
+    return out
 
 
 def nearest(x, f):

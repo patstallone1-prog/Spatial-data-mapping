@@ -207,8 +207,8 @@ public:
     struct FFighter { const FKerbsideWear* Wear = nullptr; float Scale = 1.f; FKerbsideGirth Girth; FKerbsidePose Stand; };
     /** Where on B a blow lands ``T`` seconds into it, in B's own size and from where B is then: on the skin or the clothes of the body
      *  (``High``: how high the blow comes, in B's own size) as it is drawn at that moment (still standing, or so far into the captured one). Two for a push with both hands: under the
-     *  striking hand, and under the other. One that is slipped: a hand's breadth before where they were. */
-    static int32 Marks(const FKerbsideMoves& Book, const FKerbsideMovePair& Pair, const FFighter& B, float T, float High, FVector (&Out)[2]);
+     *  striking hand, and under the other. One that is slipped: a hand's breadth before where they were. ``More``: so far out from the skin. */
+    static int32 Marks(const FKerbsideMoves& Book, const FKerbsideMovePair& Pair, const FFighter& B, float T, float High, FVector (&Out)[2], float More = 0.f);
     /** How far ahead of A and to A's left B has to begin (m) for this arm to come to this body as the blow lands, and how much the arm
      *  at its longest still leaves (more than MissMostM: another blow is chosen); ``High``: how high it comes, in B's own size. */
     struct FFit { float Apart = 1.f, Aside = 0.f, Miss = 0.f, High = 1.2f; };

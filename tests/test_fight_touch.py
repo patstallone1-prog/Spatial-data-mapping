@@ -57,3 +57,24 @@ def test_every_blow_touches_and_none_goes_in():
     # And whoever meets whom, there is a choice of blows for every way it can end.
     for who, ends in left_for.items():
         assert all(len(ends.get(e, ())) >= 5 for e in ("hit", "hard", "fall", "behind", "block", "dodge")), (who, ends)
+
+
+@pytest.mark.skipif(not (MOVES.exists() and HUMANS.exists()), reason="the library of moves and the people's files are not here")
+def test_an_officer_behind_somebody_touches_nothing_but_their_wrists():
+    import touch
+
+    for officer, held, apart, chest, hands, fore, hold in touch.cuffs(touch.Book(MOVES), HUMANS):
+        who = f"{officer} behind {held}, {apart:.2f} m"
+        assert chest >= 0.15, f"{who}: {chest:.3f} m between chest and back"
+        assert hold >= 0, f"{who}: the held hands {hold:.3f} m from the officer's front"
+        assert -0.04 <= hands <= 0.06, f"{who}: a palm {hands:.3f} m off the wrist"
+        # (A very tall one behind a very small one cannot reach down with bent arms: up to a hand's thickness into a wide coat.)
+        assert fore >= -0.09, f"{who}: a forearm {-fore:.3f} m into the officer's own clothes"
+
+
+def test_the_hold_is_the_same_in_the_game():
+    touch = pytest.importorskip("touch", reason="numpy and scipy")
+    said = dict(re.findall(r"(Cuff\w+) = ([.\d]+)", CPP[CPP.index("constexpr double CuffRoom"):].split(";")[0]))
+    C = touch.Cuff
+    assert [float(said[k]) for k in ("CuffRoom", "CuffClear", "CuffLift", "CuffDown", "CuffWide", "CuffBent")] == [C.ROOM, C.CLEAR, C.LIFT, C.DOWN, C.WIDE, C.BENT]
+    assert float(re.search(r"PalmM = ([.\d]+)f", HEAD).group(1)) == C.PALM and "Pole(Out, .2, .2)" in CPP and C.ELBOW == (0.2, 0.2)
