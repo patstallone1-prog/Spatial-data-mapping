@@ -38,6 +38,7 @@ import re
 from pathlib import Path
 
 import skins
+import overhead_wire
 import surfaces_setup
 
 try:
@@ -627,11 +628,18 @@ GLASS = re.compile(r"^(window|house_window|canonical_window|glass)(:|\||$)")
 FOLIAGE_ARCHETYPES = {"vegetation.tree", "vegetation.foliage", "vegetation.shrub"}
 
 
+#: The wires over the street: tubes of 2.6 cm. Nanite simplifies by what is less than a pixel off, and past 12 m (at half
+#: resolution) that is all of a wire: of the city's 60,151 triangles of it its own simplest copies keep 45,201 (docs/209).
+OVERHEAD = overhead_wire.OVERHEAD
+
+
 def nanite_policy(surface: str, layer: str | None, blocking: bool, archetype_id: str) -> bool | None:
     """True / False to set Nanite on / off, or None to leave the surface as imported."""
     if layer == "paint" or archetype_id == PAINT_ARCHETYPE or archetype_id in FLUSH_ARCHETYPES:
         return False
     if GLASS.match(surface) or surfaces_setup.WIRE_SURFACE.match(surface):   # (nothing see-through is drawn by Nanite)
+        return False
+    if OVERHEAD.match(surface):
         return False
     if layer == "ground" or blocking:
         return True
@@ -719,6 +727,27 @@ def painted_before(name: str) -> bool:
     """Whether a look or picture of this name is a lawn painted before GRASS_LOOK was the owner's."""
     found = re.search(r"kx_([0-9a-f]{16})", name)
     return bool(found and found[1] in LAWN_BEFORE)
+
+
+#: The mean colour (linear) of each lawn the page paints now, by its picture's name: a park's own kind, dry, worn, lush. The strands have one
+#: green for all, and 28 m off they end: where the ground there was a dry lawn's brown (Fort Mason, 30 December 2026) their end was an edge
+#: across the meadow that went along with whoever drove over it.
+LAWN_MEANS = {
+    "d0d4bd3aa5733564": (0.0355, 0.0537, 0.0176), "ebefe27e009326c4": (0.0493, 0.0676, 0.0228), "dc8dddbb83f67d97": (0.0566, 0.0671, 0.0261),
+    "38e8596e4e43cad6": (0.0280, 0.0502, 0.0155), "151a37575d77cfb5": (0.0403, 0.0657, 0.0225), "9895e9110ec4f6c4": (0.0616, 0.0663, 0.0308),
+    "a44dbb4929f3fee1": (0.0339, 0.0546, 0.0176), "d8d505733a0197ec": (0.0695, 0.0733, 0.0321), "c91f53de631c9609": (0.0346, 0.0506, 0.0172),
+    "ec29c4e304f8afa5": (0.0491, 0.0794, 0.0242),
+}
+
+
+def lawn_gain(name: str) -> tuple[float, float, float]:
+    """What a flat lawn's picture is times, so that its mean is the strands' own green."""
+    found = re.search(r"kx_([0-9a-f]{16})", name)
+    mean = LAWN_MEANS.get(found[1]) if found else None
+    if not mean:
+        return LAWN_GAIN[painted_before(name)]
+    strands = (m * s for m, s in zip(GRASS_SHAPE["lawn_mean"], GRASS_SHAPE["lawn_share"], strict=True))
+    return tuple(round(GRASS_SHAPE["in_unreal"] * s / m, 4) for s, m in zip(strands, mean, strict=True))
 
 
 def renewed(mat, wanted: dict[str, str]):
@@ -1066,6 +1095,8 @@ class Ground:
         slots = mesh.get_editor_property("static_materials")
         if any(surfaces_setup.see_through(slot.get_editor_property("material_interface"), s) for slot, s in zip(slots, surfaces, strict=True)):
             decision = False      # (glass: Nanite draws nothing see-through)
+        if any(OVERHEAD.match(s) for s in surfaces) and not overhead_wire.is_wire(mesh):
+            decision = None       # (a steel frame where wires cross: solid, and not thin)
         if decision is None:
             self.counts["nanite_as_imported"] += 1
             return
@@ -1146,7 +1177,7 @@ class Ground:
                         mel.set_material_instance_scalar_parameter_value(mi, "Relief", relief)
                     mel.set_material_instance_scalar_parameter_value(mi, "Finish", COARSE_FINISH if coarse else FINISH.get(kind, 0.0))
                     gain, lift = ALBEDO.get(kind, (1.0, (0.0, 0.0, 0.0)))
-                    mel.set_material_instance_vector_parameter_value(mi, "Gain", unreal.LinearColor(*(COARSE_GAIN if coarse else POUR_GAIN if poured else LAWN_GAIN[painted_before(picture.get_name())] if kind == "lawn" and picture else (gain, gain, gain)), 1))
+                    mel.set_material_instance_vector_parameter_value(mi, "Gain", unreal.LinearColor(*(COARSE_GAIN if coarse else POUR_GAIN if poured else lawn_gain(picture.get_name()) if kind == "lawn" and picture else (gain, gain, gain)), 1))
                     mel.set_material_instance_vector_parameter_value(mi, "Lift", unreal.LinearColor(*lift, 1))
                     mel.set_material_instance_texture_parameter_value(mi, "Photo", photo)
                     mel.set_material_instance_scalar_parameter_value(mi, "TileCm", tile_m * 100.0)

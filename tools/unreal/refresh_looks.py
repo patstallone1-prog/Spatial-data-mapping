@@ -11,10 +11,12 @@ In the editor, headless, with KERBSIDE_REFRESH one of:
     looks   the instances named in KERBSIDE_LOOKS (a JSON list), else every one of the old masters'
     flags   the masters marked for instanced meshes (a refresh made before this was in surfaces_setup.py)
     wire    the chain link's looks given its own material (surfaces_setup.py WIRE), known by the pictures its tiles' materials hold
+    overhead  the wires over the street off Nanite and never thinner than a pixel, with the check (overhead_wire.py, docs/209); KERBSIDE_KEEP: where each file goes as it was
     wirelook  only that material, made again where its shader has changed (WIRE_HLSL), and the fences that wear it off Nanite
     lifts   the ground of KERBSIDE_LEVEL at the heights ground_setup.py LIFTS_CM has now (what lies under the walks down again)
     sward   the grass's look (docs/grass-strands.mjs GRASS_LOOK, through grass_shape.json) in the material already made,
             the flat lawns (ground_setup.py LAWN_GAIN) and the parks of the city beyond the edge
+    lawns   the flat lawns alone (lawn_gain): a few numbers, no shader made again
     grass   the fields of KERBSIDE_LEVEL, from KERBSIDE_SODS (rekind_sods.py's folder), and its plain walls (``plain``)
 """
 
@@ -191,6 +193,12 @@ def wirelook() -> dict:
     return {"was": was, "now": lib.get_metadata_tag(master, surfaces.WIRE_TAG), "looks": len(looks), "taken_off_nanite": plain}
 
 
+def overhead() -> dict:
+    """The wires over the street off Nanite, in their own material, and the check of all of them (overhead_wire.py, docs/209)."""
+    import overhead_wire
+    return overhead_wire.refresh()
+
+
 def lifts() -> dict:
     """Every piece of the ground of KERBSIDE_LEVEL as high as LIFTS_CM says, where it stands at another of its heights."""
     import ground_setup
@@ -249,9 +257,24 @@ def flags() -> dict:
     return {p.rsplit("/", 1)[1]: material_flags.mark(unreal.EditorAssetLibrary.load_asset(p), material_flags.usages_for(p)) for p in paths}
 
 
+def lawns() -> int:
+    """The flat lawns, under and beyond the strands, given the strands' own green (ground_setup.py lawn_gain)."""
+    import ground_setup
+    mel, lib, n = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary, 0
+    for path in lib.list_assets(f"{ground_setup.FOLDER}/Pictured", recursive=False):
+        name = path.rsplit("/", 1)[1].split(".")[0]
+        if not name.endswith("_lawn") or "kx_" not in name:
+            continue
+        mi = lib.load_asset(path)
+        mel.set_material_instance_vector_parameter_value(mi, "Gain", unreal.LinearColor(*ground_setup.lawn_gain(name), 1))
+        mel.update_material_instance(mi)
+        lib.save_loaded_asset(mi, only_if_is_dirty=False)
+        n += 1
+    return n
+
+
 def sward() -> dict:
     import grass_setup
-    import ground_setup
     mel, lib, done = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary, {"nodes": 0, "lawns": 0}
     mat = lib.load_asset(f"{grass_setup.FOLDER}/{grass_setup.MATERIAL}")
     colour = mel.get_material_property_input_node(mat, unreal.MaterialProperty.MP_BASE_COLOR)
@@ -265,15 +288,7 @@ def sward() -> dict:
     if done["nodes"]:
         mel.recompile_material(mat)
         lib.save_loaded_asset(mat, only_if_is_dirty=False)
-    for path in lib.list_assets(f"{ground_setup.FOLDER}/Pictured", recursive=False):
-        name = path.rsplit("/", 1)[1].split(".")[0]
-        if not name.endswith("_lawn") or "kx_" not in name:
-            continue
-        mi = lib.load_asset(path)
-        mel.set_material_instance_vector_parameter_value(mi, "Gain", unreal.LinearColor(*ground_setup.LAWN_GAIN[ground_setup.painted_before(name)], 1))
-        mel.update_material_instance(mi)
-        lib.save_loaded_asset(mi, only_if_is_dirty=False)
-        done["lawns"] += 1
+    done["lawns"] = lawns()
     import far_city_setup
     far_city_setup.ensure_material("far_plain", None)
     return done
@@ -358,4 +373,4 @@ def grass() -> dict:
 
 if __name__ == "__main__" and unreal is not None:
     what = os.environ["KERBSIDE_REFRESH"]
-    unreal.log_warning(f"KERBSIDE REFRESHED {what} {json.dumps({'looks': looks, 'grass': grass, 'flags': flags, 'sward': sward, 'wire': wire, 'wirelook': wirelook, 'lifts': lifts}[what]())}")
+    unreal.log_warning(f"KERBSIDE REFRESHED {what} {json.dumps({'looks': looks, 'grass': grass, 'flags': flags, 'sward': sward, 'lawns': lawns, 'wire': wire, 'wirelook': wirelook, 'lifts': lifts, 'overhead': overhead}[what]())}")
