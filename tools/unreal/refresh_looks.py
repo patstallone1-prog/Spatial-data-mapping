@@ -11,6 +11,7 @@ In the editor, headless, with KERBSIDE_REFRESH one of:
     looks   the instances named in KERBSIDE_LOOKS (a JSON list), else every one of the old masters'
     flags   the masters marked for instanced meshes (a refresh made before this was in surfaces_setup.py)
     wire    the chain link's looks given its own material (surfaces_setup.py WIRE), known by the pictures its tiles' materials hold
+    overhead  the wires over the street off Nanite, which thins them out (docs/209)
     wirelook  only that material, made again where its shader has changed (WIRE_HLSL), and the fences that wear it off Nanite
     lifts   the ground of KERBSIDE_LEVEL at the heights ground_setup.py LIFTS_CM has now (what lies under the walks down again)
     sward   the grass's look (docs/grass-strands.mjs GRASS_LOOK, through grass_shape.json) in the material already made,
@@ -192,6 +193,23 @@ def wirelook() -> dict:
     return {"was": was, "now": lib.get_metadata_tag(master, surfaces.WIRE_TAG), "looks": len(looks), "taken_off_nanite": plain}
 
 
+def overhead() -> dict:
+    """The wires over the street off Nanite, which thins them out past a few metres (ground_setup.OVERHEAD, docs/209)."""
+    import ground_setup
+    lib, done = unreal.EditorAssetLibrary, {"wires": 0, "taken_off_nanite": 0}
+    for a in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_path("/Game/KerbsideRuntime/Tiles", recursive=True):
+        if "/StaticMeshes/" not in str(a.package_name) or not ground_setup.OVERHEAD.match(str(a.asset_name)):
+            continue
+        mesh = a.get_asset()
+        done["wires"] += 1
+        if not mesh.get_editor_property("nanite_settings").get_editor_property("enabled"):
+            continue
+        if not unreal.KerbsideWorldLibrary.configure_surface_nanite(mesh, False, 0, False, False) or not lib.save_loaded_asset(mesh, only_if_is_dirty=False):
+            raise RuntimeError(f"{a.package_name} was not taken off Nanite")
+        done["taken_off_nanite"] += 1
+    return done
+
+
 def lifts() -> dict:
     """Every piece of the ground of KERBSIDE_LEVEL as high as LIFTS_CM says, where it stands at another of its heights."""
     import ground_setup
@@ -366,4 +384,4 @@ def grass() -> dict:
 
 if __name__ == "__main__" and unreal is not None:
     what = os.environ["KERBSIDE_REFRESH"]
-    unreal.log_warning(f"KERBSIDE REFRESHED {what} {json.dumps({'looks': looks, 'grass': grass, 'flags': flags, 'sward': sward, 'lawns': lawns, 'wire': wire, 'wirelook': wirelook, 'lifts': lifts}[what]())}")
+    unreal.log_warning(f"KERBSIDE REFRESHED {what} {json.dumps({'looks': looks, 'grass': grass, 'flags': flags, 'sward': sward, 'lawns': lawns, 'wire': wire, 'wirelook': wirelook, 'lifts': lifts, 'overhead': overhead}[what]())}")

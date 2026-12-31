@@ -115,24 +115,54 @@ void AKerbsideCar::Wear(const AKerbsideLiveCity::FTaken& Of, UMaterialInterface*
     AKerbsideLiveCity::Letter(this, Body, Stands, Of, LetterMaterial, Letters);
 }
 
-float AKerbsideCar::NextSpeed(float Speed, float Throttle, float Brake, bool bHandbrake, float Dt)
+// The page's pedals and wheel (docs/city/car-control.mjs, docs/57), its numbers where nothing else is said.
+void AKerbsideCar::Pedals(FKerbsidePedals& P, float& Speed, float Forward, float Back, bool bHandbrake, float Side, float Dt)
 {
-    const float Way = Speed >= 0.f ? 1.f : -1.f;
-    if (bHandbrake) return FMath::Abs(Speed) <= 900.f * Dt ? 0.f : Speed - Way * 900.f * Dt;
-    if (Brake > 0.f && Speed > 5.f) return FMath::Max(0.f, Speed - Brake * 850.f * Dt);
-    if (Throttle > 0.f && Speed < -5.f) return FMath::Min(0.f, Speed + Throttle * 850.f * Dt);
-    if (Brake > 0.f) return FMath::Max(-ReverseCm, Speed - Brake * 260.f * Dt);
-    // (Quick off the mark, less as it goes faster: 0 to 60 mph in about ten seconds.)
-    if (Throttle > 0.f) return FMath::Min(TopCm, Speed + Throttle * 420.f * (1.f - FMath::Square(FMath::Max(0.f, Speed) / TopCm)) * Dt);
-    return FMath::Abs(Speed) <= 90.f * Dt ? 0.f : Speed - Way * (60.f + FMath::Abs(Speed) * .05f) * Dt;
+    const auto Toward = [Dt](float V, float Goal, float Up, float Down) { return Goal > V ? FMath::Min(Goal, V + Up * Dt) : FMath::Max(Goal, V - Down * Dt); };
+    const float Is = FMath::Abs(Speed);
+    constexpr float Still = 25.f;
+    P.Stood = Is < Still ? P.Stood + Dt : 0.f;
+    if (bHandbrake)
+    {
+        P.Gas = Toward(P.Gas, 0.f, 1.5f, 3.2f); P.Brake = 0.f;
+        Speed = Is <= 900.f * Dt ? 0.f : Speed - FMath::Sign(Speed) * 900.f * Dt;
+        return;
+    }
+    // S brakes a car that goes forward. Only once it has stood a moment with S held does it back away; W brakes that again.
+    // (Both at once: the brake has it.)
+    const bool bBacks = Back > 0.f && Forward <= 0.f && (Speed <= -Still || (Is < Still && P.Stood > .35f));
+    const bool bStops = !bBacks && (Back > 0.f || (Forward > 0.f && Speed <= -Still));
+    const bool bGoes = !bStops && (bBacks || Forward > 0.f);
+    P.Gas = Toward(P.Gas, bGoes ? 1.f : 0.f, 1.5f, 3.2f);
+    P.Brake = Toward(P.Brake, bStops ? 1.f : 0.f, 1.3f, 4.5f);
+    const float Way = bGoes ? (bBacks ? -1.f : 1.f) : FMath::Sign(Speed), Most = Way < 0.f ? ReverseCm : TopCm;
+    // Hard from a stand and less the faster it goes (its power over its speed), coming to its top softly. What the tyres are
+    // using to go round a bend they have not got to push with, and a bend taken at their limit slows it.
+    const float Bend = FMath::Clamp(FMath::Square(Side / GripCm), 0.f, 1.f);
+    const float Push = bStops ? 0.f : P.Gas * (Way < 0.f ? 160.f : FMath::Min(340.f, 340000.f / FMath::Max(100.f, Is)))
+        * FMath::Clamp((Most - Is) / 150.f, 0.f, 1.f) * FMath::Sqrt(1.f - Bend);
+    // By itself it slows for its tyres, the air and the engine; the brake bites harder the longer it is held.
+    const float Slow = 12.f + .0000042f * Is * Is + (P.Gas < .02f && Is > 30.f ? 50.f : 0.f) + 90.f * Bend + (P.Brake > 0.f ? 140.f + 690.f * P.Brake : 0.f);
+    const float Next = Speed + Way * Push * Dt;
+    Speed = FMath::Abs(Next) <= Slow * Dt ? 0.f : FMath::Clamp(Next - FMath::Sign(Next) * Slow * Dt, -ReverseCm, TopCm);
+}
+
+float AKerbsideCar::NextWheel(float Wheel, float Steer, float Speed, float Dt)
+{
+    // Quick at a walking pace, calm at speed; let go or turned the other way it comes back through the middle faster than it went.
+    const float Out = FMath::GetMappedRangeValueClamped(FVector2f(300.f, 1400.f), FVector2f(2.6f, 1.8f), FMath::Abs(Speed));
+    Steer = FMath::Clamp(Steer, -1.f, 1.f);
+    if (Steer * Wheel < 0.f) return FMath::Abs(Wheel) <= 4.f * Dt ? 0.f : Wheel - FMath::Sign(Wheel) * 4.f * Dt;
+    const float Rate = FMath::Abs(Steer) > FMath::Abs(Wheel) ? Out : 2.6f;
+    return FMath::Clamp(Steer, Wheel - Rate * Dt, Wheel + Rate * Dt);
 }
 
 float AKerbsideCar::TurnRate(float Speed, float Steer, float WheelbaseCm)
 {
-    // The wheels go over 34 degrees at a crawl; at speed no further than the tyres hold (0.7 g).
-    const float Angle = FMath::Clamp(Steer, -1.f, 1.f) * FMath::DegreesToRadians(34.f);
-    const float Rate = Speed / FMath::Max(100.f, WheelbaseCm) * FMath::Tan(Angle), Most = 690.f / FMath::Max(150.f, FMath::Abs(Speed));
-    return FMath::Clamp(Rate, -Most, Most);
+    // The whole of the wheel is the tightest bend there is at this speed: its lock (34 degrees) at a crawl, and what its tyres
+    // hold past that. So half the wheel is half that bend at any speed, not the limit already.
+    const float Lock = FMath::Tan(.6f) / FMath::Max(100.f, WheelbaseCm);
+    return Speed * FMath::Clamp(Steer, -1.f, 1.f) * FMath::Min(Lock, GripCm / FMath::Max(1.f, Speed * Speed));
 }
 
 bool AKerbsideCar::StandOn(const TOptional<float>& F, const TOptional<float>& B, const TOptional<float>& R, const TOptional<float>& L, float Rise, float Tilt, float (&Out)[4])
@@ -181,8 +211,8 @@ void AKerbsideCar::Tick(float DeltaSeconds)
     }
     // (Left standing it looks once a second: a street that came in after it, or was changed, had it sunk for good.)
     else if (bStood && Speed == 0.f) { if ((SinceLook += Dt) < 1.f) return; SinceLook = 0.f; }
-    Steering = FMath::FInterpTo(Steering, Steer, Dt, 6.f);
-    Speed = NextSpeed(Speed, Throttle, Brake, bHand, Dt);
+    Steering = NextWheel(Steering, Steer, Speed, Dt);
+    Pedals(Foot, Speed, Throttle, Brake, bHand, TurnRate(Speed, Steering, HalfLong * 1.2f) * Speed, Dt);
     float Yaw = GetActorRotation().Yaw + FMath::RadiansToDegrees(TurnRate(Speed, Steering, HalfLong * 1.2f)) * Dt;
     const FVector2D Ahead(FMath::Cos(FMath::DegreesToRadians(Yaw)), FMath::Sin(FMath::DegreesToRadians(Yaw))), Right(-Ahead.Y, Ahead.X);
     // Turned about its back wheels, and on.
@@ -230,7 +260,7 @@ void AKerbsideCar::Tick(float DeltaSeconds)
     FHitResult Hit;
     const FVector Before = GetActorLocation();
     SetActorLocationAndRotation(FVector(At, Z + Deep), FRotator(Pitch, Yaw, Roll), true, &Hit);
-    if (Hit.bBlockingHit && !Hit.bStartPenetrating) Speed *= FMath::Abs(FVector::DotProduct(Hit.ImpactNormal, GetActorForwardVector())) > .5 ? -.12f : .7f;
+    if (Hit.bBlockingHit && !Hit.bStartPenetrating) { Speed *= FMath::Abs(FVector::DotProduct(Hit.ImpactNormal, GetActorForwardVector())) > .5 ? -.12f : .7f; Foot.Gas *= .3f; }
     else if (Hit.bStartPenetrating && Hit.Component.IsValid())
         // (Begun against something -- a car parked nose to tail with it: let go of it, not held for good.)
         SetActorLocationAndRotation(FVector(At, Z + Deep), FRotator(Pitch, Yaw, Roll), false);
@@ -241,7 +271,7 @@ void AKerbsideCar::Tick(float DeltaSeconds)
     for (int32 I = 0; I < Wheels.Num() && I < Parts.Num(); ++I)
         if (Wheels[I].Radius > 0.f && Parts[I]) Parts[I]->SetRelativeTransform(AKerbsideLiveCity::WheelTurn(Wheels[I], FMath::Fmod(Rolled / Wheels[I].Radius, UE_TWO_PI), Over) * Stands);
     Body->ComponentVelocity = Dt > 0.f ? (GetActorLocation() - Before) / Dt : FVector::ZeroVector;
-    for (UStaticMeshComponent* Part : Parts) if (Part) Part->SetCustomPrimitiveDataFloat(4, Brake > 0.f || bHand ? 1.f : 0.f);
+    for (UStaticMeshComponent* Part : Parts) if (Part) Part->SetCustomPrimitiveDataFloat(4, Foot.Brake > 0.f || bHand ? 1.f : 0.f);
 }
 
 // ---- what happens to you ---------------------------------------------------------------------

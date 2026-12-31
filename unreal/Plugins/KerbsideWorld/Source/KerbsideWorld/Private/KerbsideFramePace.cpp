@@ -1,4 +1,5 @@
 #include "KerbsideFramePace.h"
+#include "KerbsideSteady.h"
 #include "KerbsideTrim.h"
 
 #include "DistanceFieldAtlas.h"
@@ -93,10 +94,11 @@ void UKerbsideFramePace::OnWorldBeginPlay(UWorld& World)
     Trim->Begin();
     GcBefore = FCoreUObjectDelegates::GetPreGarbageCollectDelegate().AddWeakLambda(this, [this]() { GcFrom = FPlatformTime::Seconds(); });
     GcAfter = FCoreUObjectDelegates::GetPostGarbageCollect().AddWeakLambda(this, [this]() { GcMs += static_cast<float>((FPlatformTime::Seconds() - GcFrom) * 1000.0); });
-    TileIn = FWorldDelegates::LevelAddedToWorld.AddWeakLambda(this, [this](ULevel*, UWorld* In) { if (In == GetWorld()) ++TilesIn; });
+    TileIn = FWorldDelegates::LevelAddedToWorld.AddWeakLambda(this, [this](ULevel* Level, UWorld* In) { if (In == GetWorld()) { ++TilesIn; if (Level) FKerbsideSteady::Square(*Level); } });
     TileOut = FWorldDelegates::LevelRemovedFromWorld.AddWeakLambda(this, [this](ULevel*, UWorld* In) { if (In == GetWorld()) ++TilesOut; });
     if (FParse::Value(FCommandLine::Get(), TEXT("KerbsideQuality="), Asked)) Hold(Asked);
     else Apply(FMath::Clamp(Step, 0, Steps - 1));
+    FKerbsideSteady::Begin(World);
     UE_LOG(LogTemp, Display, TEXT("Kerbside pace: %s, Nanite %s"), *GRHIAdapterName, UseNanite(GMaxRHIShaderPlatform) ? TEXT("on") : TEXT("off"));
     if (IConsoleVariable* Fastest = IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS")))
         if (Fastest->GetFloat() <= 0.f) Fastest->Set(FastestFps, ECVF_SetByGameSetting);

@@ -627,11 +627,18 @@ GLASS = re.compile(r"^(window|house_window|canonical_window|glass)(:|\||$)")
 FOLIAGE_ARCHETYPES = {"vegetation.tree", "vegetation.foliage", "vegetation.shrub"}
 
 
+#: The wires over the street: tubes of 2.6 cm. Nanite simplifies by what is less than a pixel off, and past 12 m (at half
+#: resolution) that is all of a wire: of the city's 60,151 triangles of it its own simplest copies keep 45,201 (docs/209).
+OVERHEAD = re.compile(r"^furniture[:_](overhead|trolley)_wire")
+
+
 def nanite_policy(surface: str, layer: str | None, blocking: bool, archetype_id: str) -> bool | None:
     """True / False to set Nanite on / off, or None to leave the surface as imported."""
     if layer == "paint" or archetype_id == PAINT_ARCHETYPE or archetype_id in FLUSH_ARCHETYPES:
         return False
     if GLASS.match(surface) or surfaces_setup.WIRE_SURFACE.match(surface):   # (nothing see-through is drawn by Nanite)
+        return False
+    if OVERHEAD.match(surface):
         return False
     if layer == "ground" or blocking:
         return True
