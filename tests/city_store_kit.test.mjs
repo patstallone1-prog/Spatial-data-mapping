@@ -25,7 +25,8 @@ const TRIAL = Object.keys(R.stores.kinds).filter((k) => kitProgramOf(k) && R.sto
 const ALL = [...SHOPS, ...TRIAL], solid = (plan) => plan.fixtures.filter((f) => !f.flat);
 
 test("the Marina's shops of these trades all have a layout, a counter and something on their walls", () => {
-  assert.ok(!MADE || SHOPS.length > 60, `${SHOPS.length} shops`);
+  // (54 since the businesses of other houses, offices and mailboxes went out: docs/207.)
+  assert.ok(!MADE || SHOPS.length > 50, `${SHOPS.length} shops`);
   for (const { name, plan } of SHOPS) {
     assert.ok(plan.fixtures.some((f) => f.role === "till"), `${name}: no counter`);
     assert.ok(solid(plan).length >= 4, `${name}: ${solid(plan).length} things`);
