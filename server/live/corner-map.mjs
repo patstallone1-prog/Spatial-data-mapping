@@ -18,6 +18,7 @@ import { chooseMarks, sightsOf } from "./landmarks.mjs";
 import { carsOf, spotAt, spotOf, streetLines } from "./phone-maps.mjs";
 import { clip, far, pic } from "./phone-parts.mjs";
 import { bookOf } from "./phone-things.mjs";
+import { thinned } from "./way-words.mjs";
 
 //: How far it reaches to each side at its standard size (m), on foot and in a car. Pulled larger it shows more of the city, not
 //: the same larger. Its height for its width, and how many times its standard size it may be pulled to (KerbsideCornerMap.h too).
@@ -37,19 +38,6 @@ export function yoursOf(o, book, driving = null) {
   for (const a of book) if (a.kind !== "vehicle" && a.at && !(a.kind === "home" && o.home && Math.hypot(a.at.x - o.home.x, a.at.z - o.home.z) < 30)) put({ id: spotAt(a.at.x, a.at.z, a.name), x: a.at.x, z: a.at.z, name: a.name }, a.kind === "business" ? "shop" : a.kind === "building" ? "building" : "home");
   for (const c of carsOf(o)) if (c.id !== driving && c.a.custody !== "impounded") put(spotOf(o, `car:${c.id}`), "car");
   return out;
-}
-
-//: A way with the points left out that lie on the line between the others (to ``off`` metres): {pts, at: each one's place in the whole}.
-export function thinned(pts, off = 0.8) {
-  const keep = new Set([0, pts.length - 1]), todo = [[0, pts.length - 1]];
-  while (todo.length) {
-    const [a, b] = todo.pop(); if (b - a < 2) continue;
-    const [ax, az] = pts[a], dx = pts[b][0] - ax, dz = pts[b][1] - az, L2 = dx * dx + dz * dz; let most = off, k = -1;
-    for (let i = a + 1; i < b; i += 1) { const px = pts[i][0] - ax, pz = pts[i][1] - az, t = L2 > 0 ? Math.max(0, Math.min(1, (px * dx + pz * dz) / L2)) : 0, d = Math.hypot(px - dx * t, pz - dz * t); if (d > most) { most = d; k = i; } }
-    if (k > 0) { keep.add(k); todo.push([a, k], [k, b]); }
-  }
-  const at = [...keep].sort((p, q) => p - q);
-  return { pts: at.map((i) => pts[i]), at };
 }
 
 export class CornerMap {
