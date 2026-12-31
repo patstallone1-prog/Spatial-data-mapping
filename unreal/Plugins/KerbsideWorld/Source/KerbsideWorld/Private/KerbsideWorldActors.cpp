@@ -12,6 +12,7 @@
 #include "KerbsidePlay.h"
 #include "KerbsideTraffic.h"
 #include "KerbsideWater.h"
+#include "KerbsideWho.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
@@ -285,6 +286,9 @@ void AKerbsideWalker::BeginPlay()
     CaptureMouse();
     FString Asked;
     FParse::Value(FCommandLine::Get(), TEXT("KerbsideCharacter="), Asked);
+    // Yours, kept with your life; the first time you are asked (KerbsideWho.h). By chance only for a tour, with nobody to ask.
+    if (UKerbsideWho* Who = Asked.IsEmpty() ? UKerbsideWho::In(GetWorld()) : nullptr)
+        if (Who->Begin(this, !Tour.Num() && ShotsDir.IsEmpty() && NextDir.IsEmpty() && !FApp::IsUnattended())) return;
     const int32 Pick = PickCharacter(RosterNames, Roster.Num(), Asked, FMath::Rand());
     // A roster entry that will not load is passed over for the next one. By chance only somebody who can punch, throw and
     // work: the captured moves are the app's own people's, and on a MetaHuman not one of them showed (29 December 2026).
@@ -1468,6 +1472,8 @@ void AKerbsideHUD::DrawHUD()
     Buttons.Reset();
     // (You are being taken down, seen by a camera: nothing is written over it. It all comes back after.)
     if (const UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld()); Moves && Moves->IsShot()) if (const AKerbsidePlay* Card = AKerbsidePlay::In(GetWorld()); !Card || !Card->IsCard()) return;
+    // (While you are asked who you are, nothing else is on the screen.)
+    if (UKerbsideWho* Who = UKerbsideWho::In(GetWorld()); Who && Who->IsAsking()) { Who->DrawOn(this, Canvas); return; }
     const AKerbsideWalker* Walker = Cast<AKerbsideWalker>(GetOwningPawn());
     UFont* Font = GEngine ? GEngine->GetMediumFont() : nullptr;
     const float X = 28.f;

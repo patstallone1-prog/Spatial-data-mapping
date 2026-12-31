@@ -9,6 +9,7 @@
 #include "KerbsideTrim.h"
 #include "KerbsideFar.h"
 #include "KerbsideWorldActors.h"
+#include "KerbsideWho.h"
 #include "KerbsideCelestialSky.h"
 #include "KerbsideDaylight.h"
 #include "KerbsideArms.h"
@@ -708,6 +709,29 @@ bool FKerbsideGrassPlace::RunTest(const FString& Parameters)
     return true;
 }
 #endif
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideWhoTest, "Kerbside.World.WhoYouAre",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideWhoTest::RunTest(const FString& Parameters)
+{
+    TestEqual(TEXT("A name without its blanks"), UKerbsideWho::NameFrom(TEXT("  Robin   Lee ")), FString(TEXT("Robin Lee")));
+    TestTrue(TEXT("One letter is none"), UKerbsideWho::NameFrom(TEXT(" x ")).IsEmpty());
+    TestTrue(TEXT("No longer than it may be"), UKerbsideWho::NameFrom(FString::ChrN(50, TEXT('a'))).Len() == UKerbsideWho::NameMost);
+    const TArray<bool> Can = { true, true, false, true };
+    TestEqual(TEXT("On to the next"), UKerbsideWho::NextLook(Can, 0, 1), 1);
+    TestEqual(TEXT("Past one that cannot be chosen"), UKerbsideWho::NextLook(Can, 1, 1), 3);
+    TestEqual(TEXT("Round at the end"), UKerbsideWho::NextLook(Can, 3, 1), 0);
+    TestEqual(TEXT("And back round"), UKerbsideWho::NextLook(Can, 0, -1), 3);
+    TestEqual(TEXT("The first, with none yet"), UKerbsideWho::NextLook(Can, INDEX_NONE, 1), 0);
+    TestEqual(TEXT("None to choose"), UKerbsideWho::NextLook({ false, false }, 0, 1), static_cast<int32>(INDEX_NONE));
+    FString Look, Name;
+    TestTrue(TEXT("Kept and read again"), UKerbsideWho::Read(UKerbsideWho::Written(TEXT("female_03"), TEXT("Zo\u00eb O'Neil")), Look, Name));
+    TestEqual(TEXT("The same look"), Look, FString(TEXT("female_03")));
+    TestEqual(TEXT("The same name"), Name, FString(TEXT("Zo\u00eb O'Neil")));
+    TestFalse(TEXT("A broken file is asked again"), UKerbsideWho::Read(TEXT("{\"look\":"), Look, Name));
+    TestFalse(TEXT("And one without a name"), UKerbsideWho::Read(TEXT("{\"look\":\"female_03\",\"name\":\" \"}"), Look, Name));
+    return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsidePointer, "Kerbside.World.PointerAndWalk",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)

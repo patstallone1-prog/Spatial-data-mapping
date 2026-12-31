@@ -240,6 +240,7 @@ export class LiveSidecar {
       try { const out = await this.city.play.act(actFrom(body)); return { status: 200, body: out?.phone ? { ...out, phone: phoneInUnreal(out.phone) } : out?.map ? { ...out, map: mapInUnreal(out.map) } : out }; } catch (error) { return { status: 500, body: { ok: false, error: error.message } }; }
     }
     if (!this.economy) return { status: 404, body: { ok: false, error: "the economy is off (KERBSIDE_LIVE_ECONOMY=off)" } };
+    if (body.op === "who") { const out = await this.economy.setName(body.name); this.walletAt = -Infinity; return { status: out.ok ? 200 : 400, body: out }; }
     if (body.op === "wallet") { await this.refreshWallet(); return { status: 200, body: { ok: true, wallet: this.wallet } }; }
     if (body.op === "shops") return { status: 200, body: { ok: true, shops: this.economy.shopsNear(this.city.player.x, this.city.player.z, Number(body.reach) || 40) } };
     if (typeof body.command !== "string") return { status: 400, body: { ok: false, error: "no command" } };

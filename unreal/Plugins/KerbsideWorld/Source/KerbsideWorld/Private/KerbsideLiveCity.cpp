@@ -594,8 +594,9 @@ bool AKerbsideLiveCity::LaunchPacked()
     const int32 Port = FreePort();
     SidecarUrl = FString::Printf(TEXT("http://127.0.0.1:%d"), Port);
     // (What it keeps is in the player's own folder, never in the app, and it goes with the game: packed.mjs. Its Node would
-    // read Homebrew's settings for OpenSSL on a Mac that has them: none are read.)
-    const FString Params = FString::Printf(TEXT("--openssl-config=/dev/null --max-old-space-size=1024 \"%s\" %d --parent %u%s"),
+    // read Homebrew's settings for OpenSSL on a Mac that has them: none are read. Homebrew's list of trusted certificates is
+    // not there either on anybody else's Mac, and without one no page opens (the homes' seats, 31 December 2026): Node's own.)
+    const FString Params = FString::Printf(TEXT("--openssl-config=/dev/null --use-bundled-ca --max-old-space-size=1024 \"%s\" %d --parent %u%s"),
         *FPaths::Combine(PackedHelper, TEXT("server/live/packed.mjs")), Port, FPlatformProcess::GetCurrentProcessId(),
         LiveArea.IsEmpty() ? TEXT("") : *(TEXT(" --area ") + LiveArea));
     Sidecar = FPlatformProcess::CreateProc(*Node, *Params, true, true, true, nullptr, -1, *PackedHelper, nullptr);
