@@ -363,6 +363,8 @@
     ],
     "corridor_share": 0.4,
     "arterial_gate_weight": 3,
+    "made_by_hour": [0.14, 0.12, 0.1, 0.12, 0.35, 0.8, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.95, 0.75, 0.5, 0.3, 0.18],
+    "made_by_hour_basis": "of the visitors' trips that fall in an hour (as driven), the share that is made at all; by day all of them. by_hour says when trips set off, but in the night of 24 real minutes a trip of two drives lasts some two and a half hours by the clock and those left over from the day were driven then: at 2 in the morning 558 cars drove against 1,533 at 2 in the afternoon, 420 of them ride-hail, and at 11 at night more than in the afternoon (measured 2026-12-30). A San Francisco street has about a twentieth of its afternoon at 2 to 4, and under a third at 11 (the owner, 2026-12-30: Marina Boulevard is full at 2 in the morning). With this: 77 cars at 2, 303 at 5, 1,867 at 9, 1,528 at 14, 1,919 at 18, 537 at 23 (approx.: measured in the Marina area, all that drive).",
     "by_hour": {
       "commute": [0.04, 0.02, 0.02, 0.02, 0.05, 0.2, 0.6, 1.0, 1.0, 0.6, 0.3, 0.25, 0.3, 0.25, 0.3, 0.55, 0.95, 1.0, 0.9, 0.5, 0.3, 0.2, 0.12, 0.07],
       "delivery": [0.02, 0.01, 0.01, 0.01, 0.05, 0.2, 0.5, 0.8, 1.0, 1.0, 1.0, 0.95, 0.9, 0.95, 1.0, 0.9, 0.7, 0.45, 0.25, 0.12, 0.06, 0.04, 0.03, 0.02],
