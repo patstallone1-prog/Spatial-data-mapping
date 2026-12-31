@@ -1,4 +1,5 @@
 #include "KerbsideWater.h"
+#include "KerbsideLiveCity.h"
 #include "KerbsideWorldActors.h"
 
 #include "Components/CapsuleComponent.h"
@@ -107,6 +108,26 @@ float UKerbsideMovement::KerbsideImmersion() const
 float UKerbsideMovement::ImmersionDepth() const
 {
     return bInKerbsideWater ? KerbsideImmersion() : Super::ImmersionDepth();
+}
+
+bool UKerbsideMovement::IsGroundLedge(const UWorld* World, const AActor* Who, const FHitResult& Hit, const FVector& Way, double FeetZ)
+{
+    if (!World || !AKerbsideLiveCity::IsGround(Hit.GetActor())) return false;
+    const FVector Past = Hit.ImpactPoint + Way.GetSafeNormal2D() * 8.0;
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(KerbsideGroundLedge), false, Who);
+    FHitResult On;
+    // (The first thing that stops a body there is the ground itself: no wall, no planter, no fence on its edge.)
+    return World->LineTraceSingleByChannel(On, FVector(Past.X, Past.Y, FeetZ + GroundStepCm + 2.0), FVector(Past.X, Past.Y, FeetZ + 2.0), ECC_Pawn, Params)
+        && !On.bStartPenetrating && On.ImpactNormal.Z > .7071 && On.ImpactPoint.Z - FeetZ <= GroundStepCm && AKerbsideLiveCity::IsGround(On.GetActor());
+}
+
+bool UKerbsideMovement::StepUp(const FVector& GravDir, const FVector& Delta, const FHitResult& Hit, FStepDownResult* OutStepDownResult)
+{
+    if (Super::StepUp(GravDir, Delta, Hit, OutStepDownResult)) return true;
+    if (!CharacterOwner || !UpdatedComponent || !IsMovingOnGround()
+        || !IsGroundLedge(GetWorld(), CharacterOwner, Hit, Delta, UpdatedComponent->GetComponentLocation().Z - CharacterOwner->GetCapsuleComponent()->GetScaledCapsuleHalfHeight())) return false;
+    TGuardValue<float> Higher(MaxStepHeight, GroundStepCm);
+    return Super::StepUp(GravDir, Delta, Hit, OutStepDownResult);
 }
 
 void UKerbsideMovement::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)

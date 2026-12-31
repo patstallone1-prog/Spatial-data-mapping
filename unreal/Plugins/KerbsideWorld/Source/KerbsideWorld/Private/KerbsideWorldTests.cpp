@@ -280,6 +280,24 @@ bool FKerbsideCollisionAcceptance::RunTest(const FString& Parameters)
     TestFalse(TEXT("Nor on the floor above"), Stops(0.0, 0.0, 400.0, ECC_Pawn));
     TestFalse(TEXT("It is not seen or aimed at"), Stops(0.0, 0.0, 90.0, ECC_Visibility) || Stops(0.0, 0.0, 90.0, ECC_Camera));
     TestTrue(TEXT("The street at your chest is"), AKerbsideWalker::StreetOver(World, Feet, Z) && FMath::IsNearlyEqual(Z, 140.f, 1.f));
+    // Off the end of a lawn onto the bare terrain under it: up again, as nowhere else. A wall of that height is a wall, and so is higher ground.
+    const auto WalksOnto = [&](double Y, double Top, bool bGround, bool bPlanter)
+    {
+        Ground(FVector(20000.0, Y, -10.0), FVector(400, 90, 10));
+        UBoxComponent* Lawn = Box(FVector(20200.0, Y, Top - 2.0), FVector(100, 90, 2));
+        if (bGround) Lawn->GetOwner()->Tags.Add(Walked);
+        if (bPlanter) Box(FVector(20130.0, Y, Top + 30.0), FVector(30, 90, 30));
+        Walker->SetActorLocation(FVector(20060.0, Y, 90.0), false, nullptr, ETeleportType::TeleportPhysics);
+        Movement->StopMovementImmediately(); Movement->SetMovementMode(MOVE_Walking);
+        for (int32 Step = 0; Step < 420; ++Step) { Walker->AddMovementInput(FVector::ForwardVector, 1.f, true); Tick(); }
+        AddInfo(FString::Printf(TEXT("Ledge of %.0f cm: at %s"), Top, *Walker->GetActorLocation().ToString()));
+        return Walker->GetActorLocation().Z > 87.0 + Top - 2.0;
+    };
+    TestTrue(TEXT("Up from the terrain onto a lawn 38 cm over it"), WalksOnto(0.0, 38.0, true, false));
+    TestTrue(TEXT("Up a kerb"), WalksOnto(400.0, 15.0, false, false));
+    TestFalse(TEXT("Not up a low wall"), WalksOnto(800.0, 38.0, false, false));
+    TestFalse(TEXT("Nor onto ground half a metre up"), WalksOnto(1200.0, 55.0, true, false));
+    TestFalse(TEXT("Nor onto a planter on the lawn's edge"), WalksOnto(1600.0, 38.0, true, true));
     World->EndPlay(EEndPlayReason::Quit);
     GEngine->DestroyWorldContext(World);
     World->DestroyWorld(false);

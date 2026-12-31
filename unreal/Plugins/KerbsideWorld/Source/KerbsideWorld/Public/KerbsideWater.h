@@ -65,6 +65,12 @@ public:
     /** How much of the body is under Kerbside water now, 0..1. */
     UFUNCTION(BlueprintCallable, Category="Kerbside|Water") float KerbsideImmersion() const;
     virtual float ImmersionDepth() const override;
+    /** Ground is stepped up onto this high (cm); everything else as high as a kerb (MaxStepHeight). The bare terrain lies some 41 cm under
+        the walks and lawns, and where one of them ends over it its edge has no side to be seen: you walked on the spot against nothing. */
+    static constexpr float GroundStepCm = 46.f;
+    virtual bool StepUp(const FVector& GravDir, const FVector& Delta, const FHitResult& Hit, FStepDownResult* OutStepDownResult = nullptr) override;
+    /** Whether what stops feet at FeetZ is ground, with ground to stand on past its edge no higher than GroundStepCm. */
+    static bool IsGroundLedge(const UWorld* World, const AActor* Who, const FHitResult& Hit, const FVector& Way, double FeetZ);
     virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 private:
     UPROPERTY(Transient) TObjectPtr<class APhysicsVolume> WaterVolume;
