@@ -36,7 +36,7 @@ export function gridFor({ lines, grid_ways }) {
 }
 
 //: A tile's file: { doc, data: [an array an accessor], view(i): a buffer view's bytes }.
-function readTile(file) {
+export function readTile(file) {
   const raw = readFileSync(file), size = raw.readUInt32LE(12), doc = JSON.parse(raw.subarray(20, 20 + size)), start = 28 + size;
   const data = doc.accessors.map((a) => {
     const at = raw.byteOffset + start + (doc.bufferViews[a.bufferView].byteOffset || 0) + (a.byteOffset || 0), Kind = ARRAYS[a.componentType];
@@ -45,7 +45,7 @@ function readTile(file) {
   return { doc, data, view: (i) => { const v = doc.bufferViews[i], at = start + (v.byteOffset || 0); return raw.subarray(at, at + v.byteLength); } };
 }
 //: ... and written, a view an accessor.
-function writeTile({ doc, data, view }, file) {
+export function writeTile({ doc, data, view }, file) {
   const views = [], parts = [];
   let at = 0;
   const put = (bytes, more) => {

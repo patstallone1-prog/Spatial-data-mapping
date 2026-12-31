@@ -58,6 +58,8 @@ public:
 
     /** The step to be at next: finer, coarser or the same. SinceChange: seconds at this one; Floor: the finest step found too slow here, or -1. */
     static int32 NextStep(int32 Now, float MeanMs, float WantedMs, float SinceChange, int32 Floor);
+    /** Whether the engine's fine bounced light is on at a step (not at the last two): a room lit by it needs its own there. Pure. */
+    static bool FineLight(int32 At);
     void Hold(int32 At);
 
     virtual bool ShouldCreateSubsystem(UObject* Outer) const override;

@@ -28,8 +28,8 @@ export const STARTED = ["server/live/packed.mjs", "server/live/serve.mjs", "serv
 export const DATA = {
   "docs/city/rules.json": "load.mjs", "docs/city/npc-script.json": "load.mjs, the talk bar", "docs/city/opening-hours.json": "load.mjs", "docs/city/neighbourhoods.json": "load.mjs", "docs/city/blocks.json": "load.mjs", "docs/city/atms.json": "load.mjs",
   "server/city/canon/marina.json": "load.mjs", "server/city/canon/interiors.json": "load.mjs", "docs/city/area-ways.json": "district.mjs",
-  "server/live/ground/marina.json.gz": "ground.mjs", "server/live/panes/marina.json.gz": "panes.mjs", "server/live/shop-doors.json": "jobs.mjs, phone-parts.mjs",
-  "docs/city/turn-rules.json": "sim.mjs", "docs/city/muni-routes.json": "sim.mjs: the buses", "docs/transit-stops.json": "sim.mjs: the buses",          // (sim.mjs does without them and says nothing)
+  "server/live/ground/marina.json.gz": "ground.mjs", "tools/unreal/city-tiles.json": "squares.mjs", "server/live/panes/marina.json.gz": "panes.mjs", "server/live/shop-doors.json": "jobs.mjs, phone-parts.mjs",
+  "docs/city/turn-rules.json": "sim.mjs", "docs/city/muni-routes.json": "sim.mjs: the buses", "docs/transit-stops.json": "sim.mjs: the buses", "docs/bike-racks.json": "sim.mjs: the bicycle racks",          // (sim.mjs does without them and says nothing)
   "docs/city/sounds.json": "play.mjs", "docs/city/npc-voices.json": "play.mjs, seats.mjs", "docs/sf-corridor-furniture.json": "play.mjs: the street lamps", "docs/object-catalogue.json": "play-glass.mjs",
   "docs/city/objects.json": "shop-room.mjs", "tools/people/garments.json": "shop-room.mjs", "docs/litter-cans.json": "play-work.mjs", "docs/sf-corridor-parks.json": "hoops.mjs",
   "docs/vendor/polygon-clipping-0.15.7/LICENSE.md": "whoever wants to know",
@@ -68,7 +68,7 @@ export function treeTiles(names, [s, w, n, e] = TREE_BOX) {
 }
 export function planned(root = ROOT) {
   const parts = JSON.parse(readFileSync(join(root, "docs/city/npc-voices.json"), "utf8")).parts || [];
-  return [...new Set([...modulesFrom(STARTED, { root }), ...Object.keys(DATA), ...parts.map((f) => `docs/city/${f}`), ...treeTiles(readdirSync(join(root, TREES))).map((f) => `${TREES}/${f}`)])].sort();
+  return [...new Set([...modulesFrom(STARTED, { root }), ...Object.keys(DATA), ...readdirSync(join(root, "server/live/ground")).filter((f) => f.endsWith(".json.gz")).map((f) => `server/live/ground/${f}`), ...parts.map((f) => `docs/city/${f}`), ...treeTiles(readdirSync(join(root, TREES))).map((f) => `${TREES}/${f}`)])].sort();
 }
 
 //: Files that go in without what the helper never reads of them, or may not be passed on.
@@ -199,6 +199,10 @@ Chains' opening hours: All the Places, CC0. Street trees: City and County of San
   Public Utilities Commission, public map layer. Kerbs, parking and turn signs: SFMTA, City and County of San Francisco open data.
 Households: United States Census Bureau, American Community Survey 2024. Bus services: the timetables (GTFS) of SFMTA, Golden Gate
   Transit, AC Transit, SamTrans, VTA, BART and Caltrain.
+People's movement (fights, falls, climbing, sitting): Open Motion Project by ACCAD, The Ohio State University
+  (accad.osu.edu/research/motion-lab/mocap-system-and-data), Creative Commons Attribution 3.0 Unported
+  (creativecommons.org/licenses/by/3.0): cut, retimed and fitted to other bodies. CMU Graphics Lab Motion Capture Database
+  (mocap.cs.cmu.edu): the database was created with funding from NSF EIA-0196217. NVIDIA Kimodo (outputs).
 Basketball movement: CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), funded in part by NSF EIA-0196217; BallPlay-M,
   SkillMimic (github.com/wyhuai/SkillMimic), Apache-2.0, Copyright 2024 Yinhuai Wang; NVIDIA Kimodo (outputs).
 polygon-clipping 0.15.7: MIT, Copyright (c) 2018 Mike Fogel (docs/vendor).

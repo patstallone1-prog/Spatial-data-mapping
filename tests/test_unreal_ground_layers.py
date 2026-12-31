@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -139,6 +140,12 @@ def test_ground_wears_the_paint_on_it_by_how_much_there_is_and_only_at_its_heigh
     assert at(z=0.4) == at()                                # a few mm between stacked ground layers
     # A line's edge, where the height's own texel is half empty: whole, by the texel beside it.
     assert at(z=1000, heights=[420, 1000, 0, 1000, 420]) == at()
+    # The far ground is trimmed to 20 cm, and takes the paint all the same; a deck far off does not.
+    assert at(z=20, away=20000) == at() and at(z=20) == road and at(z=20, away=g.FAR_FROM_CM) == road
+    assert at(z=400, away=20000) == road
+    far = (UNREAL.parents[1] / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Public/KerbsideFar.h").read_text()
+    finest = float(re.search(r"FinestCm = ([\d.]+)f", far)[1])
+    assert finest <= g.FAR_MATCH_CM < 60 and f"{g.FAR_MATCH_CM}" in g.GROUND_HLSL
     # The HLSL is generated from the same constants the Python mirror reads.
     for value in (g.UP_MIN, g.UP_FADE, g.HEIGHT_MATCH_CM, g.HEIGHT_FADE_CM, g.EMPTY):
         assert str(value) in g.GROUND_HLSL

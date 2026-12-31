@@ -154,8 +154,8 @@ public:
     UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") FString RepoPath;
     /** Node (empty: /opt/homebrew/bin/node, /usr/local/bin/node, /usr/bin/node). */
     UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") FString NodePath;
-    /** The part of the city the sidecar keeps ("marina": the exported map, half the memory; empty: all of it). */
-    UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") FString LiveArea = TEXT("marina");
+    /** The part of the city the sidecar keeps ("built": the squares in the map, server/live/squares.mjs; "marina": its box alone; empty: all of it). */
+    UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") FString LiveArea = TEXT("built");
     /** New bodies and cars made for one snapshot, at most: the rest come with the next. */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") int32 MaxMadeAtOnce = 4;
     UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") TArray<FKerbsideLiveModel> Models;
@@ -220,11 +220,18 @@ public:
     static void Letter(AActor* Owner, USceneComponent* Root, const FTransform& Base, const FTaken& Of, class UMaterialInterface* Material, TArray<TObjectPtr<USceneComponent>>& Out);
     /** The nearest parked car or stood bus to ``From``, by its sides. */
     bool NearestVehicle(const FVector& From, float WithinCm, FTaken& Out) const;
+    /** The nearest bicycle that stands somewhere (``Only``: that one), by its middle (KerbsideBike.h). */
+    bool NearestBike(const FVector& From, float WithinCm, FTaken& Out, const FString& Only = FString()) const;
     /** The player has it: it is drawn by AKerbsideCar from now on. */
     void Take(const FString& Id);
+    /** Left standing in the street: the city's to draw again. */
+    void GiveBack(const FString& Id) { Taken.Remove(Id); }
     bool WhereIs(const FString& Id, FVector& At, FRotator& Facing, float& SpeedCm) const;
     /** Those within ``WithinCm`` of a place, by id, and where their feet are. */
     TArray<TPair<FString, FVector>> PeopleNear(const FVector& From, float WithinCm) const;
+    /** The body one of them is drawn with just now, and whose a body is (KerbsideMoves.h). */
+    AActor* BodyOf(const FString& Person) const;
+    FString PersonIn(const AActor* Body) const;
     /** The nearest officer on foot, else the nearest patrol car, that is drawn. */
     bool PoliceNear(const FVector& From, float WithinCm, FVector& Out) const;
     /** One message to the sidecar (JSON), nothing waited for. */

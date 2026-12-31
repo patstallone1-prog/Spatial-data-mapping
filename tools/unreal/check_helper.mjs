@@ -26,7 +26,7 @@ const thrown = []; process.on("uncaughtException", (error) => thrown.push(String
 const wait = (ms) => new Promise((go) => setTimeout(go, ms));
 const done = (what, ok, more = "") => { if (!ok) bad += 1; console.log(`${ok ? "ok  " : "FAIL"} ${what}${more ? `: ${more}` : ""}`); };
 const said = [];
-const { sidecar, port, close } = await start({ port: 0, state: join(state, "state"), area: "marina", now: () => Date.now() + ahead, log: (...a) => said.push(a.join(" ")) });
+const { sidecar, port, close } = await start({ port: 0, state: join(state, "state"), area: "built", now: () => Date.now() + ahead, log: (...a) => said.push(a.join(" ")) });
 const at = `http://127.0.0.1:${port}`, get = async (path) => { const r = await fetch(at + path); return r.headers.get("content-type")?.includes("json") ? r.json() : r; };
 const post = async (body, path = "/command") => (await fetch(at + path, { method: "POST", body: JSON.stringify(body) })).json();
 const act = (what, more = {}) => post({ act: what, ...more });

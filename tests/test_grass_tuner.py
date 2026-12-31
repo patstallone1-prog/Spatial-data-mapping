@@ -51,6 +51,21 @@ def test_flat_lawns_follow_the_strands_and_the_ones_painted_before_are_known():
     assert "grassLibrary.lookColour(" in page.split("function grassTexture(")[1].split("\nfunction ")[0]
     share = json.loads((ROOT / "tools/unreal/grass_shape.json").read_text())["lawn_share"]
     ground = (ROOT / "tools/unreal/ground_setup.py").read_text()
-    assert len(share) == 3 and all(0 < s < 2 for s in share) and 'LAWN_GAIN[painted_before(picture.get_name())] if kind == "lawn"' in ground
+    assert len(share) == 3 and all(0 < s < 2 for s in share) and 'lawn_gain(picture.get_name()) if kind == "lawn"' in ground
     assert "TILE_LAWN.setRGB(...grassLibrary.lookColour(" in (ROOT / "src/smc/renderer/page/module/04-the-bay-s-bridges-built.js").read_text()
     assert len(re.findall(r'"[0-9a-f]{16}"', ground.split("LAWN_BEFORE = ")[1].split("))")[0])) == 24
+
+
+def test_every_lawn_past_the_strands_is_the_strands_green():
+    """The strands end 28 m off; a dry park's picture was brown there, an edge that went along with whoever drove over it."""
+    shape, ground = json.loads((ROOT / "tools/unreal/grass_shape.json").read_text()), (ROOT / "tools/unreal/ground_setup.py").read_text()
+    part = ground[ground.index("LAWN_BEFORE = "):ground.index("def renewed(")].replace("Path(__file__).resolve().parent", "HERE")
+    made = {"re": re, "json": json, "HERE": ROOT / "tools/unreal"}
+    exec(part, made)
+    want = [m * s * shape["in_unreal"] for m, s in zip(shape["lawn_mean"], shape["lawn_share"], strict=True)]
+    for name, mean in made["LAWN_MEANS"].items():
+        got = [g * m for g, m in zip(made["lawn_gain"](f"MI_M_KerbsideGround7_kx_{name}_lawn"), mean, strict=True)]
+        assert all(abs(g - w) < 1e-4 for g, w in zip(got, want, strict=True)), name
+        assert name not in made["LAWN_BEFORE"]
+    assert made["lawn_gain"]("MI_kx_00eb8dcf4ce93de8_lawn") == made["LAWN_GAIN"][True]
+    assert made["lawn_gain"]("MI_plain_lawn") == made["LAWN_GAIN"][False]

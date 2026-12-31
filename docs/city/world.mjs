@@ -34,6 +34,7 @@ import { SOCIAL_COMMANDS, installSocial } from "./social.mjs";
 import { ANIMAL_COMMANDS, installAnimals } from "./animals.mjs";
 import { installTrials } from "./trial.mjs";
 import { LAW_COMMANDS, installLaw } from "./law.mjs";
+import { chargesOf } from "./joined-case.mjs";
 import { WORKSHOP_COMMANDS, installWorkshop } from "./workshop.mjs";
 import { KITCHEN_COMMANDS, installKitchen } from "./kitchen.mjs";
 import { REFUSE_COMMANDS, installRefuse } from "./refuse.mjs";
@@ -1043,7 +1044,8 @@ export class CityWorld {
   }
 
   //: Whether contesting ``b`` is a hearing by post (once), rather than a day in court.
-  contestedByPost(b) { return Boolean(b && CITATIONS.includes(b.kind) && !b.hearing_held); }
+  //: (One charge of several goes to court with the rest.)
+  contestedByPost(b) { return Boolean(b && CITATIONS.includes(b.kind) && !b.hearing_held && !(b.case && chargesOf(this.cases.get(b.case)).length > 1)); }
 
   // ---- real estate ----------------------------------------------------------------------------
   //: What a building is worth: its floor area at the area's price, and whose it is.
@@ -1425,7 +1427,7 @@ export class CityWorld {
     // Their instinct (hit-reaction.mjs): who they are, how they are hurt, you against them, who
     // is watching and whether the police are near.
     const t = temperamentOf({ id: npc.id, age: npc.age, base: { role: npc.role } });
-    const act = instinct(t, { reaction: down ? { kind: "fall" } : re || { kind: "flinch" }, strength: npc.strength ?? 50, attacker: p.vitals.strength,
+    const act = instinct(t, { reaction: down ? { kind: "fall" } : re || { kind: "flinch" }, strength: npc.strength ?? 50, forward: Number(npc.forward) || 0, attacker: p.vitals.strength,
       severity: injury.severity, witnesses, police_near: Boolean(near?.police), phone: npc.phone !== false, role: npc.role, seed: `${npc.id}:${this.now}` }).act;
     const r = rng(npc.id, this.now, "response");
     let response = RESPONSE[act] || "flee", hurt = 0;

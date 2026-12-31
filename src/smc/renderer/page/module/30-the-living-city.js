@@ -990,7 +990,8 @@ function setAppMode(mode, chosen = false) {
         for (const q of g?.api.cityParkingStalls?.() || []) {
           // (A street stall's lane direction moved into this page's frame too: docs/135c.)
           const street = q.street ? (() => { const tx = q.street.tx * g.sx, tz = q.street.tz, l = Math.hypot(tx, tz) || 1; return { ...q.street, tx: tx / l, tz: tz / l }; })() : undefined;
-          out.push({ ...q, id: `g:${q.id}`, x: g.ox + q.x * g.sx, z: g.oz + q.z, yaw: Math.atan2(Math.sin(q.yaw) * g.sx, Math.cos(q.yaw)), ...(street ? { street } : {}) });
+          out.push({ ...q, id: `g:${q.id}`, x: g.ox + q.x * g.sx, z: g.oz + q.z, yaw: Math.atan2(Math.sin(q.yaw) * g.sx, Math.cos(q.yaw)), ...(street ? { street } : {}),
+            ...(q.out ? { out: { ...q.out, x: g.ox + q.out.x * g.sx, z: g.oz + q.out.z, ox: q.out.ox * g.sx } } : {}) });
         }
         return out;
       },

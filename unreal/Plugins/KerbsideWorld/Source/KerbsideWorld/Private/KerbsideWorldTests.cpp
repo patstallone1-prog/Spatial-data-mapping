@@ -5,6 +5,7 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "KerbsideMetal.h"
+#include "KerbsideSmall.h"
 #include "KerbsideTrim.h"
 #include "KerbsideFar.h"
 #include "KerbsideWorldActors.h"
@@ -14,7 +15,11 @@
 #include "KerbsideChoices.h"
 #include "KerbsideGlass.h"
 #include "KerbsideCornerMap.h"
+#include "KerbsideClimb.h"
 #include "KerbsideCrime.h"
+#include "KerbsideBike.h"
+#include "KerbsideMoves.h"
+#include "KerbsideLimbs.h"
 #include "KerbsideDoors.h"
 #include "KerbsideFramePace.h"
 #include "KerbsideLookAhead.h"
@@ -634,6 +639,37 @@ bool FKerbsideTakenCar::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideGrassKeepsUp, "Kerbside.World.GrassKeepsUp",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideGrassKeepsUp::RunTest(const FString& Parameters)
+{
+    // Walking, running and in a car at full speed, at 60 and at 30 frames a second: laid as Tick lays them, no level ever
+    // stands further behind the eye than it was laid past its ring.
+    for (const double Speed : {150., 600., 3100.}) for (const double Fps : {60., 30.})
+    {
+        FVector Laid[6], Eye = FVector::ZeroVector;
+        for (FVector& At : Laid) At = Eye;
+        double Worst = 0.; int32 Fills = 0, Frames = 0;
+        for (; Frames < 600; ++Frames)
+        {
+            Eye.X += Speed / Fps;
+            for (int32 K = 0; K < 3; ++K)
+            {
+                double Ratio = 0.;
+                const int32 Level = AKerbsideGrassField::Due(Eye, Laid, Speed, Ratio);
+                if (Level < 0 || (K && Ratio < 1.)) break;
+                Laid[Level] = Eye + FVector(FMath::Min(Speed * .15, AKerbsideGrassField::StepAt(Level, Speed) * .6), 0., 0.);
+                ++Fills;
+            }
+            for (int32 Level = 0; Level < 6; ++Level) Worst = FMath::Max(Worst, FVector::Dist(Eye, Laid[Level]) / AKerbsideGrassField::StepAt(Level, Speed));
+        }
+        TestTrue(FString::Printf(TEXT("At %.0f cm/s and %.0f frames no ring falls behind (%.2f of its step)"), Speed, Fps, Worst), Worst <= 1.);
+        TestTrue(FString::Printf(TEXT("At %.0f cm/s and %.0f frames %.2f levels a frame"), Speed, Fps, double(Fills) / Frames), Fills <= Frames * 2);
+    }
+    TestEqual(TEXT("Standing still it is as it was"), AKerbsideGrassField::StepAt(0, 0.), 60.);
+    return true;
+}
+
 #if WITH_EDITOR   // (where an actor streams is asked in the editor alone; the packed app is built from these files too)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideGrassPlace, "Kerbside.World.GrassPlace",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -707,6 +743,16 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideCornerMapTest, "Kerbside.World.CornerM
 bool FKerbsideCornerMapTest::RunTest(const FString& Parameters)
 {
     const FVector2D Standard(300.0, 186.0);
+    {
+        // The part the police look in: the whole circle, cut at the map's edge, all of the map, or none of it.
+        const FBox2D Map(FVector2D(0.0, 0.0), FVector2D(300.0, 186.0));
+        const auto Area = [](const TArray<FVector2D>& P) { double A = 0.0; for (int32 I = 0; I < P.Num(); ++I) A += FVector2D::CrossProduct(P[I], P[(I + 1) % P.Num()]) * .5; return FMath::Abs(A); };
+        TestTrue(TEXT("A circle inside is a circle"), FMath::IsNearlyEqual(Area(KerbsideMapPicture::Round(FVector2D(150.0, 93.0), 50.0, Map)), UE_DOUBLE_PI * 2500.0, 120.0));
+        TestTrue(TEXT("half over the edge, half of it"), FMath::IsNearlyEqual(Area(KerbsideMapPicture::Round(FVector2D(0.0, 93.0), 50.0, Map)), UE_DOUBLE_PI * 1250.0, 80.0));
+        TestTrue(TEXT("round all the map, the map"), FMath::IsNearlyEqual(Area(KerbsideMapPicture::Round(FVector2D(150.0, 93.0), 900.0, Map)), 300.0 * 186.0, 1.0));
+        TestEqual(TEXT("elsewhere, nothing"), KerbsideMapPicture::Round(FVector2D(-200.0, 93.0), 50.0, Map).Num(), 0);
+        for (const FVector2D& P : KerbsideMapPicture::Round(FVector2D(290.0, 10.0), 80.0, Map)) TestTrue(TEXT("Nothing past the map's edge"), P.X <= 300.001 && P.Y >= -.001);
+    }
     TestEqual(TEXT("Not pulled, it is its standard size"), FKerbsideCornerMap::SizeFor(Standard, Standard, 2.f), 1.f, .001f);
     TestEqual(TEXT("pulled half as far again, half as large again"), FKerbsideCornerMap::SizeFor(Standard * 1.5, Standard, 2.f), 1.5f, .001f);
     TestEqual(TEXT("never more than twice"), FKerbsideCornerMap::SizeFor(Standard * 5.0, Standard, 2.f), 2.f, .001f);
@@ -972,6 +1018,145 @@ bool FKerbsideHoopsTest::RunTest(const FString&)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideClimbTest, "Kerbside.Climb", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FKerbsideClimbTest::RunTest(const FString&)
+{
+    // A fence ahead (+x), its face at 60, ``Rise`` high, the ground beyond it ``Low`` lower than here.
+    const auto Fence = [](float Rise, float Thick, float Low)
+    {
+        FKerbsideLedge L; L.Edge = FVector(60.0, 0.0, Rise); L.Out = FVector2D(-1.0, 0.0); L.Rise = Rise; L.Thick = Thick;
+        L.bBeyond = true; L.Beyond = FVector(60.0 + Thick + 31.0, 0.0, -Low); return L;
+    };
+    TestTrue(TEXT("A garden fence is gone over"), UKerbsideClimb::Decide(Fence(180.f, 4.f, 0.f)) == EKerbsideClimb::Over);
+    TestTrue(TEXT("Not one twice your height"), UKerbsideClimb::Decide(Fence(350.f, 4.f, 0.f)) == EKerbsideClimb::None);
+    FKerbsideLedge Wire = Fence(350.f, 4.f, 0.f); Wire.bWire = true;
+    TestTrue(TEXT("but for wire"), UKerbsideClimb::Decide(Wire) == EKerbsideClimb::Over);
+    TestTrue(TEXT("Not down where there is no way back up"), UKerbsideClimb::Decide(Fence(180.f, 4.f, 120.f)) == EKerbsideClimb::None);
+    FKerbsideLedge Shut = Fence(180.f, 4.f, 0.f); Shut.bBeyond = false;
+    TestTrue(TEXT("Not into a wall beyond"), UKerbsideClimb::Decide(Shut) == EKerbsideClimb::None);
+    FKerbsideLedge Bin = Fence(105.f, 55.f, 0.f); Bin.bOnTop = true; Bin.Top = FVector(87.0, 0.0, 105.0);
+    TestTrue(TEXT("A bin is stood on"), UKerbsideClimb::Decide(Bin) == EKerbsideClimb::Up);
+    FKerbsideLedge Car = Fence(147.f, 130.f, 0.f); Car.Edge.X = 99.0; Car.Back = 39.f; Car.bOnTop = true; Car.Top = FVector(129.0, 0.0, 147.0);
+    TestTrue(TEXT("and a car, by its roof"), UKerbsideClimb::Decide(Car) == EKerbsideClimb::Up);
+    TestTrue(TEXT("A kerb is stepped up"), UKerbsideClimb::Decide(Fence(15.f, 40.f, 0.f)) == EKerbsideClimb::None);
+
+    // The way there: from your feet to the far ground, never through it, and no leap from one frame to the next.
+    FKerbsideLedge Low = Fence(262.f, 4.f, 30.f); Low.bWire = true;
+    for (const FKerbsideLedge& L : { Fence(45.f, 4.f, 0.f), Fence(90.f, 4.f, 0.f), Fence(110.f, 12.f, 30.f), Fence(90.f, 8.f, 60.f), Fence(180.f, 4.f, 0.f), Fence(214.f, 4.f, 0.f), Fence(250.f, 10.f, 0.f), Fence(80.f, 40.f, 0.f), Low, Wire, Bin, Car })
+    {
+        const EKerbsideClimb How = UKerbsideClimb::Decide(L);
+        FKerbsideClimbPose Was = UKerbsideClimb::At(L, How, 0.f);
+        TestTrue(TEXT("From where you stand"), Was.Feet.Equals(L.Feet, .1));
+        float T = 0.f; bool bCrossed = false;
+        for (; T < 12.f && !Was.bDone; T += 1.f / 60.f)
+        {
+            const FKerbsideClimbPose Is = UKerbsideClimb::At(L, How, T);
+            if (FVector::Dist(Is.Feet, Was.Feet) > 16.0) AddError(FString::Printf(TEXT("A leap of %.0f cm at %.2f s of a rise of %.0f"), FVector::Dist(Is.Feet, Was.Feet), T, L.Rise));
+            // (The body is as wide as its hips here: over its face with the feet lower than knee high under the top is through it.)
+            if (Is.Feet.X > 60.0 - 14.0 && Is.Feet.X < 60.0 + L.Thick + 14.0 && Is.Feet.Z < L.Edge.Z - 45.0) AddError(FString::Printf(TEXT("Through it at %.2f s: %s of a rise of %.0f"), T, *Is.Feet.ToCompactString(), L.Rise));
+            // (Nobody stands up on a board's edge: over a thin top the hips are low, whatever it is, and a hand is on it till they are past.)
+            if (How == EKerbsideClimb::Over && L.Thick < UKerbsideClimb::StandCm && FMath::Abs(static_cast<float>(Is.Feet.X) - 60.f - L.Thick * .5f) < 8.f && Is.Phase == 1)
+            {
+                const float Hips = Is.Move ? UKerbsideClimb::HipsOver(Is.Move, Is.MoveAt) : 90.f;
+                if (Hips > 50.f || Hips < 15.f || Is.Feet.Z > L.Edge.Z) AddError(FString::Printf(TEXT("The hips %.0f cm over the edge of a rise of %.0f, the feet %.0f"), Hips, L.Rise, Is.Feet.Z - L.Edge.Z));
+                if (L.Rise > UKerbsideClimb::StepCm && Is.Hands < .5f) AddError(FString::Printf(TEXT("No hand on it at %.2f s of a rise of %.0f"), T, L.Rise));
+                bCrossed = true;
+            }
+            Was = Is;
+        }
+        TestTrue(TEXT("gone over with the hips low"), bCrossed || How == EKerbsideClimb::Up || L.Thick >= UKerbsideClimb::StandCm);
+        TestTrue(TEXT("and there in a few seconds"), Was.bDone && T < 7.f);
+        TestTrue(TEXT("stood where it was meant"), Was.Feet.Equals(How == EKerbsideClimb::Up ? L.Top : L.Beyond, 2.0));
+    }
+
+    // An arm of 30 and 30, bent to a hand at 40; one that is too far is only stretched; the elbow stays on its side.
+    FVector B, C;
+    FKerbsideLimbs::Bend(FVector::ZeroVector, FVector(0.0, 5.0, -29.6), FVector(0.0, 0.0, -59.0), FVector(40.0, 0.0, 0.0), FVector::RightVector, B, C);
+    TestTrue(TEXT("The hand is there"), C.Equals(FVector(40.0, 0.0, 0.0), .5) && FMath::IsNearlyEqual(B.Size(), 30.0, .5) && FMath::IsNearlyEqual(FVector::Dist(B, C), 30.0, .7));
+    TestTrue(TEXT("its elbow where it bent"), B.Y > 5.0);
+    FKerbsideLimbs::Bend(FVector::ZeroVector, FVector(0.0, 5.0, -29.6), FVector(0.0, 0.0, -59.0), FVector(200.0, 0.0, 0.0), FVector::RightVector, B, C);
+    TestTrue(TEXT("Too far: as far as it goes"), C.X > 58.0 && C.X < 60.5);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideBikeTest, "Kerbside.Bicycle", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FKerbsideBikeTest::RunTest(const FString&)
+{
+    float V = 0.f;
+    for (int32 I = 0; I < 60 * 10; ++I) V = UKerbsideBike::NextSpeed(V, 1.f, 0.f, UKerbsideBike::RoadCm, 1.f / 60.f);
+    TestTrue(TEXT("Pedalled, as fast as it goes and no faster"), FMath::IsNearlyEqual(V, UKerbsideBike::RoadCm, 1.f));
+    float S = 0.f; for (S = 0.f; V > 0.f && S < 5.f; S += 1.f / 60.f) V = UKerbsideBike::NextSpeed(V, 0.f, 1.f, UKerbsideBike::RoadCm, 1.f / 60.f);
+    TestTrue(TEXT("Braked, stood within three seconds"), S < 3.f);
+    TestTrue(TEXT("It does not turn on the spot"), UKerbsideBike::TurnRate(0.f) == 0.f);
+    TestTrue(TEXT("and turns wider the faster it goes"), UKerbsideBike::TurnRate(700.f) < UKerbsideBike::TurnRate(200.f));
+    const FVector R = UKerbsideBike::PedalAt(true, 0.f), L = UKerbsideBike::PedalAt(false, 0.f), Next = UKerbsideBike::PedalAt(true, .3f);
+    TestTrue(TEXT("Its pedals are opposite each other"), FMath::IsNearlyEqual((R.X + L.X) * .5, -18.2, .1) && R.Y > 0.0 && L.Y < 0.0);
+    TestTrue(TEXT("and the front one goes down"), R.X > L.X && Next.Z < R.Z);
+    return true;
+}
+
+namespace KerbsideTestBody
+{
+#include "KerbsideTestBodies.inl"
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideRiderTest, "Kerbside.Rider", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FKerbsideRiderTest::RunTest(const FString&)
+{
+    // Five bodies on the bicycle, once round with the crank: palms on the grips, the balls of the feet on the pedals.
+    using M = FKerbsideMoves; using namespace KerbsideTestBody;
+    FKerbsideMoves Book; Book.Ankle = TestAnkle;
+    for (const FTestBody& B : TestBodies)
+    {
+        FKerbsideWear Wear; Wear.Leg = B.Leg; Wear.Ankle = B.Ankle;
+        for (int32 J = 0; J < 22; ++J) Wear.Offsets[J] = FVector(B.Offsets[J][0], B.Offsets[J][1], B.Offsets[J][2]);
+        FKerbsideTurns Seat; Seat.Hips = FVector(TestSeat[0], TestSeat[1], TestSeat[2]);
+        for (int32 J = 0; J < 22; ++J) Seat.Q[J] = FQuat(TestSeatTurns[J][0], TestSeatTurns[J][1], TestSeatTurns[J][2], TestSeatTurns[J][3]).GetNormalized();
+        FVector At[22]; Wear.Places(Book, Seat, At);
+        const FVector Hip = At[M::Hips];
+        double Palm = 0.0, Sole = 0.0, Street = 0.0, Jump = 0.0; float Bow = 0.f; FVector Was[22];
+        for (int32 I = 0; I <= 73; ++I)
+        {
+            const bool bStood = I == 73; const float Turned = I * UE_TWO_PI / 72.f, Stood = bStood ? 1.f : 0.f;
+            const FVector Over = UKerbsideBike::HipsOver(Stood);
+            // (Ahead, right, up of the bicycle in cm: left, up, ahead of the body in m, its hips where they sit.)
+            const auto ToBody = [&](const FVector& P) { const FVector D = (P - Over) / 100.0; return Hip + FVector(-D.Y, D.Z, D.X); };
+            TArray<FKerbsideTouch, TInlineAllocator<4>> Holds; UKerbsideBike::HoldsOf(Wear, Turned, Stood, 1.f, ToBody, Holds);
+            FKerbsideTurns Pose = Seat; Bow = Wear.Hold(Book, Pose, Holds); Wear.Places(Book, Pose, At);
+            for (int32 H = 0; H < 4; ++H)
+            {
+                const FKerbsideTouch& T = Holds[H];
+                const bool bHand = T.Limb == M::LeftHand || T.Limb == M::RightHand, bRight = T.Limb == M::RightHand || T.Limb == M::RightFoot;
+                const FVector Tip = At[T.Limb] + Pose.Q[T.Limb].RotateVector(T.Tip);
+                // (Measured to the drawn thing itself, not to what was asked for.)
+                const double Off = FVector::Dist(Tip, ToBody(bHand ? FVector(24.3, bRight ? 33.5 : -33.5, 101.2 + 1.7) : UKerbsideBike::PedalAt(bRight, Turned) + FVector(0.0, 0.0, .9))) * 100.0;
+                if (bHand) Palm = FMath::Max(Palm, Off); else if (!bStood) Sole = FMath::Max(Sole, Off); else if (bRight) Sole = FMath::Max(Sole, Off); else Street = FMath::Abs(ToBody(FVector::ZeroVector).Y - Tip.Y) * 100.0;
+            }
+            if (I > 0 && !bStood) for (int32 J = 0; J < 22; ++J) Jump = FMath::Max(Jump, FVector::Dist(At[J], Was[J]) * 100.0);
+            for (int32 J = 0; J < 22; ++J) Was[J] = At[J];
+        }
+        AddInfo(FString::Printf(TEXT("%s: palm %.1f cm, foot %.1f cm, the foot on the street %.1f cm, bowed %.0f degrees, %.1f cm at most from one picture to the next"), B.Name, Palm, Sole, Street, FMath::RadiansToDegrees(Bow), Jump));
+        TestTrue(TEXT("palms on the grips"), Palm < 3.0);
+        TestTrue(TEXT("feet on the pedals"), Sole < 4.0);
+        TestTrue(TEXT("a foot on the street where it stands"), Street < 6.0);
+        TestTrue(TEXT("no knee or elbow leaps"), Jump < 6.0);
+    }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideCountTest, "Kerbside.CrimeCount", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FKerbsideCountTest::RunTest(const FString&)
+{
+    // 3, 2, 1, each its own second, and the line sets off as the 1 goes.
+    TestEqual(TEXT("At once"), UKerbsideCrime::CountAt(0.f, 3.f, 3), 3);
+    TestEqual(TEXT("The second second"), UKerbsideCrime::CountAt(1.2f, 3.f, 3), 2);
+    TestEqual(TEXT("The third"), UKerbsideCrime::CountAt(2.9f, 3.f, 3), 1);
+    TestEqual(TEXT("Then none"), UKerbsideCrime::CountAt(3.f, 3.f, 3), 0);
+    TestTrue(TEXT("and the line at its start"), FMath::IsNearlyZero(UKerbsideCrime::LineAt(3.f, 3.f, 2.f)));
+    TestEqual(TEXT("A later try is not counted in"), UKerbsideCrime::CountAt(.2f, 1.1f, 0), 0);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideChoicesTest, "Kerbside.Choices", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 bool FKerbsideChoicesTest::RunTest(const FString&)
 {
@@ -982,10 +1167,14 @@ bool FKerbsideChoicesTest::RunTest(const FString&)
     TestEqual(TEXT("The way out is last"), UKerbsideChoices::Next(Can, 2, 1), 3);
     TestEqual(TEXT("and then the first again"), UKerbsideChoices::Next(Can, 3, 1), 0);
     TestEqual(TEXT("Up from none is the way out"), UKerbsideChoices::Next(Can, INDEX_NONE, -1), 3);
-    // The panel: in the middle, its answers under each other, none over another.
+    // The panel: at the foot, in the middle, its answers under each other, none over another; beside the corner's map where that reaches so far.
     FBox2D Panel;
-    const TArray<FBox2D> At = UKerbsideChoices::Layout(FVector2D(1600.0, 900.0), 600.f, 100.f, { 60.f, 60.f, 50.f }, Panel);
-    TestTrue(TEXT("In the middle"), FMath::IsNearlyEqual(Panel.GetCenter().X, 800.0) && FMath::IsNearlyEqual(Panel.GetCenter().Y, 450.0));
+    const TArray<FBox2D> At = UKerbsideChoices::Layout(FVector2D(1600.0, 900.0), 600.f, 100.f, { 60.f, 60.f, 50.f }, 400.f, 22.f, Panel);
+    TestTrue(TEXT("In the middle, at the foot"), FMath::IsNearlyEqual(Panel.GetCenter().X, 800.0) && FMath::IsNearlyEqual(Panel.Max.Y, 878.0) && FMath::IsNearlyEqual(Panel.GetSize().X, 600.0));
+    FBox2D Moved; UKerbsideChoices::Layout(FVector2D(1600.0, 900.0), 600.f, 100.f, { 60.f }, 700.f, 22.f, Moved);
+    TestTrue(TEXT("Beside a large map"), FMath::IsNearlyEqual(Moved.Min.X, 700.0));
+    UKerbsideChoices::Layout(FVector2D(1600.0, 900.0), 1200.f, 100.f, { 60.f }, 700.f, 22.f, Moved);
+    TestTrue(TEXT("Never off the screen"), Moved.Max.X <= 1600.0);
     TestTrue(TEXT("Its answers in it"), At.Num() == 3 && At[0].Min.Y == Panel.Min.Y + 100.0 && At[1].Min.Y == At[0].Max.Y && At[2].Max.Y == Panel.Max.Y);
     // The dot: the nearer of two in a line, nothing out of reach, somebody from knees to head, a car by its box.
     TArray<FKerbsideTarget> Two;
@@ -1009,6 +1198,20 @@ bool FKerbsideChoicesTest::RunTest(const FString&)
     TestTrue(TEXT("where you looked, on the seat"), FMath::Abs(Seat.X - 40.0) < 8.0 && Seat.Y > -20.0 && Seat.Y < 12.0);
     TestTrue(TEXT("its back behind you"), FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw, -90.f)) < 12.f);
     TestFalse(TEXT("A wall is no bench"), UKerbsideChoices::BenchSeat({ FVector(0.0, 0.0, 110.0), FVector(10.0, 0.0, 110.0) }, FVector2D::ZeroVector, FVector2D(0.0, -100.0), Seat, Yaw));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideSmallTest, "Kerbside.World.Small", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FKerbsideSmallTest::RunTest(const FString&)
+{
+    TestEqual(TEXT("Not asked for: the whole city"), UKerbsideSmall::MetresFrom(TEXT("City -KerbsideTour=a.txt")), 0.f);
+    TestEqual(TEXT("As asked"), UKerbsideSmall::MetresFrom(TEXT("City -KerbsideSmall=80 -KerbsideHour=14.5")), 80.f);
+    TestEqual(TEXT("Never less than the ground under the camera"), UKerbsideSmall::MetresFrom(TEXT("-KerbsideSmall=5")), UKerbsideSmall::LeastMetres);
+    TestEqual(TEXT("A share of the squares' range"), UKerbsideSmall::ShareOf(80.f, 200.f), .4f);
+    TestEqual(TEXT("and never more than all of it"), UKerbsideSmall::ShareOf(900.f, 200.f), 1.f);
+    TestEqual(TEXT("People for a third of the ring"), UKerbsideSmall::PeopleFor(140, 50.f, 150.f), 47);
+    TestEqual(TEXT("A few at least"), UKerbsideSmall::PeopleFor(140, 5.f, 150.f), 12);
+    TestEqual(TEXT("All where the ring is whole"), UKerbsideSmall::PeopleFor(140, 200.f, 150.f), 140);
     return true;
 }
 

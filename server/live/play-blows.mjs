@@ -12,13 +12,14 @@ const PERSON_M = [1.5, 1.8], THING_M = [1.1, 1.6], FRONT = 0.35, LANDS_MS = 260;
 //: The nearest there is to a swing through the air among the sounds (docs/city/sounds.json has none of its own): a soft brush.
 export const MISS = "step_grass";
 
-export async function swing(play) {
+//: ``air``: Unreal has looked, and there is nobody in reach of a blow (play-fight.mjs): only things are.
+export async function swing(play, { air = false } = {}) {
   const P = play, R = P.R, p = P.self(), G = P.crime.glass, busy = P.hold || P.car.active || P.courtroom.active || P.crime.work.busyHands();
   if (busy) return { ok: false, error: "not now" };
   const hand = G.hand(), strength = p?.vitals?.strength ?? 50, sw = swingOf(R, hand, strength), k = hand ? 1 : 0;
   if (!sw.ok) { P.notify(`${sw.reason.split(". ")[0].replace(/\.$/, "")}. Hold Q to throw it.`); P.sounds.hear(MISS, P.at, { db: -10 }); return { ok: false, error: "it does not swing" }; }
   const at = P.at, fx = -Math.sin(at.yaw || 0), fz = -Math.cos(at.yaw || 0); let who = null, bd = PERSON_M[k];
-  for (const q of P.people) { const dx = q.x - at.x, dz = q.z - at.z, d = Math.hypot(dx, dz); if (!q.down && d < bd && (dx * fx + dz * fz) / Math.max(d, 0.01) > FRONT) { who = q; bd = d; } }
+  if (!air) for (const q of P.people) { const dx = q.x - at.x, dz = q.z - at.z, d = Math.hypot(dx, dz); if (!q.down && d < bd && (dx * fx + dz * fz) / Math.max(d, 0.01) > FRONT) { who = q; bd = d; } }
   if (who) return { ...(await P.punch(who.id)), hit: "person" };
   const spec = R.tools.kinds[sw.kind] || R.tools.kinds.fists, [lo, hi] = R.tools.strength_scale, joules = sw.joules ?? spec.energy_j * (lo + (hi - lo) * Math.max(0, Math.min(100, strength)) / 100);
   const lands = () => new Promise((r) => setTimeout(r, P.random === Math.random ? LANDS_MS : 0)), reach = THING_M[k];
@@ -45,5 +46,6 @@ export async function swing(play) {
     if (s.offence) P.police.crime(s.offence, { x: v.x, z: v.z }, { plate: v.plate, alarm: s.offence.alarm, victim: owner ? { id: owner, name } : null, unseenVictim: Boolean(owner) });
     P.notify(`${r?.broke ? "The car's window breaks." : hand ? "You hit the car: a dent." : "You hit the car. It holds."}${s.hurt ? ` That hurt: -${s.hurt} health.` : ""}`); await P.fresh?.(); return { ok: true, hit: "car", broke: Boolean(r?.broke) };
   }
-  return P.punch();
+  if (!air) return P.punch();
+  P.sounds.hear(MISS, at, { db: -4 }); P.bar.did("swing", at); return { ok: true, missed: true };
 }

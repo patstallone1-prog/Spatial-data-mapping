@@ -46,3 +46,10 @@ def test_listed_pieces_are_taken_by_their_whole_names():
     at = {n: far.is_of(f"{far.LABEL} - {n}", "listed", names) for n in ("far_plain_500_0_1", "far_plain_500_0_12", "far_house_500_m3_m2", "far_house_500_m3_m20")}
     assert at == {"far_plain_500_0_1": True, "far_plain_500_0_12": False, "far_house_500_m3_m2": True, "far_house_500_m3_m20": False}
     assert far.is_of(f"{far.LABEL} - far_house_500_0_0", "far_house", None) and far.is_of(f"{far.LABEL} - far_sea", "", None) and not far.is_of("Kerbside bay", "", None)
+
+
+def test_every_listed_piece_has_to_stand_there_and_may_stand_twice():
+    from far_city_setup import LABEL, missing
+    names = {"far_land_8000_m1_m1", "far_plain_500_0_1"}
+    assert missing([f"{LABEL} - far_land_8000_m1_m1"] * 2 + [f"{LABEL} - far_plain_500_0_1", "Kerbside sky"], names) == []
+    assert missing([f"{LABEL} - far_land_8000_m1_m1"] * 2 + [f"{LABEL} - far_plain_500_0_12"], names) == ["far_plain_500_0_1"]

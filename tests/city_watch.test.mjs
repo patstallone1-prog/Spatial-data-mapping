@@ -124,3 +124,9 @@ test("one going on without thinking still sees someone step out", () => {
   for (let t = 0; t < 12; t += dt) { const p = alongRoute(route, 150, DRIVE_LANE); hits += D.step(dt, t, [a], t > 7 ? [{ id: "w", x: p.x, z: p.z }] : []).hits.length; }
   assert.equal(hits, 0); assert.ok(D.stateOf("a").d < 148, String(D.stateOf("a").d));
 });
+
+test("a car's rest that is past its time is let go of, and one that is not is kept", () => {
+  const w = new Watch(); w.setYou(0, 0, 1000, 0);
+  w.setRest("a", "k", { x: 900 }, 10, 900, 1000, 100); w.setRest("b", "k", { x: 900 }, 10, 900, 12000, 100);
+  assert.deepEqual([...w.far.keys()], ["b"]); assert.deepEqual(w.rest("b", "k", 12100), { x: 900 }); assert.equal(w.rest("a", "k", 12100), null);
+});

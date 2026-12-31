@@ -1,4 +1,5 @@
 #include "KerbsideLookAhead.h"
+#include "KerbsideSmall.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsidePlay.h"
 #include "KerbsideWorldActors.h"
@@ -20,6 +21,10 @@ namespace
 {
 const FName RoomsRing(TEXT("Rooms"));   // (streaming_setup.py ROOMS_RING)
 TAutoConsoleVariable<int32> CVarStrip(TEXT("kerbside.LoadStrip"), 1, TEXT("1: further ahead and narrower the longer one goes on (docs/192). 0: as it was, four seconds ahead in a circle on foot, and in a car nothing ahead."));
+//: The streets' paint is drawn into the ground's own texture in pieces of 256 pixels, when the eye first falls on them. The
+//: engine makes two of them a frame in a game (32 in its editor), and a turn of the head asks for a few hundred: lines and
+//: crossings came up seconds late, and every square that was read in had its pieces drawn again, two a frame as well.
+TAutoConsoleVariable<int32> CVarPaintPages(TEXT("kerbside.PaintPages"), 16, TEXT("Pieces of the ground's paint drawn a frame at the most (docs/203). The engine's own: 2."));
 
 #if !UE_BUILD_SHIPPING
 /** For a tour that measures loading at a car's speed: in the nearest parked car, whoever's it is, at a place, facing a way,
@@ -84,6 +89,11 @@ bool UKerbsideLookAhead::ShouldCreateSubsystem(UObject* Outer) const
 void UKerbsideLookAhead::OnWorldBeginPlay(UWorld& World)
 {
     Super::OnWorldBeginPlay(World);
+    if (IConsoleVariable* Pages = IConsoleManager::Get().FindConsoleVariable(TEXT("r.VT.MaxUploadsPerFrame")))
+    {
+        Pages->Set(FMath::Clamp(CVarPaintPages.GetValueOnGameThread(), 1, 64), ECVF_SetByGameSetting);
+        UE_LOG(LogTemp, Display, TEXT("Kerbside paint: %d pieces a frame"), Pages->GetInt());
+    }
     if (UWorldPartitionSubsystem* Partition = World.GetSubsystem<UWorldPartitionSubsystem>()) Partition->RegisterStreamingSourceProvider(this);
 }
 
@@ -194,7 +204,17 @@ void UKerbsideLookAhead::WatchDrive(const FVector& Now, float Dt)
 
 void UKerbsideLookAhead::WatchArrival(bool bJumped, float Dt)
 {
-    if (bJumped) { Arrival = FArrival(); Arrival.Seconds = 0.f; return; }
+    if (bJumped) { Arrival = FArrival(); Arrival.Seconds = 0.f; MapIn = -1.f; return; }
+    // The light's map of shapes was begun with the coarsest version of all that had just come, and does not wait for the finer
+    // ones (r.AOGlobalDistanceField.RecacheClipmapsWithPendingStreaming=0, docs/203): walls stood black. Made anew a few times
+    // while the place comes in, which may take a minute, and once when it is all there; never without end.
+    static constexpr float MapAfter[] = {3.f, 10.f, 30.f};
+    const bool bLast = MapIn >= 0.f && (MapIn -= Dt) < 0.f;
+    const bool bBetween = Arrival.Seconds >= 0.f && Arrival.Maps < static_cast<int32>(UE_ARRAY_COUNT(MapAfter)) && Arrival.Seconds >= MapAfter[Arrival.Maps];
+    if (bBetween) ++Arrival.Maps;
+    if (bLast || bBetween)
+        if (IConsoleVariable* Once = IConsoleManager::Get().FindConsoleVariable(TEXT("r.AOGlobalDistanceFieldForceUpdateOnce")))
+            Once->Set(1, ECVF_SetByCode);   // (the engine puts it back to 0 itself)
     if (Arrival.Seconds < 0.f) return;
     Arrival.Seconds += Dt;
     Arrival.LongestMs = FMath::Max(Arrival.LongestMs, Dt * 1000.f);
@@ -209,6 +229,7 @@ void UKerbsideLookAhead::WatchArrival(bool bJumped, float Dt)
     UE_LOG(LogTemp, Display, TEXT("Kerbside arrival: %s after %.1f s at %.0f %.0f; %d frames over 100 ms, the longest %.0f ms; at most %d reading"),
         bIn ? TEXT("all in") : TEXT("NOT all in"), Arrival.Seconds - Arrival.Settled, At.X, At.Y, Arrival.Over100Ms, Arrival.LongestMs, Arrival.MostReading);
     Arrival.Seconds = -1.f;
+    MapIn = 2.f;
 }
 
 void UKerbsideLookAhead::Tick(float DeltaTime)
@@ -242,7 +263,7 @@ void UKerbsideLookAhead::Tick(float DeltaTime)
 
 bool UKerbsideLookAhead::GetStreamingSources(TArray<FWorldPartitionStreamingSource>& Sources) const
 {
-    if (!bHasPlayer) return false;
+    if (!bHasPlayer || UKerbsideSmall::Metres() > 0.f) return false;   // (a small test: what is round the player and no more)
     auto Add = [&Sources](FName Name, const FVector& Where, float YawDegrees, EStreamingSourcePriority Priority) -> FWorldPartitionStreamingSource&
     {
         FWorldPartitionStreamingSource& Source = Sources.Emplace_GetRef(Name, Where, FRotator(0.f, YawDegrees, 0.f),

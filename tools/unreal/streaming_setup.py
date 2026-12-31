@@ -10,7 +10,9 @@ full and draws one stand-in (HLOD) of the rest, built offline from the same mesh
 * buildings and structures -> HL_KerbsideBuildings, UKerbsideFarBuilder: one small merged shell per
   square in each surface's mean colour (KerbsideFar.cpp), no picture, its panes lit at night;
 * trees    -> HL_KerbsideTrees, Instancing;
-* paint, furniture, fences, rooms and grass have no stand-in: near detail only.
+* paint is always in, the whole city's (576 models, 34 MB): the far ground reads it too, so a street has its
+  lines to the end, and none is ever seen to come in (docs/203);
+* furniture, fences, rooms and grass have no stand-in: near detail only.
 
 There is no level between (the owner, 2026-12-23): what is near enough to see well is there in full.
 A stand-in the map's own settings do not name is dropped at the build and the map's default one takes
@@ -164,7 +166,7 @@ class Streaming:
     def __init__(self):
         self.on = enabled()
         self.layers = ensure_layers() if self.on else {}
-        self.counts = {"ground": 0, "buildings": 0, "trees": 0, "near_only": 0, "always_loaded": 0}
+        self.counts = {"ground": 0, "buildings": 0, "trees": 0, "near_only": 0, "always_loaded": 0, "paint": 0}
 
     def set_up_map(self, world) -> None:
         """The map's own settings, once, as it is made (KerbsideStreaming.cpp)."""
@@ -184,6 +186,9 @@ class Streaming:
             return
         if ring:
             actor.set_editor_property("runtime_grid", ring)
+        if layer == "paint" and not near_only:
+            actor.set_editor_property("is_spatially_loaded", False)
+            self.counts["paint"] += 1
         kind = None if near_only else hlod_kind(archetype_ids, layer)
         # (Said of the near-only ones too: an actor told nothing is given the map's own stand-in.)
         actor.set_editor_property("hlod_layer", self.layers[kind] if kind else None)

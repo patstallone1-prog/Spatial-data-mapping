@@ -39,7 +39,8 @@ const battery = async (c) => { const o = await c.go("strike_person", { npc: { id
 async function heard(c) {
   const real = globalThis.setTimeout, clock = performance.now; let t = clock.call(performance); performance.now = () => t;
   globalThis.setTimeout = (f) => { queueMicrotask(f); return 0; };
-  try { for (let i = 0; i < 4000 && c.P.courtroom.active; i += 1) { t += 1000; c.P.courtroom.skip(); c.P.courtroom.frame(0.1); await new Promise((r) => setImmediate(r)); } } finally { globalThis.setTimeout = real; performance.now = clock; }
+  assert.equal(c.P.courtroom.started, false, "not before you sit"); assert.ok((await c.P.act({ act: "court_sit" })).ok);
+  try { for (let i = 0; i < 6000 && c.P.courtroom.active; i += 1) { t += 1000; c.P.courtroom.skip(); c.P.courtroom.frame(0.1); await new Promise((r) => setImmediate(r)); } } finally { globalThis.setTimeout = real; performance.now = clock; }
   assert.ok(!c.P.courtroom.active, "adjourned"); await c.read();
 }
 
@@ -67,9 +68,9 @@ test("the summons: the way to court is in the message, a lawyer is hired by phon
   assert.ok(had - c.purse().total >= paid.fee, "the fee is paid");
   const [with_] = casesOf(c.P); assert.equal(with_.lawyer.name, paid.name); assert.equal(with_.can.hire, false); assert.match(with_.cost.go, new RegExp(paid.name));
   assert.ok((await c.P.pick(`law|go|${k.id}`)).ok); assert.ok(c.P.courtroom.active); assert.ok(c.P.court, "the building is under you"); await c.read();
-  const trial = [...c.seen.world.trials.values()].find((t) => t.case === k.id); assert.equal(trial.file.defence.name ?? trial.file.defence, paid.name, "your lawyer speaks for you");
+  const trial = () => [...(c.seen.world.trials?.values() || [])].find((t) => t.case === k.id); assert.equal(trial(), undefined, "nothing is opened before you sit");
   assert.equal((await lawAct(c.P, "go", k.id)).ok, false);
-  await heard(c);
+  await heard(c); assert.equal(trial().file.defence.name ?? trial().file.defence, paid.name, "your lawyer speaks for you");
   const done = c.seen.world.cases.get(k.id); assert.ok(done.verdict && !done.verdict.absent && done.closed); assert.equal(c.P.court, null);
   const bill = c.seen.world.billing.bills.get(done.bill), guilty = done.verdict.outcome !== "acquitted";
   assert.equal(c.seen.player.record.some((l) => l.case === k.id), guilty, "on your record only when convicted");

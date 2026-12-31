@@ -11,9 +11,11 @@ In the editor, headless, with KERBSIDE_REFRESH one of:
     looks   the instances named in KERBSIDE_LOOKS (a JSON list), else every one of the old masters'
     flags   the masters marked for instanced meshes (a refresh made before this was in surfaces_setup.py)
     wire    the chain link's looks given its own material (surfaces_setup.py WIRE), known by the pictures its tiles' materials hold
-    wirelook  only that material, made again where its shader has changed (WIRE_HLSL); no fence is touched
+    wirelook  only that material, made again where its shader has changed (WIRE_HLSL), and the fences that wear it off Nanite
+    lifts   the ground of KERBSIDE_LEVEL at the heights ground_setup.py LIFTS_CM has now (what lies under the walks down again)
     sward   the grass's look (docs/grass-strands.mjs GRASS_LOOK, through grass_shape.json) in the material already made,
             the flat lawns (ground_setup.py LAWN_GAIN) and the parks of the city beyond the edge
+    lawns   the flat lawns alone (lawn_gain): a few numbers, no shader made again
     grass   the fields of KERBSIDE_LEVEL, from KERBSIDE_SODS (rekind_sods.py's folder), and its plain walls (``plain``)
 """
 
@@ -172,7 +174,56 @@ def wirelook() -> dict:
     was = lib.get_metadata_tag(lib.load_asset(path), surfaces.WIRE_TAG)
     master = surfaces.wire_master()
     looks = [p for p in lib.list_assets(f"{surfaces.FOLDER}/Looks", recursive=False) if own_wire(p.rsplit("/", 1)[1].split(".")[0])]
-    return {"was": was, "now": lib.get_metadata_tag(master, surfaces.WIRE_TAG), "looks": len(looks)}
+    # (The fences that wear it off Nanite, which draws nothing see-through: docs/202.)
+    plain, known = 0, unreal.AssetRegistryHelpers.get_asset_registry()
+    for a in known.get_assets_by_path("/Game/KerbsideRuntime/Tiles", recursive=True):
+        if "/StaticMeshes/" not in str(a.package_name):
+            continue
+        name = str(a.asset_name)
+        if not surfaces.WIRE_SURFACE.match(name):
+            continue
+        mesh = a.get_asset()
+        worn = [s.material_interface.get_base_material().get_name() for s in mesh.static_materials if s.material_interface]
+        if surfaces.WIRE not in worn or not mesh.get_editor_property("nanite_settings").get_editor_property("enabled"):
+            continue
+        if not unreal.KerbsideWorldLibrary.configure_surface_nanite(mesh, False, 0, False, False) or not lib.save_loaded_asset(mesh, only_if_is_dirty=False):
+            raise RuntimeError(f"{a.package_name} was not taken off Nanite")
+        plain += 1
+    return {"was": was, "now": lib.get_metadata_tag(master, surfaces.WIRE_TAG), "looks": len(looks), "taken_off_nanite": plain}
+
+
+def lifts() -> dict:
+    """Every piece of the ground of KERBSIDE_LEVEL as high as LIFTS_CM says, where it stands at another of its heights."""
+    import ground_setup
+    level = os.environ["KERBSIDE_LEVEL"]
+    levels, actors = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem), unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    if not levels.load_level(level):
+        raise RuntimeError(f"{level} did not open")
+    lib = unreal.WorldPartitionBlueprintLibrary
+    known = lib.get_actor_descs()
+    ground = re.compile(r"^(walk|walk_underlay|walk_fill_underlay|tactile_warning|tree_pit|tree_pit_soil|parking_lot|parking_bays|parking_wheel_stop)$")
+    mine = [d for d in (known[1] if isinstance(known, tuple) else known)
+            if ground.match(re.sub(r"[_:]geometry$", "", ground_setup.surface_of_label(str(d.get_editor_property("label"))).split("|")[0]))]
+    lib.load_actors([d.get_editor_property("guid") for d in mine])
+    moved, seen = {}, 0
+    for actor in actors.get_all_level_actors():
+        surface = ground_setup.surface_of_label(str(actor.get_actor_label()))
+        if not ground.match(re.sub(r"[_:]geometry$", "", surface.split("|")[0])):
+            continue
+        seen += 1
+        at, up = actor.get_actor_location(), ground_setup.lift_of(surface)
+        if abs(at.z - up) < 0.01:
+            continue
+        if not 0 <= at.z <= 3:
+            raise RuntimeError(f"{actor.get_actor_label()} stands at {at.z}: not a height of this list's")
+        actor.modify()
+        actor.set_actor_location(unreal.Vector(at.x, at.y, up), False, False)
+        moved[surface] = moved.get(surface, 0) + 1
+    if seen < len(mine):
+        raise RuntimeError(f"{seen} of {len(mine)} pieces of the ground were loaded")
+    if moved and not unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True):
+        raise RuntimeError("the map was not saved")
+    return {"ground": seen, "moved": moved}
 
 
 def own_wire(name: str) -> bool:
@@ -199,9 +250,24 @@ def flags() -> dict:
     return {p.rsplit("/", 1)[1]: material_flags.mark(unreal.EditorAssetLibrary.load_asset(p), material_flags.usages_for(p)) for p in paths}
 
 
+def lawns() -> int:
+    """The flat lawns, under and beyond the strands, given the strands' own green (ground_setup.py lawn_gain)."""
+    import ground_setup
+    mel, lib, n = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary, 0
+    for path in lib.list_assets(f"{ground_setup.FOLDER}/Pictured", recursive=False):
+        name = path.rsplit("/", 1)[1].split(".")[0]
+        if not name.endswith("_lawn") or "kx_" not in name:
+            continue
+        mi = lib.load_asset(path)
+        mel.set_material_instance_vector_parameter_value(mi, "Gain", unreal.LinearColor(*ground_setup.lawn_gain(name), 1))
+        mel.update_material_instance(mi)
+        lib.save_loaded_asset(mi, only_if_is_dirty=False)
+        n += 1
+    return n
+
+
 def sward() -> dict:
     import grass_setup
-    import ground_setup
     mel, lib, done = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary, {"nodes": 0, "lawns": 0}
     mat = lib.load_asset(f"{grass_setup.FOLDER}/{grass_setup.MATERIAL}")
     colour = mel.get_material_property_input_node(mat, unreal.MaterialProperty.MP_BASE_COLOR)
@@ -215,15 +281,7 @@ def sward() -> dict:
     if done["nodes"]:
         mel.recompile_material(mat)
         lib.save_loaded_asset(mat, only_if_is_dirty=False)
-    for path in lib.list_assets(f"{ground_setup.FOLDER}/Pictured", recursive=False):
-        name = path.rsplit("/", 1)[1].split(".")[0]
-        if not name.endswith("_lawn") or "kx_" not in name:
-            continue
-        mi = lib.load_asset(path)
-        mel.set_material_instance_vector_parameter_value(mi, "Gain", unreal.LinearColor(*ground_setup.LAWN_GAIN[ground_setup.painted_before(name)], 1))
-        mel.update_material_instance(mi)
-        lib.save_loaded_asset(mi, only_if_is_dirty=False)
-        done["lawns"] += 1
+    done["lawns"] = lawns()
     import far_city_setup
     far_city_setup.ensure_material("far_plain", None)
     return done
@@ -308,4 +366,4 @@ def grass() -> dict:
 
 if __name__ == "__main__" and unreal is not None:
     what = os.environ["KERBSIDE_REFRESH"]
-    unreal.log_warning(f"KERBSIDE REFRESHED {what} {json.dumps({'looks': looks, 'grass': grass, 'flags': flags, 'sward': sward, 'wire': wire, 'wirelook': wirelook}[what]())}")
+    unreal.log_warning(f"KERBSIDE REFRESHED {what} {json.dumps({'looks': looks, 'grass': grass, 'flags': flags, 'sward': sward, 'lawns': lawns, 'wire': wire, 'wirelook': wirelook, 'lifts': lifts}[what]())}")

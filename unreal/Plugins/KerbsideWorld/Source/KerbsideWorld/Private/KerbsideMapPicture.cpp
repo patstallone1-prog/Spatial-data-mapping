@@ -58,6 +58,28 @@ void KerbsideMapPicture::Fill(const KerbsidePen::FPen& P, const TArray<FCanvasUV
     P.Canvas->DrawItem(Item);
 }
 
+TArray<FVector2D> KerbsideMapPicture::Round(const FVector2D& Centre, double Radius, const FBox2D& Within)
+{
+    TArray<FVector2D> Points;
+    const int32 Many = FMath::Clamp(FMath::RoundToInt32(Radius * .5), 24, 72);
+    for (int32 I = 0; I < Many; ++I) { const double A = I * UE_DOUBLE_TWO_PI / Many; Points.Add(Centre + FVector2D(FMath::Cos(A), FMath::Sin(A)) * Radius); }
+    // One edge after the other: what is past it goes, and a point comes where the line crosses.
+    for (int32 Edge = 0; Edge < 4 && Points.Num(); ++Edge)
+    {
+        const auto In = [&](const FVector2D& P) { return Edge == 0 ? P.X - Within.Min.X : Edge == 1 ? Within.Max.X - P.X : Edge == 2 ? P.Y - Within.Min.Y : Within.Max.Y - P.Y; };
+        const TArray<FVector2D> Was = MoveTemp(Points);
+        Points.Reset();
+        for (int32 I = 0; I < Was.Num(); ++I)
+        {
+            const FVector2D &A = Was[I], &B = Was[(I + 1) % Was.Num()];
+            const double Da = In(A), Db = In(B);
+            if (Da >= 0.0) Points.Add(A);
+            if ((Da >= 0.0) != (Db >= 0.0)) Points.Add(FMath::Lerp(A, B, Da / (Da - Db)));
+        }
+    }
+    return Points;
+}
+
 bool KerbsideMapPicture::Hold(FVector2D& Off, const FVector2D& Half)
 {
     const double Over = FMath::Max(FMath::Abs(Off.X) / FMath::Max(1.0, Half.X), FMath::Abs(Off.Y) / FMath::Max(1.0, Half.Y));

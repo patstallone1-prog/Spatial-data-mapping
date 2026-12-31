@@ -140,6 +140,7 @@ import { createGripPlay } from "./grip-play.mjs";
 import { createDoorWalk } from "./door-walk.mjs";
 import { pocketButton } from "./phone-pocket.mjs";
 import { carsMeet } from "./impact-motion.mjs";
+import { bookedFor } from "./joined-case.mjs";
 //: How long a frame may spend working out ways on foot for the first time (fleet.mjs budgetPlans).
 const PLAN_MS_A_FRAME = 4;
 //: Where each car was last drawn (frameCity), for a car whose route waits on budgetPlans.
@@ -9570,7 +9571,12 @@ diffuseColor.rgb *= kbCloth;`);
   // A hearing of yours at the courthouse: brought there by the link in your summons, the case
   // heard in Department 12, back where you were after (court-session.mjs, courthouse.mjs).
   const courtGlass = (() => { const m = new THREE.MeshStandardMaterial({ color: 0xbcd0dc, transparent: true, opacity: 0.12, roughness: 0.05, metalness: 0, depthWrite: false, side: THREE.DoubleSide }); globalThis.__kerbsideRealGlass?.(m, { paneUv: false }); return m; })();
-  const court = createCourtSession({ THREE, R, ctx, group, send, notify, me, glass: courtGlass, hear: (kind, at) => ears?.hear(kind, at), walkFactor: () => walkFactorNow(), onEnd: () => refresh() });
+  const court = createCourtSession({ THREE, R, ctx, group, send, notify, me, glass: courtGlass, hear: (kind, at) => ears?.hear(kind, at), walkFactor: () => walkFactorNow(), onEnd: () => refresh(),
+    // It starts when you sit in your own chair (docs/201-court.md); what is said is heard, and those it was done to are the city's own.
+    words: () => talkBar?.state?.loading, sitting: () => (seated.on ? { x: seated.x, z: seated.z } : null), getUp: () => { seated.from = null; seated.wasFloor = null; standUp(); },
+    nameOf: (id) => district?.roster?.people.get(id)?.name || null,
+    harmed: (list) => list.flatMap((q) => { const person = district?.roster?.people.get(q.id); return person ? [{ ...q, name: person.name || q.name, person }] : []; }),
+    say: (id, person, line, at) => (talkBar?.ready ? talkBar.tell(id, id === "!you" ? { id: "!you", sex: ctx.avatarSex?.() || null, age: 30 } : person || { id }, line, at, { quiet: true, unwritten: true, db: 72 })?.took ?? null : null) });
   // Basketball on the city's courts, and you in it (hoops/street.mjs, docs/180).
   const hoops = createHoops({ THREE, group, asset: ctx.asset, ctx, avatar: ctx.avatar, camera: () => ctx.camera?.(), groundAt, notify, places: () => district?.places || [], skeleton: (female) => figures.skeletonOf(female), ready: () => Boolean(figures.ready || figures.failed), rain: () => Number(globalThis.kerbsideWeather?.rain) || 0,
     clock: () => { const t = fleetAt(Date.now()), day = new Date(t.gameMs ?? Date.now()).getUTCDay(); return { hour: ((t.gameMinute ?? t.minute) / 60) % 24, day: t.day ?? day, weekend: (t.weekday ?? day) === 0 || (t.weekday ?? day) === 6, date: new Date(t.gameMs ?? Date.now()) }; },
@@ -12124,9 +12130,9 @@ body:has(#city-say .hints) #city-bar .slot:not(.hands) em,body:has(#city-clerk .
     const zone = R.clock?.zone || "America/Los_Angeles";
     const court = booked.court ? new Date(booked.court).toLocaleString("en-US", { timeZone: zone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : null;
     const parts = [el("div", "kick", c ? `${c.days} day${c.days === 1 ? "" : "s"} in custody` : "Booked and released")];
-    const crimes = (booked.fines || []).map((f) => String(f.memo || f.kind || "").replace(/_/g, " ")).filter(Boolean);
+    const crimes = bookedFor(booked.fines);
     parts.push(el("h2", "", "Released from Northern Station"));
-    parts.push(el("p", "sub", crimes.length ? `Booked for ${crimes.join(", ").toLowerCase()}` : "Booked and held until arraignment"));
+    parts.push(el("p", "sub", crimes ? `Booked for ${crimes}` : "Booked and held until arraignment"));
     if (lostText(c) || cashText(c)) parts.push(el("p", "sub", ["Taken from you when you were booked.", lostText(c), cashText(c), KEPT].filter(Boolean).join(" ")));
     if (c?.events?.length) {
       const ol = el("ol");

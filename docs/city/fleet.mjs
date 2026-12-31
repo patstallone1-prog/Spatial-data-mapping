@@ -1170,7 +1170,7 @@ export class City {
       const D = place.door || place.front || place, stall = this.lotStall(vehicle, D, placeId === vehicle.home ? null : win);
       if (stall) {
         const node = s.nearest(stall.x, stall.z, "drive", 160) ?? nodeId;
-        spot = { garage: false, gateway: false, lot: true, stall: stall.id, node, x: stall.x, z: stall.z, yaw: stall.yaw, door: { x: stall.x, z: stall.z }, place: placeId, ...(stall.street && globalThis.__kerbsideStreetStalls1217 !== false ? { street: stall.street } : {}) };
+        spot = { garage: false, gateway: false, lot: true, stall: stall.id, ...(stall.out ? { out: stall.out } : {}), node, x: stall.x, z: stall.z, yaw: stall.yaw, door: { x: stall.x, z: stall.z }, place: placeId, ...(stall.street && globalThis.__kerbsideStreetStalls1217 !== false ? { street: stall.street } : {}) };
         this.spotStats = this.spotStats || { kerb: 0, garage: 0, none: 0, legacy: 0 };
         this.spotStats.lot = (this.spotStats.lot || 0) + 1;
         this.spots.set(key, spot);
@@ -1386,7 +1386,7 @@ export class City {
       // street's other half, nearer as often as not across a narrow island, had cars driven over
       // the island into the stall and out of it: docs/135c.)
       const sf = spot.street ? streetStallFrame(spot) : null;
-      const D = sf ? sf.entry : spot.door || spot, f = this.streets.nearestDriveEdge(D.x, D.z, DRIVE_OUT_M, sf ? [sf.tx, sf.tz] : null);
+      const D = sf ? sf.entry : spot.out || spot.door || spot, f = this.streets.nearestDriveEdge(D.x, D.z, DRIVE_OUT_M, sf ? [sf.tx, sf.tz] : null);
       spot[key] = f ? { x: f.x, z: f.z, t: f.t, a: f.a, b: f.b, ab: f.ab, ba: f.ba } : null;
     }
     const f = spot[key];
@@ -1451,9 +1451,11 @@ export class City {
       outOf = globalThis.__kerbsideFixes1211 === false ? null : this.driveOut(a, b, "out");
       // (Out of a lot's stall: backed out of it first -- the drive on starts where that ends.)
       if (a.lot && Number.isFinite(a.yaw) && globalThis.__kerbsidePullOut !== false) {
-        backOut = backOutPath({ x: a.x, z: a.z, yaw: a.yaw }, outOf || b.door || b);
+        backOut = backOutPath({ x: a.x, z: a.z, yaw: a.yaw }, (a.out && { x: a.out.x + a.out.ox * a.out.in_m, z: a.out.z + a.out.oz * a.out.in_m }) || outOf || b.door || b);
         const end = backOut.at(-1);
         push(end.x, end.z, 3, "service");
+        // (And by the lot's way out, over its dropped kerb: not straight across the walk from the stall -- docs/202.)
+        if (a.out) for (const m of [a.out.in_m, 0.5]) push(a.out.x + a.out.ox * m, a.out.z + a.out.oz * m, 3, "service");
       } else push(a.door?.x ?? a.x, a.door?.z ?? a.z, 3, "service");
       if (outOf) { if (!outOf.atNode) push(outOf.x, outOf.z, outOf.e.half, outOf.e.cls, -1, outOf.e.park ?? null, outOf.e.lanes ?? 2, outOf.oneway, outOf.e.bike ?? null); start = outOf.node; }
     }
@@ -1501,6 +1503,7 @@ export class City {
       push(b.x, b.z, 0, "stall", -1, null, 1);
     } else if (b.garage || b.gateway || !b.edge) {
       if (intoOf && !intoOf.atNode) push(intoOf.x, intoOf.z, intoOf.e.half, intoOf.e.cls, -1, intoOf.e.park ?? null, intoOf.e.lanes ?? 2, intoOf.oneway, intoOf.e.bike ?? null);
+      if (b.out) for (const m of [0.5, b.out.in_m]) push(b.out.x + b.out.ox * m, b.out.z + b.out.oz * m, 3, "service");
       push(b.door?.x ?? b.x, b.door?.z ?? b.z, 3, "service");
     }
     else push(b.cx, b.cz, b.edge.half, b.edge.cls, -1, b.edge.park ?? null);
@@ -2350,6 +2353,13 @@ export class City {
     // visitors' trips are seen (``through``: view.mjs), each trip whole -- its drive, the walk
     // from the kerb and the hour about the shops -- not a car hidden and its driver seen walking
     // out of it. A commuter's one trip a day is always seen.
+    const made = this.R.traffic?.made_by_hour || null, G24 = t.toGame || ((m) => m);
+    //: Whether a trip is made at all at the hour its drives are on the road (their middles). By the clock's hour it is driven at, not
+    //: the one it was drawn for: a driver of fourteen fares a day ran late all day and drove what was left of them through the night.
+    // (One draw a driver and day: they go home one after another in the evening and come out one after another in the morning. Drawn trip
+    // by trip, the one left out was made good by the next of those they were late with.)
+    const late = hash32(p.id, t.day, "goes home") % 1000, isMade = (a, b) => { if (!made || p.commuter) return true; const at = (m) => { const h = (((G24(m) / 60) % 24) + 24) % 24, i = Math.floor(h - 0.5 + 24) % 24, f = (h - 0.5 + 24) % 1; return made[i] * (1 - f) + made[(i + 1) % 24] * f; };
+      return late < Math.min(at(a), at(b)) * 1000; };
     for (const [k, trip] of trips.entries()) {
       const depart = Math.max(trip.at, clock + 5);
       if (depart > F(1430)) break;
@@ -2362,6 +2372,7 @@ export class City {
         // A fare picked up or dropped, a parcel handed over: a few minutes at the kerb.
         const P = this.roster.places.get(trip.visit);
         const d1 = P ? tripMinutes(Math.hypot(P.x - A.x, P.z - A.z), DRIVE_MS) : 0;
+        const Z = node(trip.g2); if (P && !isMade(depart + d1 / 2, depart + d1 + trip.dwell + tripMinutes(Math.hypot(P.x - Z.x, P.z - Z.z), DRIVE_MS) / 2)) continue;
         if (!P || !this.spotOf(v, trip.visit, { day: t.day, t0: depart + d1, t1: depart + d1 + trip.dwell })) continue;
         segs.push({ kind: "go", mode: "drive", t0: depart, t1: depart + d1, from: trip.g1, to: trip.visit, vehicle: v.id, visitor: true });
         const B = node(trip.g2), d2 = tripMinutes(Math.hypot(P.x - B.x, P.z - B.z), DRIVE_MS), back = depart + d1 + trip.dwell;
@@ -2370,6 +2381,7 @@ export class City {
       } else if (trip.visit) {
         const P = this.roster.places.get(trip.visit);
         const d1 = P ? tripMinutes(Math.hypot(P.x - A.x, P.z - A.z), DRIVE_MS) : 0;
+        if (P && !trip.work && !trip.service && !isMade(depart + d1 / 2, depart + d1 + trip.dwell + 1)) continue;
         // Held from pulling in to driving off: the walks there and back are at most a few minutes.
         const spot = P && this.spotOf(v, trip.visit, { day: t.day, t0: depart + d1, t1: depart + d1 + trip.dwell + 2 * tripMinutes(PARKING.max_walk_m, p.pace) + 1 });
         if (!P || !spot) continue;
@@ -2389,7 +2401,7 @@ export class City {
         const g2 = trip.g2 === trip.g1 ? Gout[(Gout.indexOf(trip.g1) + 1) % Gout.length] : trip.g2;
         const B = node(g2);
         const d = tripMinutes(Math.hypot(B.x - A.x, B.z - A.z), DRIVE_MS);
-        if (d < 1) continue;
+        if (d < 1 || !isMade(depart + d / 2, depart + d / 2)) continue;
         segs.push({ kind: "go", mode: "drive", t0: depart, t1: depart + d, from: trip.g1, to: g2, vehicle: v.id, visitor: true });
         clock = depart + d; mark();
       }

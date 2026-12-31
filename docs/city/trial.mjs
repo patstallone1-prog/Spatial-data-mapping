@@ -26,7 +26,7 @@
 // Pure: caseFile (who is in it and what is shown), exhibitSvg, verdictOf. installTrials adds the
 // world's part. Tests: tests/city_trial.test.mjs.
 import { FIRST, LAST, rng } from "./people.mjs";
-import { chargeSeverity } from "./law.mjs";
+import { chargeSeverity, chargesOf, gravityOf, titleOf } from "./joined-case.mjs";
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 const pickOf = (r, list) => list[Math.floor(r() * list.length) % list.length];
@@ -61,7 +61,7 @@ const PLACES = ["a shop on Chestnut Street", "the corner of Lombard and Fillmore
 /**
  * Who is in a case and what each side shows.
  *   spec: { id, charge, cls, memo?, accused, where?, at (game ms), sources (["camera", "patrol officer",
- *           "witness", ...]), priors, defence: {name?, firm?, kind: "lawyer"|"public"|"self", skill 0..1},
+ *           "witness", ...]), charges?: [{charge, memo}] (all of them, the gravest first, where there are several), priors, defence: {name?, firm?, kind: "lawyer"|"public"|"self", skill 0..1},
  *           guilty (true | false | null: by the seed), seed }
  * Returns { judge, prosecutor, defence, accused, charge: {law, did, lesser}, guilty, exhibits:
  *   [{id, side, kind, title, text, data, weight}], script: [{who, name, text, exhibits: [ids]}],
@@ -73,6 +73,9 @@ export function caseFile(R, spec) {
   const has = (k) => sources.some((s) => s.includes(k));
   const guilty = spec.guilty ?? r() < 0.62;
   const place = spec.where || pickOf(r, PLACES), thing = pickOf(r, C.things), did = C.did.replace("{place}", place).replace("{thing}", thing).replace("{memo}", spec.memo || "the offence charged");
+  // Several charges tried together: each read out, and the evidence is of the gravest with a record for the rest.
+  const more = (spec.charges || []).slice(1).map((q) => { const K = chargeOf(q.charge), mine = K.did.replace("{place}", place).replace("{thing}", pickOf(r, K.things)).replace("{memo}", q.memo || "the offence charged"); return { law: K.law, did: mine, memo: q.memo || null }; });
+  const law = [C.law, ...more.map((q) => q.law)].filter((q, i, l) => l.indexOf(q) === i).join("; "), charged = [did, ...more.map((q) => q.did)].filter((q, i, l) => l.indexOf(q) === i).join("; and ");
   const judge = `Judge ${pickOf(r, LAST)}`, prosecutor = nameOf(`${spec.id}:da`), accused = spec.accused;
   const D = spec.defence || { kind: "public", skill: 0.4 }, defName = D.kind === "self" ? accused : D.name || nameOf(`${spec.id}:pd`);
   const when = new Date(spec.at || 0), hh = String(18 + Math.floor(r() * 5)).padStart(2, "0"), mm = String(Math.floor(r() * 60)).padStart(2, "0"), clock = `${hh}:${mm}`;
@@ -110,6 +113,7 @@ export function caseFile(R, spec) {
     ? `A clinic note the same evening: bruising to the cheek, no fracture. It shows someone was struck; it does not say by whom.`
     : `The owner's record: ${thing}, and what it cost to put right. It shows the loss; it does not say who caused it.`,
     { lines: [spec.charge === "battery" ? "Bruising, left cheek" : cap(thing), "Dated the same day", "Says nothing of who"] }, 0.04);
+  if (more.length) add("people", "record", "the police file", `The police file of the investigation: ${more.length + 1} charges, each with when and where it was done. It shows what is charged; it is not proof by itself.`, { lines: [spec.memo, ...more.map((q) => q.memo)].filter(Boolean).slice(0, 6) }, 0.02);
   if ((spec.priors || 0) > 0) add("people", "priors", "prior convictions", `The court's record shows ${spec.priors} earlier conviction${spec.priors === 1 ? "" : "s"}. The judge will tell you it is not evidence that this happened.`, { lines: [`${spec.priors} prior conviction${spec.priors === 1 ? "" : "s"}`, "Not proof of this charge"] }, 0.05);
   // ---- the defence's: more of it, and better put, the better the lawyer; and the truth helps.
   const skill = Math.max(0, Math.min(1, D.skill ?? 0.3)), points = 1 + (skill > 0.45 ? 1 : 0) + (skill > 0.75 ? 1 : 0);
@@ -137,7 +141,7 @@ export function caseFile(R, spec) {
   // ---- what is said
   const ids = (side) => ex.filter((e) => e.side === side).map((e) => e.id);
   const script = [
-    { who: "judge", name: judge, text: `The People against ${accused}. The charge is ${C.law}: that the accused ${did}. Members of the jury, the People must prove it beyond a reasonable doubt. If you are left unsure, your verdict is not guilty.` },
+    { who: "judge", name: judge, text: `The People against ${accused}. ${more.length ? "The charges are" : "The charge is"} ${law}: that the accused ${charged}. Members of the jury, the People must prove it beyond a reasonable doubt. If you are left unsure, your verdict is not guilty.` },
     { who: "people", name: `${prosecutor}, for the People`, text: `On the evening in question, at about ${clock}, the accused ${did}. You will see ${ids("people").length} exhibit${ids("people").length === 1 ? "" : "s"}. Open each one and look at it.`, exhibits: ids("people") },
   ];
   if (rep) script.push({ who: "witness", name: officer, text: ex.find((e) => e.id === rep).data.saw ? `I saw it myself, from the pavement opposite. I wrote it up within the hour.` : `I was called to it. By the time I got there it was over; I took down what people told me.` });
@@ -152,7 +156,7 @@ export function caseFile(R, spec) {
   if (alibi) questions.push({ id: "q-alibi", to: "defence", label: "Ask the defence: how far is the restaurant on the receipt, and how close in time?", answer: `${D.kind === "self" ? accused : defName}: It is ${ex.find((e) => e.id === alibi).data.far}. The receipt is ${ex.find((e) => e.id === alibi).data.off} minute${ex.find((e) => e.id === alibi).data.off === 1 ? "" : "s"} from the time on the charge.`, exhibits: [alibi] });
   if (rep) questions.push({ id: "q-rep", to: "witness", label: `Ask ${officer}: did you see it happen yourself?`, answer: ex.find((e) => e.id === rep).data.saw ? `${officer}: I did. I was looking straight at it.` : `${officer}: No. I came after.`, exhibits: [rep] });
   if (service) questions.push({ id: "q-svc", to: "defence", label: "Ask the defence: what does the camera's service record show?", answer: `${D.kind === "self" ? accused : defName}: Open Exhibit ${service} and read the two lines for yourself.`, exhibits: [service] });
-  return { judge, prosecutor, defence: { name: defName, kind: D.kind, firm: D.firm || null }, accused, charge: { id: spec.charge, law: C.law, did, lesser: C.lesser }, guilty, exhibits: ex, script, questions: questions.slice(0, 4), score, when: when.getTime() };
+  return { judge, prosecutor, defence: { name: defName, kind: D.kind, firm: D.firm || null }, accused, charge: { id: spec.charge, law, did: charged, lesser: C.lesser, ...(more.length ? { title: spec.title || null, count: more.length + 1 } : {}) }, guilty, exhibits: ex, script, questions: questions.slice(0, 4), score, when: when.getTime() };
 }
 
 //: The judge alone, with no jury to sit: by the weight of what was shown (never by chance).
@@ -182,7 +186,7 @@ export function verdictOf(votes, bench) {
 export const SENTENCING = Object.freeze({
   ladder: { 1: ["record", "record", "record", "probation"], 2: ["record", "record", "probation", "jail"], 3: ["record", "probation", "jail", "jail"],
     4: ["probation", "jail", "jail", "jail"], 5: ["jail", "jail", "jail", "jail"], 6: ["jail", "jail", "jail", "jail"] },
-  lesser: { 5: "probation", 6: "jail" }, tried_from_severity: 4, lesser_term_share: 0.5, prior_term_share: 0.5, term_most: 3,
+  lesser: { 5: "probation", 6: "jail" }, tried_from_severity: 4, lesser_term_share: 0.5, other_terms_share: 0.3333, prior_term_share: 0.5, term_most: 3,
 });
 export function sentenceFor(verdict, { cls, priors = 0, severity = 3, rules = null } = {}) {
   const S = rules || SENTENCING, sev = Math.max(1, Math.min(6, Math.round(severity) || 1));
@@ -240,14 +244,18 @@ export function installTrials(CityWorld, CityError, { chargeClass, applyOutcome 
   W.onlineNow = function (p) { return this.now - (p.seen ?? -Infinity) <= (J(this).online_real_minutes ?? 20) * 60_000 * scale(this); };
 
   //: A trial opened: for a player's case (``c``) or one of the city's residents (``npc``: a seed).
+  const specOf = (w, c, id) => {
+      const R = w.R, p = w.players.get(c.pid), L = c.lawyer;
+      return { id, charge: c.charge, cls: c.class, memo: c.memo, title: titleOf(c), ...(chargesOf(c).length > 1 ? { charges: chargesOf(c), memo: chargesOf(c)[0].memo } : {}), accused: p?.name || "the accused", at: c.opened, sources: c.sources || [], priors: p ? w.priorsOf(p) : c.priors || 0,
+        defence: L ? { name: L.name, firm: L.firm, kind: /public/i.test(L.title || "") ? "public" : "lawyer", skill: L.skill } : { kind: "self", skill: R.business.law.self_skill }, guilty: true, seed: `${w.seed}:${c.id}` };
+  };
+  //: The file a case will be tried on, before it is opened: its number is kept for it, so it is the same one then.
+  W.fileOf = function (c) { return caseFile(this.R, specOf(this, c, (c.next_trial ||= this.id("trial")))); };
   W.openTrial = function ({ c = null, seed = null }) {
-    const T = trialsOf(this), R = this.R, id = this.id("trial");
+    const T = trialsOf(this), R = this.R, id = c?.next_trial || this.id("trial");
     let spec;
-    if (c) {
-      const p = this.players.get(c.pid), L = c.lawyer;
-      spec = { id, charge: c.charge, cls: c.class, memo: c.memo, accused: p?.name || "the accused", at: c.opened, sources: c.sources || [], priors: this.priorsOf(p),
-        defence: L ? { name: L.name, firm: L.firm, kind: /public/i.test(L.title || "") ? "public" : "lawyer", skill: L.skill } : { kind: "self", skill: R.business.law.self_skill }, guilty: true, seed: `${this.seed}:${c.id}` };
-    } else {
+    if (c) spec = specOf(this, c, id);
+    else {
       const r = rng("npc-trial", this.seed, seed), charges = J(this).npc_charges || ["theft", "battery", "vandalism", "trespass", "unsafe_driving", "red_light"], charge = pickOf(r, charges);
       spec = { id, charge, cls: chargeClass(R, charge), accused: nameOf(`npc-accused:${seed}`), at: this.now, sources: [], priors: r() < 0.25 ? 1 + Math.floor(r() * 2) : 0,
         defence: r() < 0.5 ? { kind: "public", skill: 0.35 + r() * 0.2 } : { kind: "lawyer", skill: 0.45 + r() * 0.45, firm: `${pickOf(r, LAST)} & ${pickOf(r, LAST)}` }, guilty: null, seed: `${this.seed}:${seed}` };
@@ -319,7 +327,7 @@ export function installTrials(CityWorld, CityError, { chargeClass, applyOutcome 
     const c = t.case ? this.cases.get(t.case) : null, p = t.pid ? this.players.get(t.pid) : null, absent = Boolean(c && !c.present);
     const defence = t.file.exhibits.filter((e) => e.weight < 0).reduce((s, e) => s + e.weight, 0);
     const v = verdictOf(votes, benchRuling(t.file.score, { absent, defence }));
-    const outcome = sentenceFor(v.verdict, { cls: t.class, priors: t.priors, severity: chargeSeverity(this.R, t.charge), rules: this.R.business.law.sentencing }), O = this.R.business.law.outcomes.find((o) => o.id === outcome);
+    const outcome = sentenceFor(v.verdict, { cls: t.class, priors: t.priors, severity: c ? gravityOf(this.R, c) : chargeSeverity(this.R, t.charge), rules: this.R.business.law.sentencing }), O = this.R.business.law.outcomes.find((o) => o.id === outcome);
     if (c) c.lesser = v.verdict === "lesser";
     t.verdict = { ...v, outcome, name: O?.name || outcome, at: this.now };
     const said = `${t.file.judge}: ${v.by === "jury" ? `The jury's verdict is ${v.verdict === "not_guilty" ? "not guilty" : v.verdict === "lesser" ? "guilty of the lesser offence" : "guilty"} (${v.tally.guilty + v.tally.lesser} for guilt, ${v.tally.not_guilty} against), and the court affirms it.` : `No juror having given a verdict, the court rules on the evidence: ${v.verdict === "not_guilty" ? "not guilty" : v.verdict === "lesser" ? "guilty of the lesser offence" : "guilty"}.`} The sentence: ${O?.name || outcome}.`;

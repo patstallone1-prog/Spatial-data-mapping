@@ -7,6 +7,7 @@
 #include "KerbsideArms.h"
 #include "KerbsideDaylight.h"
 #include "KerbsideGlass.h"
+#include "KerbsideMoves.h"
 #include "KerbsideGaitAnim.h"
 #include "KerbsideJson.h"
 #include "KerbsidePlay.h"
@@ -203,6 +204,18 @@ TArray<TPair<FString, FVector>> AKerbsideLiveCity::PeopleNear(const FVector& Fro
     return Out;
 }
 
+AActor* AKerbsideLiveCity::BodyOf(const FString& Person) const
+{
+    const FAgent* A = People.Find(Person);
+    return A && A->bDrawn && NpcPool.IsValidIndex(A->Slot) ? NpcPool[A->Slot].Get() : nullptr;
+}
+
+FString AKerbsideLiveCity::PersonIn(const AActor* Body) const
+{
+    if (Body) for (const TPair<FString, FAgent>& P : People) if (NpcPool.IsValidIndex(P.Value.Slot) && NpcPool[P.Value.Slot] == Body) return P.Key;
+    return FString();
+}
+
 bool AKerbsideLiveCity::PoliceNear(const FVector& From, float WithinCm, FVector& Out) const
 {
     double Near = FMath::Square(static_cast<double>(WithinCm)); bool bFound = false;
@@ -234,6 +247,23 @@ bool AKerbsideLiveCity::NearestVehicle(const FVector& From, float WithinCm, FTak
         Out.bBus = bBus; Out.bTaxi = bTaxi; Out.At = A.Drawn.At; Out.Yaw = A.Drawn.Yaw; Out.Turn = (Offset ? *Offset : 90.f) + ImportYaw;
     }
     return Best != nullptr;
+}
+
+bool AKerbsideLiveCity::NearestBike(const FVector& From, float WithinCm, FTaken& Out, const FString& Only) const
+{
+    double Near = WithinCm; bool bFound = false;
+    for (const TPair<FString, FAgent>& P : Vehicles)
+    {
+        const FAgent& A = P.Value;
+        if (!A.bDrawn || !A.bParked || !(P.Key.StartsWith(TEXT("bike:")) || A.Model == FName(TEXT("bike")) || A.Kind == TEXT("bike") || A.Kind == TEXT("bicycle")) || (!Only.IsEmpty() && P.Key != Only)) continue;
+        const double D = FVector::Dist2D(From, A.Drawn.At);
+        if (D >= Near || FMath::Abs(From.Z - 88.0 - A.Drawn.At.Z) > 200.0) continue;
+        Near = D; bFound = true;
+        const float* Offset = YawOf.Find(A.Model);
+        FillTaken(P.Key, A, Out);
+        Out.At = A.Drawn.At; Out.Yaw = A.Drawn.Yaw; Out.Turn = (Offset ? *Offset : 90.f) + ImportYaw;
+    }
+    return bFound;
 }
 
 void AKerbsideLiveCity::Take(const FString& Id)
@@ -870,7 +900,9 @@ void AKerbsideLiveCity::Apply(const TSharedPtr<FJsonObject>& Root, double Now)
 
     // Those no longer in the snapshot are let go of (their pooled body hidden for the next).
     for (auto It = Vehicles.CreateIterator(); It; ++It) if (!It.Value().bSeen) { FreeCar(It.Value().Slot); It.RemoveCurrent(); }
-    for (auto It = People.CreateIterator(); It; ++It) if (!It.Value().bSeen) { FreeNpc(It.Value().Slot); It.RemoveCurrent(); }
+    // (Not one in the middle of a blow: whoever was about to be shoved was gone in at a door by the city's count, and the hands met nobody.)
+    const UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld());
+    for (auto It = People.CreateIterator(); It; ++It) if (!It.Value().bSeen && !(Moves && Moves->Keeps(It.Key()))) { FreeNpc(It.Value().Slot); It.RemoveCurrent(); }
 }
 
 AKerbsideLiveCity::FSeen AKerbsideLiveCity::Between(const FAgent& Agent, double T)
@@ -972,6 +1004,7 @@ void AKerbsideLiveCity::Draw(double Now)
         A.Drawn = S; A.bDrawn = true;
         CarSlots[A.Slot].Root->SetWorldLocationAndRotation(S.At, Turn);
     }
+    UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld());
     for (TPair<FString, FAgent>& P : People)
     {
         FAgent& A = P.Value;
@@ -979,17 +1012,34 @@ void AKerbsideLiveCity::Draw(double Now)
         AKerbsideLiveNpc* Npc = NpcPool[A.Slot];
         FSeen S = Between(A, T);
         const double Far2 = FVector::DistSquared2D(S.At, Me);
+        // (In a blow, or down from one: they are where it has them, and the city's place for them is theirs again after it.)
+        if (FVector2D LedAt; Moves && Moves->Leads(P.Key, A.Act, A.Lift, LedAt, S.Yaw))
+        {
+            float Z = 0.f;
+            // (It is always by you, whatever height the city has them at.)
+            if (FindGround(GetWorld(), FVector(LedAt, Me.Z - 28.0), 160.f, Z) || FindGround(GetWorld(), FVector(LedAt, S.At.Z + 60.0), 160.f, Z)) S.At.Z = Z;
+            S.At.X = LedAt.X; S.At.Y = LedAt.Y; S.bMoving = false; S.Speed = 0.f;
+            A.Drawn = S; A.bDrawn = true;
+            Npc->SetActorLocationAndRotation(S.At + FVector(0.f, 0.f, Npc->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()), FRotator(0.f, S.Yaw, 0.f));
+            if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(Npc->GetMesh()->GetAnimInstance())) Gait->Mouth = FMath::FInterpTo(Gait->Mouth, A.Mouth, Dt, 24.f);
+            continue;
+        }
         float Speed = S.bMoving ? S.Speed : 0.f, Turning = S.Turn;
         // Near you nobody is put into you or slid aside: they step round, at a pace someone could
         // walk, facing the way they step; the rest of the time they are where the city has them.
-        if (bAfoot && A.bDrawn && Dt > 0.f && FMath::Abs(Me.Z - 88.0 - S.At.Z) < 180.0 && Far2 < SolidCm * SolidCm)
+        // (Two who fight, or one being taken down, are gone round with a step and a half between: they walked through the middle of it.)
+        FVector2D Middle; float Room = 0.f;
+        const bool bFight = Moves && A.bDrawn && Dt > 0.f && Far2 < SolidCm * SolidCm && Moves->RoomFor(P.Key, FVector2D(A.Drawn.At), Middle, Room);
+        if (bFight || (bAfoot && A.bDrawn && Dt > 0.f && FMath::Abs(Me.Z - 88.0 - S.At.Z) < 180.0 && Far2 < SolidCm * SolidCm))
         {
             const FVector2D From(A.Drawn.At), You(Me);
             FVector2D To(S.At);
             const double Lag = (To - From).Size(), Most = FMath::Max(CatchUpLeastCm, S.Speed * CatchUp) * Dt;
             const bool bBehind = Lag > Most + .5;
             if (bBehind) To = From + (To - From) * (Most / Lag);
-            const FVector2D Went = StepRound(From, To, You, ClearCm);
+            FVector2D Went = bFight ? UKerbsideMoves::KeepOff(From, To, Middle, Room, Dt) : StepRound(From, To, You, ClearCm);
+            // (Not into a wall for it: then they stand.)
+            if (bFight && !Went.Equals(To, .01)) { FHitResult Wall; const FVector2D Way = (Went - From).GetSafeNormal() * 30.0; const FVector Chest(From, A.Drawn.At.Z + 100.0); if (GetWorld()->LineTraceSingleByObjectType(Wall, Chest, Chest + FVector(Way, 0.0), FCollisionObjectQueryParams(ECC_WorldStatic))) Went = From; }
             const bool bRound = !Went.Equals(To, .01);
             if (bBehind || bRound)
             {

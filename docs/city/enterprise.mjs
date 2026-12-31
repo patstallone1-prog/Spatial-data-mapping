@@ -19,7 +19,7 @@
 import { LedgerError, cityTime, inHours, itemTax, loanPayment, storesAt, withholding } from "./core.mjs";
 import { analyse, foldDay, noteTx } from "./books.mjs";
 import { FIRST, LAST, hash32 as hash, rng } from "./people.mjs";
-import { chargeSeverity } from "./law.mjs";
+import { billsOf, caseById, chargesOf, gravityOf, joinOld, lineCharges, openBillsOf } from "./joined-case.mjs";
 import { HOURS, everyDay, hoursOfPlace, openAt, realHoursOf, weekSpan } from "./opening-hours.mjs";
 import { sentenceFor, termShare } from "./trial.mjs";
 
@@ -361,6 +361,8 @@ export function installEnterprise(CityWorld, CityError) {
     this.enterpriseInit();
     for (const b of o.biz || []) this.biz.set(b.id, b);
     for (const c of o.cases || []) this.cases.set(c.id, c);
+    // (Cases from before that one investigation opened: one case now. A save that cannot be read so is left as it is.)
+    try { joinOld(this); } catch (e) { console.warn("kerbside: old cases were left apart", e?.message || e); }
     this.trials = new Map((o.trials || []).map((t) => [t.id, t])); this.docket = o.docket || [];
     for (const x of o.openings || []) this.openings.set(x.id, x);
     for (const s of o.storefronts || []) this.storefronts.set(s.place.id, s);
@@ -1088,7 +1090,7 @@ export function installEnterprise(CityWorld, CityError) {
     this.cases.set(c.id, c);
     return c;
   };
-  W.caseOf = function (p, id) { const c = this.cases.get(id); if (!c || c.pid !== p.id || c.closed) fail("not an open case of yours"); return c; };
+  W.caseOf = function (p, id) { const c = caseById(this, id); if (!c || c.pid !== p.id || c.closed) fail("not an open case of yours"); return c; };
   //: The lawyers at a law office, with each one's odds on a case of yours (if given).
   W.cmd_lawyers = function (pid, { place, case: cid = null }) {
     const p = this.player(pid);
@@ -1133,8 +1135,7 @@ export function installEnterprise(CityWorld, CityError) {
     const days = a + Math.floor(r * (b2 - a + 1)) + (L.roles[l.role].prep_days || 0);
     c.lawyer = { id: l.id, name: l.name, firm: l.firm, title: l.title, skill: l.skill, place: slimPlace(place), price };
     c.court = Math.max(c.court || 0, this.courtTime(days, c.id));
-    const bill = this.billing.bills.get(c.bill);
-    if (bill && bill.status === "open") bill.due = Math.max(bill.due, c.court + DAY);   // no late penalty while in court
+    for (const bill of openBillsOf(this, c)) bill.due = Math.max(bill.due, c.court + DAY);   // no late penalty while in court
     this.log("lawyer", { player: pid, case: c.id });
     return { case: c, court: this.courthouse(), price };
   };
@@ -1176,22 +1177,23 @@ export function installEnterprise(CityWorld, CityError) {
     // (Without a trial too, a conviction is sentenced by how grave the charge is: the chance
     // decides guilt, and a guilty result is at least the rung the law sets for it.)
     if (!outcome && c.class === "criminal" && ["plea", "record", "probation"].includes(id)) {
-      const due = sentenceFor("guilty", { cls: c.class, priors: this.priorsOf(p), severity: chargeSeverity(R, c.charge), rules: L.sentencing });
+      const due = sentenceFor("guilty", { cls: c.class, priors: this.priorsOf(p), severity: gravityOf(R, c), rules: L.sentencing });
       const rank = { plea: 0, record: 1, probation: 2, jail: 3 };
       if (rank[due] > rank[id]) id = due;
     }
     const o = L.outcomes.find((x) => x.id === id);
-    const bill = this.billing.bills.get(c.bill);
+    // (One verdict for everything charged: it is carried out on every fine of the case.)
+    const bills = billsOf(this, c), joined = chargesOf(c).length > 1, charges = joined ? { charges: [...new Set(chargesOf(c).map((q) => q.charge))] } : {};
     c.verdict = { outcome: id, name: o.name, absent, at: this.now, by: outcome ? "trial" : "chance" };
-    const line = (outcome, extra = {}) => { (p.record ||= []).push({ charge: c.charge, class: c.class, outcome, at: this.now, case: c.id, ...extra }); };
-    if (id === "dismissed" || id === "acquitted") { if (bill) this.billing.dismiss(bill.id, this.now, o.name.toLowerCase()); }
+    const line = (outcome, extra = {}) => { (p.record ||= []).push({ charge: c.charge, class: c.class, outcome, at: this.now, case: c.id, ...charges, ...extra }); };
+    if (id === "dismissed" || id === "acquitted") { for (const bill of bills) this.billing.dismiss(bill.id, this.now, o.name.toLowerCase()); }
     else if (id === "reduced") {
-      if (bill && bill.status === "open") { bill.owed = Math.max(0, Math.round(bill.amount * o.fine_share) - bill.paid); if (bill.owed === 0) { bill.status = "paid"; bill.settled = this.now; } bill.memo = `${bill.memo} (reduced in court)`; }
+      for (const bill of bills) if (bill.status === "open") { bill.owed = Math.max(0, Math.round(bill.amount * o.fine_share) - bill.paid); if (bill.owed === 0) { bill.status = "paid"; bill.settled = this.now; } bill.memo = `${bill.memo} (reduced in court)`; }
       if (c.class === "criminal") line("reduced");
     } else if (id === "record") line("convicted");
     else if (id === "probation") { line("probation"); p.probation = { until: this.now + o.probation_days * DAY, case: c.id }; }
-    else if (id === "jail") { if (bill) this.billing.dismiss(bill.id, this.now, "time served"); this.jail(p, c); }
-    if (bill && bill.status === "open") bill.due = Math.max(this.now + 7 * DAY, bill.due);
+    else if (id === "jail") { for (const bill of bills) this.billing.dismiss(bill.id, this.now, "time served"); this.jail(p, c); }
+    for (const bill of bills) if (bill.status === "open") bill.due = Math.max(this.now + 7 * DAY, bill.due);
     c.closed = this.now;
     this.log("verdict", { player: p.id, case: c.id, outcome: id });
     return { verdict: c.verdict, case: c, released: id === "jail" ? p.released : null };
@@ -1201,10 +1203,13 @@ export function installEnterprise(CityWorld, CityError) {
   //: inmate" on the record; a long sentence costs the job.
   W.jail = function (p, c) {
     const R = this.R, L = R.business.law;
-    const [a, b] = L.jail_days[c.charge] || L.jail_days.default;
-    const r = rng("jail", this.seed, c.id);
+    const r = rng("jail", this.seed, c.id), drawn = (kind, u) => { const [a, b] = L.jail_days[kind] || L.jail_days.default; return a + Math.floor(u * (b - a + 1)); };
+    // (Several charges, one sentence: the longest term whole and a third of each of the others, as California
+    // adds terms up: Penal Code 1170.1.)
+    const terms = [drawn(c.charge, r()), ...chargesOf(c).filter((q) => q.class === "criminal").slice(1).map((q, i) => drawn(q.charge, rng("jail", this.seed, c.id, i)()))].sort((x, y) => y - x);
+    const term = terms[0] + terms.slice(1).reduce((s, d) => s + d * L.sentencing.other_terms_share, 0);
     // (Longer for each earlier conviction; shorter where the verdict was the lesser offence.)
-    const days = Math.max(1, Math.round((a + Math.floor(r() * (b - a + 1))) * termShare(Math.max(0, this.priorsOf(p)), Boolean(c.lesser), L.sentencing)));
+    const days = Math.max(1, Math.round(term * termShare(Math.max(0, this.priorsOf(p)), Boolean(c.lesser), L.sentencing)));
     const events = [];
     const n = Math.min(days, 2 + Math.floor(days / 3), 8);
     const daysAt = [...new Set(Array.from({ length: n }, () => 1 + Math.floor(r() * days)))].sort((x, y) => x - y);
@@ -1219,7 +1224,7 @@ export function installEnterprise(CityWorld, CityError) {
     // Days of strength fading inside, as outside.
     v.strength = clamp(v.strength - R.vitals.strength.decay_per_day * days * 0.3, R.vitals.strength.minimum, R.vitals.max);
     p.vitals = { ...v, at: this.now };
-    (p.record ||= []).push({ charge: c.charge, class: c.class, outcome: "jail", days, at: this.now, case: c.id });
+    (p.record ||= []).push({ charge: c.charge, class: c.class, outcome: "jail", days, at: this.now, case: c.id, ...(chargesOf(c).length > 1 ? { charges: [...new Set(chargesOf(c).map((q) => q.charge))] } : {}) });
     if (!p.former_inmate) p.record.push({ charge: "former_inmate", class: "criminal", outcome: "released", at: this.now, case: c.id });
     p.former_inmate = true;
     let lostJob = null;
@@ -1248,15 +1253,16 @@ export function installEnterprise(CityWorld, CityError) {
     }
     for (const c of this.cases.values()) {
       if (c.closed) continue;
-      const bill = this.billing.bills.get(c.bill);
+      const bills = billsOf(this, c), done = bills.length > 0 && bills.every((b) => b.status !== "open"), paid = bills.some((b) => b.status === "paid");
       // (A grave charge is not settled by paying its fine: it is tried all the same, on its day.)
-      if (bill && bill.status === "paid" && !c.verdict && c.class === "criminal" && c.court
-          && chargeSeverity(this.R, c.charge) >= (L.sentencing?.tried_from_severity ?? 99)) continue;
-      if (bill && bill.status !== "open" && !c.verdict) {
+      if (done && paid && !c.verdict && c.class === "criminal" && c.court
+          && gravityOf(this.R, c) >= (L.sentencing?.tried_from_severity ?? 99)) continue;
+      if (done && !c.verdict) {
         // Paid (or dismissed at a contest hearing) before it came to court.
         c.closed = this.now;
         const p = this.players.get(c.pid);
-        if (p && bill.status === "paid" && c.class === "criminal") (p.record ||= []).push({ charge: c.charge, class: c.class, outcome: "paid", at: this.now, case: c.id });
+        const own = chargesOf(c).filter((q) => q.class === "criminal" && this.billing.bills.get(q.bill)?.status === "paid").map((q) => q.charge);
+        if (p && own.length) (p.record ||= []).push({ charge: own[0], class: "criminal", outcome: "paid", at: this.now, case: c.id, ...(own.length > 1 ? { charges: [...new Set(own)] } : {}) });
         continue;
       }
       // (Its hearing come, it is tried: trial.mjs trialStep opens the trial and the judge rules.)
@@ -1266,8 +1272,8 @@ export function installEnterprise(CityWorld, CityError) {
   W.recordCheck = function (p, role) {
     const L = this.R.business.law, since = this.now - L.record_years * 365 * DAY;
     if (!L.record_checks.roles.includes(role)) return;
-    const hit = (p.record || []).find((l) => L.record_checks.charges.includes(l.charge) && l.at >= since);
-    if (hit) fail(`the ${this.R.jobs.roles[role].title.toLowerCase()} job checks records: a ${hit.charge} conviction within ${L.record_years} years`);
+    const hit = (p.record || []).find((l) => lineCharges(l).some((q) => L.record_checks.charges.includes(q)) && l.at >= since);
+    if (hit) fail(`the ${this.R.jobs.roles[role].title.toLowerCase()} job checks records: a ${lineCharges(hit).find((q) => L.record_checks.charges.includes(q))} conviction within ${L.record_years} years`);
   };
   //: Expungement at a law office: lines over two years old cleared, for its fee.
   W.cmd_expunge = function (pid, { place }) {

@@ -49,7 +49,7 @@ void FKerbsideTrim::Begin()
     bWrite = FParse::Param(FCommandLine::Get(), TEXT("KerbsideMemory"));
     if (!bWrite) return;
     File = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Logs"), TEXT("KerbsideMemory.csv"));
-    FFileHelper::SaveStringToFile(TEXT("time,seconds,what,before_mb,footprint_mb,metal_mb,blocks_made,block_mb,steps\n"), *File);
+    FFileHelper::SaveStringToFile(TEXT("time,seconds,what,before_mb,footprint_mb,metal_mb,blocks_made,block_mb,frames,over_100_ms,longest_ms,fastest_kmh,steps\n"), *File);
 }
 
 void FKerbsideTrim::Write(const TCHAR* What, float Was, const FString& Did) const
@@ -57,22 +57,34 @@ void FKerbsideTrim::Write(const TCHAR* What, float Was, const FString& Did) cons
     const float Is = FootprintMB();
     UE_LOG(LogTemp, Display, TEXT("Kerbside memory: %s, %.0f -> %.0f MB (graphics %.0f MB)%s"), What, Was, Is, KerbsideMetal::HeldMB(), *Did);
     if (!bWrite) return;
-    FFileHelper::SaveStringToFile(FString::Printf(TEXT("%s,%.0f,%s,%.0f,%.0f,%.0f,%d,%d,%s\n"), *FDateTime::Now().ToString(TEXT("%H:%M:%S")),
-        FApp::GetCurrentTime() - From, What, Was, Is, KerbsideMetal::HeldMB(), KerbsideMetal::BlocksMade(), KerbsideMetal::BlockMB(), *Did),
+    FFileHelper::SaveStringToFile(FString::Printf(TEXT("%s,%.0f,%s,%.0f,%.0f,%.0f,%d,%d,%d,%d,%.0f,%.0f,%s\n"), *FDateTime::Now().ToString(TEXT("%H:%M:%S")),
+        FApp::GetCurrentTime() - From, What, Was, Is, KerbsideMetal::HeldMB(), KerbsideMetal::BlocksMade(), KerbsideMetal::BlockMB(), Frames.Count, Frames.Over100, Frames.LongestMs, Frames.FastestCm * .036f, *Did),
         *File, FFileHelper::EEncodingOptions::AutoDetect, &IFileManager::Get(), FILEWRITE_Append);
 }
 
-void FKerbsideTrim::Tick(UWorld& World, float Seconds, int32 Tiles, int32 Gone)
+void FKerbsideTrim::Tick(UWorld& World, float Seconds, int32 Tiles, int32 Left)
 {
     if (bFirst) { bFirst = false; From = FApp::GetCurrentTime(); }
-    if (bWrite && (SinceLine += Seconds) >= 30.f) { SinceLine = 0.f; Write(TEXT("line"), FootprintMB(), FString()); }
-    if (bOff) return;
     const APlayerController* Player = World.GetFirstPlayerController();
     const APawn* Pawn = Player ? Player->GetPawn() : nullptr;
     const FVector At = Pawn ? Pawn->GetActorLocation() : Last;
-    const bool bFast = Seconds > 0.f && FVector::Dist(At, Last) > Walking * Seconds;
+    const double Gone = FVector::Dist(At, Last);
+    const bool bFast = Seconds > 0.f && Gone > Walking * Seconds;
     Last = At;
-    Now.bGone |= Gone > 0;
+    if (bWrite)
+    {
+        // By the clock: the engine tells no frame longer than .4 s. (A jump across the city is no speed.)
+        const double Clock = FPlatformTime::Seconds();
+        const float Took = FrameAt > 0.0 ? float(Clock - FrameAt) : 0.f;
+        FrameAt = Clock;
+        ++Frames.Count;
+        Frames.Over100 += Took > .1f;
+        Frames.LongestMs = FMath::Max(Frames.LongestMs, Took * 1000.f);
+        if (Took > 0.f && Gone < 2000.0) Frames.FastestCm = FMath::Max(Frames.FastestCm, float(Gone / Took));
+        if ((SinceLine += Took) >= (Frames.FastestCm > 800.f ? 5.f : 30.f)) { SinceLine = 0.f; Write(TEXT("line"), FootprintMB(), FString()); Frames = FFrames(); }
+    }
+    if (bOff) return;
+    Now.bGone |= Left > 0;
     Now.SinceTrim += Seconds;
     Now.Calm = Tiles > 0 || bFast || IsAsyncLoading() ? 0.f : Now.Calm + Seconds;
     Now.bAway = !FApp::HasFocus();
@@ -101,7 +113,8 @@ void FKerbsideTrim::Run()
     {
     case Clear:
         // The engine clears up by itself after squares have gone, in slices. All at once holds the picture: only with nobody looking.
-        if (!Now.bAway || !GEngine) return;
+        // And once only: were the player to go on with the window behind another (a photo run does), every square left would have to be read again on the way back.
+        if (!Now.bAway || Now.bAwayDone || !GEngine) return;
         GEngine->ForceGarbageCollection(true);
         Steps += TEXT(" cleared;");
         Wait = 1.f;     // (done by the engine in the next frame; what was drawn with goes a few after)

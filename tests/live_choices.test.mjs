@@ -1,7 +1,7 @@
 // The one pop-up (server/live/choices.mjs), and what is asked with it: doors, cars, the clerk, seats, the till.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AWAY_M, Choices, ask } from "../server/live/choices.mjs";
+import { AWAY_M, Choices, LOOSE_M, ask } from "../server/live/choices.mjs";
 
 function bare() {
   const play = { at: { x: 0, z: 0 }, notes: [], t: 1000, now: () => play.t, notify: (s) => play.notes.push(s), hold: null, moment: null };
@@ -29,5 +29,8 @@ test("it goes when you walk off, when its time is up, and when somebody has hold
   const P = bare(), up = (more) => ask(P, { title: "Here", options: [{ id: "x", word: "X" }], ...more });
   up({ at: { x: 1, z: 0 } }); P.at.x = 3; P.choices.step(); assert.equal(P.choices.open, true); P.at.x = 1 + AWAY_M + 0.1; P.choices.step(); assert.equal(P.choices.open, false);
   P.at.x = 0; up({ ms: 500 }); P.t += 400; P.choices.step(); assert.equal(P.choices.open, true); P.t += 200; P.choices.step(); assert.equal(P.choices.open, false);
+  // About no place: from where you stood, a little further; in a car that moves it stays.
+  up({}); P.at.x = LOOSE_M - 0.1; P.choices.step(); assert.equal(P.choices.open, true); P.at.x = LOOSE_M + 0.1; P.choices.step(); assert.equal(P.choices.open, false);
+  P.car = { active: true }; up({}); P.at.x = 400; P.choices.step(); assert.equal(P.choices.open, true); P.car = null; P.choices.close();
   up({}); P.hold = "arrest"; P.choices.step(); assert.equal(P.choices.open, false); assert.equal(up({}).ok, false);
 });

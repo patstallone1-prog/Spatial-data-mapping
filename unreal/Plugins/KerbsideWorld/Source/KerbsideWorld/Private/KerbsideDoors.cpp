@@ -380,7 +380,8 @@ void UKerbsideDoorways::Tick(float Dt)
         {
             // (A shop you have let yourself into is a door like any other; shut, it says when it opens.)
             const FString Shut = Door.Kind == FName(TEXT("shop")) ? ShopsShut.FindRef(Door.Building.ToString()) : FString();
-            if (Crime->IsLocked(Door, !Shut.IsEmpty())) Said = Crime->IsBusy() ? FString() : Shut.IsEmpty() ? FString(TEXT("Locked. Enter: ring, break in or leave it")) : FString::Printf(TEXT("Shut: %s. Enter to choose what to do"), *Shut);
+            if (Crime->IsPlayers(Door)) Said = TEXT("Another player lives here. Only while the door is open");
+            else if (Crime->IsLocked(Door, !Shut.IsEmpty())) Said = Crime->IsBusy() ? FString() : Shut.IsEmpty() ? FString(TEXT("Locked. Enter: ring, break in or leave it")) : FString::Printf(TEXT("Shut: %s. Enter to choose what to do"), *Shut);
             else if (AsksFirst(Door)) Said = TEXT("Locked. Enter to ring the bell");
             else if (!Shut.IsEmpty()) Said = LineFor(Door, false, false, false, FString());
         }

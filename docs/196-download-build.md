@@ -35,3 +35,10 @@ The game as its own Mac app, for people without Unreal: `tools/unreal/package_ap
   and Unreal's sky, which has a clock of its own, is told by how much (`shift_s`).
 - Tried as on a stranger's Mac: `sandbox-exec` with our folders, Homebrew and the engine forbidden, and an empty home.
 - Clicks sent to the app in the background land where the real pointer is (Unreal asks `[NSEvent mouseLocation]`): no way to test pages.
+
+## Packed on one Mac with the program of another
+
+`package_app.py --cook-only` packs the city alone, with the built models as plain files (`--cache`) and without Zen, whose service is one
+for all the Unreals of a Mac. `--cooked --built` puts the app together with a program that was compiled elsewhere: nothing is compiled.
+The program comes from the Mac with the older macOS and Xcode, so that the oldest macOS it runs on stays the same (`otool -l`, `minos`);
+before it is signed both Macs' names are taken out of it, and every packed file is searched for them.
