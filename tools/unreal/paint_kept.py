@@ -1,10 +1,10 @@
-"""The streets' paint of a finished city, always loaded (docs/199): in the editor, headless, with
+"""The streets' paint of a finished city, always loaded (docs/203): in the editor, headless, with
 
     KERBSIDE_LEVEL   the map
     KERBSIDE_PAINT   a JSON list of the actors' packages (``python3 tools/unreal/paint_kept.py <the map's actor folder> <out.json>``
                      writes it: opening all forty thousand actors to find six hundred would take the Mac's memory)
 
-An import made since docs/199 does this by itself (streaming_setup.py assign). The ground's material is brought up to
+An import made since docs/203 does this by itself (streaming_setup.py assign). The ground's material is brought up to
 date at the same time, so that the far ground takes the paint. Nothing is moved, drawn or taken out.
 """
 

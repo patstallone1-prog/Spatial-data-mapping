@@ -25,9 +25,12 @@ When: squares have gone since the last one, or the phone is taken out, and for t
 
 | Step | Where | When |
 |---|---|---|
-| Everything unused cleared at once | the engine, next frame | only while another program is in front: it holds the picture |
+| Everything unused cleared at once | the engine, next frame | once after another program came to the front: it holds the picture |
 | The allocator's spare pages (`FMemory::Trim`) | game thread, a frame of its own | each time |
 | The Mac's own malloc: Metal, sound, system libraries (`malloc_zone_pressure_relief`) | beside the game | each time |
+
+Until the afternoon of 30 December it cleared each time squares had gone while another program was in front. A photo run plays on behind other windows, and
+there every square left had to be read again on the way back: 644 files waiting at one stop where 37 had been. Runs before that had `-KerbsideNoTrim`.
 
 Each step is timed. One that takes over 5 ms on the game thread is after that done only while another program is in front.
 
@@ -37,4 +40,4 @@ Left out, because there is next to nothing in them: render targets (985.5 of 985
 
 ## Measuring it in the packed game
 
-`-KerbsideMemory` writes `Saved/Logs/KerbsideMemory.csv`, in Shipping too: a line every half minute and one for each trim, with the footprint before and after (`phys_footprint`), what Metal holds, how many blocks were made and how long each step took. The same route twice, once with `-KerbsideBlocks=0 -KerbsideNoTrim`, gives the difference.
+`-KerbsideMemory` writes `Saved/Logs/KerbsideMemory.csv`, in Shipping too: a line every half minute (in a car every five seconds, each with its frames, those over 100 ms, the longest and the top speed) and one for each trim, with the footprint before and after (`phys_footprint`), what Metal holds, how many blocks were made and how long each step took. The same route twice, once with `-KerbsideBlocks=0 -KerbsideNoTrim`, gives the difference.

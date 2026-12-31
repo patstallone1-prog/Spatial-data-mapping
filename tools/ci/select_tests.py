@@ -58,6 +58,8 @@ def lint_owned(path: str) -> bool:
 RULES = [
     # The people's script and its voices: built from tools/npc-voices into docs/city.
     (["tools/npc-voices/**"], ["tests/npc_script.test.mjs"]),
+    # The captured moves packed for Unreal: takes found, looked at and measured by hand, touching by the test.
+    (["tools/moves/**"], ["tests/test_fight_touch.py"]),
     # The near grass's sheet and the walls' weather and scans, and the sheets that show them.
     (["tools/materials/grass_tufts.py", "docs/textures/grass/**", "docs/grass-sheet.html"], ["tests/test_connector_grass_locomotion.py", "tests/test_unreal_grass.py"]),
     (["tools/materials/wall_weather.py", "docs/textures/walls/**", "docs/building-sandbox.html"], ["tests/wall_relief.test.mjs"]),
@@ -123,7 +125,7 @@ RULES = [
     (["tools/unreal/courts_up.py"], ["tests/test_courts_up.py"]),
     (["tools/unreal/kerbs_as_drawn.py"], ["tests/test_kerbs_as_drawn.py"]),
     # Nets on their bars, car parks' ways out, one pavement (docs/202).
-    (["tools/unreal/ground_mend.mjs", "tools/unreal/check_mended.mjs", "tools/unreal/check_fences.mjs", "tools/unreal/floors_over_line.mjs", "tools/unreal/recut_squares.mjs", "docs/fence-net.mjs"], ["tests/ground_mend.test.mjs", "tests/fence_net.test.mjs"]),
+    (["tools/unreal/ground_mend.mjs", "tools/unreal/check_mended.mjs", "tools/unreal/check_fences.mjs", "tools/unreal/check_layers.mjs", "tools/unreal/floors_over_line.mjs", "tools/unreal/recut_squares.mjs", "docs/fence-net.mjs"], ["tests/ground_mend.test.mjs", "tests/fence_net.test.mjs"]),
     (["docs/fence-net.mjs", "src/smc/renderer/page/module/17-*.js", "src/smc/renderer/page/module/23-*.js"], ["tests/fence_net.test.mjs", "tests/fences_at_doors.test.mjs"]),
     (["src/smc/renderer/page/module/13-*.js", "src/smc/renderer/page/module/19-*.js"], ["tests/lot_mouths.test.mjs"]),
     (["docs/property-fences.mjs", "src/smc/renderer/page/module/17-trees-a-trunk-limbs-and.js"], ["tests/court_gates.test.mjs"]),

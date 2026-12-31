@@ -101,9 +101,10 @@ test("a snapshot: the people and the traffic near the player, the game's clock, 
   assert.ok(snap.vehicles.some((v) => v.moving), "some traffic moves");
   assert.ok(snap.people.some((p) => p.moving), "some people walk");
   assert.equal(city.roster.seed, REGION);
-  // The moving first, then the parked, each nearest first; but a parked car within 40 m of you is never pushed out by traffic.
-  const last = (v) => v.parked && Math.hypot(v.x - P.x, v.z - P.z) > 41, firstParked = snap.vehicles.findIndex(last);
-  if (firstParked >= 0) assert.ok(snap.vehicles.slice(firstParked).every((v) => v.parked));
+  // The nearest first, parked and moving alike; the traffic never has more than half the list while parked ones wait (told.mjs).
+  const far = (v) => Math.hypot(v.x - P.x, v.z - P.z);
+  for (let i = 1; i < snap.vehicles.length; i += 1) assert.ok(far(snap.vehicles[i]) >= far(snap.vehicles[i - 1]) - 0.02, "nearest first");
+  if (snap.vehicles.length === LIMITS.vehicles && city.vehicles.filter((v) => v.parked).length > 70) assert.ok(snap.vehicles.filter((v) => v.parked).length >= 70, "parked cars keep their half");
   assert.equal(paintHex("taxi", 0.3), "#f2c018");
 });
 

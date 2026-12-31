@@ -77,6 +77,8 @@ int32 UKerbsideFramePace::NextStep(int32 Now, float MeanMs, float WantedMs, floa
     return Now;
 }
 
+bool UKerbsideFramePace::FineLight(int32 At) { return Ladder[FMath::Clamp(At, 0, Steps - 1)].Light >= 2; }
+
 bool UKerbsideFramePace::ShouldCreateSubsystem(UObject* Outer) const
 {
     const UWorld* World = Cast<UWorld>(Outer);

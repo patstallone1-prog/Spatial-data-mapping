@@ -65,9 +65,13 @@ export class Watch {
   //: Whether a far car need not be placed anew at ``ms`` (it is kept as it was), and when it must be: half the time the two of you would
   //: need to meet, straight at each other. ``keep_m``: past this nobody is told of it.
   rest(id, key, ms) { const f = this.far.get(id); if (f && f.key === key && ms < f.due && ms >= f.at) { this.count.waits += 1; return f.base; } return null; }
+  //: What is past its time is good for nothing (rest gives null for it) and goes, every so often: each holds the car as it was drawn, its
+  //: route and all, and five thousand of them, left behind on a drive across the city, were 140 MB.
+  tidy(ms) { if (ms - (this.tidied ?? -Infinity) < 2 * this.W.look_ms[1] && ms >= (this.tidied ?? ms)) return; this.tidied = ms; for (const [id, f] of this.far) if (ms >= f.due || ms < f.at) this.far.delete(id); }
   setRest(id, key, base, v, off, ms, keep_m) {
     const W = this.W, you = this.you; if (!you || off <= keep_m) { this.far.delete(id); return; }
     const wait = 500 * (off - keep_m) / (Math.max(v, 4) + Math.hypot(you.vx, you.vz) + 4);
+    this.tidy(ms);
     if (this.far.size > 6000) this.far.clear();
     this.far.set(id, { key, base, at: ms, due: ms + Math.max(W.look_ms[0], Math.min(W.look_ms[1], wait)) });
   }

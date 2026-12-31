@@ -19,7 +19,7 @@ struct FKerbsideMoment
  * after that done only while another program is in front.
  *
  * ``-KerbsideNoTrim`` leaves it all out. ``-KerbsideMemory`` writes what the game holds, before and after each trim and every
- * half minute, to Saved/Logs/KerbsideMemory.csv, in a Shipping build too (which writes no other log).
+ * half minute (every five seconds in a car, with the frames of that time), to Saved/Logs/KerbsideMemory.csv, in a Shipping build too (which writes no other log).
  */
 struct KERBSIDEWORLD_API FKerbsideTrim
 {
@@ -44,7 +44,10 @@ private:
     bool bTooLong[Done] = {};
     bool bOff = false, bWrite = false, bPhoneWas = false, bFirst = true;
     float Wait = 0.f, SinceLine = 0.f, Before = 0.f;
-    double From = 0.0;
+    double From = 0.0, FrameAt = 0.0;
+    /** Since the last line: how smooth it was and how fast one went. */
+    struct FFrames { int32 Count = 0, Over100 = 0; float LongestMs = 0.f, FastestCm = 0.f; };
+    FFrames Frames;
     FVector Last = FVector::ZeroVector;
     const TCHAR* Why = nullptr;
     FString Steps, File;

@@ -1,5 +1,6 @@
 #include "KerbsidePlay.h"
 
+#include "KerbsideMoves.h"
 #include "Camera/CameraComponent.h"
 #include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
@@ -19,7 +20,9 @@
 #include "Interfaces/IHttpResponse.h"
 #include "KerbsideArms.h"
 #include "KerbsideChoices.h"
+#include "KerbsideBike.h"
 #include "KerbsideCornerMap.h"
+#include "KerbsideCourt.h"
 #include "KerbsideCrime.h"
 #include "KerbsideGlass.h"
 #include "KerbsideHoops.h"
@@ -40,7 +43,6 @@ using namespace KerbsideJson;
 namespace
 {
     const TCHAR* SoundFolder = TEXT("/Game/KerbsideRuntime/Sounds");
-    const TCHAR* CourtFolder = TEXT("/Game/KerbsideRuntime/Court");
     //: A steady sound comes in and goes out in this long (s); docs/city/sound-levels.mjs.
     constexpr float FadeInS = .9f, FadeOutS = .7f, GlideS = .2f;
     //: Recorded lines: eight-bit mu-law at this rate (tools/npc-voices/publish.py).
@@ -299,12 +301,14 @@ void AKerbsidePlay::Read(const TSharedPtr<FJsonObject>& Play)
     for (const TSharedPtr<FJsonValue>& V : *Arr(Play, TEXT("sold"))) if (V.IsValid() && V->Type == EJson::String) Sold.Add(V->AsString());
     if (UKerbsideShopFloor* Shop = UKerbsideShopFloor::In(GetWorld())) Shop->Read(Obj(Play, TEXT("shopping")));
     ReadCourt(Obj(Play, TEXT("court")));
+    if (UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld())) Moves->Read(Obj(Play, TEXT("fight")));
     ReadYou(Obj(Play, TEXT("you")));
     ReadSounds(Obj(Play, TEXT("sounds")));
     TellSelf();
     ReadVoices(Play);
     ReadBoxes(Play);
     if (UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>()) Crime->Read(Obj(Play, TEXT("crime")));
+    if (UKerbsideBike* Bikes = GetWorld()->GetSubsystem<UKerbsideBike>()) Bikes->Read(Obj(Play, TEXT("bike")));
     if (UKerbsideGlass* Glass = GetWorld()->GetSubsystem<UKerbsideGlass>()) Glass->Read(Obj(Play, TEXT("crime")));
     if (UKerbsideArms* Arms = GetWorld()->GetSubsystem<UKerbsideArms>()) Arms->Read(Obj(Play, TEXT("crime")));
     if (UKerbsideWork* Work = GetWorld()->GetSubsystem<UKerbsideWork>()) Work->Read(Obj(Play, TEXT("work")));
@@ -642,42 +646,11 @@ void AKerbsidePlay::ReadBoxes(const TSharedPtr<FJsonObject>& Play)
 void AKerbsidePlay::ReadCourt(const TSharedPtr<FJsonObject>& Court)
 {
     if (!Court.IsValid()) { if (AActor* Was = Courthouse.Get()) { Was->Destroy(); Courthouse.Reset(); } return; }
-    if (Courthouse.IsValid()) return;
-    const FString Path = FString::Printf(TEXT("%s/BP_Courthouse.BP_Courthouse_C"), CourtFolder);
-    AActor* Hall = GetWorld()->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity);
+    if (AKerbsideCourthouse* Hall = Cast<AKerbsideCourthouse>(Courthouse.Get())) { Hall->Read(Court); return; }
+    // (Its building, its doors, your chair: KerbsideCourt.cpp.)
+    AKerbsideCourthouse* Hall = GetWorld()->SpawnActor<AKerbsideCourthouse>();
     if (!Hall) return;
-    USceneComponent* Root = NewObject<USceneComponent>(Hall);
-    Hall->SetRootComponent(Root);
-    Root->RegisterComponent();
-    Hall->SetActorLocation(FVector(Num(Court, TEXT("x")), Num(Court, TEXT("y")), Num(Court, TEXT("z"))));
-    // Its parts, imported as one mesh a material (tools/unreal/court_setup.py).
-    for (int32 I = 0; I < 64; ++I)
-    {
-        const FString Name = FString::Printf(TEXT("SM_Court_%02d"), I), Package = FString::Printf(TEXT("%s/%s"), CourtFolder, *Name);
-        if (!FPackageName::DoesPackageExist(Package)) break;
-        UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("%s.%s"), *Package, *Name));
-        if (!Mesh) continue;
-        UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(Hall);
-        Part->SetupAttachment(Root);
-        Part->SetStaticMesh(Mesh);
-        Part->SetRelativeRotation(FRotator(0.f, City ? City->ImportYaw : 0.f, 0.f));
-        Part->SetCollisionProfileName(TEXT("BlockAll"));
-        Part->RegisterComponent();
-    }
-    // Lit as the page lights it: lamps along the hall and over the court (x east, y south, cm).
-    const FVector Lamps[] = { {600, 700, 330}, {600, 1700, 330}, {600, 2500, 330}, {1500, 900, 400}, {1500, 1900, 400}, {2100, 900, 400}, {2100, 1900, 400}, {2600, 1400, 400} };
-    for (const FVector& At : Lamps)
-    {
-        UPointLightComponent* Lamp = NewObject<UPointLightComponent>(Hall);
-        Lamp->SetupAttachment(Root);
-        Lamp->SetRelativeLocation(At);
-        Lamp->SetIntensityUnits(ELightUnits::Lumens);
-        Lamp->SetIntensity(3200.f);
-        Lamp->SetLightColor(FLinearColor(1.f, .93f, .82f));
-        Lamp->SetAttenuationRadius(1400.f);
-        Lamp->SetCastShadows(false);
-        Lamp->RegisterComponent();
-    }
+    Hall->Build(Court, City ? City->ImportYaw : 0.f);
     Courthouse = Hall;
 }
 
@@ -687,7 +660,8 @@ bool AKerbsidePlay::Use(float WithinCm)
 {
     const double Now = GetWorld()->GetRealTimeSeconds();
     if (Now - UsedAt < .3) return true;   // (one press of Enter, read by the car and by the walker)
-    if (bHeld || IsInCourt()) { return true; }
+    if (bHeld) return true;
+    if (AKerbsideCourthouse* Hall = Cast<AKerbsideCourthouse>(Courthouse.Get())) { UsedAt = Now; Hall->Use(); return true; }
     UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>();
     if (Crime && Crime->IsBusy()) return true;
     if (Driving.IsValid())
@@ -818,7 +792,8 @@ void AKerbsidePlay::Keys()
     if (const UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld()); Choices && Choices->IsOpen()) return;
     // A pick, while there is one to make: its number (the words are on the screen).
     static const FKey Numbers[HintsMost] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six };
-    for (int32 I = 0; I < Hints.Num() && I < HintsMost; ++I)
+    const UKerbsideMoves* Shown = UKerbsideMoves::In(GetWorld());
+    for (int32 I = 0; I < Hints.Num() && I < HintsMost && !(Shown && Shown->IsShot()); ++I)
         if (PC->WasInputKeyJustPressed(Numbers[I])) { const FString Id = Hints[I].Id; Pressed(TEXT("pick"), Id); return; }
     if (IsAway() && PC->WasInputKeyJustPressed(EKeys::Enter)) { Use(0.f); return; }
     // T: the phone out, to its home screen, and away (the app's T).
@@ -835,7 +810,10 @@ void AKerbsidePlay::Keys()
         const double Now = GetWorld()->GetTimeSeconds();
         const UKerbsideGlass* Glass = GetWorld()->GetSubsystem<UKerbsideGlass>();
         const UKerbsideWork* Work = GetWorld()->GetSubsystem<UKerbsideWork>();
-        if (Now - StruckAt < .45 || (Glass && Glass->IsClimbing()) || (Work && Work->IsBusy())) return;
+        if ((Glass && Glass->IsClimbing()) || (Work && Work->IsBusy()) || Who->IsSat() || Who->IsCarried()) return;
+        // A captured blow, and whoever it is thrown at in the same moment (KerbsideMoves.h); a body without them has the old one.
+        if (UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld()); Moves && Moves->Strike(Who, Glass && !Glass->InHand().IsEmpty())) return;
+        if (Now - StruckAt < .45) return;
         StruckAt = Now;
         Who->PlayAct(Glass && !Glass->InHand().IsEmpty() ? TEXT("SwingHeld") : TEXT("PunchCross"));
         Act(TEXT("punch"));
@@ -975,7 +953,7 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
         if (Age > 6.f) continue;
         Y += Boxed(N.Value.Text, Y, 1.05f, FLinearColor(1.f, 1.f, 1.f, FMath::Clamp(6.f - Age, 0.f, 1.f)), .5f);
     }
-    if (!bPhone && MomentKind.IsEmpty()) { DrawMail(Canvas); if (Riding.IsEmpty()) DrawWay(Hud, Canvas); }   // (in a car too: there you go by it)
+    if (!bPhone && MomentKind.IsEmpty()) { DrawMail(Canvas); if (Riding.IsEmpty()) DrawWay(Hud, Canvas); DrawCourt(Hud, Canvas); }   // (in a car too: there you go by it)
     const bool bCard = !MomentKind.IsEmpty();
     if (bCard)
     {
@@ -985,16 +963,16 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
         // An arrest goes on into the dark, stays so while you are put back, and comes up under the next card: nobody is seen getting up through anybody.
         const float For = static_cast<float>(Now - MomentAt), Dark = bFatal || MomentKind != TEXT("arrested") ? 0.f : MomentLines.Num() ? 1.f - FMath::Clamp((For - 1.2f) / .8f, 0.f, 1.f) : FMath::Clamp((For - .4f) / .8f, 0.f, 1.f);
         const float Under = bFatal || !MomentLines.Num() || MomentKind != TEXT("arrested") ? In : 1.f;
-        Hud->DrawRect(FMath::Lerp(FLinearColor(bFatal ? .3f : .01f, bFatal ? 0.f : .04f, bFatal ? .01f : .28f, .62f * Under), FLinearColor(0.f, .003f, .02f, 1.f), Dark), 0.f, 0.f, W, H);
+        Hud->DrawRect(FMath::Lerp(FLinearColor(bFatal ? .3f : .01f, bFatal ? 0.f : .04f, bFatal ? .01f : .28f, (MomentLines.Num() ? .26f : .62f) * Under), FLinearColor(0.f, .003f, .02f, 1.f), Dark), 0.f, 0.f, W, H);
         const float Big = MomentLines.Num() ? 1.7f : 4.f;
         float At = MomentLines.Num() ? H * .3f : H * .42f;
-        for (const FString& Line : Wrapped(MomentTitle, Big, W * .8f)) At += Boxed(Line, At, Big, FLinearColor(1.f, 1.f, 1.f, In), 0.f);
-        for (const FString& Text : MomentLines) for (const FString& Line : Wrapped(Text, 1.15f, W * .7f)) At += Boxed(Line, At + 8.f, 1.15f, FLinearColor(.93f, .93f, .93f, In), .25f);
+        for (const FString& Line : Wrapped(MomentTitle, Big, W * .8f)) At += Boxed(Line, At, Big, FLinearColor(1.f, 1.f, 1.f, In), MomentLines.Num() ? .6f : 0.f);
+        for (const FString& Text : MomentLines) for (const FString& Line : Wrapped(Text, 1.15f, W * .7f)) At += Boxed(Line, At + 8.f, 1.15f, FLinearColor(.93f, .93f, .93f, In), .6f);
     }
     // What is being said, and what you can say back: a word each, picked by its number.
     // Or clicked, with the pointer out (Esc). (On the phone they are its own buttons.)
     if (bPhone) return;
-    float Low = H * .86f;
+    float Low = FMath::Min(H * .86f, UKerbsideChoices::Top(GetWorld()) - (Hints.Num() ? 66.f : 12.f));   // (over a pop-up, while one is up, with the line under them)
     if (Hints.Num())
     {
         // (As many beside each other as there is room for beside the map; the rest in rows over them.)
@@ -1023,7 +1001,10 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
         {
             const FString How = TEXT("Press the number, or Esc for the mouse");
             float HowW = 0.f, HowH = 0.f; Hud->GetTextSize(How, HowW, HowH, Font, 1.1f);
-            Hud->DrawText(How, FLinearColor(.85f, .87f, .9f, .9f), FootX(GetWorld(), W, HowW, Foot + 2.f * High + 14.f), Foot + High + 14.f, Font, 1.1f);
+            // (On a plate of its own: over white paint half of it could not be read.)
+            const float HowX = FootX(GetWorld(), W, HowW + 20.f, Foot + High + HowH + 24.f);
+            Hud->DrawRect(FLinearColor(.02f, .05f, .1f, .72f), HowX, Foot + High + 15.f, HowW + 20.f, HowH + 6.f);
+            Hud->DrawText(How, FLinearColor(.85f, .87f, .9f, 1.f), HowX + 10.f, Foot + High + 18.f, Font, 1.1f);
         }
         Low = Foot - (Rows.Num() - 1) * (High + 26.f) - High - 34.f;
     }

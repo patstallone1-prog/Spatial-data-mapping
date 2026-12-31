@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { loadCity } from "../server/city/http.mjs";
 import { loadDistrict } from "../server/live/district.mjs";
+import { HOMES_WITH_VALUABLES, shutHomes } from "../server/live/home.mjs";
 import { LiveEconomy } from "../server/live/economy.mjs";
 import { LivePlay } from "../server/live/play.mjs";
 import { asksInUnreal } from "../server/live/serve.mjs";
@@ -32,15 +33,28 @@ async function city() {
     every: async () => { const all = []; for (let i = 0; i < 5; i += 1) { const o = play.choices.snapshot()?.options || []; assert.ok(o.length <= 3, o.map((q) => q.word).join()); all.push(...o.filter((q) => q.id !== "other")); if (!o.some((q) => q.id === "other")) break; await play.act({ act: "choose", id: "other" }); } return all; }, words: () => play.choices.snapshot()?.options.map((o) => o.word) };
 }
 
-test("Enter at somebody's home: ring, break in or leave it; nothing is tried until you say so", async () => {
+test("a home with valuables: ring, break in or leave it; nothing is tried until you say so", async () => {
   const c = await city(), pl = [...c.live.roster.places.values()].find((q) => q.door && !q.shops?.length && [...c.live.roster.people.values()].some((p) => String(p.home) === String(q.id) && p.age > 20));
-  const d = { act: "ask_door", id: "7.1", building: String(pl.id), kind: "home", state: "opens", x: pl.door.x, z: pl.door.z }; c.to(pl.door.x, pl.door.z);
-  assert.ok((await c.play.act(d)).ok); assert.deepEqual(c.words(), ["Ring the bell", "Break in"]); assert.equal(c.asked().leave, "Leave it"); assert.equal(c.play.crime.bar, null);
+  const d = { act: "ask_door", id: "7.1", building: String(pl.id), kind: "home", state: "opens", x: pl.door.x, z: pl.door.z }; c.to(pl.door.x, pl.door.z); c.play.crime.valuables = new Map([[String(pl.id), "good"]]); c.play.crime.shutAt = undefined;
+  assert.ok((await c.play.act(d)).ok); assert.deepEqual(c.words(), ["Ring the bell", "Break in"]); assert.equal(c.play.crime.snapshot().shut[String(pl.id)], "break_in"); assert.equal(c.asked().leave, "Leave it"); assert.equal(c.play.crime.bar, null);
   await c.play.act({ act: "choose", id: "leave", n: c.asked().n }); assert.equal(c.play.crime.bar, null, "left alone");
   await c.play.act(d); await c.play.act({ act: "choose", id: "bell" }); await c.step(30);
   const at = c.asked(); assert.ok(at, "an answer, or nobody"); assert.ok(at.id === "answered" ? /opens the door/.test(at.title) : c.notes.includes("Nobody comes to the door."), JSON.stringify(at));
   await c.play.act({ act: "choose", id: "leave" }); await c.play.act(d); assert.match(c.asked().lines.join(" "), /at home|Nobody came/, "and it is remembered");
   await c.play.act({ act: "choose", id: "break" }); assert.ok(c.play.crime.bar, "the lock's own bar");
+});
+test("any other home just opens; none has valuables yet; another real player's cannot be gone into at all", async () => {
+  const c = await city(), P = c.play, pl = [...c.live.roster.places.values()].find((q) => q.door && !q.shops?.length), d = { act: "ask_door", id: "7.1", building: String(pl.id), kind: "home", state: "opens", x: pl.door.x, z: pl.door.z }; c.to(pl.door.x, pl.door.z);
+  assert.equal(HOMES_WITH_VALUABLES.size, 0); assert.deepEqual(P.crime.snapshot().shut, {});
+  assert.ok((await P.act(d)).ok); assert.equal(c.asked(), null); assert.equal(P.crime.open.id, "7.1"); assert.equal(P.crime.bar, null);
+  P.crime.open = null; assert.ok((await P.act({ act: "break_in", kind: "door", id: "door:9:1:1", building: "9", x: pl.door.x, z: pl.door.z })).open, "nor is there a lock to break");
+  // One with no rooms behind its door: a bell, and nothing to break into.
+  await P.act({ ...d, id: "7.2", state: "no_rooms" }); assert.deepEqual(c.words(), ["Ring the bell"]); P.choices.close();
+  // Another player lives there.
+  c.rec.world.players.set("other", { id: "other", home: { building: String(pl.id) } }); c.at.ms += 2000; assert.deepEqual(P.crime.snapshot().shut, { [String(pl.id)]: "player" }); P.crime.open = null;
+  assert.equal((await P.act({ ...d, id: "7.3" })).ok, false); assert.equal(P.crime.open, null); assert.equal(c.asked(), null); assert.match(c.notes.at(-1), /Another player lives here/);
+  assert.equal((await P.act({ act: "break_in", kind: "door", id: "door:7:3:3", building: String(pl.id), x: pl.door.x, z: pl.door.z })).ok, false); assert.equal(P.crime.bar, null);
+  assert.deepEqual(shutHomes({ world: c.rec.world, me: { ...P.self(), home: { building: String(pl.id) } } }), {}, "a building you share with them is yours as well");
 });
 test("a door with no way in says so; a shut shop has no bell; your own home and an open lock just open", async () => {
   const c = await city(), pl = [...c.live.roster.places.values()].find((q) => q.door && q.shops?.length); c.to(pl.door.x, pl.door.z);
@@ -75,6 +89,16 @@ test("somebody in the street: you choose what to say, and it is said", async () 
   assert.equal(c.asked()?.id, "person", JSON.stringify([c.notes, P.bar.talkingTo])); assert.match(c.asked().title, /^What do you want to say to /); assert.ok(c.words().length >= 2, `${c.words()}`); assert.equal(P.bar.talkingTo, null, "nothing said yet");
   await P.act({ act: "choose", id: c.asked().options[0].id }); assert.equal(P.bar.talkingTo, e.id);
   c.to(e.x + 900, e.z); assert.equal((await P.act({ act: "ask_person" })).ok, false, "nobody to ask");
+});
+test("one who is walking stops while you choose what to say, and goes on when you leave it", async () => {
+  const c = await city(), P = c.play, walks = (q) => q.person && q.moving && !q.down && !q.extra && !q.indoors && !q.ride && (q.person.age ?? 30) > 18; let e = null;
+  for (let i = 0; i < 60 && !e; i += 1) { await c.step(3); e = P.people.find(walks); if (!e) c.to(c.live.player.x + 15, c.live.player.z); }
+  assert.ok(e, "somebody walks"); const id = e.id, now = () => P.people.find((q) => q.id === id), far = (q, o) => Math.hypot(q.x - o.x, q.z - o.z);
+  c.to(e.x + 1.2, e.z); await P.act({ act: "ask_person", id }); assert.equal(c.asked()?.id, "person", c.notes.join("; "));
+  const at = { x: now().x, z: now().z }; await c.step(60);
+  assert.ok(now(), "still there"); assert.ok(far(now(), at) < .5, `stood still: ${far(now(), at).toFixed(1)} m on`); assert.equal(c.asked()?.id, "person", "and the question with them");
+  await P.act({ act: "choose", id: "leave" }); assert.equal(P.talking, null, "let go"); await P.act({ act: "ask_person", id }); assert.equal(c.asked()?.id, "person");
+  await P.act({ act: "choose", id: c.asked().options[0].id }); assert.equal(P.bar.talkingTo, id, "near enough to be heard");
 });
 test("ask for a job at the counter: the real work there, and you are on the shift", async () => {
   const c = await city(), D = DINER.door, P = c.play; c.to(D.x + D.nx, D.z + D.nz); await P.act({ act: "shop_in", ...DINER }); const k = P.shopping.counters.get(DINER.id); c.to(k.x - D.nx * 1.4, k.z - D.nz * 1.4); await c.step(60);

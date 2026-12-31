@@ -448,13 +448,13 @@ export function createTalkBar(v) {
     //: Someone about to speak as ``role``: when each word of it is said, fetched beforehand (their deeds go by it).
     warm(person, role) { if (!S.ready || !S.voices || !person) return; const voice = voiceOf(person, { part: role === "police" ? "police" : null }); for (const k of new Set(linesOf(role).map((l) => clipFor(l.id, voice)?.pack).filter(Boolean))) packMeta(k); },
     //: Said by anyone, outside a conversation (a robbery's words): {took, beat} s, or null when the script is
-    //: not in. ``quiet``: heard, and written on the screen only when nothing else is.
-    tell(id, person, line, at, { quiet = false, db = 70 } = {}) {
+    //: not in. ``quiet``: heard, and written on the screen only when nothing else is; ``unwritten``: written up elsewhere.
+    tell(id, person, line, at, { quiet = false, db = 70, unwritten = false } = {}) {
       if (!S.ready || !line) return null;
       hush(id);
       const r = utter(id, person, line, at, { db });
       heard(line.id);
-      if (!quiet || !S.line || now >= S.lineUntil) show(id === "!you" ? "You" : person.name?.split(" ")[0], line.text, r.took, id === "!you");
+      if (!unwritten && (!quiet || !S.line || now >= S.lineUntil)) show(id === "!you" ? "You" : person.name?.split(" ")[0], line.text, r.took, id === "!you");
       return r;
     },
     pick: (id) => (S.ringing ? (id === "answer" ? answerCall() : id === "ignore" ? stopRinging() : null) : pick(id)), pickNth,

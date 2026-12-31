@@ -8,7 +8,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { Ground, housesFrom } from "./ground_mend.mjs";
 import { readTile } from "./recut_squares.mjs";
 
-const HOUSES = new URL("../../docs/sf-corridor-3d.json", import.meta.url).pathname, SOLID = /^(road|walk|walk_narrow|kerb|terrain|tile|yard|park|plaza|front_walk|service_yard|neutral_ground|parking_lot|walk_underlay|walk_fill_underlay|median|transit_island|court|inferred:(paving|service|asphalt|grass|stairs))$/;
+const HOUSES = new URL("../../docs/sf-corridor-3d.json", import.meta.url).pathname, SOLID = /^(court|park:play_surface|road|walk|walk_narrow|kerb|terrain|tile|yard|park|plaza|front_walk|service_yard|neutral_ground|parking_lot|walk_underlay|walk_fill_underlay|median|transit_island|court|inferred:(paving|service|asphalt|grass|stairs))$/;
 const [before, after] = process.argv.slice(2), base = (s) => String(s || "").split("|")[0]; let wrong = 0;
 const say = (key, what, bad) => { if (bad) wrong += 1; console.log(`${bad ? "WRONG" : "ok   "} ${key} ${what}`); };
 function look(file) {

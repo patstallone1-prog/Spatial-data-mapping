@@ -20,12 +20,15 @@
 // witness, a camera or an officer bring one to the court. Pure parts: crimeOf, reportOdds,
 // callPlan, callStep, pickUnit, sirenSpeed, pursuitStep, stopOutcome, spectatorsFor.
 // Tests: tests/city_law.test.mjs.
+import { canCome, chargeSeverity, chargedWith, chargesOf, caseById, joinCases, joinable, openBillsOf, owedOn, titleOf } from "./joined-case.mjs";
 import { rng } from "./people.mjs";
+
+export { chargeSeverity };
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-export const LAW_COMMANDS = ["report_crime", "police_stop", "plate_read", "police_lost", "after_crash", "court_session", "court_conclude"];
+export const LAW_COMMANDS = ["report_crime", "police_stop", "plate_read", "police_lost", "after_crash", "pay_case", "court_session", "court_conclude", "court_leave"];
 
 //: A crime's rules (rules.json law.crimes) with its kind, or null.
 export function crimeOf(R, kind) { const c = R.law?.crimes?.[kind]; return c ? { kind, ...c } : null; }
@@ -124,12 +127,6 @@ export function spectatorsFor(R, severity, seed, seats = Infinity) {
   return Math.min(seats, Math.max(0, Math.round(base * (1 - S.spread + 2 * S.spread * u))));
 }
 
-//: How grave a charge is (its crime's severity; a traffic charge 1).
-export function chargeSeverity(R, charge) {
-  for (const c of Object.values(R.law?.crimes || {})) if (c.fine === charge || c.fled === charge) return c.severity;
-  return R.business?.law?.charges?.[charge] === "criminal" ? 3 : 1;
-}
-
 // ---- the world's part --------------------------------------------------------------------------
 export function installLaw(CityWorld, CityError) {
   const W = CityWorld.prototype, fail = (m) => { throw new CityError(m); };
@@ -139,13 +136,16 @@ export function installLaw(CityWorld, CityError) {
 
   //: An offence done: kept (the last 20, a few game hours) until it is caught, or forgotten.
   //: ``data``: {npc: {id, name}, vehicle: {id, plate, owner}, x, z, memo, injury, care_bill, alarm}.
+  //: ``inv``: the police investigation it belongs to. It is the same one for as long as something of it is
+  //: still open (not charged, and not forgotten); an officer's stop ends it.
   W.offence = function (p, crime, data = {}) {
     const c = crimeOf(this.R, crime);
     if (!c) throw new CityError(`no such crime: ${crime}`);
+    if (!p.inv || !openOf(this, p).some((q) => q.inv === p.inv)) p.inv = this.id("inv");
     const o = { id: this.id("off"), crime, severity: c.severity, at: this.now, x: data.x ?? p.x ?? 0, z: data.z ?? p.z ?? 0,
       npc: data.npc ? { id: data.npc.id, name: data.npc.name || null, role: data.npc.role || null } : null,
       vehicle: data.vehicle ? { id: data.vehicle.id || null, plate: data.vehicle.plate || null, owner: data.vehicle.owner || null } : null,
-      memo: data.memo || c.label, care_bill: data.care_bill || 0, alarm: Boolean(data.alarm), reported: null, closed: null };
+      memo: data.memo || c.label, care_bill: data.care_bill || 0, alarm: Boolean(data.alarm), reported: null, closed: null, inv: p.inv };
     (p.offences ||= []).push(o);
     if (p.offences.length > 20) p.offences.shift();
     this.log("offence", { player: p.id, crime, severity: c.severity });
@@ -161,7 +161,7 @@ export function installLaw(CityWorld, CityError) {
   W.hitBefore = function (p) {
     const since = this.now - this.R.business.law.record_years * 365 * DAY, apart = 2 * this.now - this.afterReal(this.R.law.hit_person.go_s * 1000);   // (two people in the one accident are one)
     return (p.offences || []).some((o) => HITS.includes(o.crime) && o.reported && !o.closed && o.at < apart)
-      || [...this.cases.values()].some((c) => c.pid === p.id && HITS.includes(c.charge) && c.opened >= since && !["acquitted", "dismissed"].includes(c.verdict?.outcome));
+      || [...this.cases.values()].some((c) => c.pid === p.id && chargedWith(c, HITS) && c.opened >= since && !["acquitted", "dismissed"].includes(c.verdict?.outcome));
   };
   W.hitPerson = function (p, npc, { speed, injury, dead = false, vehicle = null }) {
     const why = dead || injury.severity >= this.R.law.hit_person.grave_injury ? "hurt" : this.hitBefore(p) ? "again" : null, mph = Math.round(speed * 2.237), who = npc.name || "someone";
@@ -191,14 +191,37 @@ export function installLaw(CityWorld, CityError) {
   //: Charged: its fine (a case: pay, contest, a lawyer), the care of whoever was hurt billed to you.
   W.charge = function (p, o, evidence, { fled = false, payer = null } = {}) {
     const c = crimeOf(this.R, o.crime), kind = fled && c.fled ? c.fled : c.fine;
-    const bill = this.fine(p, kind, `${o.memo[0].toUpperCase()}${o.memo.slice(1)}${o.npc?.name ? ` (${o.npc.name})` : ""}${o.vehicle?.plate ? ` (${o.vehicle.plate})` : ""}`, evidence, `crime:${o.id}`, payer);
+    const bill = this.fine(p, kind, `${o.memo[0].toUpperCase()}${o.memo.slice(1)}${o.npc?.name && !o.memo.includes(o.npc.name) ? ` (${o.npc.name})` : ""}${o.vehicle?.plate ? ` (${o.vehicle.plate})` : ""}`, evidence, `crime:${o.id}`, payer);
     if (o.care_bill > 0) this.billing.issue({ payer: payer || p.account, payee: "business:hospital", kind: "restitution", amount: o.care_bill, memo: `Care for ${o.npc?.name || "the one hurt"}`, at: this.now, due_days: 30, penalties: [Math.round(o.care_bill * 0.1)], key: `crime:${o.id}:care` });
     o.closed = this.now; o.bill = bill.id;
+    // (Who was hurt, for the hearing; and all of one investigation is one case.)
+    const k = this.cases.get(bill.case);
+    if (k && k.bill === bill.id && !k.charges) k.charges = [{ ...chargesOf(k)[0], harmed: o.npc ? { id: o.npc.id, name: o.npc.name } : null }];
+    if (o.inv) this.sameMatter(p, bill, o.inv);
     if (c.summons) summon(this, bill, this.R.business.law.summons_days);
     return bill;
   };
+  //: ``bill``'s case put with what is already charged from the same investigation, if that is still to be heard.
+  W.sameMatter = function (p, bill, inv) {
+    const c = this.cases.get(bill.case); if (!c || !joinable(c)) return c || null;
+    c.inv ||= inv;
+    return joinCases(this, [...this.cases.values()].filter((q) => q.pid === c.pid && q.inv === c.inv));
+  };
+  //: Several offences brought by one officer, or one search, are one matter, whenever each was done.
+  const oneMatter = (list) => { const inv = list.map((o) => o.inv).find(Boolean); if (inv) for (const o of list) o.inv = inv; return inv || null; };
+  //: A case's fines, all of them or as far as your money goes.
+  W.cmd_pay_case = function (pid, { case: cid, bill = null }) {
+    const p = this.player(pid), c = caseById(this, cid || this.billing.bills.get(bill)?.case);
+    if (!c || c.pid !== pid) fail("not your case");
+    const open = openBillsOf(this, c, p.account); if (!open.length) fail("there is nothing to pay on that case");
+    if (this.ledger.balance(p.account) <= 0) fail("nothing to pay it with");
+    let paid = 0;
+    for (const b of open) { if (this.ledger.balance(p.account) <= 0) break; const was = b.owed; this.cmd_pay_bill(pid, { bill: b.id }); paid += was - b.owed; }
+    return { case: c.id, paid, owed: owedOn(this, c, p.account), balance: this.ledger.balance(p.account) };
+  };
+
   //: A court date for a case ``days`` on, as a summons.
-  const summon = (w, bill, days) => { const c = w.cases.get(bill.case); if (!c) return null; c.court = Math.max(c.court || 0, w.courtTime(days, c.id)); c.summons = true; bill.due = Math.max(bill.due, c.court + DAY); return c; };
+  const summon = (w, bill, days) => { const c = w.cases.get(bill.case); if (!c) return null; c.court = Math.max(c.court || 0, w.courtTime(days, c.id)); c.summons = true; bill.due = Math.max(bill.due, c.court + DAY); for (const b of openBillsOf(w, c)) b.due = Math.max(b.due, c.court + DAY); return c; };
 
   //: A day in court asked for by you, for a fine that is not settled by post (world.mjs cmd_contest): the
   //: summons it would become if you left it unpaid, without the penalty. Null for a matter that is no charge.
@@ -234,9 +257,11 @@ export function installLaw(CityWorld, CityError) {
     if (resisting) for (const o of list) if (light(o)) graver(this, o, "left");
     const want = stopOutcome(this.R, list, { resisting });
     if (outcome === "arrest" && want !== "arrest") fail("nothing there to arrest you for");
-    const who = officer?.name ? `Officer ${officer.name}` : "the arresting officer";
+    const who = officer?.name ? `Officer ${officer.name}` : "the arresting officer", inv = oneMatter(list);
     const bills = list.map((o) => this.charge(p, o, [`${who}'s report`, ...(o.reported?.by === "victim" ? ["the victim's statement"] : o.reported?.by === "witness" ? ["witness"] : [])]));
     if (resisting) bills.push(this.fine(p, "evading", "Evading a police officer", [`${who}'s report`, "the pursuit's record"], `evading:${pid}:${Math.floor(this.now / 60000)}`));
+    if (inv) for (const b of bills) this.sameMatter(p, b, inv);
+    p.inv = null;          // (that investigation is over: what you do from now on is another)
     let court = null;
     if (want === "arrest" || outcome === "arrest") {
       for (const b of bills) { const c = summon(this, b, L.arrest.court_days); if (c) { c.arrested = true; court = court ? Math.min(court, c.court) : c.court; } }
@@ -257,9 +282,10 @@ export function installLaw(CityWorld, CityError) {
     const p = this.player(pid), list = named(this, p, offences), L = this.R.law;
     for (const o of list) if (light(o)) graver(this, o, "left");
     const car = p.driving?.vehicle ? this.registry.get(p.driving.vehicle) : null, payer = car?.owner || null;
-    const who = officer?.name ? `Officer ${officer.name}` : "a patrol officer";
+    const who = officer?.name ? `Officer ${officer.name}` : "a patrol officer", inv = oneMatter(list);
     const bills = list.map((o) => this.charge(p, o, [`${who} read the plate`], { fled: true, payer }));
     const evading = this.fine(p, "evading", `Evading a police officer${car?.attrs?.plate ? ` (${car.attrs.plate})` : ""}`, [`${who} read the plate`, "the pursuit's record"], `evading:${pid}:${Math.floor(this.now / 60000)}`, payer);
+    if (inv) this.sameMatter(p, evading, inv);
     const c = summon(this, evading, this.R.business.law.summons_days);
     return { fines: [...bills, evading].map((b) => ({ bill: b.id, kind: b.kind, amount: b.amount })), court: c?.court ?? null };
   };
@@ -269,6 +295,7 @@ export function installLaw(CityWorld, CityError) {
   //: a summons. ``post``: nobody was in when they came.
   W.cmd_police_lost = function (pid, { offences = [], post = false }) {
     const p = this.player(pid), list = named(this, p, offences), out = [];
+    oneMatter(list);
     for (const o of list) {
       const gun = o.weapon && (this.arms || []).find((r) => r.serial === o.weapon && r.buyer === p.id);
       if (gun && !post && o.severity >= this.R.crime.arms.door_from) { out.push({ door: true, offence: o.id, crime: o.crime, severity: o.severity, item: gun.item }); continue; }
@@ -283,32 +310,49 @@ export function installLaw(CityWorld, CityError) {
   //: Into court for a hearing of yours: any time from the summons to three hours after its date
   //: (attend_hours), wherever you were (the courthouse is out of the district: you are taken there). The trial
   //: opens with you present; what is shown (the trial's file) is played in the room.
-  W.cmd_court_session = function (pid, { case: cid }) {
-    const p = this.player(pid), L = this.R.business.law, c = this.caseOf(p, cid);
+  //: ``start: false``: you are only let in. Nothing is heard until you sit down at your table
+  //: (court-session.mjs), and until then you may leave again and nothing has happened.
+  W.cmd_court_session = function (pid, { case: cid, start = true }) {
+    const p = this.player(pid), L = this.R.business.law, c = this.caseOf(p, caseById(this, cid)?.id ?? cid);
     if (!c.court) fail("that case has no court date");
     // (Any time from the summons to the hearing's end: you are heard when you come.)
     const [, to] = L.attend_hours;
     // (Once its hour has gone the court still sits on it, until it is decided: trial.mjs.)
     const sitting = c.trial && this.trials?.get(c.trial);
     if (this.now > c.court + to * HOUR && !(sitting && !sitting.verdict)) fail("the hearing has been held");
+    const about = { case: c.id, title: titleOf(c), charge: c.charge, severity: chargeSeverity(this.R, c.charge), charges: chargesOf(c).map((q) => ({ charge: q.charge, class: q.class, memo: q.memo, harmed: q.harmed || null })), harmed: canCome(this, c), lawyer: c.lawyer ? { id: c.lawyer.id, name: c.lawyer.name, firm: c.lawyer.firm, title: c.lawyer.title } : null, second: c.second || null };
+    const told = (f) => ({ judge: f.judge, prosecutor: f.prosecutor, defence: f.defence, accused: f.accused, charge: f.charge, script: f.script, score: f.score, exhibits: f.exhibits.map((e) => ({ id: e.id, side: e.side, title: e.title, kind: e.kind, clear: e.data?.clear, saw: e.data?.saw, sure: e.data?.sure, witness: e.data?.witness || null })) });
+    // (Who is in the room before it begins is who will be there when it does: the same file, not opened yet.)
+    if (!start) { p.in_court = { case: c.id, trial: null, since: this.now }; const open = c.trial && this.trials?.get(c.trial); return { ...about, waiting: true, trial: open?.id || null, priors: this.priorsOf(p), file: told(open ? open.file : this.fileOf(c)) }; }
     c.present = true;
     if (!c.trial) { c.court = Math.min(c.court, this.now); this.trialStep(false); }
     const t = this.trials?.get(c.trial);
     if (!t) fail("the court could not open the case");
     p.in_court = { case: c.id, trial: t.id, since: this.now };
-    return { case: c.id, trial: t.id, charge: t.charge, severity: chargeSeverity(this.R, t.charge), file: { judge: t.file.judge, prosecutor: t.file.prosecutor, defence: t.file.defence, accused: t.file.accused, charge: t.file.charge, script: t.file.script, exhibits: t.file.exhibits.map((e) => ({ id: e.id, side: e.side, title: e.title })) } };
+    return { ...about, trial: t.id, priors: t.priors, file: told(t.file) };
   };
   //: The hearing heard: the jury in the room goes out, comes back, and the judge rules (trial.mjs
   //: rule: any juror of the city's who has given a verdict counts; the bench on the evidence
   //: otherwise), and the sentence is carried out.
   W.cmd_court_conclude = function (pid, { case: cid }) {
-    const p = this.player(pid), c = this.cases.get(cid);
+    const p = this.player(pid), c = caseById(this, cid);
     if (!c || c.pid !== pid) fail("not your case");
     const t = this.trials?.get(c.trial);
     if (!t) fail("there is no trial to conclude");
     const v = this.rule(t);
     p.in_court = null;
-    const bill = this.billing.bills.get(c.bill);
-    return { verdict: v.verdict, by: v.by, outcome: v.outcome, name: v.name, owed: bill && bill.status === "open" ? bill.owed : 0, released: p.released || null, record: (p.record || []).slice(-3) };
+    return { verdict: v.verdict, by: v.by, outcome: v.outcome, name: v.name, owed: owedOn(this, c), days: v.outcome === "jail" ? p.released?.days ?? null : null, title: titleOf(c), counts: chargesOf(c).length, released: p.released || null, record: (p.record || []).slice(-3) };
+  };
+  //: You go out of the courtroom. Before the hearing has begun nothing has happened: the case waits
+  //: for its hour, or for you. In the middle of it, it is decided without you (trial.mjs rule: what
+  //: is said for you counts for half).
+  W.cmd_court_leave = function (pid, { case: cid }) {
+    const p = this.player(pid), c = caseById(this, cid);
+    p.in_court = null;
+    if (!c || c.pid !== pid) fail("not your case");
+    const t = c.trial && this.trials?.get(c.trial);
+    if (!t || t.verdict || !c.present) return { left: true, decided: Boolean(t?.verdict), court: c.court };
+    c.present = false; c.walked_out = this.now;
+    return { left: true, decided: true, ...this.cmd_court_conclude(pid, { case: c.id }) };
   };
 }

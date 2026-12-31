@@ -38,7 +38,7 @@ BUNDLED = ["setup_world.py", "axis_probe.py", "ground_setup.py", "streaming_setu
            "skins.py", "material_flags.py", "start_place.py"]
 #: Engine plugins the importer and the runtime need; listed in the descriptor, enabled with it.
 NEEDS = ["CelestialVault", "PythonScriptPlugin", "EditorScriptingUtilities", "Interchange", "InterchangeEditor", "Water", "ChaosVehiclesPlugin"]
-SOURCE_SUFFIXES = {".h", ".cpp", ".cs"}
+SOURCE_SUFFIXES = {".h", ".cpp", ".cs", ".inl"}
 
 
 def descriptor(publisher: str, engine: str) -> dict:

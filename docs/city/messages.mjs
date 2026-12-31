@@ -21,6 +21,7 @@ import { FIRST, LAST, rng } from "./people.mjs";
 import { cityTime } from "./core.mjs";
 import { neighbourhoodAt } from "./market.mjs";
 import { oddsLabel, verdictWeights } from "./enterprise.mjs";
+import { caseById, chargeName, chargesOf, openBillsOf, titleIn, titleOf } from "./joined-case.mjs";
 import { TRIAL_ACTS } from "./trial.mjs";
 import { answerText, scriptReady, textMessage } from "./npc-script.mjs";
 
@@ -31,7 +32,7 @@ export const TABS = ["players", "npc", "system"];
 export const MESSAGE_COMMANDS = ["send_message", "reply_text", "read_thread", "create_group", "add_to_group", "leave_group", "rename_group",
   "add_friend", "unfriend", "answer", "ride_note", "serve_jury"];
 //: The world actions a message's choice may run, and nothing else.
-const CHOICE_ACTS = new Set(["vote", "pay_bill", "contest", "add_friend", "decline_friend", "lawyer_ask", "jury_confirm", "jury_defer", "ride_wait", "ack", "accept_buyer", "decline_buyer", "deal_answer", ...TRIAL_ACTS]);
+const CHOICE_ACTS = new Set(["vote", "pay_bill", "pay_case", "contest", "add_friend", "decline_friend", "lawyer_ask", "jury_confirm", "jury_defer", "ride_wait", "ack", "accept_buyer", "decline_buyer", "deal_answer", ...TRIAL_ACTS]);
 
 const fresh = () => ({ seq: 0, threads: new Map(), friends: {}, asked: {}, seen: {}, day: null, ride: {}, jurySince: {}, hood: {}, wrote: {}, queue: {} });
 const pair = (a, b) => [a, b].sort().join("|");
@@ -297,7 +298,7 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
     tag: "Lawyer", members: [pid], data: { lawyer: { id: lawyer.id, name: lawyer.name, firm: lawyer.firm, title: lawyer.title }, rapport: 0, cases: [] } }));
   const lawyerSays = (w, t, text, choices = null) => w.post(t, { from: "npc", name: t.name, tag: t.tag, text, choices });
   const oddsOf = (w, p, c) => oddsLabel(w.R, verdictWeights(w.R, { skill: c.lawyer?.skill ?? w.R.business.law.self_skill, evidence: c.evidence, priors: w.priorsOf(p), criminal: c.class === "criminal" }));
-  const charge = (w, c) => String(c.charge).replace(/_/g, " ");
+  const charge = (w, c) => titleIn(c);
   //: How well you know a lawyer: cases together, and the thanks you gave.
   W.rapportWith = function (pid, lawyerId) { return this.thread(`npc:lawyer:${pid}:${lawyerId}`)?.data.rapport || 0; };
   W.lawyerHired = function (pid, c) {
@@ -317,7 +318,7 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
     (t.data.hired ||= {})[c.id] = this.now;
   };
   W.mail_lawyer_ask = function (pid, { case: cid, ask, thread }) {
-    const t = this.thread(thread), c = this.cases.get(cid), p = this.player(pid), L = MR(this).lawyer;
+    const t = this.thread(thread), c = caseById(this, cid), p = this.player(pid), L = MR(this).lawyer;
     if (!t || !c) return {};
     if (ask === "odds") lawyerSays(this, t, fill(c.verdict ? L.odds_done : L.odds, { odds: oddsOf(this, p, c), evidence: c.evidence >= 0.66 ? L.evidence_strong : c.evidence <= 0.4 ? L.evidence_weak : L.evidence_middling }));
     else { if (!t.data.thanked?.includes(cid)) { (t.data.thanked ||= []).push(cid); t.data.rapport = Math.min(10, t.data.rapport + 1); } lawyerSays(this, t, L.welcome); }
@@ -469,6 +470,15 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
       for (const b of this.billing.bills.values()) {
         if (b.payer !== p.account || b.quiet) continue;
         const k = b.id;
+        // (One investigation, one case: one notice for all of it, with what it comes to; the one before it is done with.)
+        const joined = b.case && this.cases.get(b.case), all = joined ? openBillsOf(this, joined, p.account) : [];
+        if (seen[k] === undefined && b.status === "open" && chargesOf(joined).length > 1) {
+          for (const q of all) seen[q.id] = q.stage || 0;
+          const owed = all.reduce((s, q) => s + q.owed, 0), t = notices(this, p.id);
+          for (const x of t.msgs) if (x.choices?.some((c) => c.act.args.case === joined.id || all.some((q) => q.id === c.act.args.bill))) x.expired = true;
+          this.post(t, { from: "system", name: N.from.court, text: fill(N.fines, { memo: titleOf(joined), each: all.map((q) => `${chargeName(q.kind)} ${this.R.fmt(q.owed)}`).join(", "), amount: this.R.fmt(owed), due: when(this, Math.min(...all.map((q) => q.due))) }),
+            choices: [{ id: "pay", label: `Pay ${this.R.fmt(owed)}`, act: { cmd: "pay_case", args: { case: joined.id, bill: joined.bill } } }, ...(joined.court ? [] : [{ id: "contest", label: "Contest it", act: { cmd: "contest", args: { bill: all[0].id, case: joined.id } } }])] });
+        }
         if (seen[k] === undefined && b.status === "open") {
           seen[k] = b.stage || 0;
           const choices = [{ id: "pay", label: `Pay ${this.R.fmt(b.owed)}`, act: { cmd: "pay_bill", args: { bill: b.id } } }];
@@ -477,7 +487,7 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
         }
         // A late penalty added: the bill again, dearer.
         if (typeof seen[k] === "number" && b.status === "open" && (b.stage || 0) > seen[k]) { seen[k] = b.stage; this.post(notices(this, p.id), { from: "system", name: N.from.other, text: fill(N.late, { memo: b.memo || b.kind, amount: this.R.fmt(b.owed) }) }); }
-        if (seen[k] !== undefined && b.status !== "open") for (const x of notices(this, p.id).msgs) if (x.choices?.some((c) => c.act.args.bill === b.id)) x.expired = true;
+        if (seen[k] !== undefined && b.status !== "open") for (const x of notices(this, p.id).msgs) if (x.choices?.some((c) => c.act.args.bill === b.id) && !(chargesOf(joined).length > 1 && all.length)) x.expired = true;
       }
       for (const c of this.cases.values()) {
         if (c.pid !== p.id || !c.summons || !c.court || seen[`summons:${c.id}`]) continue;

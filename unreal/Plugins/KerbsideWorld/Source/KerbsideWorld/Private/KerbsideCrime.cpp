@@ -5,6 +5,7 @@
 #include "Engine/Font.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "KerbsideBike.h"
 #include "KerbsideDoors.h"
 #include "KerbsideJson.h"
 #include "KerbsidePlay.h"
@@ -53,7 +54,21 @@ bool UKerbsideCrime::IsLocked(const FKerbsideDoor& Door, bool bShut) const
     // (A shop past its hours: its deadbolt, till the bar for it is won.)
     if (bHeard && bShut && Door.Kind == FName(TEXT("shop")) && Door.Opens()) return !Opened.Contains(DoorId(Door));
     if (!bHeard || Door.Kind != FName(TEXT("home")) || !Door.Opens()) return false;
-    return Door.Building.ToString() != HomeBuilding && !Opened.Contains(DoorId(Door));
+    // A home just opens (the owner, 30 December 2026). The city names those that do not: one with valuables, which is broken
+    // into, and another real player's, which is not gone into at all while its door is shut (server/live/home.mjs).
+    return ShutHomes.Contains(Door.Building.ToString()) && Door.Building.ToString() != HomeBuilding && !Opened.Contains(DoorId(Door));
+}
+
+bool UKerbsideCrime::IsPlayers(const FKerbsideDoor& Door) const
+{
+    const FString* Why = Door.Kind == FName(TEXT("home")) ? ShutHomes.Find(Door.Building.ToString()) : nullptr;
+    return Why && *Why == TEXT("player");
+}
+
+int32 UKerbsideCrime::CountAt(float Seconds, float LeadS, int32 From)
+{
+    const float Still = LeadS - Seconds;
+    return From > 0 && Still > 0.f ? FMath::Clamp(FMath::CeilToInt32(Still), 1, From) : 0;
 }
 
 void UKerbsideCrime::Try(const TCHAR* Kind, const FString& Id, const FString& What, const TCHAR* Lock, const FVector& At)
@@ -68,6 +83,8 @@ void UKerbsideCrime::Read(const TSharedPtr<FJsonObject>& Crime)
     if (!Crime.IsValid()) return;
     bHeard = true;
     HomeBuilding = Str(Crime, TEXT("home"));
+    ShutHomes.Reset();
+    if (const TSharedPtr<FJsonObject> Shut = Obj(Crime, TEXT("shut")); Shut.IsValid()) for (const auto& One : Shut->Values) if (One.Value.IsValid() && One.Value->Type == EJson::String) ShutHomes.Add(FString(One.Key), One.Value->AsString());
     const TSharedPtr<FJsonObject> Bar = Obj(Crime, TEXT("bar"));
     State = Str(Bar, TEXT("state")); Name = Str(Bar, TEXT("name")); Left = static_cast<int32>(Num(Bar, TEXT("left")));
     if (Bar.IsValid())
@@ -76,6 +93,7 @@ void UKerbsideCrime::Read(const TSharedPtr<FJsonObject>& Crime)
         {
             Number = N; StartedAt = GetWorld()->GetRealTimeSeconds(); Last = -1.f; bSent = bWasDown = false;
             CrossS = Float(Bar, TEXT("cross_s"), 3.f); LeadS = Float(Bar, TEXT("lead_s"), 1.f);
+            CountFrom = static_cast<int32>(Num(Bar, TEXT("count"))); LastMiss = Str(Bar, TEXT("end"));
             Holds.Reset(); Stripes.Reset();
             for (const TSharedPtr<FJsonValue>& V : *Arr(Bar, TEXT("stripes")))
                 if (const TArray<TSharedPtr<FJsonValue>>* S = nullptr; V.IsValid() && V->TryGetArray(S) && S->Num() == 2) Stripes.Emplace((*S)[0]->AsNumber(), (*S)[1]->AsNumber());
@@ -93,7 +111,8 @@ void UKerbsideCrime::Read(const TSharedPtr<FJsonObject>& Crime)
         OpenNumber = N;
         const FString Id = Str(Open, TEXT("id"));
         Opened.Add(Id);
-        if (Id.StartsWith(TEXT("door:"))) { if (UKerbsideDoorways* Doorways = GetWorld()->GetSubsystem<UKerbsideDoorways>()) Doorways->Use(); }
+        if (Str(Open, TEXT("kind")) == TEXT("cycle")) { if (UKerbsideBike* Bikes = GetWorld()->GetSubsystem<UKerbsideBike>()) Bikes->Ride(Id); }
+        else if (Id.StartsWith(TEXT("door:"))) { if (UKerbsideDoorways* Doorways = GetWorld()->GetSubsystem<UKerbsideDoorways>()) Doorways->Use(); }
         else if (AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld())) Play->Use(450.f);
     }
 }
@@ -106,6 +125,11 @@ void UKerbsideCrime::Send()
     if (AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld())) Play->Act(TEXT("bar"), FString::Printf(TEXT("\"n\":%d,\"holds\":[%s]"), Number, *List));
 }
 
+#if !UE_BUILD_SHIPPING
+// "Kerbside.Pick 1": every lock is worked right by itself, for the picture tour, which has no hands (0: yours to do).
+static TAutoConsoleVariable<int32> PickItself(TEXT("Kerbside.Pick"), 0, TEXT("1: a lock's bar is held right by itself (pictures only)"));
+#endif
+
 void UKerbsideCrime::Tick(float Dt)
 {
     Super::Tick(Dt);
@@ -116,7 +140,15 @@ void UKerbsideCrime::Tick(float Dt)
     // Enter: thought better of it.
     if (Last >= 0.f && PC->WasInputKeyJustPressed(EKeys::Enter)) { bSent = true; if (AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld())) Play->Act(TEXT("bar_off")); return; }
     const float At = LineAt(static_cast<float>(GetWorld()->GetRealTimeSeconds() - StartedAt), LeadS, CrossS);
-    const bool bDown = PC->IsInputKeyDown(EKeys::SpaceBar);
+    bool bDown = PC->IsInputKeyDown(EKeys::SpaceBar);
+#if !UE_BUILD_SHIPPING
+    // (To the hair, however few pictures a second there are: at seventeen it let go a picture too late, and the lock held three times.)
+    if (PickItself.GetValueOnGameThread() > 0)
+    {
+        bDown = bWasDown = false; Holds.Reset();
+        for (const FVector2D& S : Stripes) if (At > S.X) Holds.Emplace(S.X, FMath::Min<double>(S.Y, At));
+    }
+#endif
     // (Down before the line set off is not held on anything until it does.)
     if (bDown && At > 0.f) Hold(Holds, FMath::Max(Last, 0.f), At, bWasDown && Last > 0.f);
     bWasDown = bDown; Last = At;
@@ -146,7 +178,18 @@ void UKerbsideCrime::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas) const
     for (const FVector4& P : Marks.Num() ? Marks : Pieces(Stripes, Holds, At))
         if (P.Z > 0.0 || P.W > 0.0) Hud->DrawRect(ColourOf(P.Z > 0.0, P.W > 0.0), X + Wide * P.X, Y, Wide * (P.Y - P.X), High);
     if (bRun) Hud->DrawRect(FLinearColor(1.f, .72f, .1f), X + Wide * At - 2.f, Y - 9.f, 4.f, High + 18.f);
-    if (!Name.IsEmpty()) Text(FString::Printf(TEXT("Break into %s"), *Name), Y - 44.f, 1.1f, FLinearColor::White);
-    if (!Words.IsEmpty()) Text(Words + (bWon ? TEXT("  ·  You are in") : Left > 0 ? FString::Printf(TEXT("  ·  %d %s left"), Left, Left == 1 ? TEXT("try") : TEXT("tries")) : TEXT("  ·  The alarm goes off")), Y + High + 14.f, 1.1f, bWon ? FLinearColor(.45f, .95f, .5f) : FLinearColor(1.f, .55f, .5f));
-    else if (bRun) Text(TEXT("Hold Space on white, let go on black"), Y + High + 14.f, 1.f, FLinearColor(.92f, .92f, .92f));
+    if (!Name.IsEmpty()) Text(FString::Printf(TEXT("Break %s %s"), Name.EndsWith(TEXT("bicycle")) ? TEXT("the lock of") : TEXT("into"), *Name), Y - 44.f, 1.1f, FLinearColor::White);
+    if (!Words.IsEmpty()) Text(Words + (bWon ? TEXT("  ·  You are in") : Left > 0 ? FString::Printf(TEXT("  ·  %d %s left"), Left, Left == 1 ? TEXT("try") : TEXT("tries")) : TEXT("  ·  ") + (LastMiss.IsEmpty() ? FString(TEXT("The alarm goes off")) : LastMiss)), Y + High + 14.f, 1.1f, bWon ? FLinearColor(.45f, .95f, .5f) : FLinearColor(1.f, .55f, .5f));
+    // Counted in, before the first try: large, in the middle, each second its own.
+    if (const float Been = static_cast<float>(GetWorld()->GetRealTimeSeconds() - StartedAt); const int32 Count = bRun ? CountAt(Been, LeadS, CountFrom) : 0)
+    {
+        const float Beat = FMath::Frac(LeadS - Been), Scale = H / 900.f * (5.f + 1.6f * Beat);
+        const FString Say = FString::FromInt(Count);
+        float TextW = 0.f, TextH = 0.f;
+        Hud->GetTextSize(Say, TextW, TextH, Font, Scale);
+        const float Side = FMath::Max(TextW, TextH) + 26.f, CY = Y - 60.f - H * .09f;
+        Hud->DrawRect(FLinearColor(0.f, 0.f, 0.f, .5f), W * .5f - Side * .5f, CY - Side * .5f, Side, Side);
+        Hud->DrawText(Say, FLinearColor(1.f, .72f, .1f), W * .5f - TextW * .5f, CY - TextH * .5f, Font, Scale);
+    }
+    if (bRun && Words.IsEmpty()) Text(TEXT("Hold Space on white, let go on black"), Y + High + 14.f, 1.f, FLinearColor(.92f, .92f, .92f));
 }

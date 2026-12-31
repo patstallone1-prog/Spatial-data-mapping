@@ -758,7 +758,7 @@ void AKerbsidePlay::DrawWay(AKerbsideHUD* Hud, UCanvas* Canvas)
 
 void AKerbsidePlay::OfferPeople(AKerbsideHUD* Hud) const
 {
-    if (!City || !Hud->IsMouseFree() || IsPhoneOut() || IsAway() || bHeld || !MomentKind.IsEmpty()) return;
+    if (!City || !Hud->IsMouseFree() || IsPhoneOut() || IsAway() || bHeld || IsInCourt() || !MomentKind.IsEmpty()) return;
     const APawn* Pawn = GetWorld()->GetFirstPlayerController() ? GetWorld()->GetFirstPlayerController()->GetPawn() : nullptr;
     if (!Pawn) return;
     UFont* Font = GEngine->GetMediumFont();

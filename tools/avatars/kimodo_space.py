@@ -155,7 +155,8 @@ async def open_session(log=print):
     s = Session(log)
     await s.connect()
     ok = await wait_for(lambda: s.find("Generate", "GuiButtonMessage") is not None and s.timeline is not None
-                        and s.find("Download", "GuiButtonMessage") is not None, 120)
+                        and s.find("Download", "GuiButtonMessage") is not None, 1200)     # (its queue gives five minutes each: in 2026-12 we
+    # left after two, always just before our turn)
     if not ok:
         raise RuntimeError("no GUI (queued?)")
     # The download as BVH on the standard T-pose (the retarget's reference).

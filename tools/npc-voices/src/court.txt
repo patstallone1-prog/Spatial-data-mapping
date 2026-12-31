@@ -1,0 +1,213 @@
+# A hearing (docs/city/court-words.mjs, docs/201-court.md). Whole sentences for the usual charges; where several are
+# charged the next one is a sentence of its own ("And with theft."), so nothing is joined but at a full stop. Names,
+# sums and numbers of days are written on the screen and never said.
+@serv judge seated
+l: Please sit down. We are on the record.
+@serv judge charge_theft
+l: You are charged with theft.
+@serv judge charge_battery
+l: You are charged with battery. That means hitting someone.
+@serv judge charge_assault
+l: You are charged with assault, with a weapon.
+@serv judge charge_vehicular_assault
+l: You are charged with running a person down with a car.
+@serv judge charge_attempted_murder
+l: You are charged with attempted murder.
+@serv judge charge_burglary
+l: You are charged with burglary. That means breaking in to steal.
+@serv judge charge_robbery
+l: You are charged with robbery.
+@serv judge charge_vandalism
+l: You are charged with breaking something that isn't yours.
+@serv judge charge_threat
+l: You are charged with threatening someone.
+@serv judge charge_trespass
+l: You are charged with going in where you may not.
+@serv judge charge_evading
+l: You are charged with running from the police.
+@serv judge charge_hit_and_run
+l: You are charged with hitting a car and driving away.
+@serv judge charge_hit_pedestrian
+l: You are charged with hitting a person with your car.
+@serv judge charge_unsafe_driving
+l: You are charged with unsafe driving.
+@serv judge charge_red_light
+l: You are charged with driving through a red light.
+@serv judge charge_speeding
+l: You are charged with speeding.
+@serv judge charge_other
+l: You are charged with breaking the law of this city.
+@serv judge also_theft
+l: And with theft.
+@serv judge also_battery
+l: And with battery.
+@serv judge also_assault
+l: And with assault.
+@serv judge also_vehicular_assault
+l: And with running a person down.
+@serv judge also_attempted_murder
+l: And with attempted murder.
+@serv judge also_burglary
+l: And with burglary.
+@serv judge also_robbery
+l: And with robbery.
+@serv judge also_vandalism
+l: And with breaking something that isn't yours.
+@serv judge also_threat
+l: And with threatening someone.
+@serv judge also_trespass
+l: And with going in where you may not.
+@serv judge also_evading
+l: And with running from the police.
+@serv judge also_hit_and_run
+l: And with hit and run.
+@serv judge also_hit_pedestrian
+l: And with hitting a person with your car.
+@serv judge also_unsafe_driving
+l: And with unsafe driving.
+@serv judge also_red_light
+l: And with driving through a red light.
+@serv judge also_speeding
+l: And with speeding.
+@serv judge also_other
+l: And with one more thing. It is in the file.
+@serv judge twice
+l: And you did it more than once.
+@serv judge more
+l: And there is more. It is all in the file.
+@serv judge together
+l: We hear all of it today, together.
+@serv judge rules
+l: The prosecution has to prove it. If they can't, you go free.
+@serv judge begin
+l: Prosecution, go ahead.
+@serv judge your_side
+l: Thank you. Now the defence.
+@serv judge alone
+l: You have no lawyer, so you speak for yourself. Go ahead.
+@serv judge last_word
+l: Do you want to say anything before the jury goes out?
+@serv judge jury_go
+l: Members of the jury, please go and decide.
+@serv judge ask
+l: Has the jury decided?
+@serv judge out_acquitted
+l: Then you are free to go.
+@serv judge out_dismissed
+l: The case is dropped. You are free to go.
+@serv judge out_reduced
+l: You pay half of the fine. Don't let me see you here again.
+@serv judge out_record
+l: You pay the whole fine, and it goes on your record.
+@serv judge out_probation
+l: You pay the fine, and you are on probation for a month. Stay out of trouble.
+@serv judge out_jail
+l: You are going to jail.
+@serv judge term_days
+l: Only for a few days. Think about it while you are in there.
+@serv judge term_week
+l: For more than a week.
+@serv judge term_weeks
+l: For some weeks.
+@serv judge term_months
+l: For some months.
+@serv judge term_year
+l: For about a year.
+@serv judge term_long
+l: For more than a year.
+@serv bailiff rise
+l: All rise. The Superior Court of San Francisco is now in session.
+@serv bailiff jury
+l: All rise for the jury.
+@serv bailiff adjourn
+l: Court is over. You may go.
+@serv bailiff take_seat
+l: Please take your seat. We start when you sit down.
+@serv bailiff going
+l: If you walk out now, this is decided without you.
+@serv prosecutor open_theft
+l: The defendant took something and did not pay for it.
+@serv prosecutor open_battery
+l: The defendant hit another person.
+@serv prosecutor open_assault
+l: The defendant attacked a person with a weapon.
+@serv prosecutor open_vehicular_assault
+l: The defendant ran a person down with a car.
+@serv prosecutor open_attempted_murder
+l: The defendant nearly killed a person.
+@serv prosecutor open_burglary
+l: The defendant broke in, to steal.
+@serv prosecutor open_robbery
+l: The defendant took money from a person, by making them afraid.
+@serv prosecutor open_vandalism
+l: The defendant broke something that somebody else has to pay for.
+@serv prosecutor open_threat
+l: The defendant made a person afraid, on purpose.
+@serv prosecutor open_trespass
+l: The defendant went in where nobody had let them in.
+@serv prosecutor open_evading
+l: The police said stop. The defendant kept going.
+@serv prosecutor open_hit_and_run
+l: The defendant hit a car, and drove away.
+@serv prosecutor open_hit_pedestrian
+l: The defendant hit a person with a car.
+@serv prosecutor open_unsafe_driving
+l: The defendant drove into another car.
+@serv prosecutor open_red_light
+l: The defendant drove through a red light.
+@serv prosecutor open_speeding
+l: The defendant drove much too fast.
+@serv prosecutor open_other
+l: The defendant broke the law, and knew it.
+@serv prosecutor camera_clear
+l: We have it on camera. Please look at the picture.
+@serv prosecutor camera_poor
+l: There is a picture from a camera. It is not very clear.
+@serv prosecutor report_saw
+l: A police officer saw it happen. Here is the report.
+@serv prosecutor report_after
+l: A police officer was there right after. Here is the report.
+@serv prosecutor call_harmed
+l: We call the person this was done to.
+@serv prosecutor call_witness
+l: We call somebody who saw it.
+@serv prosecutor in_hospital
+l: One person can't be here today. They are still in the hospital.
+@serv prosecutor not_alive
+l: One person can't be here today. They did not live. We speak for them.
+@serv prosecutor before
+l: And this is not the first time.
+@serv prosecutor close
+l: That is our case. We ask you to say guilty.
+@serv defender fair
+l: My client has heard all of this, and is sorry. We ask you to be fair.
+@serv defender doubt
+l: Look at how little they have. If you are not sure, you must say not guilty.
+@serv you court_doubt
+l: They can't really prove that it was me.
+@serv you court_sorry
+l: I'm sorry that it happened. I ask you to be fair.
+@serv you court_last
+l: I have nothing more to say.
+@serv harmed hit
+l: I was only standing there. The next thing I know, I'm on the ground.
+l: I still hurt. I don't want this to happen to anybody else.
+@serv harmed car
+l: I saw the car too late. It came right at me.
+l: I still wait a long time before I cross a street.
+@serv harmed robbed
+l: They took what was mine, and I was so scared.
+l: I don't feel safe there any more.
+@serv harmed scared
+l: I was scared. I thought something bad was going to happen to me.
+l: I still look behind me when I walk home.
+@serv saw sure
+l: I was close, and I saw all of it. I am sure.
+@serv saw unsure
+l: I was a long way off. I think it was them, but I'm not sure.
+@serv jury guilty
+l: We say guilty.
+@serv jury lesser
+l: We say guilty, but of something less serious.
+@serv jury not_guilty
+l: We say not guilty.

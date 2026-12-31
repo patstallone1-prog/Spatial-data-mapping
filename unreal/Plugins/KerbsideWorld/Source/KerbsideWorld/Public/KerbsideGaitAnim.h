@@ -3,6 +3,8 @@
 #include "CoreMinimal.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimInstanceProxy.h"
+#include "KerbsideLimbs.h"
+#include "KerbsideMoves.h"
 #include "KerbsideGaitAnim.generated.h"
 
 class UAnimSequence;
@@ -54,11 +56,23 @@ private:
     const UAnimSequence* Act = nullptr;
     const UAnimSequence* ActAsked = nullptr;
     int32 ActNumber = 0;
-    float ActTime = 0.f, ActFrom = 0.f, ActShown = 0.f, Mouth = 0.f;
+    float ActTime = 0.f, ActFrom = 0.f, ActShown = 0.f, ActRate = 1.f, Mouth = 0.f;
     bool bActOnce = false, bActHolds = false, bOnceAsked = false, bHoldsAsked = false;
     float Turning = 0.f, TurnShown = 0.f, TurnTime = 0.f;
     bool bTurnRight = false;
     float Speed = 0.f, Shown = 0.f, IdleTime = 0.f, Stride = 0.f;
+    /** A move of the library over all of it (KerbsideMoves.h): the pose, how much of it is shown, and the one it came out of. */
+    TSharedPtr<const FKerbsideWear, ESPMode::ThreadSafe> Wear;
+    const FKerbsideMove* Move = nullptr;
+    FKerbsideTurns Pose, Was;
+    FKerbsideTouch Touch;
+    TArray<FKerbsideTouch, TInlineAllocator<4>> Holds;
+    float MoveTime = 0.f, MoveShare = 0.f, Mix = 1.f, MixFor = .16f, Curl = .3f;
+    int32 MoveNumber = 0;
+    bool bPosed = false;
+    void WearMove(FPoseContext& Output);
+    FKerbsideLimbs Limbs;
+    FKerbsideLimbs::FBones LimbBones;
 };
 
 /**
@@ -89,6 +103,13 @@ public:
     void Do(FName Act);
     /** ``Act`` once from its start, whatever is asked for meanwhile. */
     void Once(FName Act);
+    /** What is just begun is over in ``Seconds``, as far as a move can be hurried or slowed and still be one (0.6 to 2 times). */
+    void PlayIn(float Seconds);
+    float ActRate = 1.f;
+    /** Whether this body has a clip of that name. */
+    bool Has(FName Act);
+    /** Hands and feet held to real things over the clip (a fence's top, a bicycle's grips); none, unless somebody asks. */
+    FKerbsideLimbs Limbs;
     /** Played through once and not round again; and of those, held at its end (a fall). */
     static bool PlaysOnce(FName Act, bool& bHolds);
     /** How far in a captured move is begun (s). Pure. */
@@ -103,6 +124,26 @@ public:
     static constexpr float StepTurnRate = 1.5f;
     /** How far a mouth wide open turns the jaw (radians; npc-figures.mjs, the other way round in Unreal's axes). */
     static constexpr float JawOpen = -.15f;
+
+    /** A move of the library, shown over everything else (KerbsideMoves.cpp keeps its time; one that is only held, HoldMove does). */
+    const FKerbsideMove* Move = nullptr;
+    float MoveTime = 0.f, MoveShare = 0.f, MixFor = .16f;
+    /** The pose it comes out of is seen from a body turned so far to the left since, its hips over the new one's. */
+    float MoveTurned = 0.f;
+    bool bMoveJoined = false;
+    int32 MoveNumber = 0;
+    FKerbsideTouch Touch;
+    /** What the hands and feet hold on to for as long as it is so (a bicycle's grips and pedals): FKerbsideWear::Hold. */
+    TArray<FKerbsideTouch, TInlineAllocator<4>> Holds;
+    TSharedPtr<const FKerbsideWear, ESPMode::ThreadSafe> Wear;
+    const USkeletalMesh* WornBy = nullptr;
+    /** The body made ready for the library, once; false for one that cannot wear it. */
+    bool CanWear();
+    void SetMove(const FKerbsideMove* To, float Time, float Share);
+    /** One of the library asked for by Do(): kept going here, on the spot. */
+    void HoldMove(float DeltaSeconds);
+    const FKerbsideMove* Held = nullptr;
+    bool bLed = false;
 
     UPROPERTY(Transient) TMap<FName, TObjectPtr<UAnimSequence>> Acts;
     UPROPERTY(Transient) TObjectPtr<UAnimSequence> Doing = nullptr;

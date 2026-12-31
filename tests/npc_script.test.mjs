@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { CLERK_KINDS } from "../docs/city/clerk.mjs";
+import { COURT_ROLES } from "../docs/city/court-words.mjs";
 import * as S from "../docs/city/npc-script.mjs";
 
 const script = JSON.parse(fs.readFileSync(new URL("../docs/city/npc-script.json", import.meta.url)));
@@ -34,6 +35,10 @@ const count = (t) => t.split(/\s+/).length;
 const linesIn = (v, key = "", out = []) => { if (Array.isArray(v)) v.forEach((x) => linesIn(x, key, out)); else if (v && typeof v === "object") { if (typeof v.t === "string") { if (key !== "you" && v.who?.you !== "f") out.push(v); } else for (const [k, x] of Object.entries(v)) linesIn(x, k, out); } return out; };
 const measure = (lines) => { const n = lines.length, w = lines.map((l) => count(l.t)).sort((a, b) => a - b); return { n, rough: lines.filter((l) => ROUGH.test(l.t)).length / n, polite: lines.filter((l) => POLITE.test(l.t)).length / n, median: w[Math.floor(n / 2)], long: w.filter((x) => x > 16).length / n }; };
 const { kid, ...toYou } = script.react, { you: mine, ...parts } = script.service;
+//: What is said at a hearing (docs/201) is fixed: one sentence for each moment, in the court's own form, so it is not measured as talk.
+//: city_court_session.test.mjs asks for all of it. What these had to say before is still theirs, and is.
+const OLD = { judge: ["open", "verdict", "outburst"], bailiff: ["order"] }, HEARING = new Set();
+for (const r of COURT_ROLES) { const { [r]: all } = parts; if (!all) continue; const kept = Object.fromEntries(Object.entries(all).filter(([m]) => OLD[r]?.includes(m))); for (const [m, l] of Object.entries(all)) if (!kept[m]) l.forEach((q) => HEARING.add(q)); if (OLD[r]) parts[r] = kept; else delete parts[r]; }
 const PARTS = {
   reactions: toYou, robbery: { a: parts.robbed, b: parts.witness, c: parts.till }, police: parts.police, clerks: script.clerk, talk: script.talk.filter((t) => t.id !== "kid"), calls: script.monologues, overheard: script.overheard,
   officials: Object.fromEntries(Object.entries(parts).filter(([r]) => !["robbed", "witness", "till", "police", "favour", "serv", ...script.faces].includes(r))), faces: Object.fromEntries(script.faces.map((f) => [f, parts[f]])), choices: { all: script.choices, first: script.first },
@@ -96,7 +101,7 @@ test("the measures of docs/179: rough, short, and not polite", () => {
 test("no two lines share five words in a row, but where somebody says a thing again in one call or one talk", () => {
   const one = new Map(); for (const m of script.monologues) for (const l of [...m.lines, m.stare, m.close]) one.set(l, m); for (const o of script.overheard) for (const l of o.turns) one.set(l, o);
   const seen = new Map(), twice = [];
-  for (const l of npc.filter((q) => q.who?.you !== "f")) {
+  for (const l of npc.filter((q) => q.who?.you !== "f" && !HEARING.has(q))) {
     const w = l.t.toLowerCase().match(/[a-z0-9']+/g) || [];
     for (let i = 0; i + 5 <= w.length; i += 1) { const g = w.slice(i, i + 5).join(" "), was = seen.get(g); if (was && was !== l && !(one.has(l) && one.get(l) === one.get(was))) twice.push(`${g}: ${was.t} / ${l.t}`); seen.set(g, l); }
   }

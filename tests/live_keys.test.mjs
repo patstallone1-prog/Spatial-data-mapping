@@ -9,14 +9,14 @@ const AT = new URL("../unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/", impo
 //: Keys that are read and not said, each with its reason.
 const UNSAID = { LeftControl: "down, while flying (a way about for the makers)", RightControl: "the same" };
 //: The keys a file reads belong to what you are doing there: they are looked for under these headings.
-const WHERE = { "KerbsideHoops.cpp": ["Basketball"], "KerbsideTraffic.cpp": ["Driving"], "KerbsideArms.cpp": ["Fighting"], "KerbsideCrime.cpp": ["Fighting"], "KerbsideShopFloor.cpp": ["In a shop"], "KerbsideWork.cpp": ["At work"] };
+const WHERE = { "KerbsideBike.cpp": ["On a bicycle"], "KerbsideHoops.cpp": ["Basketball"], "KerbsideTraffic.cpp": ["Driving"], "KerbsideArms.cpp": ["Fighting"], "KerbsideCrime.cpp": ["Fighting"], "KerbsideShopFloor.cpp": ["In a shop"], "KerbsideWork.cpp": ["At work"] };
 const said = (heads) => new Set(KEYS.filter((k) => !heads || heads.includes(k.when)).flatMap((k) => k.reads));
 //: What is not a key: a type, or the test for one.
 const readIn = (text) => new Set([...text.matchAll(/EKeys::(\w+)/g)].map((m) => m[1]).filter((k) => k !== "Invalid"));
 
 test("the list is read whole, sorted by what you are doing, in short plain words", () => {
   const rows = (FILES.find(([f]) => f === "KerbsideKeys.h")[1].match(/^\s*\{ TEXT/gm) || []).length; assert.ok(rows > 25); assert.equal(KEYS.length, rows, "every row is on one line as the reader has it");
-  const heads = KEYS.map((k) => k.when).filter((w, i, a) => w !== a[i - 1]); assert.equal(new Set(heads).size, heads.length, "a heading once"); assert.deepEqual(heads, ["On foot", "Driving", "In a shop", "At work", "Basketball", "Fighting", "Phone"]);
+  const heads = KEYS.map((k) => k.when).filter((w, i, a) => w !== a[i - 1]); assert.equal(new Set(heads).size, heads.length, "a heading once"); assert.deepEqual(heads, ["On foot", "Driving", "On a bicycle", "In a shop", "At work", "Basketball", "Fighting", "Phone"]);
   for (const k of KEYS) { assert.ok(k.key.length <= 13, k.key); assert.ok(k.does.length <= 56, `${k.does.length} ${k.does}`); } assert.equal(keyGroups().length, heads.length);
 });
 test("every key read in the plugin is on the card, under what you are doing when it is read", () => {

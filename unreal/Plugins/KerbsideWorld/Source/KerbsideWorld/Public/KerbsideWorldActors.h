@@ -141,6 +141,15 @@ public:
     /** Turned to a way at once (carried over a sill: KerbsideGlass.h). */
     void FaceNow(float Yaw) { Heading = Yaw; SetActorRotation(FRotator(0.f, Yaw, 0.f)); }
     bool IsHeldFast() const { return bHeldFast; }
+    /** Carried by a move of its own (up a fence: KerbsideClimb.h; on a bicycle: KerbsideBike.h): no walking, no collision of the
+     *  walk's, stood where it says each frame till it lets go; in somebody's hands or put elsewhere meanwhile it is over. */
+    void Carry(bool bOn);
+    void CarryTo(const FVector& Feet, float Yaw, float SpeedCm = 0.f);
+    bool IsCarried() const { return bCarried; }
+    /** Waiting for the ground of the place it was put at. */
+    bool IsWaiting() const { return bWaiting; }
+    /** What the move keys ask: ahead and to the right (-1 .. 1), and the way that is, for the view. */
+    FVector2D KeysHeld() const { return FVector2D(ForwardHeld, RightHeld); }
     /** Sat down: your feet at ``Feet`` before the seat, facing ``Yaw``, ``RaiseCm`` up for a stool, in the captured pose. A move key gets
      *  you up again where you stood (the page's sitAt and standUp, view.mjs). */
     void SitAt(const FVector& Feet, float Yaw, float RaiseCm);
@@ -162,6 +171,10 @@ public:
     void Away(bool bAway);
     /** One of the body's own clips, once (KerbsideGaitAnim). */
     void PlayAct(FName Act);
+    /** Through your own eyes: your body is drawn for so long, as you are in a move of the library. */
+    void ShowMove(float Seconds);
+    /** Whether a move or an act has the body: no key moves it till that is over (docs/199-fight.md). */
+    bool IsBusy();
     /** A captured pose kept up till it is let go (None). */
     void HoldAct(FName Act);
     /** Which entry a player gets: -KerbsideCharacter=<name or index> if given, else at random. */
@@ -258,10 +271,14 @@ private:
     void SitOn(float DeltaSeconds);
     /** The seat let go of, wherever you are. */
     void EndSit();
+    /** How long the captured way down on to a seat lasts (tools/moves SitDown); 0 without it. */
+    float DownFor = 0.f;
+    /** In the courthouse the view from behind is higher and more to one side: its rooms are small, and your head filled the picture. */
+    bool bCourtView = false;
     /** Where you stood to sit, the seat, for how long, and whether every move key has been let go of since. */
     FVector SatFrom = FVector::ZeroVector, SatAt = FVector::ZeroVector;
     float SatYaw = 0.f, SatFor = 0.f, EyesWere = 0.f;
-    bool bSat = false, bKeysUp = false;
+    bool bSat = false, bKeysUp = false, bCarried = false;
     float BaseGroundFriction = 8.f;
     float BaseBraking = 2048.f;
     float ForwardHeld = 0.f, RightHeld = 0.f;

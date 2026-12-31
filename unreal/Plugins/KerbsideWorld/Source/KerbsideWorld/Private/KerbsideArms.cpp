@@ -34,13 +34,14 @@ namespace
 }
 
 #if !UE_BUILD_SHIPPING
-// "Kerbside.Press Space .4": a real key held so long (seconds), for the picture tour, which has no keyboard.
+// "Kerbside.Press SpaceBar .4": a real key held so long (seconds), for the picture tour, which has no keyboard. ("Space" is taken for it too.)
 static FAutoConsoleCommandWithWorldAndArgs PressCommand(TEXT("Kerbside.Press"), TEXT("Kerbside.Press <key> [seconds]: hold a key"),
     FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
     {
         APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
-        const FKey Key = Args.Num() ? FKey(*Args[0]) : FKey();
-        if (!PC || !Key.IsValid()) return;
+        const FKey Key = !Args.Num() ? FKey() : Args[0].Equals(TEXT("Space"), ESearchCase::IgnoreCase) ? EKeys::SpaceBar : FKey(*Args[0]);
+        // (Said aloud: a run of pictures went by with nothing pressed at all, 30 December 2026.)
+        if (!PC || !Key.IsValid()) { UE_LOG(LogTemp, Warning, TEXT("Kerbside press: %s"), !PC ? TEXT("nobody is playing") : *FString::Printf(TEXT("there is no key called \"%s\""), Args.Num() ? *Args[0] : TEXT(""))); return; }
         // (As on the keyboard: while you type in the phone the key is its own and nobody else's.)
         if (AKerbsidePlay* Play = AKerbsidePlay::In(World); Play && Play->IsTyping() && Play->PhoneKeyDown(FKeyEvent(Key, FModifierKeysState(), 0, false, 0, 0))) return;
         PC->InputKey(FInputKeyEventArgs::CreateSimulated(Key, IE_Pressed, 1.f));
@@ -135,7 +136,7 @@ void UKerbsideArms::Tick(float Dt)
 #endif
     const bool bWas = bAiming;
     bAiming = false;
-    const bool bFree = PC && Play && !Play->IsHeld() && !Play->IsPhoneOut() && !(Crime && Crime->IsBusy()) && !(Glass && Glass->IsClimbing()) && !UKerbsideChoices::TakesArrows(GetWorld());   // (a pop-up has the keys to itself)
+    const bool bFree = PC && Play && !Play->IsHeld() && !Play->IsPhoneOut() && !(Crime && Crime->IsBusy()) && !(Glass && Glass->IsClimbing()) && !(Cast<AKerbsideWalker>(PC->GetPawn()) && Cast<AKerbsideWalker>(PC->GetPawn())->IsCarried()) && !UKerbsideChoices::TakesArrows(GetWorld());   // (a pop-up has the keys to itself)
     // R: what the words on the screen say. (At a broken frame it knocks the glass out: UKerbsideGlass.)
     if (bFree && PC->WasInputKeyJustPressed(EKeys::R) && Now - AskedAt > .6)
     {

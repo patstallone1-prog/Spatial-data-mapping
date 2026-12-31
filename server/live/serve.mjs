@@ -1,6 +1,6 @@
 // The living city for Unreal, on this machine (docs/146-unreal-live-city.md):
 //
-//     node server/live/serve.mjs [port] [--area marina] [--parent <pid>]
+//     node server/live/serve.mjs [port] [--area built|marina] [--parent <pid>]
 //                                                (default 8791, on 127.0.0.1 only; --parent: stops with it)
 //
 // The page's own people, traffic and buses (sim.mjs) stepped ten times a second on the game's
@@ -32,7 +32,8 @@ import { loadCity } from "../city/load.mjs";
 import { DEFAULT_CACHE, frameOf, loadDistrict } from "./district.mjs";
 import { DEFAULT_STATE, LiveEconomy } from "./economy.mjs";
 import { LocalVoices, atRate } from "./voices.mjs";
-import { DEFAULT_GROUND, readGround } from "./ground.mjs";
+import { GROUND_DIR, readGround } from "./ground.mjs";
+import { inSquares } from "./squares.mjs";
 import { outsideDoor } from "./home.mjs";
 import { LiveHoops } from "./hoops.mjs";
 import { LivePlay } from "./play.mjs";
@@ -69,11 +70,18 @@ export function inUnreal(snap) {
 export function playInUnreal(p) {
   const at = (q) => (Number.isFinite(q.x) ? { ...q, x: r1(q.x * 100), y: r1(q.z * 100), z: Number.isFinite(q.y) ? r1(q.y * 100) : null } : q);
   const placed = (q) => ({ ...at(q), yaw: r1(yawToUe(q.yaw)) });
-  return { ...p, you: { ...p.you, place: p.you.place ? placed(p.you.place) : null }, court: p.court ? at(p.court) : null,
+  return { ...p, you: { ...p.you, place: p.you.place ? placed(p.you.place) : null }, court: p.court ? courtInUnreal(p.court) : null,
     boxes: p.boxes.map((b) => ({ ...at(b), yaw: r1((-b.yaw * 180) / Math.PI), sx: r1(b.sx * 100), sy: r1(b.sz * 100), sz: r1(b.sy * 100) })),
     ...(p.phone?.map ? { phone: phoneInUnreal(p.phone) } : {}), ...(p.way ? { way: wayInUnreal(p.way) } : {}), ...(p.map ? { map: mapInUnreal(p.map) } : {}),
     ...(p.crime ? { crime: crimeInUnreal(p.crime) } : {}), ...(p.work ? { work: workInUnreal(p.work) } : {}),
     ...(p.asks ? { asks: asksInUnreal(p.asks) } : {}), sounds: { steady: p.sounds.steady.map(at), once: p.sounds.once.map(at) }, say: p.say.map(at) };
+}
+//: The courthouse: where it stands, your chair in it, and its doors and lamps from its own corner (cm; play-court.mjs).
+export function courtInUnreal(c) {
+  const cm = (v) => r1(v * 100), k = c.chair;
+  return { x: cm(c.x), y: cm(c.z), z: cm(c.y), chair: k ? { x: cm(k.x), y: cm(k.z), z: cm(k.y), yaw: r1(yawToUe(k.yaw)) } : null,
+    doors: (c.doors || []).map((d) => ({ id: d.id, x: cm(d.x), y: cm(d.z), across: d.across, wide: cm(d.wide), high: cm(d.high), leaves: d.leaves, gate: d.gate })), lamps: (c.lamps || []).flatMap((q) => [cm(q.x), cm(q.z), cm(q.y), cm(q.r)]),
+    fills: (c.fills || []).flatMap((q) => [cm(q.x), cm(q.z), cm(q.y), cm(q.r), q.lux]) };
 }
 //: The phone's page with its map in cm, and the way it shows over the street (phone-maps.mjs Guide).
 export function phoneInUnreal(phone) {
@@ -83,7 +91,7 @@ export function phoneInUnreal(phone) {
 export const wayInUnreal = (w) => ({ ...w, x: r1(w.x * 100), y: r1(w.z * 100), z: null, tx: r1(w.tx * 100), ty: r1(w.tz * 100), tz: null });
 //: The corner map (corner-map.mjs): where its marks and its middle are in cm, how far it reaches in cm. (Its streets and its way
 //: stay in tenths of a metre: whole numbers, and fewer of them.)
-export const mapInUnreal = (m) => ({ ...m, half: m.half * 100, ...(m.marks ? { marks: m.marks.map(({ z, ...q }) => ({ ...q, x: r1(q.x * 100), y: r1(z * 100) })) } : { x: r1(m.x * 100), y: r1(m.z * 100), z: null }) });
+export const mapInUnreal = (m) => ({ ...m, half: m.half * 100, ...(m.cops ? { cops: m.cops.map(({ z, ...q }) => ({ ...q, x: r1(q.x * 100), y: r1(z * 100) })) } : {}), ...(m.search ? { search: { x: r1(m.search.x * 100), y: r1(m.search.z * 100), r: r1(m.search.r * 100) } } : {}), ...(m.marks ? { marks: m.marks.map(({ z, ...q }) => ({ ...q, x: r1(q.x * 100), y: r1(z * 100) })) } : { x: r1(m.x * 100), y: r1(m.z * 100), z: null }) });
 //: The work button in cm (play-work.mjs): a thing with no height of its own lies on the ground (``z`` null), ``up`` over it.
 export function workInUnreal(w) {
   const cm = (v) => r1(v * 100), at = (q) => (Number.isFinite(q.x) ? { x: cm(q.x), y: cm(q.z), z: Number.isFinite(q.y) ? cm(q.y) : null } : {});
@@ -125,7 +133,7 @@ export function playerFrom(body) {
 // ---- the sidecar ---------------------------------------------------------------------------------
 
 export class LiveSidecar {
-  //: ``area``: null (City mode's whole area, as the page plays it) or "marina" (the Marina's box only:
+  //: ``area``: null (City mode's whole area, as the page plays it) "built" (the squares in Unreal's map: squares.mjs) or "marina" (the Marina's box only:
   //: about half the memory). ``planMs``: a step's allowance for new routes (sim.mjs).
   constructor({ cachePath = DEFAULT_CACHE, state = DEFAULT_STATE, economy = true, area = null, planMs = PLAN_MS, now = () => Date.now(), log = console.log } = {}) {
     Object.assign(this, { cachePath, state, wantEconomy: economy, area, planMs, now, log });
@@ -139,11 +147,14 @@ export class LiveSidecar {
     const { R, canon } = loadCity();
     // (The packed game's own first morning: packed.mjs beganAt.)
     if (process.env.KERBSIDE_LIVE_EPOCH) R.clock = { ...R.clock, epoch: process.env.KERBSIDE_LIVE_EPOCH, shift_s: (Date.parse(process.env.KERBSIDE_LIVE_EPOCH) - Date.parse(R.clock.epoch)) / 1000 };
-    const ground = readGround(DEFAULT_GROUND, frameOf(canon.projection));
+    const ground = readGround(GROUND_DIR, frameOf(canon.projection));
     const district = loadDistrict({ R, canon, cachePath: this.cachePath, area: this.area, ground, log: this.log });
     // (The places that buy stolen goods, and the gun counter, have nobody living or trading in them: rules.json crime.)
     const empty = new Set([...R.crime.fences.places, R.crime.arms.counter].map((f) => f.building)); for (const p of district.places) if (empty.has(String(p.id))) Object.assign(p, { use: "storage", shops: [], keys: new Set() });
     this.log(ground ? `kerbside: ${ground.kerbs} kerb points and ${ground.stalls.length} stalls as drawn` : "kerbside: no drawn ground for the live city (server/live/ground.mjs); cars park by the streets' widths");
+    // (The server's record of places ends with the Marina: past it nobody could buy, work or rent. The helper's own copy is
+    // given the rest from the same map; the online server's stays as it is.)
+    const more = canon.extend(district.places); if (more) this.log(`the city's record: ${more} places more than the Marina's`);
     this.district = { from: district.from, ms: district.ms, places: district.places.length, ways: district.ways.length, area: this.area || "city" };
     this.city = new LiveCity({ R, district, now: this.now, sliced: true, planMs: this.planMs, ground, log: this.log });
     // (Basketball on the courts, in a thread of its own. KERBSIDE_HOOPS_CROWD: so many on each, for pictures.)
@@ -192,11 +203,11 @@ export class LiveSidecar {
     const place = this.city.roster.places.get(id), at = place && outsideDoor(place.door ? this.city.city.doorOf(place) : place.front);
     return (this.homeOf = at ? { x: at.x, z: at.z, yaw: at.yaw, building: id, address: place.name || null } : null);
   }
-  //: The homes on the market this week that nobody has taken, as the server's own record has them (canon.mjs), in the part of the city that is here.
+  //: The homes on the market this week that nobody has taken, as the server's own record has them (canon.mjs), in the part of the city that is here (and, beside Unreal, behind no wall: squares.mjs).
   homesListed() {
     const W = this.world; if (!W || !this.economy) return [];
     const week = Math.floor(W.time.day / 7), here = this.city.roster.places;
-    if (this.listed?.week !== week) this.listed = { week, list: [...this.economy.canon.listings(week).values()].filter((l) => here.has(l.building) || here.has(String(l.building))) };
+    if (this.listed?.week !== week) this.listed = { week, list: [...this.economy.canon.listings(week).values()].filter((l) => (here.has(l.building) || here.has(String(l.building))) && (!this.area || inSquares(l.x, l.z))) };
     return this.listed.list.filter((l) => !W.market?.taken?.has(l.home));
   }
   async refreshWallet() {
@@ -347,7 +358,7 @@ export function processAlive(pid) {
 //: As the command line and the environment say (packed.mjs, the copy inside the packed game, comes here too).
 export async function main() {
   const env = process.env, asked = (name) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : null; };
-  const area = (asked("--area") || env.KERBSIDE_LIVE_AREA) === "marina" ? "marina" : null;
+  const wanted = asked("--area") || env.KERBSIDE_LIVE_AREA, area = ["marina", "built"].includes(wanted) ? wanted : null;
   if (process.argv.includes("--home")) {
     // Where the player starts, said once and done (tools/unreal/setup_world.py: the map's own start).
     const side = new LiveSidecar({ cachePath: env.KERBSIDE_LIVE_CACHE || DEFAULT_CACHE, state: env.KERBSIDE_LIVE_STATE || DEFAULT_STATE, area, log: () => {} }).load();

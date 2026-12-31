@@ -262,6 +262,8 @@ private:
     void ReadPhone(const TSharedPtr<FJsonObject>& Told, bool bAnswer = false, bool bElse = false);
     void ReadWay(const TSharedPtr<FJsonObject>& Told);
     void DrawWay(AKerbsideHUD* Hud, UCanvas* Canvas);
+    /** Your chair in the courtroom, and what Enter does there (KerbsideCourt.cpp). */
+    void DrawCourt(AKerbsideHUD* Hud, UCanvas* Canvas);
     /** Told to the city with a number of its own; its answer is the page, and what came of it. */
     void AskPhone(const FString& What, const FString& Fields, bool bWait = true);
     void SayOnPhone(const FString& Text, bool bGood);

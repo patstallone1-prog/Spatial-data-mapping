@@ -195,7 +195,8 @@ export function instinct(t, ctx = {}) {
   const seen = Math.min(4, ctx.witnesses ?? 0), phone = ctx.phone !== false;
   const scores = {
     // A hot temper and the edge in strength: they come back at you. A hurt or shaken one less so.
-    fight: 0.85 * t.temper + 0.7 * edge + 0.25 * t.nerve - 0.35 * hurt - shaken - 0.25 * (1 - t.nerve),
+    // (``forward``: how large and how rough they are, fighters.mjs.)
+    fight: 0.85 * t.temper + 0.7 * edge + 0.25 * t.nerve - 0.35 * hurt - shaken - 0.25 * (1 - t.nerve) + (ctx.forward ?? 0),
     // Little nerve, outmatched or hurt: they get away.
     run: 0.9 * (1 - t.nerve) - 0.4 * edge + 0.25 * hurt + shaken * 0.5,
     // The street is their business (civic) and they are careful: the police, if they have a phone

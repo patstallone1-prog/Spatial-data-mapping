@@ -90,6 +90,7 @@ const CSS = `
 #city-msg.in-phone h4{margin:12px 8px 6px;color:#8e8e93;opacity:1}
 `;
 
+import { caseById } from "./joined-case.mjs";
 import { exhibitSvg } from "./trial.mjs";
 const TAB_LABEL = { players: "Players", npc: "NPC", system: "System" };
 //: A conversation's round face in the phone: initials on a colour of the name's own.
@@ -253,7 +254,7 @@ export function messagesPanel(api) {
       // A summons to a hearing of yours: the way to the courthouse (court-session.mjs), open from
       // the summons until the hearing is over.
       if (m.ui?.court && goToCourt) {
-        const c = getView()?.cases?.get?.(m.ui.court), now = getView()?.now ?? Date.now(), L = R.business.law;
+        const c = caseById(getView(), m.ui.court), now = getView()?.now ?? Date.now(), L = R.business.law;
         if (c && !c.closed && !c.verdict && c.court && now <= c.court + L.attend_hours[1] * 3_600_000)
           el.append(h("div", { className: "choices" }, h("button", { className: "primary", textContent: "Go to the courthouse (400 McAllister St)", onclick: () => { close?.(); goToCourt(c.id); } })));
         else if (c && (c.closed || c.verdict)) el.append(h("div", { className: "answered", textContent: "This case has been heard." }));

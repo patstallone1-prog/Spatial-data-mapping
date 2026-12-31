@@ -171,6 +171,7 @@ export class LiveRobbery {
     if (!r.ok) { P.notify(r.error); return r; }
     const line = T.tell(q, "robbed", ["comply", "freeze"].includes(r.does) && !r.cash && !r.thing ? "nothing" : r.does); P.bar.wronged?.("punched", q.id);
     if (r.does === "flee") this.react(q, "flee", 12);
+    else if (r.does === "fight" && P.fight?.shows) P.fight.start(q, { blows: 2, does: "fight" });
     else if (r.does === "fight") { this.react(q, "fight", 3); await this.wait(0.7); const h = await P.send("hit_back", { npc: q.id }); P.sounds.hear("punch"); if (h.ok && h.hurt) P.notify(`${name} hits you: -${h.hurt} health`); this.react(q, "flee", 10); }
     else {
       const over = this.R.crime.robbery.hand_over_s; await this.wait(line.beat);

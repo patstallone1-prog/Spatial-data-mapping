@@ -839,19 +839,25 @@ async function main() {
   // --city-ground <x:z;...>: the roadway, kerbs and stalls over those tiles for the live city
   // (server/live/ground.mjs), and nothing else.
   if (cityGround) {
-    const G = globalThis.__kerbsideCityGround, at = cityGround.split(";").map((t) => t.split(":").map(Number)), from = performance.now();
+    const G = globalThis.__kerbsideCityGround;
     // (The kerbs' driveways and paint, and the car parks, are drawn a moment after the ground.)
     await settleFurniture(k);
-    const box = [Math.min(...at.map((t) => t[0])) * TILE_M, Math.min(...at.map((t) => t[1])) * TILE_M, (Math.max(...at.map((t) => t[0])) + 1) * TILE_M, (Math.max(...at.map((t) => t[1])) + 1) * TILE_M];
-    const g = sampleGround({ box, ...G, stalls: G.stalls(), drawn: G.drawn() }), b = k.DATA.bbox;
-    const page = createHash("sha256").update(readFileSync(resolve(ROOT, WORLD, PAGE))).digest("hex").slice(0, 16);
-    mkdirSync(dirname(DEFAULT_GROUND), { recursive: true });
-    writeFileSync(DEFAULT_GROUND, packGround(g, { page, frame: { mid_lon: (b.west + b.east) / 2, mid_lat: (b.south + b.north) / 2 } }));
-    const no = {};
-    for (const q of g.kerbs) if (q.why) no[REASONS[q.why]] = (no[REASONS[q.why]] || 0) + 1;
-    const V = g.drawn;
-    console.log(`as painted: ${V.ways.length} streets (${V.streets.filter((q) => q.halves).length} with their widths), ${V.lines.length} lines, ${V.bars.length} stop bars, ${V.crossings.length} crossings, ${V.bikeBands.length} bike-lane bands, ${V.islands.length} islands`);
-    console.log(`city ground: ${(g.road.reduce((n, v) => n + v, 0) / 4 / 1e4).toFixed(1)} ha of road, ${g.kerbs.length} kerb points (${JSON.stringify(no)}), ${g.stalls.length} stalls in ${Math.round((performance.now() - from) / 1000)} s; wrote ${DEFAULT_GROUND}`);
+    // (Several blocks in one run, "a;b|c;d": the page takes two hours to build on a cloud machine and a block seven minutes. Each goes
+    // to --out as ground-<corner>_<corner>.json.gz; one alone, as ever, over the live city's own file.)
+    const blocks = cityGround.split("|"), page = createHash("sha256").update(readFileSync(resolve(ROOT, WORLD, PAGE))).digest("hex").slice(0, 16);
+    for (const block of blocks) {
+      const at = block.split(";").map((t) => t.split(":").map(Number)), from = performance.now(), b = k.DATA.bbox;
+      const lo = [Math.min(...at.map((t) => t[0])), Math.min(...at.map((t) => t[1]))], hi = [Math.max(...at.map((t) => t[0])), Math.max(...at.map((t) => t[1]))];
+      const g = sampleGround({ box: [lo[0] * TILE_M, lo[1] * TILE_M, (hi[0] + 1) * TILE_M, (hi[1] + 1) * TILE_M], ...G, stalls: G.stalls(), drawn: G.drawn() });
+      const file = blocks.length > 1 ? resolve(OUT, `ground-${lo[0]}_${lo[1]}_${hi[0]}_${hi[1]}.json.gz`) : DEFAULT_GROUND;
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, packGround(g, { page, frame: { mid_lon: (b.west + b.east) / 2, mid_lat: (b.south + b.north) / 2 } }));
+      const no = {};
+      for (const q of g.kerbs) if (q.why) no[REASONS[q.why]] = (no[REASONS[q.why]] || 0) + 1;
+      const V = g.drawn;
+      console.log(`as painted: ${V.ways.length} streets (${V.streets.filter((q) => q.halves).length} with their widths), ${V.lines.length} lines, ${V.bars.length} stop bars, ${V.crossings.length} crossings, ${V.bikeBands.length} bike-lane bands, ${V.islands.length} islands`);
+      console.log(`city ground: ${(g.road.reduce((n, v) => n + v, 0) / 4 / 1e4).toFixed(1)} ha of road, ${g.kerbs.length} kerb points (${JSON.stringify(no)}), ${g.stalls.length} stalls in ${Math.round((performance.now() - from) / 1000)} s; wrote ${file}`);
+    }
     return;
   }
   // --ground-shapes <dir>: the ground's own shapes, for counting faults in it (ground_shapes.mjs).
