@@ -204,7 +204,15 @@ void UKerbsideLookAhead::WatchDrive(const FVector& Now, float Dt)
 
 void UKerbsideLookAhead::WatchArrival(bool bJumped, float Dt)
 {
-    if (bJumped) { Arrival = FArrival(); Arrival.Seconds = 0.f; return; }
+    if (bJumped) { Arrival = FArrival(); Arrival.Seconds = 0.f; MapIn = -1.f; return; }
+    // The light's map of shapes was begun with the coarsest version of all that had just come, and does not wait for the finer
+    // ones (r.AOGlobalDistanceField.RecacheClipmapsWithPendingStreaming=0, docs/203): made anew once when they are there.
+    if (MapIn >= 0.f && (MapIn -= Dt) < 0.f)
+        if (IConsoleVariable* Once = IConsoleManager::Get().FindConsoleVariable(TEXT("r.AOGlobalDistanceFieldForceUpdateOnce")))
+        {
+            Once->Set(1, ECVF_SetByCode);   // (the engine puts it back to 0 itself)
+            UE_LOG(LogTemp, Display, TEXT("Kerbside arrival: the light's map of shapes made anew"));
+        }
     if (Arrival.Seconds < 0.f) return;
     Arrival.Seconds += Dt;
     Arrival.LongestMs = FMath::Max(Arrival.LongestMs, Dt * 1000.f);
@@ -219,6 +227,7 @@ void UKerbsideLookAhead::WatchArrival(bool bJumped, float Dt)
     UE_LOG(LogTemp, Display, TEXT("Kerbside arrival: %s after %.1f s at %.0f %.0f; %d frames over 100 ms, the longest %.0f ms; at most %d reading"),
         bIn ? TEXT("all in") : TEXT("NOT all in"), Arrival.Seconds - Arrival.Settled, At.X, At.Y, Arrival.Over100Ms, Arrival.LongestMs, Arrival.MostReading);
     Arrival.Seconds = -1.f;
+    MapIn = 2.f;
 }
 
 void UKerbsideLookAhead::Tick(float DeltaTime)
