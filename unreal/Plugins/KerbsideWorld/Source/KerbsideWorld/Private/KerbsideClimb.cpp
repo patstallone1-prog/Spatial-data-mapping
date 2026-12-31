@@ -65,6 +65,8 @@ namespace
     {
         const FKerbsideLedge& L;
         float From, Ground, Far, FarGround;
+        /** How far along it they have come to where both hands have hold (0-1): there before the hands are on it. */
+        float Squared = 0.f;
         explicit FThin(const FKerbsideLedge& In) : L(In)
         {
             const FVector2D Way(-L.Out);
@@ -75,7 +77,7 @@ namespace
         FVector At(float Ahead, float Up, float Side) const
         {
             const FVector2D Way(-L.Out), Along(-Way.Y, Way.X), To = FVector2D(L.Edge) + Way * Ahead;
-            const double Aside = FMath::Lerp((FVector2D(L.Feet) - FVector2D(L.Edge)) | Along, (FVector2D(L.Beyond) - FVector2D(L.Edge)) | Along, static_cast<double>(Side));
+            const double Aside = FMath::Lerp((FVector2D(L.Feet) - FVector2D(L.Edge)) | Along, (FVector2D(L.Beyond) - FVector2D(L.Edge)) | Along, static_cast<double>(FMath::Max(Side, Squared)));
             return FVector(To + Along * Aside, L.Edge.Z + Up);
         }
         /** Past the edge: over its thickness, and no further than there is room. */
@@ -119,7 +121,7 @@ namespace
 
     FKerbsideClimbPose OverThin(const FKerbsideLedge& L, float T)
     {
-        const FThin Thin(L);
+        FThin Thin(L); Thin.Squared = Ease(T / ReachS);
         FKerbsideClimbPose P; P.Yaw = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(-L.Out.Y, -L.Out.X)));
         if (Thin.Steps())
         {
@@ -292,7 +294,7 @@ bool UKerbsideClimb::LookFrom(const AKerbsideWalker* Who, const FVector& Feet, c
     if (Out.Rise < LeastCm || Out.Rise > Most) { Out.Not = Out.Rise < LeastCm ? TEXT("too low") : TEXT("too high"); return false; }
 
     // Nothing over you on the way up, nor over it on the way across (a wall's window sill is no top: the wall goes on).
-    const FVector Stand = FVector(On, 0.0) - In * Off;
+    FVector Stand = FVector(On, 0.0) - In * Off;
     FHitResult Hit;
     // (A post's cap stands a hand over the rail, and is no wall.)
     const auto Barred = [&] { return Sweep(Hit, FVector(Stand.X, Stand.Y, Top + 36.0), FVector(FVector2D(FVector(On, 0.0) + In * 34.0), Top + 36.0), FCollisionShape::MakeSphere(16.f)); };
@@ -316,6 +318,46 @@ bool UKerbsideClimb::LookFrom(const AKerbsideWalker* Who, const FVector& Feet, c
         Out.Rise = Top - Feet.Z;
         if (Out.Rise > Most || Barred()) { Out.Not = TEXT("something over it, further in"); return false; }
     }
+    // Both hands need hold of it, a shoulder's width apart: its top under the whole breadth of each, and its face under that, all the
+    // way down. A post, a pipe, a strip of trim and the corner of a house have it for one at most, and are not climbed (the owner, 31 December).
+    const FVector Along(-Out.Out.Y, Out.Out.X, 0.0);
+    const auto Holds = [&](float Middle, float Side)
+    {
+        for (const float Finger : { -HandCm, 0.f, HandCm })
+        {
+            const FVector Palm = FVector(FVector2D(Face.ImpactPoint), 0.0) + Along * (Middle + Side * HandsCm + Finger); bool bTop = false;
+            for (const float Past : { 2.f, 8.f })
+            {
+                const FVector P = Palm + In * (Out.Back + Past);
+                if (!Sweep(Hit, FVector(P.X, P.Y, Feet.Z + Most + 24.0), FVector(P.X, P.Y, Top - 14.0), FCollisionShape::MakeSphere(5.f))) continue;
+                // (It goes on up there: a wall it runs in to, a gatepost.)
+                if (Hit.bStartPenetrating || Hit.ImpactPoint.Z > Top + 14.f) return false;
+                bTop |= Hit.ImpactPoint.Z > Top - 11.f;
+            }
+            if (!bTop) return false;
+        }
+        const FVector Palm = FVector(FVector2D(Face.ImpactPoint), 0.0) + Along * (Middle + Side * HandsCm);
+        const auto Solid = [&](double Z)
+        {
+            const FVector From = FVector(Palm.X, Palm.Y, Z) - In * 30.0;
+            return Sweep(Hit, From, From + In * (30.0 + Out.Back + 18.0), FCollisionShape::MakeSphere(5.f)) && !Hit.bStartPenetrating && ((Hit.ImpactPoint - Palm) | In) > -14.0;
+        };
+        if (!Solid(Top - 9.0)) return false;
+        // (Rails have air between them: half of it will do.)
+        int32 Rows = 0, Full = 0;
+        for (double Z = Top - 32.0; Z > Feet.Z + 20.0; Z -= 23.0) { ++Rows; Full += Solid(Z); }
+        return Full * 2 >= Rows;
+    };
+    bool bHold = false;
+    for (const float Middle : { 0.f, SideCm * .5f, -SideCm * .5f, SideCm, -SideCm })
+        if (Holds(Middle, -1.f) && Holds(Middle, 1.f))
+        {
+            // (Half a step to where both have it, and the rest is looked for from there.)
+            bHold = true; On += FVector2D(Along) * Middle; Stand += Along * Middle;
+            if (Middle != 0.f && Out.Back <= 0.f && Barred()) { Out.Not = TEXT("something over it"); return false; }
+            break;
+        }
+    if (!bHold) { Out.Not = TEXT("too narrow for both hands"); return false; }
     if (Sweep(Hit, FVector(Stand.X, Stand.Y, Feet.Z + 60.0), FVector(Stand.X, Stand.Y, Top + 60.0), FCollisionShape::MakeSphere(17.f))) { Out.Not = TEXT("something over you"); return false; }
     Out.Edge = FVector(On, Top);
 

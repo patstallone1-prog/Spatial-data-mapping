@@ -299,6 +299,17 @@ void AKerbsideWalker::BeginPlay()
             if (const int32 Next = (Pick + Tries) % Roster.Num(); Any || HasMoves(Roster[Next])) bWorn = WearCharacter(Next);
 }
 
+float AKerbsideWalker::GroundSpeed(FVector2D& At, FVector2D& Way, const FVector2D& Now, float Asked, float Dt)
+{
+    const FVector2D By = Dt > 0.f ? (Now - At) / Dt : FVector2D::ZeroVector;
+    At = Now;
+    // (Put somewhere else: that was no walk.)
+    if (By.Size() > 2500.0) { Way = FVector2D::ZeroVector; return Asked; }
+    Way += (By - Way) * (1.0 - FMath::Exp(-Dt / .07));
+    const float Gets = static_cast<float>(Way.Size());
+    return FMath::Min(Asked, Gets * 1.5f * FMath::SmoothStep(12.f, 40.f, Gets));
+}
+
 void AKerbsideWalker::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
@@ -318,10 +329,12 @@ void AKerbsideWalker::Tick(float DeltaSeconds)
     // (In a move of the library, or being taken down: body and feet are its own, KerbsideMoves.h.)
     UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld());
     const bool bLed = Moves && Moves->IsActing(this);
+    // (What the walk's legs go by is what the ground does under them, not what was asked of them.)
+    const float Gets = GroundSpeed(WentFrom, Went, FVector2D(GetActorLocation()), GetVelocity().Size2D(), DeltaSeconds);
     if (bLed) IsBusy();
     if (UKerbsideGaitAnim* Gait = bLed ? nullptr : Cast<UKerbsideGaitAnim>(GetMesh()->GetAnimInstance()))
     {
-        Gait->Speed = GetVelocity().Size2D();
+        Gait->Speed = Move->IsMovingOnGround() && !bCarried ? Gets : GetVelocity().Size2D();
         Gait->BodyScale = GetMesh()->GetRelativeScale3D().Z;
         Gait->Turning = Move->IsMovingOnGround() ? TurningNow : 0.f;
     }
@@ -667,6 +680,20 @@ void AKerbsideWalker::SetOnGround(float Dt)
     if (bTell && Tour.IsValidIndex(ShotsTaken) && TourFrames > 0)
         UE_LOG(LogTemp, Display, TEXT("Kerbside feet %s %.4f: actor %.3f %.3f %.3f yaw %.3f, ground %.3f, down %.3f, speed %.2f, way %.3f, floor %.3f, eye %.3f %.3f %.3f"), *Tour[ShotsTaken].Name, Dt, Here.X, Here.Y, Here.Z, GetActorRotation().Yaw, Ground, SetDown,
                GetVelocity().Size2D(), TurningNow, Move->CurrentFloor.FloorDist, ShoulderCamera->GetComponentLocation().X, ShoulderCamera->GetComponentLocation().Y, ShoulderCamera->GetComponentLocation().Z);
+    // And head, chest and hands in the body's own space (tools/unreal/shiver.py reads them), with the pace the legs go by.
+    if (const UKerbsideGaitAnim* Gait = bTell && Tour.IsValidIndex(ShotsTaken) && TourFrames > 0 ? Cast<UKerbsideGaitAnim>(GetMesh()->GetAnimInstance()) : nullptr)
+    {
+        static const TCHAR* Parts[4] = { TEXT("Head"), TEXT("Spine2"), TEXT("LeftHand"), TEXT("RightHand") };
+        FString Said;
+        for (const TCHAR* Part : Parts)
+            for (int32 B = 0; B < GetMesh()->GetNumBones(); ++B)
+                if (const FName Bone = GetMesh()->GetBoneName(B); Bone.ToString().EndsWith(Part))
+                {
+                    const FVector P = GetMesh()->GetSocketTransform(Bone, RTS_Component).GetLocation();
+                    Said += FString::Printf(TEXT(" %s %.4f %.4f %.4f,"), Part, P.X, P.Y, P.Z); break;
+                }
+        UE_LOG(LogTemp, Display, TEXT("Kerbside body %s %.4f:%s gait %.2f"), *Tour[ShotsTaken].Name, Dt, *Said, Gait->Speed);
+    }
 #endif
 }
 

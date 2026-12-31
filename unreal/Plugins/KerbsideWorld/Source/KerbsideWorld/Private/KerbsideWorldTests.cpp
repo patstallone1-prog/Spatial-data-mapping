@@ -44,10 +44,12 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SkyLightComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/SplineComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/WindDirectionalSourceComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -316,6 +318,84 @@ bool FKerbsideGaitTest::RunTest(const FString& Parameters)
     {
         const FKerbsideGaitWeights W = UKerbsideGaitAnim::WeightsFor(Speed);
         TestTrue(TEXT("Shares add up to one body"), FMath::IsNearlyEqual(W.Idle + W.Walk + W.Run, 1.f, .001f));
+    }
+    return true;
+}
+
+// Standing still, letting go of the key, and against a wall (the owner, 31 December 2026: "slight character shivering in the upper body",
+// "hands sinking into their bodies", "an in-place walk after you let go of the control", "invisble walls that you wlak in place into").
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideStandingTest, "Kerbside.World.Standing", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideStandingTest::RunTest(const FString& Parameters)
+{
+    constexpr float Dt = 1.f / 60.f;
+    // Let go at a walk: stood in a tenth of a second, and the legs with it soon after (it was .27 s more).
+    float Speed = AKerbsideWalker::WalkCmPerSecond, Shown = Speed; int32 Stood = -1, Quiet = -1;
+    for (int32 F = 0; F < 120 && Quiet < 0; ++F)
+    {
+        Speed = FMath::Max(0.f, Speed - (1716.f + 16.f * Speed) * Dt); Shown = UKerbsideGaitAnim::PaceAfter(Shown, Speed, Dt);
+        if (Speed <= 0.f && Stood < 0) Stood = F;
+        if (UKerbsideGaitAnim::WeightsFor(Shown).Walk < .05f) Quiet = F;
+    }
+    TestTrue(TEXT("The legs stop when you do"), Stood >= 0 && Quiet >= 0 && (Quiet - Stood) * Dt < .14f);
+    TestTrue(TEXT("A start is still a step taken"), UKerbsideGaitAnim::PaceAfter(0.f, 322.f, Dt) < 60.f);
+
+    // How fast you really get on: as asked in the open; nought against a wall, whatever the movement says; nought where it only trembles.
+    FVector2D At = FVector2D::ZeroVector, Way = FVector2D::ZeroVector, Me = FVector2D::ZeroVector; float Gets = 0.f;
+    for (int32 F = 0; F < 60; ++F) { Me.X += 322.0 * Dt; Gets = AKerbsideWalker::GroundSpeed(At, Way, Me, 322.f, Dt); }
+    TestTrue(TEXT("In the open, the pace asked for"), FMath::IsNearlyEqual(Gets, 322.f, 1.f));
+    for (int32 F = 0; F < 24; ++F) Gets = AKerbsideWalker::GroundSpeed(At, Way, Me, 322.f, Dt);
+    TestTrue(TEXT("Stopped by a wall, no walk"), UKerbsideGaitAnim::WeightsFor(Gets).Walk < .01f);
+    for (int32 F = 0; F < 60; ++F) { Me.X += F % 2 ? 2.0 : -2.0; Gets = AKerbsideWalker::GroundSpeed(At, Way, Me, 177.f, Dt); }
+    TestTrue(TEXT("Pushed to and fro in it, no walk either"), UKerbsideGaitAnim::WeightsFor(Gets).Walk < .01f);
+
+    // A head that shakes eight times a second and leans over once in five: the shake is gone, the lean is not.
+    FKerbsideSteady S; FTransform Near, Steady; double Shake = 0.0, Lean = 0.0, Was = 0.0; int32 Back = 0; double Went = 0.0;
+    for (int32 F = 0; F < 1200; ++F)
+    {
+        const double T = F * Dt;
+        FTransform Now(FRotator(0.0, 0.0, 0.0), FVector(3.0 * FMath::Sin(T * UE_TWO_PI * .2) + .3 * FMath::Sin(T * UE_TWO_PI * 8.0), 0.0, 0.0));
+        if (!F) Near = Steady = Now;
+        FKerbsideSteady::Step(Near, Steady, Now, 1.f - FMath::Exp(-FKerbsideSteady::Standing * Dt));
+        const double X = Steady.GetTranslation().X, By = X - Was; Was = X;
+        if (F > 300) { Lean = FMath::Max(Lean, FMath::Abs(X)); Back += By * Went < 0.0; Shake = FMath::Max(Shake, FMath::Abs(By)); }
+        Went = By;
+    }
+    TestTrue(TEXT("It leans"), Lean > 2.0);
+    TestTrue(TEXT("and does not shake"), Back <= 7 && Shake < .1);
+    TestTrue(TEXT("Talking trembled; walking somebody off in cuffs does not stand still"), UKerbsideGaitAnim::Trembles(TEXT("Talk")) && !UKerbsideGaitAnim::Trembles(TEXT("CuffedWalk")) && !UKerbsideGaitAnim::Trembles(TEXT("PunchCross")));
+
+    // And on one of the people themselves, where the project has them.
+    for (const TCHAR* Who : { TEXT("male_03"), TEXT("female_05") })
+    {
+        USkeletalMesh* Mesh = LoadObject<USkeletalMesh>(nullptr, *FString::Printf(TEXT("/Game/KerbsideRuntime/People/%s/%s/SkeletalMeshes/%s.%s"), Who, Who, Who, Who), nullptr, LOAD_NoWarn | LOAD_Quiet);
+        if (!Mesh) { AddInfo(FString::Printf(TEXT("%s is not in this project"), Who)); continue; }
+        UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+        GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+        AActor* Actor = World->SpawnActor<AActor>(); USkeletalMeshComponent* Body = NewObject<USkeletalMeshComponent>(Actor);
+        Actor->SetRootComponent(Body); Body->SetSkeletalMeshAsset(Mesh); Body->SetAnimInstanceClass(UKerbsideGaitAnim::StaticClass()); Body->RegisterComponent();
+        if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(Body->GetAnimInstance()))
+        {
+            Gait->Clips = FKerbsideGaitClips::Beside(Mesh);
+            FName Head, Hand[2], Hips;
+            for (int32 B = 0; B < Body->GetNumBones(); ++B)
+            {
+                const FName N = Body->GetBoneName(B); const FString Said = N.ToString();
+                if (Said.EndsWith(TEXT("Head"))) Head = N; else if (Said.EndsWith(TEXT("LeftHand"))) Hand[0] = N; else if (Said.EndsWith(TEXT("RightHand"))) Hand[1] = N; else if (Said.EndsWith(TEXT("Hips"))) Hips = N;
+            }
+            const auto Where = [&](FName Bone) { return Body->GetSocketTransform(Bone, RTS_Component).GetLocation(); };
+            FVector HeadWas = FVector::ZeroVector, By = FVector::ZeroVector; double Path = 0.0, Least = 1000.0; int32 Turns = 0, Frames = 0;
+            for (int32 F = 0; F < 480; ++F)
+            {
+                Body->TickAnimation(Dt, false); Body->RefreshBoneTransforms();
+                const FVector Is = Where(Head), Now = Is - HeadWas; HeadWas = Is;
+                if (F > 180) { ++Frames; Path += Now.Size(); Turns += (Now | By) < 0.0; for (const FName& H : Hand) Least = FMath::Min(Least, FMath::Abs(Where(H).X - Where(Hips).X)); }
+                By = Now;
+            }
+            AddInfo(FString::Printf(TEXT("%s: head %.2f mm a frame, back on itself %.1f times a second; hands no nearer the middle than %.1f cm"), Who, Path / Frames * 10.0, Turns / (Frames * Dt), Least));
+            TestTrue(TEXT("Stood still, the head is still"), Path / Frames < .08 && Turns / (Frames * Dt) < 2.5f);
+            TestTrue(TEXT("and the hands hang by the sides"), Least > 21.0);
+        }
+        GEngine->DestroyWorldContext(World); World->DestroyWorld(false);
     }
     return true;
 }
@@ -1164,6 +1244,81 @@ bool FKerbsideClimbTest::RunTest(const FString&)
     TestTrue(TEXT("its elbow where it bent"), B.Y > 5.0);
     FKerbsideLimbs::Bend(FVector::ZeroVector, FVector(0.0, 5.0, -29.6), FVector(0.0, 0.0, -59.0), FVector(200.0, 0.0, 0.0), FVector::RightVector, B, C);
     TestTrue(TEXT("Too far: as far as it goes"), C.X > 58.0 && C.X < 60.5);
+    return true;
+}
+
+// Both hands need hold (the owner, 31 December 2026: "dont allow climbing on corners or strips too narrow for both hands").
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideClimbHandsTest, "Kerbside.ClimbHands", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FKerbsideClimbHandsTest::RunTest(const FString&)
+{
+    const UWorld::InitializationValues Init = UWorld::InitializationValues().AllowAudioPlayback(false).CreateNavigation(false).CreateAISystem(false).RequiresHitProxies(false).CreatePhysicsScene(true).ShouldSimulatePhysics(true);
+    UWorld* World = UWorld::CreateWorld(EWorldType::Game, false, NAME_None, nullptr, true, ERHIFeatureLevel::Num, &Init);
+    if (!TestNotNull(TEXT("A world"), World)) return false;
+    GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+    const auto Box = [World](FVector At, FVector Extent, float Yaw = 0.f)
+    {
+        AActor* A = World->SpawnActor<AActor>(); UBoxComponent* B = NewObject<UBoxComponent>(A);
+        A->SetRootComponent(B); B->SetBoxExtent(Extent); B->SetCollisionProfileName(TEXT("BlockAll")); B->RegisterComponent();
+        A->SetActorLocationAndRotation(At, FRotator(0.f, Yaw, 0.f));
+    };
+    Box(FVector(0, 0, -10), FVector(60000, 1000, 10));
+    AKerbsideWalker* Walker = World->SpawnActor<AKerbsideWalker>(FVector(-2000, 0, 300), FRotator::ZeroRotator);
+    // Each its own place along x; you stand at 0 of it, its face 60 ahead, and look along ``Way``.
+    int32 Places = 0; FKerbsideLedge L;
+    const auto Climbs = [&](TFunctionRef<void(double)> Build, double Aside = 0.0)
+    {
+        const double X = ++Places * 1000.0; Build(X); L = FKerbsideLedge();
+        return UKerbsideClimb::LookFrom(Walker, FVector(X, Aside, 0.0), FVector2D(1.0, 0.0), 78.f, L) && UKerbsideClimb::Decide(L) != EKerbsideClimb::None;
+    };
+    const auto Strip = [&](double Wide, double High, double Thick) { return [&Box, Wide, High, Thick](double X) { Box(FVector(X + 60.0 + Thick * .5, 0.0, High * .5), FVector(Thick * .5, Wide * .5, High * .5)); }; };
+    if (Walker)
+    {
+        TestTrue(TEXT("A wall is climbed"), Climbs(Strip(400.0, 180.0, 20.0)));
+        TestTrue(TEXT("and a thin fence"), Climbs(Strip(400.0, 180.0, 4.0)));
+        TestTrue(TEXT("and one low enough to vault"), Climbs(Strip(400.0, 100.0, 4.0)));
+        TestTrue(TEXT("A bin has room for both hands"), Climbs(Strip(60.0, 105.0, 70.0)));
+        for (const double Wide : { 5.0, 10.0, 20.0, 30.0, 40.0 }) for (const double High : { 60.0, 105.0, 180.0, 240.0 }) for (const double Thick : { 4.0, 30.0 })
+            TestFalse(FString::Printf(TEXT("A strip %.0f wide, %.0f high and %.0f thick is not"), Wide, High, Thick), Climbs(Strip(Wide, High, Thick)));
+        TestTrue(TEXT("and that is why"), L.Not && FString(L.Not).Contains(TEXT("both hands")));
+        // The corner of a house's wall, come at from its corner; and the end of a wall, with one hand past it.
+        TestFalse(TEXT("Not an outer corner"), Climbs([&](double X) { Box(FVector(X + 60.0 + 141.4, 0.0, 90.0), FVector(100, 100, 90), 45.f); }));
+        TestFalse(TEXT("Not the end of a wall, half of you past it"), Climbs([&](double X) { Box(FVector(X + 70.0, 200.0, 90.0), FVector(10, 200, 90)); }, 2.0));
+        TestTrue(TEXT("A step along it, it is"), Climbs([&](double X) { Box(FVector(X + 70.0, 200.0, 90.0), FVector(10, 200, 90)); }, 40.0));
+        TestTrue(TEXT("Nearly there: half a step aside"), Climbs([&](double X) { Box(FVector(X + 70.0, 200.0, 90.0), FVector(10, 200, 90)); }, 20.0) && L.Edge.Y > 23.0 && L.Edge.Y < 33.0);
+        // A cap broad enough for both, on a post that is not; and a gatepost that stands up beside the fence.
+        TestFalse(TEXT("Not a post with a broad cap"), Climbs([&](double X) { Box(FVector(X + 80.0, 0.0, 170.0), FVector(20, 40, 10)); Box(FVector(X + 80.0, 0.0, 80.0), FVector(20, 8, 80)); }));
+        TestFalse(TEXT("Nor with a gatepost where a hand would be"), Climbs([&](double X) { Box(FVector(X + 62.0, 0.0, 90.0), FVector(2, 200, 90)); Box(FVector(X + 62.0, 24.0, 120.0), FVector(8, 8, 120)); Box(FVector(X + 62.0, -24.0, 120.0), FVector(8, 8, 120)); }));
+        // The body is square to its two holds before they are taken, and stays so.
+        L = FKerbsideLedge(); L.Edge = FVector(60.0, 30.0, 180.0); L.Rise = 180.f; L.Thick = 4.f; L.bBeyond = true; L.Beyond = FVector(95.0, 30.0, 0.0);
+        for (float T = .28f; T < 6.f; T += .05f)
+        {
+            const FKerbsideClimbPose P = UKerbsideClimb::At(L, EKerbsideClimb::Over, T);
+            if (FMath::Abs(P.Feet.Y - 30.0) > 1.0) { AddError(FString::Printf(TEXT("%.0f cm beside its holds at %.2f s"), P.Feet.Y - 30.0, T)); break; }
+        }
+    }
+    GEngine->DestroyWorldContext(World); World->DestroyWorld(false);
+    return true;
+}
+
+// Knocked down (the owner, 31 December 2026: "need a falling animation when someone gets knocked down").
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideKnockTest, "Kerbside.Knocked", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FKerbsideKnockTest::RunTest(const FString&)
+{
+    float Yaw = 0.f;
+    TestEqual(TEXT("Struck from the front, on to the back"), UKerbsideMoves::FallFor(0.f, 180.f, Yaw), FName(TEXT("FallBack")));
+    TestEqual(TEXT("from behind, on to the face"), UKerbsideMoves::FallFor(0.f, 20.f, Yaw), FName(TEXT("FallDown")));
+    TestEqual(TEXT("from a side, turned round and down"), UKerbsideMoves::FallFor(0.f, -90.f, Yaw), FName(TEXT("FallBackTurn")));
+    const FKerbsideMoves* Book = FKerbsideMoves::Get();
+    if (!Book) { AddInfo(TEXT("No library of moves in this project")); return true; }
+    // Whichever way they face, the captured body goes the way of what struck it, and lies there as somebody can get up from.
+    for (int32 Facing = -180; Facing < 180; Facing += 30) for (int32 Way = -180; Way < 180; Way += 45)
+    {
+        const FKerbsideMove* Fall = Book->Find(UKerbsideMoves::FallFor(Facing, Way, Yaw));
+        if (!TestTrue(TEXT("The fall is in the library"), Fall && Fall->bHold && Fall->Group == FName(TEXT("fall")))) return false;
+        const float Goes = Yaw - static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Fall->Goes.X, Fall->Goes.Z)));
+        if (FMath::Abs(FMath::FindDeltaAngleDegrees(Goes, static_cast<float>(Way))) > 30.f) AddError(FString::Printf(TEXT("Facing %d and struck the way %d, %s goes the way %.0f"), Facing, Way, *Fall->Id.ToString(), Goes));
+        TestTrue(TEXT("There is a way up from it"), Book->Moves.ContainsByPredicate([Fall](const FKerbsideMove& M) { return M.Group == FName(TEXT("up")) && M.On == Fall->On; }));
+    }
     return true;
 }
 
