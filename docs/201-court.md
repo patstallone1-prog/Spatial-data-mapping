@@ -1,0 +1,83 @@
+# 201. A day in court
+
+30 December 2026. What the owner asked: the case must not start by itself, you must be able to open the doors, the
+people you hurt must be there, what is said must be spoken, and everything from one police investigation is one case.
+
+## How it goes
+
+1. "Go to court" on the phone, or in the message, sets you down in the corridor of the courthouse. Nothing starts.
+2. The screen says: go into the courtroom through the double doors. Enter opens a door. The low gate in the bar gives
+   way when you walk against it.
+3. In the courtroom a light and a marker stand over your chair, with how far it is. Walk about as long as you like.
+4. By the chair the screen says "Enter: sit down. Your case starts." You sit down, the light goes out, and it begins.
+5. All rise, the charges, the prosecutor, those it was done to, the defence, your word, the jury out and back, the
+   verdict, the sentence. "Next" goes on to the next sentence. Then you are back where you were.
+
+| You | Then |
+| --- | --- |
+| leave before you sat down | nothing has happened; the case stays open and you can come again |
+| walk out in the middle, or stay out of the room 20 seconds | you are told first; then it is decided without you |
+| never come | it is decided without you when its day is over |
+
+So there is no case that can never start and none that can never end. The rules: `docs/city/law.mjs`
+(`court_session` with `start: false` lets you in, without it opens the case; `court_leave`), `docs/city/trial.mjs`.
+The hearing: `docs/city/court-session.mjs`, the same for the page and for Unreal.
+
+## One investigation, one case
+
+Everything the police find out in one investigation is one case (`docs/city/joined-case.mjs`): one hearing, one
+verdict, one sentence. Two things are named ("Assault and theft"), the same thing twice is counted ("Theft, 2 times"),
+more is "Multiple charges". Parking and camera fines stay on their own.
+
+* **Fines** are kept as they are, one for each charge, and paid together. None is dropped and none doubled.
+* **Jail** is the longest term and a third of each of the others (`rules.json` `sentencing.other_terms_share`).
+* **Old saves**: open cases of one stop (the same person, within two minutes) are joined when the save is opened.
+  Each old number still finds the joined case. If joining fails for any reason, the save opens as it was.
+
+The phone, the messages and the corner map read the same title and the same sum from the case.
+
+## Who is there
+
+The city's own people, nobody made up. Whoever you harmed sits by the prosecutor, with their own body, clothes and
+voice; they are taken out of the street while you are in court and go on with their day afterwards. The prosecutor
+calls up to two of them. Somebody in the hospital does not come, and the prosecutor says so. (There is a sentence for
+the dead too, but nobody in this city dies for good, so it is not heard today.) The judge, the lawyers, the bailiff and the jury are
+residents with the day off, each on a chair or a place of their own.
+
+They stand up, sit down and speak with the captured moves of the library (`tools/moves/INDEX.md`: SitDown, StandUp,
+SpeakUp, Argue, WitnessRises, WitnessSpeaks). A move the game does not have yet is left out; the hearing does not wait for it.
+
+## What is said
+
+The words are in `tools/npc-voices/src/court.txt`; which is said when, in `docs/city/court-words.mjs`. There is a whole
+sentence for every usual charge. With several charges, each is a sentence of its own ("You are charged with assault."
+"And with theft."), so nothing is glued together in the middle of a sentence. Names, sums and days are written beside
+the words and never said: "You pay the whole fine" is said, "$1,250" is read.
+
+The judge is always one of two voices, and so is each of the others (`COURT_VOICES`). Those who were harmed have the
+voice they have in the street. Until the recording is made, every sentence is read for as long as it takes to read.
+To record: 107 sentences, 442 clips, about 6 minutes on the card, prepared in the folder `court-1230` with a
+HOW-TO-START.txt. `node tools/npc-voices/cast.mjs --court` counts what is missing.
+
+## The building
+
+What was wrong, and why:
+
+| Seen | Cause | Mended in |
+| --- | --- | --- |
+| no way to your chair | the gate in the bar was exported as one solid piece with the rest of its wood, half open | `export_court.mjs`: the gate goes out by itself, on its hinge |
+| an empty doorway | the frames of the courtroom, the jury room, the judge's room and five more had no doors in them, and Enter did nothing in court | `KerbsideCourt.cpp` hangs the city's own wooden leaf in each |
+| flicker | each shared wall was drawn twice in one place, once from each room; the street doors stood in the wall over them; the lift doors in the wall | `courthouse.mjs`: half a wall from each room, the hole as high as the doors |
+| black or broken view from the windows | a flat picture in an endless dark, one hanging in front of another | a closed box behind each row of windows |
+| dark signs, light in the wrong places | signs were lit like walls; eight lamps stood where no room was | `M_CourtLit`; `play-court.mjs` `courtLamps` from the plan |
+| a mended building never came into the game | the import skipped every part that was there | `play_setup.py`: each part has a fingerprint |
+
+The cell keeps its bars. The street doors are the way out: walk up to them and you are asked.
+
+In Unreal the building has its own actor, `AKerbsideCourthouse`. Doors open for you (Enter) and for anybody who walks
+up to one, away from them, and shut by themselves after two seconds, never on you.
+
+## Tests
+
+`city_joined_case`, `city_court_session`, `city_court_building` (no two faces in one place, a body gets to your chair,
+every doorway has a door), `city_courthouse`, `live_legal`, `test_unreal_play.py`, and `Kerbside.Court` in the engine.

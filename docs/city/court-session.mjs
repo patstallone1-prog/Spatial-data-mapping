@@ -38,8 +38,14 @@ const CSS = `#city-court{position:fixed;left:50%;bottom:92px;transform:translate
 export function createCourtSession(api) {
   const { THREE, R, ctx, group, send, notify, me, glass, onEnd, hear } = api;
   const S = { active: false, phase: null };
-  let built = null, O = null, cast = [], byId = new Map(), beats = [], beat = -1, beatT = 0, file = null, caseId = null, back = null, hidden = [], result = null, exitNoted = 0, gavelT = -1, about = null, queue = [], sayT = 0, saying = null, clock = 0, outT = 0, told = "", starting = false, nudged = 0, pushed = 0, asked = false;
+  let built = null, O = null, cast = [], byId = new Map(), beats = [], beat = -1, beatT = 0, file = null, caseId = null, back = null, hidden = [], result = null, exitNoted = 0, gavelT = -1, about = null, queue = [], sayT = 0, saying = null, clock = 0, outT = 0, told = "", starting = false, nudged = 0, pushed = 0, asked = false, marker = null;
   const doc = globalThis.document;
+  //: Over your chair, on the page, till you sit in it: seen through everything, as a map's pin is. (Unreal has its own: KerbsideCourt.cpp.)
+  function pin() {
+    const c = doc.createElement("canvas"); c.width = 256; c.height = 128; const x = c.getContext("2d"); x.textAlign = "center";
+    x.fillStyle = "rgba(20,23,29,.85)"; x.beginPath(); x.roundRect?.(28, 8, 200, 58, 16); x.fill(); x.fillStyle = "#fff"; x.font = "bold 32px Arial, sans-serif"; x.fillText("Your chair", 128, 48); x.fillStyle = "#e0a020"; x.beginPath(); x.moveTo(98, 78); x.lineTo(158, 78); x.lineTo(128, 122); x.fill();
+    const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthTest: false, transparent: true })), at = seatsOf().defence[0]; s.scale.set(1.1, 0.55, 1); s.position.set(at.x, 1.75, at.z); s.renderOrder = 50; return s;
+  }
   const box = (() => { if (!doc) return null; if (!doc.getElementById("city-court-css")) doc.head.append(Object.assign(doc.createElement("style"), { id: "city-court-css", textContent: CSS })); const el = doc.createElement("div"); el.id = "city-court"; el.hidden = true; doc.body.append(el); return el; })();
   const caption = (name, tag, text, hint = true) => {
     // (No page: the sidecar tells Unreal, server/live/play.mjs.)
@@ -59,7 +65,7 @@ export function createCourtSession(api) {
   //: What to do now, on the screen until it is done.
   function guide() {
     const here = local(me().x, me().z), inside = roomAt(here.x, here.z)?.id === "court", text = inside
-      ? "Sit down in your chair: the table on the right, with the light on it. It starts when you sit. You can look around first."
+      ? "Sit down in your chair: the table on the right, with the marker over it. It starts when you sit. You can look around first."
       : "Go into the courtroom through the double doors. Nothing starts until you sit down in your chair.";
     if (text !== told) { told = text; caption(`Your case: ${about.title}`, "", text, false); }
     return inside;
@@ -80,6 +86,7 @@ export function createCourtSession(api) {
     built = (api.build || buildCourthouse)(THREE, { judge: judgeName, glass });
     built.group.position.set(O.x, O.y, O.z);
     group.add(built.group);
+    if (doc) built.group.add(marker = pin());
     hidden = [];
     const keep = new Set(); for (let o = ctx.avatar; o; o = o.parent) keep.add(o);
     for (const o of ctx.root.children) if (o !== group && !keep.has(o) && !o.isLight && o.visible) { o.visible = false; hidden.push(o); }
@@ -186,6 +193,7 @@ export function createCourtSession(api) {
   function frame(dt) {
     if (!S.active) return;
     clock += dt;
+    if (marker) { marker.visible = S.phase === "room" && !api.sitting?.(); marker.position.y = 1.75 + 0.06 * Math.sin(clock * 3); }
     const at = me(), here = local(at.x, at.z), room = roomAt(here.x, here.z)?.id || null;
     if (S.phase === "room") {
       const inside = guide(), seat = api.sitting?.() || null, mine = myChair();
@@ -316,7 +324,7 @@ export function createCourtSession(api) {
     doc?.removeEventListener("keydown", onKey, true);
     for (const o of hidden) o.visible = true;
     hidden = [];
-    if (built) { built.group.removeFromParent(); built.group.traverse((o) => { o.geometry?.dispose?.(); for (const m of [].concat(o.material || [])) { m.map?.dispose?.(); if (m !== glass) m.dispose?.(); } }); built = null; }
+    if (built) { built.group.removeFromParent(); built.group.traverse((o) => { o.geometry?.dispose?.(); for (const m of [].concat(o.material || [])) { m.map?.dispose?.(); if (m !== glass) m.dispose?.(); } }); built = null; marker = null; }
     ctx.setFloor?.(null);
     if (back) { ctx.placeAvatar(back.x, back.y, back.z, back.yaw); if (!back.fp) ctx.firstPerson?.(false); }
     cast = []; byId = new Map();

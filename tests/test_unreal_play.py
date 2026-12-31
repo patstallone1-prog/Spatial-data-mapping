@@ -48,3 +48,14 @@ def test_a_poster_is_lit_after_dark_and_a_lamp_post_is_not() -> None:
     assert surfaces_setup.lit_face("furniture:shelter_ad|x") == surfaces_setup.lit_face("furniture_shelter_ad") == 0.6
     assert surfaces_setup.lit_face("furniture:billboard") == 0.45
     assert surfaces_setup.lit_face("furniture:shelter") == surfaces_setup.lit_face("furniture:post") == 0.0
+
+
+def test_a_mended_courthouse_is_taken_in_again():
+    # (A part that was there was never looked at again: the courthouse in the game was the first one ever made.)
+    told = {"parts": [{"name": "court_00", "sha": "aa", "lit": False}, {"name": "court_01", "sha": "bb", "lit": True, "lamp": True}], "swing": [{"name": "court_gate", "sha": "cc"}]}
+    plan = play_setup.court_plan(told)
+    assert [p["asset"] for p in plan] == ["SM_Hall_00", "SM_Hall_01", "SM_Hall_gate"]
+    assert [p["file"] for p in plan] == ["court_00.glb", "court_01.glb", "court_gate.glb"]
+    told["parts"][0]["sha"] = "ab"
+    again = play_setup.court_plan(told)
+    assert again[0]["tag"] != plan[0]["tag"] and again[1:] == plan[1:]
