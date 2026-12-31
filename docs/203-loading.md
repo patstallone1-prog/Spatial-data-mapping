@@ -61,6 +61,23 @@ from one file. It was so before the paint and the grass: the runs of the same mo
 
 So a photo run's drive says little about the packed app's. That is measured in the app itself with `-KerbsideMemory` (docs/195).
 
+## The hill streets at 13 frames a second: the light's map of shapes
+
+Lumen keeps a rough map of all shapes round the eye. Its two nearest rings are begun again as long as a shape in them has only its coarsest version
+(`GlobalDistanceField.usf`, `NumMips == 1`), in the hope of a finer one. By Gough and Pacific the store of shapes is full (288 MB, target 256, 5 free),
+the finer one never comes, and the map was made anew without end. One thing switched off at a time, 30 December, editor's program, 1600 x 900:
+
+| | Pacific/Gough | Gough/Union |
+|---|---|---|
+| as it was | 13 | 11.5 |
+| without shadows, plants, people, Nanite, glass, or half the pixels | 11 to 14 | |
+| the map not updated at all | 46 | |
+| `r.AOGlobalDistanceField.RecacheClipmapsWithPendingStreaming=0` | 36 | 38 |
+
+The last is the setting now. The map still follows the eye and everything that moves or arrives; it only does not wait for finer versions. Pictures before
+and after show no difference in the light. (There the map had been made with the old setting first: a start with the new one is still to be looked at.)
+"The graphics 61 to 70 ms" of the tour line was mostly waiting, not work: believe `gpu` in the lines of single frames.
+
 ## Tests of one corner load one corner (Unreal)
 
 The owner, 30 December 2026: fewer and larger tests, and tests that load only the part of the city they need.
