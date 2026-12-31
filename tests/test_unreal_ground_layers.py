@@ -365,7 +365,7 @@ def test_wires_get_their_material_from_an_import_and_from_the_refresh(tmp_path):
     for name in ("furniture:trolley_pole", "fence:chainlink", "furniture:wire"):
         assert not o.OVERHEAD.match(name), name
     surfaces, refresh = ((ROOT / f"tools/unreal/{n}.py").read_text() for n in ("surfaces_setup", "refresh_looks"))
-    assert "master = self.overhead if over else" in surfaces and 'overhead_wire.dress(component.get_editor_property("static_mesh"))' in surfaces
+    assert "master = self.overhead if over else" in surfaces and "overhead_wire.dress(mesh)" in surfaces
     assert "return overhead_wire.refresh()" in refresh and '"overhead_wire.py"' in (ROOT / "tools/unreal/package_plugin.py").read_text()
     # The steel frames where wires cross have the wires' name (module 21) and are not wires: told by shape, left as they are, and all are looked at first.
     page = next((ROOT / "src/smc/renderer/page/module").glob("21-*.js")).read_text()
