@@ -36,9 +36,40 @@ with, so with W and D held the car settles near 17 km/h and gets round a corner.
 2. **Thin lines (2).** The smoothing (TSR) can hold a line that is hit in one frame and missed in the next. It counts that in time: at 60
    frames a second a wire flickering in 6 frames of 10 is held to 67 %, at 30 to 10 %, at 25 to 0. Counted in frames it is 67 % at any.
 3. **Wires' shadows (4).** Thinner than the shadow map can hold. None now, as on the page.
-4. **Wires in Nanite (content, not in the plugin).** All 99 wire models were Nanite's to draw. It may leave out what is less than a pixel
-   off, and past 12 m that is a whole wire of 2.6 cm. The importer keeps them off it now; the models in a project need
-   `KERBSIDE_REFRESH=overhead` (refresh_looks.py) and a new cook.
+4. **Wires thinner than a pixel (content).** All 99 wire models were Nanite's to draw. It may leave out what is less than a pixel off, and
+   past 12 m that is a whole wire of 2.6 cm. And whatever is solid is in a pixel or not: a wire of a third of a pixel is a row of dots in every single
+   frame, in Nanite or out of it. See below.
 5. **To try (8).** TSR's own look for thin things by depth. It may smear leaves: off until seen.
+
+### A wire's share of a pixel
+
+`tools/unreal/overhead_wire.py`, material `M_KerbsideOverhead`. Each corner of the tube is moved out from the wire's middle as far as its pixels
+need, by its distance and the size the picture is really drawn at. Each pixel is then given the exact share of it that the wire
+covers, laid over what is behind. So the line has no gaps at any distance or quality step, and gets fainter with distance, not fatter.
+
+On paper (`tools/unreal/wire_paper.py`: the shader's own text on the processor, 800 x 450, eight frames of a drive):
+
+| | solid | now |
+|---|---|---|
+| the wire over the street: holes | 51 % | 0 % |
+| the same: ink from pixel to pixel, uneven by | 72 % | 2 % |
+| the pair along the street: uneven by | 21 % | 0 % |
+| all the ink in a frame | 1165 | 1168 |
+
+**Its motion.** The engine works the offset out for the frame before as well, with where the camera was then (VelocityShader.usf), and the offset goes
+by distance alone, so turning the camera changes nothing in it. A corner's motion is its wire's own to 0.005 of a pixel on average, 0.2 at worst.
+The material writes motion and depth wherever a wire covers 8 % of a pixel or more; a fainter one (past about 100 m at half resolution)
+moves with what is behind it.
+
+**What a model needs.** Nanite off (it draws nothing see-through); in its first uv, which way each corner lies from its wire's middle
+(`UKerbsideMeshCuts::WireSpokes`, because the export has only the tube); bounds 74 cm wider. From 135 m at half resolution a wire fades, and at 190 m it is gone; it
+covers 4 % of a pixel there. An import does all this by itself (`Surfaces.dress`).
+
+**A project that has its wires already**, with the plugin of this branch built:
+
+    KERBSIDE_REFRESH=overhead KERBSIDE_KEEP=<folder>     refresh_looks.py, in the editor; ends with the check of all of them; then a cook
+    python3 tools/unreal/overhead_wire.py --back <folder> --content <project>/Content     the way back, editor shut; then a cook
+
+It writes the wires' models, the four looks they wear and the new material: no map, no actor. It stops before it writes anything if something other than a wire wears one of those looks.
 
 `Kerbside.Burst <name> [frames] [seconds from now]` takes frames in a row for measuring.

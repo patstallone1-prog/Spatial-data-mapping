@@ -347,9 +347,6 @@ def test_a_kerb_is_the_walks_pour_and_only_a_walk_has_squares(monkeypatch):
 
 def test_a_street_wire_is_a_line_in_every_frame_and_not_a_row_of_dots(tmp_path):
     # (The shader's own text on the processor, beside the solid tube it was. docs/209.)
-    import shutil
-
-    import pytest
     if not shutil.which("clang++"):
         pytest.skip("no C++ compiler here")
     import wire_paper
@@ -373,7 +370,6 @@ def test_wires_get_their_material_from_an_import_and_from_the_refresh(tmp_path):
     # The furthest a corner is moved is what the bounds are let out by, and the wire is gone before it would need more.
     assert f"{o.WIDEST})" in o.CORNER_HLSL and f"({o.WIDEST} * 0.5 - {o.HALF}) / {o.REACH}" in o.SHARE_HLSL and o.REACH > 0.5 ** 0.5
     # The way back: the oldest copy is kept, and nothing is put back from a folder that is not whole.
-    import pytest
     content, folder = tmp_path / "Content", tmp_path / "kept"
     (content / "Tiles").mkdir(parents=True)
     wire = content / "Tiles/wire.uasset"
