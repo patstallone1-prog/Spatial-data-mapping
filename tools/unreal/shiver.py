@@ -1,4 +1,4 @@
-"""How still somebody stands, from a tour's log (docs/202-ground.md has -KerbsideFeet).
+"""How still somebody stands, from a tour's log (docs/199-fight.md).
 
     python tools/unreal/shiver.py <Kerbside.log>
 

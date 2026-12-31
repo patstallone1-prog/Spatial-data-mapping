@@ -150,8 +150,8 @@ public:
     /** What is done standing, sitting or lying still, whose clip trembles (FKerbsideSteady). Pure. */
     static bool Trembles(FName Act);
     /** The arms hang as at this moment of the walk (a share of the stride), so much further out than there (degrees), and in the walk
-     *  itself so much: clear of the clothes. (Standing, 158 of 208 hands were over 2 cm in their trousers or skirts; docs/168 has the
-     *  outfits.) */
+     *  itself so much: clear of the clothes. (Standing, 158 of 208 hands were over 2 cm in their trousers or skirts; docs/199 has the
+     *  rest.) */
     static constexpr float HangAt = .6f, HangOut = 7.f, WalkOut = 7.f;
     /** The page plays its step turns this much faster than they were made (module 26 WALK_TURN_MOVE_SPEED). */
     static constexpr float StepTurnRate = 1.5f;
