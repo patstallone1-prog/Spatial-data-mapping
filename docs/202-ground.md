@@ -121,6 +121,12 @@ and the page still makes the gaps. Over all 41 squares 16,250 m were counted; ab
 **A house on the line of two squares** goes whole to the older one. The Safeway belongs to -5:-4, whose export did not know -5:-3 yet, so its southern half was
 in neither. `house_faces.mjs <export>` finds such houses: rooms or a door, but no wall along a fifth of the outline or no roof over half of it.
 
+**... and the cut took its other half away again** (found 31 December). `patch_tiles.py --whole --within` keeps only faces whose middle lies in the square. On the city's outer line that is wanted: the far city holds
+the other half. On a line between two of our squares nobody holds it. The Safeway's own tile had it whole, the cut left 55 % of its walls and 40 % of its roof. Over all 41 squares 36 of the 245 houses on inner lines
+lost something, 23 of them 3 m of wall or 5 m2 of roof and more. `house_halves.mjs` takes just those faces out of the uncut export, `check_halves.mjs` proves them (walls and roof whole, nothing double, nothing outside our
+squares), and the patch only adds: its `patch_surfaces` matches nothing old. So hs1231c and hs1231e. A square imported whole again needs them again. An area on an inner line must be cut without `--within`; its
+ground has nothing over the line.
+
 ## Finished squares, without a new export
 
     node tools/unreal/ground_mend.mjs <export> <out> --name <new name> --mouths lot-mouths.json --holes fence-holes.json --floors floors-over-line.json
