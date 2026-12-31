@@ -66,7 +66,7 @@ What was wrong, and why:
 | Seen | Cause | Mended in |
 | --- | --- | --- |
 | no way to your chair | the gate in the bar was exported as one solid piece with the rest of its wood, half open | `export_court.mjs`: the gate goes out by itself, on its hinge |
-| an empty doorway | the frames of the courtroom, the jury room, the judge's room and five more had no doors in them, and Enter did nothing in court | `KerbsideCourt.cpp` hangs the city's own wooden leaf in each |
+| an empty doorway | the frames of the courtroom, the jury room, the judge's room and four more had no doors in them, and Enter did nothing in court | `KerbsideCourt.cpp` hangs the city's own wooden leaf in each |
 | flicker | each shared wall was drawn twice in one place, once from each room; the street doors stood in the wall over them; the lift doors in the wall | `courthouse.mjs`: half a wall from each room, the hole as high as the doors |
 | black or broken view from the windows | a flat picture in an endless dark, one hanging in front of another | a closed box behind each row of windows |
 | dark signs, light in the wrong places | signs were lit like walls; eight lamps stood where no room was | `M_CourtLit`; `play-court.mjs` `courtLamps` from the plan |
