@@ -61,3 +61,8 @@ test("ground over a room's boards goes, inside its house only; what lies under t
   assert.ok(gone > 26 && gone < 30.5, `${gone} m2`); assert.equal(left.top(3, 3, 0, 2), null); for (const x of [-1, 5.5, 10]) assert.ok(left.top(x, 3, 0, 2), `at ${x}`);
   const under = sheet(0, 0, 6, 6, 0.9), n = under.T.length; assert.equal(outOfRooms(under, boards), 0); assert.equal(under.T.length, n);
 });
+test("a lot that falls away below the street stays below it: only paving a little under the walk comes up", () => {
+  const fall = (x, z) => (z <= 3 ? 0.08 : 0.08 - (z - 3)), walk = sheet(0, 0, 10, 3, 0.18), lot = sheet(0, 0, 10, 12, fall, 1), g = world([["walk", walk], ["inferred:paving", lot]]);
+  const edges = backEdges([walk], g); assert.ok(edges.length); raise(lot, edges, g, { inHouse: () => false });
+  const top = world([["inferred:paving", lot]]); assert.ok(top.top(5, 3.1, -9, 1)[0] > 0.14, "at the walk it is level with it"); for (const z of [4.1, 5, 6, 9]) assert.ok(Math.abs(top.top(5, z, -20, 1)[0] - fall(5, z)) < 0.02, `${z} m out it lies where it lay`);
+});

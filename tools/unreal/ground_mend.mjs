@@ -26,6 +26,7 @@ export const RULES = {
   mouth_over_m: 0.02,       // and this much over it from the kerb on (module 13 LOT_MOUTH.over_m)
   gutter_m: 0.062,          // the gutter over the ground, where a way out meets the street
   level_m: 3.2, down_m: 6.4,  // paving behind the walk: level with it this far, down to its own ground by here
+  rise_m: 0.4, rise_most_m: 0.8,  // paving this far under the walk comes all the way up, and from here on not at all: it is a lot below the street
   lift_m: 0.015,            // what the import lifts the walk by, and not what lies behind it (ground_setup.py LIFTS_CM)
   step_m: 0.05,             // a step smaller than this is left
   foot_m: 0.1, foot_most_m: 1.5,
@@ -161,7 +162,7 @@ export function raise(soup, edges, ground, { inHouse, extra = 0, walls = null })
     // (Under the walk's own edge it comes up to just below the walk, so that no slot is left along it.)
     const walk = e && e.d < 0.8 ? ground.top(row[o], row[o + 2], row[o + 1] - 0.05, row[o + 1] + 0.5, (s) => s === "walk") : null;
     if (walk) { if (walk[0] - 0.02 > row[o + 1] + 0.004) { row[o + 1] = walk[0] - 0.02; u = soup.V.push(row) - 1; } }
-    else if (e) { const y = e.line.a[1] + (e.line.b[1] - e.line.a[1]) * e.t + extra, share = e.d <= R.level_m ? 1 : max(0, 1 - (e.d - R.level_m) / (R.down_m - R.level_m)); if (y - row[o + 1] > 0.004) { row[o + 1] += (y - row[o + 1]) * share; u = soup.V.push(row) - 1; } }
+    else if (e) { const y = e.line.a[1] + (e.line.b[1] - e.line.a[1]) * e.t + extra, share = e.d <= R.level_m ? 1 : max(0, 1 - (e.d - R.level_m) / (R.down_m - R.level_m)); const d = y - row[o + 1], rise = d * share * max(0, min(1, (R.rise_most_m - d) / (R.rise_most_m - R.rise_m))); if (rise > 0.004) { row[o + 1] += rise; u = soup.V.push(row) - 1; } }
     up.set(v, u); return u;
   };
   const moved = new Set(), still = [];
