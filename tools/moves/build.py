@@ -37,7 +37,8 @@ ROOT = Path(__file__).resolve().parents[2]
 UP = np.array([0.0, 1.0, 0.0])
 #: Where on a body a blow goes: (joint, from it in its own turn: left, up, ahead), metres.
 AT = {"head": ("Head", (0, 0.05, 0.115)), "side": ("Head", (0.075, 0.03, 0.05)), "chin": ("Head", (0, -0.015, 0.095)),
-      "chest": ("Spine2", (0, 0.03, 0.135)), "belly": ("Spine1", (0, -0.03, 0.125)), "ribs": ("Spine1", (0.135, 0.02, 0.06))}
+      "chest": ("Spine2", (0, 0.03, 0.135)), "belly": ("Spine1", (0, -0.03, 0.125)), "ribs": ("Spine1", (0.135, 0.02, 0.06)),
+      "nape": ("Head", (0, 0.04, -0.09)), "back": ("Spine2", (0, 0.02, -0.125))}
 #: And what strikes: the knuckles, the ball of the foot, the shin.
 TIP = {"LeftHand": (0.088, 0, 0), "RightHand": (-0.088, 0, 0), "LeftFoot": (0, -0.045, 0.13), "RightFoot": (0, -0.045, 0.13)}
 
@@ -79,8 +80,8 @@ def speed(p: np.ndarray, fps: float) -> np.ndarray:
     return np.linalg.norm(np.gradient(gaussian_filter1d(p, 1.0, axis=0), 1 / fps, axis=0), axis=1)
 
 
-def tip(P, R, limb):
-    return P[:, I[limb]] + np.einsum("tij,j->ti", R[:, I[limb]], np.array(TIP[limb]))
+def tip(P, R, limb, more=0.0):
+    return P[:, I[limb]] + np.einsum("tij,j->ti", R[:, I[limb]], np.array(TIP[limb]) * (1 + more / np.linalg.norm(TIP[limb])))
 
 
 def round_of(c: dict, body: Body, least: float) -> dict:
@@ -167,17 +168,18 @@ def one(name: str, m: dict, src: Path, body: Body) -> tuple[dict, dict | None]:
     face = C.heading(raw["R"][:, 0])
     hit = None
     if m["group"] == "blow":
-        x, v = tip(P, raw["R"], m["limb"]), None
+        x, v = tip(P, raw["R"], m["limb"], m.get("tool", 0)), None
         v = speed(x - P[:, 0], f)
         hit = m["hit"]
         k = int(hit * f)
-        a = k
+        a = k if "t" not in m else 0
         while a > 0 and k - a < 0.62 * f and not (v[a] < 0.55 and k - a > 0.1 * f):
             a -= 1
         b = k + int(0.3 * f)
         while b < len(v) - 1 and b - k < 0.95 * f and v[b] > 0.4:
             b += 1
         span = (max(0, a / f - 0.1), min(end, b / f + 0.12))
+        span = m.get("t") or span
         # (The one struck stands where the blow goes.)
         o = P[int(span[0] * f), 0]
         g = x[k] - o
@@ -230,7 +232,7 @@ def one(name: str, m: dict, src: Path, body: Body) -> tuple[dict, dict | None]:
         # (Faced so that the blow goes straight ahead on the very picture it lands on.)
         Q = body.stand(c["hips"], c["R"])
         k = min(len(Q) - 1, int(round((hit - span[0]) / rate * FPS)))
-        g = tip(Q, c["R"], m["limb"])[k] - Q[0, 0]
+        g = tip(Q, c["R"], m["limb"], m.get("tool", 0))[k] - Q[0, 0]
         face0 = float(np.arctan2(g[0], g[2]))
     r = rooted(c, face0, body, still=m.get("root") == "still", rises=m["group"] == "climb", turns=False if m["group"] in ("blow", "block", "dodge", "fall", "up") else None)
     if m.get("send"):
@@ -244,7 +246,7 @@ def one(name: str, m: dict, src: Path, body: Body) -> tuple[dict, dict | None]:
         k = min(n - 1, int(round((hit - span[0]) / rate * FPS)))
         said["hit"] = {"t": round(k / FPS, 3)}
         if m["group"] == "blow":
-            x = tip(P, R, m["limb"])
+            x = tip(P, R, m["limb"], m.get("tool", 0))
             said["hit"] |= {"limb": m["limb"], "zone": m["zone"], "at": rounded(x[k]), "speed": round(float(speed(x, FPS)[max(0, k - 2):k + 1].max()), 1)}
         elif m["group"] == "block":
             s = "Left" if "Left" in m["limb"] else "Right"
@@ -267,7 +269,7 @@ def one(name: str, m: dict, src: Path, body: Body) -> tuple[dict, dict | None]:
     if m["group"] in ("hit", "fall"):
         v = speed(P[:, 13], FPS)
         said["starts"] = round(next((i for i in range(n) if v[i] > 0.4), 0) / FPS, 3)
-    for k in ("early", "hold", "loop", "zone", "goes_to"):
+    for k in ("both", "tool", "early", "hold", "loop", "zone", "goes_to"):
         if k in m:
             said[k] = m[k]
     if m["group"] == "hit" and "goes" in m:
@@ -339,13 +341,20 @@ def answers(said: dict[str, dict]) -> list[dict]:
         kinds = {k: list(v) for k, v in ANSWER[zone].items()}
         if "PushKick" in a["id"]:
             kinds["hit"], kinds["hard"] = ["Shoved"], ["Shoved"]
+        if a["id"] == "Shove":
+            kinds = {"hit": ["Shoved"], "hard": ["Shoved"], "fall": ["FallBack"], "dodge": ["LeapBack"], "block": ["BlockLeft", "BlockRight"]}
+        if a["id"] not in ("UppercutLeft", "UppercutRight"):
+            # From behind: they face the way A does.
+            b = said["HitFromBehind"]
+            to = b["take"]["nape" if zone in ("head", "side") else "back"]
+            out.append({"a": a["id"], "b": b["id"], "end": "behind", "zone": zone, "turn": 0, "apart": round(at[2] - to[2], 3), "aside": round(at[0] - to[0], 3), "high": round(to[1] - at[1], 3), "b_at": round(a["hit"]["t"] - b["starts"] + 0.02, 3)})
         for end, names in kinds.items():
             for want in names:
                 # (?: the arm on the side the blow comes from. >: knocked the way it goes.)
                 b = said[want.replace("?", "Right" if left else "Left").replace(">", "Right" if not left else "Left")]
                 if end == "block":
                     to, start = b["hit"]["at"], a["hit"]["t"] - b["hit"]["t"]
-                    if abs(to[1] - at[1]) > 0.42:
+                    if abs(to[1] - at[1]) > 0.42 and a["id"] != "Shove":
                         continue
                 elif end == "dodge":
                     to = b["take"]["head" if zone in ("head", "side", "chin") else zone if zone in b["take"] else zone + "L"]
@@ -429,6 +438,11 @@ def main() -> None:
             said.append(s)
             motion[s["id"]] = r
     pairs = answers({s["id"]: s for s in said})
+    # An officer behind somebody, at their wrists.
+    (PA, _), (PB, _) = placed(motion["CuffOn"], body), placed(motion["Cuffed"], body)
+    hands = lambda P: P[min(len(P) - 1, 24), [I["LeftHand"], I["RightHand"]]].mean(0)  # noqa: E731
+    a, b = hands(PA), hands(PB)
+    pairs.append({"a": "CuffOn", "b": "Cuffed", "end": "cuff", "turn": 0, "apart": round(float(a[2] - b[2]) + 0.05, 3), "aside": round(float(a[0] - b[0]), 3), "high": round(float(b[1] - a[1]), 3), "b_at": 0.0})
     whole = {"fps": FPS, "tall": TALL, "moves": said, "pairs": pairs, "credits": T.CREDITS}
     (lib / "moves.json").write_text(json.dumps(whole, indent=1))
     write_bin(lib / "moves.bin", said, motion, pairs)

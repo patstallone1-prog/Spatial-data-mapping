@@ -706,8 +706,9 @@ export function createPolice(api) {
     // (Where you really stopped: a runner is some metres further on than the last this heard, and was slid back, still running.)
     pinned.t += dt; { const s = pinned.t < STOP_S ? api.standing?.() : null; if (s && dist(s, at) < 9) Object.assign(at, { x: s.x, z: s.z, yaw: s.yaw ?? at.yaw }); }
     placeAvatar(at.x, groundAt(at.x, at.z), at.z, at.yaw);
-    // (You lie there, and the officer over you, till the arrested shot has gone dark: cutAway.)
-    if (caughtStep(R, u.hand, dt, { gap_m: 0 }) === "pinned") { pinned = null; allCharges(u); u.phase = "stop"; u.stop = { outcome: "arrest", step: "cuff", t: 0 }; arrest = u; endChase(false); book(u); cutAway(u); return; }
+    // (You lie there, and the officer over you, till the arrested shot has gone dark: cutAway. ``takingDown``: where the two
+    // of you are shown at it, server/live/play-fight.mjs, it is waited for.)
+    if (caughtStep(R, u.hand, dt, { gap_m: 0 }) === "pinned" && !api.takingDown?.(u, pinned.t)) { pinned = null; allCharges(u); u.phase = "stop"; u.stop = { outcome: "arrest", step: "cuff", t: 0 }; arrest = u; endChase(false); book(u); cutAway(u); return; }
     // Beside where the captured fall lays you (your hips about 0.9 m on and 0.4 to the left), gone to on foot, then down on a knee.
     const f = { x: -Math.sin(at.yaw), z: -Math.cos(at.yaw) }, left = { x: -Math.cos(at.yaw), z: Math.sin(at.yaw) }, on = (a, b) => ({ x: at.x + f.x * a + left.x * b, z: at.z + f.z * a + left.z * b }), to = on(LAID.on_m, LAID.knee_m), you = on(LAID.on_m, LAID.left_m), far = dist(o, to), go = Math.min(far, 3.2 * dt);
     if (far > 0.05 && pinned.t < R.law.chase.pin_s - 1) { o.x += (to.x - o.x) / far * go; o.z += (to.z - o.z) / far * go; o.yaw = Math.atan2(-(to.x - o.x), -(to.z - o.z)); o.moving = true; o.run = far > 1.5; o.work = null; o.gesture = null; }

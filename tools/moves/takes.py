@@ -5,6 +5,7 @@ captured together), ``t`` (from, to: seconds of the take), ``what`` in plain wor
 
     limb   what strikes: LeftHand, RightHand, LeftFoot, RightFoot
     hit    when it lands, seconds of the take; ``zone`` what it is thrown at: head, side, chin, chest, belly
+    both   the other hand goes where this one does; ``tool``: this much further, for what is held (m)
     rate   played this much faster than captured (a reaction written gently is taken harder)
     loop   goes round
     root   "still": kept on the spot; else the body goes as the captured one went
@@ -51,6 +52,8 @@ MOVES = {
     "PushKickRight": blow("G18_PushKickRight", "RightFoot", 0.90, "belly", "a right foot planted on the stomach and pushed"),
     "RoundKickLeft": blow("G14_RoundhouseBodyLeft", "LeftFoot", 0.57, "ribs", "a left kick swung round to the ribs"),
     "RoundKickRight": blow("G15_RoundhouseBodyRight", "RightFoot", 0.62, "ribs", "a right kick swung round to the ribs"),
+    "Shove": {"src": "take:Push~1", "t": (0.3, 1.75), "rate": 1.5, "group": "blow", "limb": "RightHand", "both": True, "hit": 0.78, "zone": "chest", "what": "both hands to the chest, and away", "early": 0.3},
+    "ToolSwing": {"src": "take:SwingHeld~1", "t": (0.0, 1.3), "group": "blow", "limb": "RightHand", "tool": 0.2, "hit": 0.47, "zone": "side", "what": "what is in the right hand, swung round", "early": 0.3},
     # ---- a guard, and the small steps of somebody who fights ------------------------------------------------------
     "Guard": {"src": f"{A}E8_Bounce.bvh", "t": (1.2, 3.6), "loop": True, "root": "still", "group": "guard", "what": "stood ready to fight, fists up, on the balls of the feet"},
     "GuardUp": {"src": f"{A}D1_StandToReady.bvh", "t": (0.35, 1.5), "group": "guard", "what": "from standing into a guard"},
@@ -80,6 +83,7 @@ MOVES = {
     "Reel": {"src": "take:Knockback~1", "t": (0.0, 1.95), "rate": 1.4, "group": "hit", "zone": "hard", "goes": "left", "what": "sent reeling back and to their left"},
     "ReelBack": {"src": "take:Knockback~2", "t": (0.0, 1.3), "rate": 1.3, "group": "hit", "zone": "hard", "goes": "back", "what": "sent back a step"},
     "Shoved": {"src": f"{A}C8_RunBackwardsToStand.bvh", "group": "hit", "zone": "push", "goes": "back", "tail": 1.25, "what": "stumbling backwards and catching themselves"},
+    "HitFromBehind": {"src": "take:Stumble~2", "t": (0.2, 2.2), "rate": 1.15, "group": "hit", "zone": "behind", "goes": "ahead", "what": "struck from behind: a lurch forwards, the arms flung up, and caught again"},
     "Cower": {"src": f"{C}76_03.bvh", "t": (3.0, 5.6), "group": "hit", "zone": "none", "what": "backing off with the arms up over the face", "early": 1.0},
     "Crouched": {"src": f"{C}76_03.bvh", "t": (6.5, 8.3), "group": "hit", "zone": "none", "what": "down into a crouch, arms over the head", "early": 0.6},
     # ---- down, and up again ----------------------------------------------------------------------------------------

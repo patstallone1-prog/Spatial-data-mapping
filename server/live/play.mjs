@@ -53,6 +53,7 @@ import { CornerMap } from "./corner-map.mjs";
 import { ShopRoom, modelled } from "./shop-room.mjs";
 import { bus } from "../../docs/city/crime.mjs";
 import { MISS, swing } from "./play-blows.mjs";
+import { LiveFight } from "./play-fight.mjs";
 import { LiveCrime } from "./play-crime.mjs";
 import { Choices } from "./choices.mjs";
 import { LiveLegal, lawPress } from "./legal.mjs";
@@ -133,7 +134,7 @@ export class LivePlay {
     this.cars = new OwnCars(this); this.guide = new Guide(this); this.corner = new CornerMap(this);
     this.tiring = new Tiring(R, { send: (...a) => this.send(...a), self: () => this.self() });
     this.choices = new Choices(this); this.legal = new LiveLegal(this);
-    this.makePolice(); this.makeScenes(); this.makeCourt(); this.makeTalk(); this.crime = new LiveCrime(this); this.talks = new LiveTalk(this); this.counter = new LiveCounter(this);
+    this.makePolice(); this.makeScenes(); this.makeCourt(); this.makeTalk(); this.crime = new LiveCrime(this); this.fight = new LiveFight(this); this.talks = new LiveTalk(this); this.counter = new LiveCounter(this);
     //: The shop you are in, the bag on your arm and what you have on (shop-room.mjs).
     const pieces = modelled();
     this.shopping = new ShopRoom({ R, play: this, place: (id) => live.roster.places.get(id) || null, near: () => [...live.roster.places.values()].filter((q) => Math.hypot(q.x - this.at.x, q.z - this.at.z) < 60), wears: (id) => pieces.has(id), log });
@@ -215,7 +216,7 @@ export class LivePlay {
       // (Unreal plays the pose by its name; every one of them is among the people's clips.)
       hasMove: () => false, playMove: () => null, stopMove: () => {},
       // (Several cars, the parts they take and how it ends: chase.mjs; whether you are armed: play-robbery.mjs.)
-      door: (named) => this.crime.robbery.traced(named), chase: createChase(R), armed: () => this.crime.robbery.armed(), pace: () => Math.abs(live.player.speed || 0), fired: (u) => this.crime.robbery.officerFired(u), inTheWay: (u) => this.inTheWay(u), dims: VEHICLE_DIMS, street: () => [...this.street(), ...this.scenes.vehicles()], onRoad: live.city.kerbside?.onRoad ? (x, z) => live.city.kerbside.onRoad(x, z) !== false : null, stepAway: (at, x, z, m) => this.stepRound(at, x, z, m),
+      door: (named) => this.crime.robbery.traced(named), chase: createChase(R), armed: () => this.crime.robbery.armed(), takingDown: (u, t) => this.fight.waits(t), pace: () => Math.abs(live.player.speed || 0), fired: (u) => this.crime.robbery.officerFired(u), inTheWay: (u) => this.inTheWay(u), dims: VEHICLE_DIMS, street: () => [...this.street(), ...this.scenes.vehicles()], onRoad: live.city.kerbside?.onRoad ? (x, z) => live.city.kerbside.onRoad(x, z) !== false : null, stepAway: (at, x, z, m) => this.stepRound(at, x, z, m),
       sightBlocked: (...a) => this.sight(...a), incident: () => {}, wallNear: (...a) => this.wallNear(...a), kerbNear: (...a) => this.kerbNear(...a), groundAt: () => 0,
       homeAt: () => { const h = P.home(); return h ? { ...h, label: "home" } : { x: P.at.x, z: P.at.z, yaw: 0, label: "where you were" }; } });
   }
@@ -431,7 +432,10 @@ export class LivePlay {
     switch (body.act) {
       case "pick": return this.pick(String(body.id));
       case "choose": return this.choices.choose(String(body.id), body.n);
-      case "punch": return swing(this);
+      case "punch": return swing(this, body);
+      // (Struck and seen in Unreal: play-fight.mjs.)
+      case "blow": return this.fight.blow(body);
+      case "scene": return this.fight.scene(body);
       case "car": return this.takeCar(body);
       case "out": { const was = this.car.vehicle; this.car.vehicle = null; this.car.plate = null; if (was) await this.cars.leave(was); return { ok: true }; }
       case "ride": return this.ride(body);
@@ -511,7 +515,7 @@ export class LivePlay {
   }
   //: Done, as you say it. (``swung``: Unreal throws the arm; the blow is this one, so it does not ask for another.)
   async deed(deed, w, e) {
-    if (deed === "attack") { this.swung += 1; return this.punch(e?.id); }
+    if (deed === "attack") { if (!this.fight.shows) this.swung += 1; return this.fight.ask(e?.id); }
     if (deed === "giveup") return { ok: this.police.surrender() };
     if (deed === "checkout") return this.shopping.act({ act: "shop_pay" });
     if (deed === "rob") { const R = this.crime.robbery, t = this.counter.is(w?.id) ? R.till() : null; return R.doIt(t ? { id: "till", till: t } : { id: "rob", who: this.people.find((q) => q.id === e.id) }); }
@@ -526,7 +530,8 @@ export class LivePlay {
     else this.reacting.set(e.id, { kind: { swing: "fight", run: "flee", call: "call" }[does], until: this.now() + { swing: 3000, run: 9000, call: 12_000 }[does], t: this.now(), ...at });
     const r = await this.send("confront", { npc: { id: w.id, name: w.name, ...at }, kind, does });
     if (!r.ok) return;
-    if (does === "swing") { await new Promise((ok) => setTimeout(ok, 500)); if (Math.hypot(at.x - this.at.x, at.z - this.at.z) < 3) { const h = await this.send("hit_back", { npc: w.id }); this.sounds.hear("punch"); if (h.ok && h.hurt) this.notify(`${w.name} hits you: -${h.hurt} health`); } else await this.send("hit_back", { npc: w.id, missed: true }); }
+    if (does === "swing" && this.fight.shows) { const q = this.people.find((o) => o.id === e.id); if (q) this.fight.start(q, { blows: 2, does: "fight" }); }
+    else if (does === "swing") { await new Promise((ok) => setTimeout(ok, 500)); if (Math.hypot(at.x - this.at.x, at.z - this.at.z) < 3) { const h = await this.send("hit_back", { npc: w.id }); this.sounds.hear("punch"); if (h.ok && h.hurt) this.notify(`${w.name} hits you: -${h.hurt} health`); } else await this.send("hit_back", { npc: w.id, missed: true }); }
     if (r.offence && does === "call") this.police.crime(r.offence, at, { victim: { id: w.id, name: w.name, phone: true }, unseenVictim: Boolean(till) });
   }
   //: Whoever has hold of you just now, and how: what you can say to them (talk-bar.mjs ``setting``).
@@ -654,7 +659,7 @@ export class LivePlay {
     const pose = this.police.pose;
     this.hold = this.police.locked ? "arrest" : null; this.pose = pose ? GESTURE[pose.kind] || null : null;
     if (this.police.locked && !this.place) this.put(this.at.x, this.at.y, this.at.z, this.at.yaw);
-    this.law(ms); this.fate(); this.choices.step(); this.crime.step(); this.talks.step(Math.min(dt, 0.2)); this.counter.step(); this.asks.step(); this.crime.sound();
+    this.law(ms); this.fate(); this.choices.step(); this.fight.step(dt); this.crime.step(); this.talks.step(Math.min(dt, 0.2)); this.counter.step(); this.asks.step(); this.crime.sound();
     if (this.talking && this.now() > this.talking.until) this.talking = null;
     this.bar.frame(T / 1000, dt);
     if (this.courtroom.active) { this.people = this.courtroom.people(); }
@@ -684,6 +689,13 @@ export class LivePlay {
       }
       const age = this.now() - (r.t || 0);
       if (r.act && age < 700) { Object.assign(q, { x: r.x, z: r.z, yaw: r.yaw, moving: false, act: r.act }); return; }
+      if (r.wait > this.now()) { Object.assign(q, { x: r.x, z: r.z, yaw: r.yaw, moving: false, speed: 0, act: null }); return; }
+      if (r.kind === "fight" && this.fight.foes.has(q.id)) {
+        // At you: up to arm's length, the fists up. (The blows are Unreal's.)
+        const dx = at.x - r.x, dz = at.z - r.z, L = Math.hypot(dx, dz) || 1, yaw = Math.atan2(-dx, -dz), go = L > 1.35;
+        if (go) this.stepRound(r, dx / L, dz / L, Math.min(L - 1.25, (L > 3 ? 3.6 : 2) * dt));
+        Object.assign(q, { x: r.x, z: r.z, yaw, moving: go, speed: go ? (L > 3 ? 3.6 : 2) : 0, act: go ? null : "Guard", activity: "fighting you" }); return;
+      }
       if (r.kind === "give") { Object.assign(q, { x: r.x, z: r.z, yaw: Math.atan2(q.x - at.x, q.z - at.z), moving: false, speed: 0, act: r.stance }); return; }
       if (r.kind === "flee") { const dx = (r.x ?? q.x) - at.x, dz = (r.z ?? q.z) - at.z, L = Math.hypot(dx, dz) || 1, k = 4.2 * dt; r.x ??= q.x; r.z ??= q.z; const s = this.stepRound(r, dx / L, dz / L, k); Object.assign(q, { x: r.x, z: r.z, yaw: Math.atan2(-s.x, -s.z), moving: true, speed: 4.2, activity: "running from you" }); }
       else { r.x ??= q.x; r.z ??= q.z; Object.assign(q, { x: r.x, z: r.z, yaw: Math.atan2(q.x - at.x, q.z - at.z), moving: false, speed: 0, act: r.kind === "call" ? "Call" : r.kind === "fight" ? "PunchGuard" : r.kind === "freeze" ? r.stance || null : null }); }
@@ -710,7 +722,7 @@ export class LivePlay {
     const p = d.carried ? this.scenes.casualtyPose(id) : null, person = this.live.roster.people.get(id) || { id, name: "Someone" };
     if (p?.hidden) return;
     if (!d.carried && T - d.t > DOWN_MS) { this.downs.delete(id); return; }
-    list.push({ id, person, e: { p: person }, x: p?.x ?? d.x, z: p?.z ?? d.z, yaw: p?.yaw ?? d.yaw, lift: p?.lift || 0, moving: false, speed: 0, down: true, act: T - d.t < 900 ? "Fall" : "LieHurt", activity: "hurt" });
+    list.push({ id, person, e: { p: person }, x: p?.x ?? d.x, z: p?.z ?? d.z, yaw: p?.yaw ?? d.yaw, lift: p?.lift || 0, moving: false, speed: 0, down: true, act: T - d.t < 900 && !d.shown ? "Fall" : "LieHurt", activity: "hurt" });
   }
   //: What your car runs into, and what the city's cars run into (you among it).
   contacts(list, vehicles) {
@@ -853,7 +865,7 @@ export class LivePlay {
       health: this.self()?.vitals ? Math.round(this.self().vitals.health) : null, tired: this.tiring.shown(), notes: this.notes.filter((q) => now - q.t < NOTE_MS).map(({ n, text, again }) => ({ n, text, ...(again ? { again } : {}) })), line, hints,
       caption: this.caption ? { ...this.caption, ...(this.exhibit ? { exhibit: this.exhibit.title } : {}) } : null, moment: m ? { n: m.n, kind: m.kind, title: m.title, lines: m.lines } : null, choice: m ? null : this.choices.snapshot(), asks: this.asks.snapshot(),
       // (What each officer makes of you, for the script that leads a picture tour. Never on the screen.)
-      ...(process.env.KERBSIDE_SENSES_SHOW ? { senses: this.police.minds() } : {}), crime: this.crime.snapshot(), work: this.crime.work.snapshot(), boxes: this.boxes || [], court: this.court, sounds: this.heard, // (A line is told of till it has been said: one that began while the game stood still is taken up where it has got to, ``late`` s on.)
+      ...(process.env.KERBSIDE_SENSES_SHOW ? { senses: this.police.minds() } : {}), fight: this.fight.snapshot(), crime: this.crime.snapshot(), work: this.crime.work.snapshot(), boxes: this.boxes || [], court: this.court, sounds: this.heard, // (A line is told of till it has been said: one that began while the game stood still is taken up where it has got to, ``late`` s on.)
       ahead: [...this.ahead.values()].filter((s) => now - s.t < 30_000).slice(-12).map((s) => s.n), say: this.says.filter((s) => now - s.t < Math.max(KEEP_MS, s.length / (s.rate || 1) * 1000)).map((s) => ({ late: round((now - s.t) / 1000), n: s.n, key: s.key, pack: s.pack, offset: s.offset, length: round(s.length / (s.rate || 1), 1000), x: round(s.x), z: round(s.z), gain: this.gainAt(s.db, s), stop: Boolean(s.stop) })) };
   }
 }

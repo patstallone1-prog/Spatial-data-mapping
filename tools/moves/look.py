@@ -64,13 +64,15 @@ def inside(p, P, R) -> float:
 
 def pair_at(book, body, p, t, tall=1.0):
     PA, RA = book.at(body, p["a"], t)
-    PB, RB = book.at(body, p["b"], max(0.0, t - p["b_at"]), (p["aside"], p["apart"]), np.pi)
+    PB, RB = book.at(body, p["b"], max(0.0, t - p["b_at"]), (p["aside"], p["apart"]), np.radians(p.get("turn", 180)))
     return PA, RA, PB, RB
 
 
 def check(book, body):
     worst = []
     for p in book.pairs.values():
+        if p["end"] == "cuff":
+            continue
         hit = book.moves[p["a"]]["hit"]
         limb, t = hit["limb"], hit["t"]
         deep, off = -1, None

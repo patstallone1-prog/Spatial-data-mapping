@@ -199,6 +199,10 @@ Chains' opening hours: All the Places, CC0. Street trees: City and County of San
   Public Utilities Commission, public map layer. Kerbs, parking and turn signs: SFMTA, City and County of San Francisco open data.
 Households: United States Census Bureau, American Community Survey 2024. Bus services: the timetables (GTFS) of SFMTA, Golden Gate
   Transit, AC Transit, SamTrans, VTA, BART and Caltrain.
+People's movement (fights, falls, climbing, sitting): Open Motion Project by ACCAD, The Ohio State University
+  (accad.osu.edu/research/motion-lab/mocap-system-and-data), Creative Commons Attribution 3.0 Unported
+  (creativecommons.org/licenses/by/3.0): cut, retimed and fitted to other bodies. CMU Graphics Lab Motion Capture Database
+  (mocap.cs.cmu.edu): the database was created with funding from NSF EIA-0196217. NVIDIA Kimodo (outputs).
 Basketball movement: CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), funded in part by NSF EIA-0196217; BallPlay-M,
   SkillMimic (github.com/wyhuai/SkillMimic), Apache-2.0, Copyright 2024 Yinhuai Wang; NVIDIA Kimodo (outputs).
 polygon-clipping 0.15.7: MIT, Copyright (c) 2018 Mike Fogel (docs/vendor).

@@ -1,6 +1,6 @@
 # Captured moves
 
-119 moves, made by `tools/moves/build.py` from `tools/moves/takes.py` (do not edit). In Unreal a move is asked for by its id: `Walker->PlayAct(TEXT("ClimbUp"))`, once, or `HoldAct` for one that goes round; for two people, `UKerbsideMoves`. Metres are for a body 1.75 m tall; `goes` is how far it takes the body: to its left, up, ahead, and its turn in degrees (left is positive).
+122 moves, made by `tools/moves/build.py` from `tools/moves/takes.py` (do not edit). In Unreal a move is asked for by its id: `Walker->PlayAct(TEXT("ClimbUp"))`, once, or `HoldAct` for one that goes round; for two people, `UKerbsideMoves`. Metres are for a body 1.75 m tall; `goes` is how far it takes the body: to its left, up, ahead, and its turn in degrees (left is positive).
 
 "In Unreal": in the pack `moves.bin`, which `tools/unreal/moves_setup.py` brings in once for every body; `file only`: not in the pack (the basketball court plays its own copies: tools/basketball/clips.py).
 
@@ -27,6 +27,8 @@
 | `PushKickRight` | a right foot planted on the stomach and pushed | 1 | 1.30 | lands 0.73 s | 1.68 m ahead, 0.93 m up, RightFoot | -0.06 / 0 / 0.76 / 0 | yes | accad/Male2_bvh/Male2_G18_PushKickRight.bvh, 0.17-1.45 s |
 | `RoundKickLeft` | a left kick swung round to the ribs | 1 | 1.50 | lands 0.50 s | 1.20 m ahead, 1.00 m up, LeftFoot | -0.06 / 0 / -0.01 / 0 | yes | accad/Male2_bvh/Male2_G14_RoundhouseBodyLeft.bvh, 0.07-1.55 s |
 | `RoundKickRight` | a right kick swung round to the ribs | 1 | 1.30 | lands 0.50 s | 1.20 m ahead, 1.13 m up, RightFoot | 0.1 / 0 / 0.02 / 0 | yes | accad/Male2_bvh/Male2_G15_RoundhouseBodyRight.bvh, 0.13-1.42 s |
+| `Shove` | both hands to the chest, and away | 1 | 0.97 | lands 0.33 s | 0.60 m ahead, 1.65 m up, RightHand | stays | yes | take:Push~1, 0.3-1.75 s |
+| `ToolSwing` | what is in the right hand, swung round | 1 | 1.30 | lands 0.47 s | 0.96 m ahead, 1.61 m up, RightHand | stays | yes | take:SwingHeld~1, 0-1.3 s |
 
 ## Guard and small steps
 
@@ -73,6 +75,7 @@
 | `Reel` | sent reeling back and to their left | 1 | 1.40 |  |  | 0 / 0 / -0.06 / 0 | yes | take:Knockback~1, 0-1.95 s |
 | `ReelBack` | sent back a step | 1 | 1.00 |  |  | 0.07 / 0 / -0.17 / 0 | yes | take:Knockback~2, 0-1.3 s |
 | `Shoved` | stumbling backwards and catching themselves | 1 | 1.60 |  |  | -0.04 / 0 / -1.56 / 0 | yes | accad/Male2_bvh/Male2_C8_RunBackwardsToStand.bvh, 1.05-2.65 s |
+| `HitFromBehind` | struck from behind: a lurch forwards, the arms flung up, and caught again | 1 | 1.73 |  |  | 0.28 / 0 / -0.64 / 0 | yes | take:Stumble~2, 0.2-2.2 s |
 | `Cower` | backing off with the arms up over the face | 1 | 2.60 |  |  | -0.22 / 0 / -0.46 / 0 | yes | cmu/76_03.bvh, 3-5.6 s |
 | `Crouched` | down into a crouch, arms over the head | 1 | 1.80 |  |  | 0.57 / 0 / -0.33 / 0 | yes | cmu/76_03.bvh, 6.5-8.3 s |
 
@@ -198,7 +201,7 @@
 
 ## A blow and what it brings
 
-154 pairs in `moves.json` (`pairs`): 34 hit, 28 hard, 26 fall, 25 block, 41 dodge. No free recording of one person hitting another allows use in a game, so these are two recordings each, laid out by measuring: how far apart the two stand so that the fist (or the foot) meets the face, the ribs or the raised arm on its landing picture, and when the other's part begins.
+190 pairs in `moves.json` (`pairs`): 19 behind, 36 hit, 31 hard, 29 fall, 29 block, 45 dodge, 1 cuff. No free recording of one person hitting another allows use in a game, so these are two recordings each, laid out by measuring: how far apart the two stand so that the fist (or the foot) meets the face, the ribs or the raised arm on its landing picture, and when the other's part begins.
 
 ## Whose they are
 

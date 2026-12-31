@@ -1425,7 +1425,7 @@ export class CityWorld {
     // Their instinct (hit-reaction.mjs): who they are, how they are hurt, you against them, who
     // is watching and whether the police are near.
     const t = temperamentOf({ id: npc.id, age: npc.age, base: { role: npc.role } });
-    const act = instinct(t, { reaction: down ? { kind: "fall" } : re || { kind: "flinch" }, strength: npc.strength ?? 50, attacker: p.vitals.strength,
+    const act = instinct(t, { reaction: down ? { kind: "fall" } : re || { kind: "flinch" }, strength: npc.strength ?? 50, forward: Number(npc.forward) || 0, attacker: p.vitals.strength,
       severity: injury.severity, witnesses, police_near: Boolean(near?.police), phone: npc.phone !== false, role: npc.role, seed: `${npc.id}:${this.now}` }).act;
     const r = rng(npc.id, this.now, "response");
     let response = RESPONSE[act] || "flee", hurt = 0;
