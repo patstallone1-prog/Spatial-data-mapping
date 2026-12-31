@@ -1,7 +1,7 @@
 // A finished export's ground and nets put right without the page (tools/unreal/ground_mend.mjs, docs/202).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MENDED, Ground, backEdges, footDown, gentle, hang, letDown, mendTile, offLots, sidesOf, outOfLawns, outOfRooms, panelsOf, raise, rampOf, refine, runsOf } from "../tools/unreal/ground_mend.mjs";
+import { MENDED, Ground, asNet, standOn, backEdges, footDown, gentle, hang, letDown, mendTile, offLots, sidesOf, outOfLawns, outOfRooms, panelsOf, raise, rampOf, refine, runsOf } from "../tools/unreal/ground_mend.mjs";
 
 //: A flat rectangle at height y(x, z), as the tool holds a mesh.
 const sheet = (x0, z0, x1, z1, y, step = 2) => {
@@ -68,8 +68,8 @@ test("a lot that falls away below the street stays as it is: on steep ground rai
   const flat = sheet(0, 0, 10, 12, 0.03, 1), h = world([["walk", walk], ["inferred:paving", flat]]); assert.equal(gentle([flat], backEdges([walk], h), h, { inHouse: () => false }).length, backEdges([walk], h).length, "on even ground every edge is mended");
 });
 test("the patch's surfaces are known by the export's names and by Unreal's, which has an underscore for the colon", () => {
-  const keep = new RegExp(MENDED); for (const s of ["fence:chainlink", "fence:board_tall", "fence:court", "park:garden_fence", "inferred:paving", "walk_underlay", "yard", "kerb"]) assert.ok(keep.test(s) && keep.test(s.replace(":", "_")), s);
-  for (const s of ["fence:gate", "inferred:stairs", "inferred_storefront", "park:playground_fence", "building", "yard_light"]) assert.ok(!keep.test(s), s);
+  const keep = new RegExp(MENDED); for (const s of ["fence:chainlink", "fence:board_tall", "fence:court", "park:garden_fence", "park:playground_fence", "inferred:paving", "walk_underlay", "yard", "kerb"]) assert.ok(keep.test(s) && keep.test(s.replace(":", "_")), s);
+  for (const s of ["fence:gate", "inferred:stairs", "inferred_storefront", "building", "yard_light"]) assert.ok(!keep.test(s), s);
 });
 test("the net over a court's way in stays up: only a foot near the ground is let down to it", () => {
   const over = fence(0, 4, 2), low = fence(6, 10, 2); for (const v of over.V) v[1] += 2.2; for (const v of low.V) v[1] += 0.4; const g = world([["terrain", sheet(-2, -4, 12, 4, 0)]]); Object.assign(over, { names: ["POSITION", "NORMAL"], sizes: [3, 3], starts: [0, 3], at: 0 }); Object.assign(low, { names: ["POSITION", "NORMAL"], sizes: [3, 3], starts: [0, 3], at: 0 });
@@ -95,4 +95,13 @@ test("a way out is one even ramp from the street's own height, from where its ke
   const top = (x, z) => (z < -1 ? [0.06, "road"] : [0.2, "walk"]), m = { x: 0, z: 0, ox: 0, oz: 1, w: 5, depth: 4 }, ramp = { ...m, ...rampOf(m, top, () => 0.06, () => 0, (x, z) => (z > 2 ? 0.16 : null)) };
   assert.ok(ramp.front < -0.9 && ramp.front > -1.15); const s = sheet(-6, -1, 6, 4, 0.2); letDown(s, [ramp], () => 0, 0, (x, z) => (z > 2 ? 0.16 : null)); const rows = s.V.filter(([x]) => Math.abs(x) < 0.3).sort((a, b) => a[2] - b[2]);
   assert.ok(rows[0][1] < 0.075, `at the kerb it is down at the street: ${rows[0][1]}`); for (let i = 1; i < rows.length; i += 1) { const run = rows[i][2] - rows[i - 1][2]; assert.ok(run < 0.05 || (rows[i][1] - rows[i - 1][1]) / run < 0.12, `no step at ${rows[i][2]}`); assert.ok(rows[i][1] > rows[i - 1][1] - 1e-6 || run < 0.05, "no pit"); }
+});
+const strips = (x0, x1, y0, y1, dv = 1) => ({ names: ["POSITION", "NORMAL", "TEXCOORD_0"], sizes: [3, 3, 2], starts: [0, 3, 6], at: 0, V: [[x0, y0, 0, 0, 0, 1, 0, 0], [x1, y0, 0, 0, 0, 1, (x1 - x0) / 0.6, 0], [x1, y1, 0, 0, 0, 1, (x1 - x0) / 0.6, dv], [x0, y1, 0, 0, 0, 1, 0, dv]], T: [[0, 1, 2], [0, 2, 3]] });
+test("a fence of strips that floats is let down whole into the ground, its height kept; one on something high is left", () => {
+  const g = world([["terrain", sheet(-1, -3, 6, 3, 0)]]), low = strips(0, 2, 0.4, 1.5), high = strips(3, 5, 1.6, 2.7); assert.deepEqual(standOn(low, g), [2, 0]); assert.deepEqual(standOn(high, g), [0, 2]);
+  for (const [, y, , , , , , v] of low.V) assert.ok(v ? Math.abs(y - 1.07) < 1e-9 : Math.abs(y + 0.03) < 1e-9, `${y}`); assert.equal(high.V[0][1], 1.6);
+});
+test("a playground's strips become net with the net's own picture, to the metre", () => {
+  const net = strips(0, 2, 0, 2, 4), play = strips(10, 13, 0, 1.2), n = net.T.length; assert.ok(Math.abs(asNet(play, net) - 3) < 1e-9); assert.equal(play.T.length, 0); assert.equal(net.T.length, n + 2);
+  const rows = net.V.slice(4); assert.ok(Math.abs(Math.max(...rows.map((r) => r[6])) - 5) < 1e-9); assert.ok(Math.abs(Math.max(...rows.map((r) => r[7])) - 2.4) < 1e-9);
 });

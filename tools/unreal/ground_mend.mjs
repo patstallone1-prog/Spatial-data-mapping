@@ -21,7 +21,7 @@ import { readTile, writeTile } from "./recut_squares.mjs";
 const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 //: The surfaces a mended square brings in anew.
 // (Unreal writes a surface's colon as an underscore: with the colon alone the old nets stayed in the map under the new ones.)
-export const MENDED = "^(fence[:_](chainlink|board|picket|wall|court)|park[:_]garden_fence|walk|kerb$|plaza|front_walk|neutral_ground|yard$|service_yard$|terrain|inferred[:_](paving|service|grass|asphalt)|tactile_warning)";
+export const MENDED = "^(fence[:_](chainlink|board|picket|wall|court)|park[:_](garden|playground)_fence|walk|kerb$|plaza|front_walk|neutral_ground|yard$|service_yard$|terrain|inferred[:_](paving|service|grass|asphalt)|tactile_warning)";
 const { hypot, min, max, abs, floor, ceil } = Math;
 export const RULES = {
   mouth_over_m: 0.02,       // and this much over it from the kerb on (module 13 LOT_MOUTH.over_m)
@@ -36,6 +36,7 @@ export const RULES = {
   steep_share_m: 0.05,      // m2 made too steep a metre of the walk's edge, past which that stretch is left as it is
   step_m: 0.05,             // a step smaller than this is left
   foot_m: 0.1, foot_most_m: 1.5,
+  float_m: 0.03, float_most_m: 1, reach_m: 0.3,  // a strip fence's foot over the ground on both its sides: from here on let down, whole, up to this; and how far a foot goes down to its lower side
 };
 
 // ---- a square's triangles --------------------------------------------------------------------------
@@ -407,6 +408,23 @@ export function runsOf(panels) {
   }
   return out;
 }
+//: A fence of strips or boards that stands over the ground: let down whole, its height kept, till it is in the higher ground of its two sides, then its foot reaches down to the lower.
+//: Its picture is stretched with it: the two rails stay where they are on it. What stands higher than ``float_most_m`` stands on something else and is left. Returns [ends let down, left].
+export function standOn(soup, ground) {
+  const { ends, panels } = panelsOf(soup), side = new Map(), o = soup.at, R = RULES; let n = 0, left = 0; for (const [a, b] of panels) { const L = hypot(b.x - a.x, b.z - a.z) || 1; for (const e of [a, b]) side.set(e, [-(b.z - a.z) / L, (b.x - a.x) / L]); }
+  for (const e of ends) {
+    const [nx, nz] = side.get(e) || [1, 0], g = [0, 0.1, -0.1, 0.25, -0.25].map((d) => ground.top(e.x + nx * d, e.z + nz * d, e.low - 2.5, e.high - 0.2)?.[0]).filter((y) => y !== undefined); if (!g.length) continue;
+    const over = e.low - max(...g), down = over > R.float_m ? over + R.float_m : 0; if (down > R.float_most_m) { left += 1; continue; } const foot = min(e.low - down, max(min(...g) - R.float_m, e.low - down - R.reach_m)); if (!down && foot > e.low - 0.005) continue;
+    for (const v of e.tops) if (down) { const r = soup.V[v] = soup.V[v].slice(); r[o + 1] -= down; } for (const v of e.feet) { const r = soup.V[v] = soup.V[v].slice(); r[o + 1] = foot; } n += 1;
+  }
+  return [n, left];
+}
+//: ``from``'s panels as net of ``to``'s make, added to it: the same picture to the metre. ``from`` is empty afterwards.
+export function asNet(from, to) {
+  const at = (p, n) => p.starts[p.names.indexOf(n)], uv = at(to, "TEXCOORD_0"), [a, b] = panelsOf(to).panels[0], row = (s) => to.V[[...s][0]], L = hypot(b.x - a.x, b.z - a.z), du = abs(row(b.feet)[uv] - row(a.feet)[uv]) / L, dv = (row(a.tops)[uv + 1] - row(a.feet)[uv + 1]) / (a.high - a.low), like = row(a.feet), N = to.names.indexOf("NORMAL"), { panels } = panelsOf(from); let m = 0;
+  for (const [p, q] of panels) { const l = hypot(q.x - p.x, q.z - p.z), v = [[p, p.low, 0], [q, q.low, l], [q, q.high, l], [p, p.high, 0]].map(([e, y, d]) => { const r = like.slice(); r[to.at] = e.x; r[to.at + 1] = y; r[to.at + 2] = e.z; r[uv] = (m + d) * du; r[uv + 1] = (y - e.low) * dv; if (N >= 0) { r[to.starts[N]] = -(q.z - p.z) / l; r[to.starts[N] + 1] = 0; r[to.starts[N] + 2] = (q.x - p.x) / l; } return to.V.push(r) - 1; }); to.T.push([v[0], v[1], v[2]], [v[0], v[2], v[3]]); m += l; }
+  from.T = []; return m;
+}
 //: A round bar from p to q, ``d`` across, as rows of ``soup``'s kind.
 export function bar(soup, p, q, d, sides = 6) {
   const u = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], L = hypot(...u) || 1, w = u.map((x) => x / L), s = abs(w[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
@@ -465,7 +483,7 @@ const FLAT = /^(?!.*(fence|_post|_rail|gate_frame|sign|tree(?!_pit)|foliage|buil
 const data = (doc, i) => { const a = doc.accessors[i]; return a.componentType === 5126 ? 1 : a.componentType === 5123 ? 65535 : 255; };
 export function mendTile(file, { mouths = [], holes = [], inHouse = () => false, floors = null, only = null, leave = [] } = {}) {
   const { doc } = file, does = (k) => (!only || only.has(k)) && !leave.includes(k), stats = {}, parts = [];
-  for (const node of doc.nodes) if (node.mesh !== undefined) for (const part of doc.meshes[node.mesh].primitives) { if (part.indices === undefined) continue; const surface = String(node.extras?.surface || ""), key = String(node.extras?.material_key || ""); if (FLAT.test(surface) || /^(fence:|park:garden_fence)/.test(surface)) parts.push({ surface, key, node, part, soup: soupOf(file, part), was: 0 }); }
+  for (const node of doc.nodes) if (node.mesh !== undefined) for (const part of doc.meshes[node.mesh].primitives) { if (part.indices === undefined) continue; const surface = String(node.extras?.surface || ""), key = String(node.extras?.material_key || ""); if (FLAT.test(surface) || /^(fence:|park:(garden|playground)_fence)/.test(surface)) parts.push({ surface, key, node, part, soup: soupOf(file, part), was: 0 }); }
   for (const p of parts) p.was = p.soup.T.length;
   const plain = (p) => p.surface.split("|")[0], touched = new Set(), index = () => { const g = new Ground(); for (const p of parts) if (FLAT.test(p.surface)) g.add(plain(p), p.soup); return g; };
   let ground = index();
@@ -501,6 +519,11 @@ export function mendTile(file, { mouths = [], holes = [], inHouse = () => false,
     if (stats.rooms_m2) ground = index();
   }
   if (does("fences")) {
+    // A playground's fence of strips is net like the others, with their posts and bars; the openings in it stay.
+    const play = parts.filter((p) => p.surface === "park:playground_fence" && p.soup.T.length), make = parts.filter((p) => /^fence:chainlink(\||$)/.test(p.surface) && !/round/.test(p.key) && panelsOf(p.soup).panels.length).sort((a, b) => /property/.test(b.surface) - /property/.test(a.surface))[0];
+    if (play.length && !make) stats.playgrounds_left = play.length;
+    if (play.length && make) { stats.playgrounds_m = play.reduce((m, p) => { touched.add(p); return m + asNet(p.soup, make.soup); }, 0); touched.add(make); for (const p of parts) if (p.surface === "park:playground_fence_post") { p.soup.T = []; touched.add(p); } }
+    for (const p of parts) if (/^fence:(board|board_tall|picket)$/.test(plain(p)) && p.soup.T.length) { const [n, left] = standOn(p.soup, ground); if (n) { stats.stood = (stats.stood || 0) + n; touched.add(p); } if (left) stats.high_up = (stats.high_up || 0) + left; }
     const nets = parts.filter((p) => isNet(p.surface, p.key)); Object.assign(stats, { feet: 0, rails: 0, posts: 0, closed: 0 });
     const runs = [];
     for (const p of nets) {

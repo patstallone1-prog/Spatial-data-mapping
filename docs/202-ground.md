@@ -33,8 +33,13 @@ Lots' ways out come from OpenStreetMap's service ways; it has no `parking_entran
 
 **One pavement.** Behind the walk lay a second pavement a kerb's height lower with squares of its own: a step, and squares at the bottom
 of it. A plaza's was also a shade yellower. All of it has the walk's colour now. The step is mended in finished squares by
-`ground_mend.mjs`: paving that is seen comes up level with the walk for 3.2 m and runs down to its own height by 6.4 m; a lawn, a house's floor
+`ground_mend.mjs`: paving that is seen comes up level with the walk for 3.2 m and runs down to its own height by 6.4 m, stretch by stretch of the walk's edge
+and only where that takes away more steps than it makes too steep (on eleven hilly squares not at all); a lawn, a house's floor
 and what lies under something else stay. (The page itself still has the step in places.)
+
+**Fences whose strips floated.** Garden pickets and boards were laid on the coarse ground: 3,140 m of 9,160 stood more than 3 cm over the ground that is
+drawn. `ground_mend.mjs` lets such a fence down whole till it stands (846 m are left, on terraces more than a metre high or along their edges). Pickets have their two rails in
+their picture. A playground's fence of strips becomes chain link with posts and bars; so far in finished squares only, the page still builds strips.
 
 **The walk's edge at a car park was a saw.** The walk is laid in whole squares and the car park drawn from its own outline, which reaches up to
 2 m under them, so single squares and their halves stood over the asphalt. `ground_mend.mjs` takes out what of the walk lies over a car
@@ -64,6 +69,7 @@ clear walk that lies past the street's own kerb. Trees follow the kerb as drawn,
     node tools/unreal/check_mended.mjs <export> <out>
     node tools/unreal/check_fences.mjs --holes fence-holes.json <holes to use> <pairs of folders>     (before: over all squares together)
     node tools/unreal/check_fences.mjs <pairs of folders>                                          (after)
+    node tools/unreal/check_layers.mjs <pairs of folders> --floors ... --mouths ... --dump <folder>          (all layers of ground, before and after, on 10 cm; draws the worst places)
     python3 tools/unreal/patch_tiles.py <out> <patch> --name <new name> --surfaces '<MENDED in ground_mend.mjs>' <squares>
     KERBSIDE_IMPORT_PHASE=tiles KERBSIDE_TILES='...' ... setup_world.py
 
