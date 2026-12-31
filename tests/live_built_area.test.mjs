@@ -9,6 +9,7 @@ import test from "node:test";
 import { boxOf, loadDistrict } from "../server/live/district.mjs";
 import { GROUND_DIR, readGround } from "../server/live/ground.mjs";
 import { LiveSidecar } from "../server/live/serve.mjs";
+import { forgetDays } from "../server/live/sim.mjs";
 import { BUILT, inSquares, roundSquares } from "../server/live/squares.mjs";
 import { loadCity } from "../server/city/http.mjs";
 
@@ -66,4 +67,10 @@ test("in each new part people walk and cars drive, on the ground as it is drawn"
     assert.ok(most >= 3, `${name}: people`); assert.ok(cars > 5 && parked > 20, `${name}: cars`); assert.ok(inWall <= people * 0.02, `${name}: ${inWall} of ${people} in a wall`);
     if (known) assert.ok(offRoad <= known * 0.03, `${name}: ${offRoad} driving off the road`);
   }
+});
+
+test("a game day that is over is let go of, whoever's it was, and today is kept", () => {
+  const c = { plans: new Map([["npc:12:0:7", 1], ["npc:12:0:8", 1], ["v9:8", 1]]), _base: new Map([["npc:12:0:7", 1]]), admitted: new Map([["npc:8:0:7:610:55", 1], ["npc:8:0:8:610:55", 1]]), shopBooks: new Map([["55:7", 1], ["55:8", 1]]) };
+  assert.equal(forgetDays(c, 8), 4);
+  assert.deepEqual([c.plans, c._base, c.admitted, c.shopBooks].map((m) => [...m.keys()]), [["npc:12:0:8", "v9:8"], [], ["npc:8:0:8:610:55"], ["55:8"]]);
 });
