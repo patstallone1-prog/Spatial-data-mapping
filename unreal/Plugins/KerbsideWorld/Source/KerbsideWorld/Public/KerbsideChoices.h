@@ -13,7 +13,7 @@ struct FKerbsideDoor;
 /** Something within reach that a click (or Enter) does something with. */
 struct FKerbsideTarget
 {
-    /** good, use (the city's own: a clerk, a seat, a meal), door, car, person, loose, bench. */
+    /** good, use (the city's own: a clerk, a seat, a meal), door, car, bike, person, loose, bench. */
     FName Kind;
     FString Id, Name, Does;
     /** Its middle; how far the look may pass it, and how far up and down from there it goes on (cm). */
@@ -30,9 +30,10 @@ struct FKerbsideAnswer { FString Id, Word, Sub, Off; };
 
 /**
  * What you are asked, and what you point at (the play test of 29 December 2026). The city asks
- * (server/live/choices.mjs and asks.mjs: a door, a car, the clerk, the menu, the till): one panel in
- * the middle of the screen, its answers picked by number, by the pointer, or by the arrows and Enter;
- * Esc, or walking on, is the way out. The dot in the middle of the screen says what a click does to what
+ * (server/live/choices.mjs and asks.mjs: a door, a car, the clerk, the menu, the till): one panel at
+ * the foot of the screen, in the middle, no larger than its words, its answers picked by number, by the pointer, by the
+ * wheel and a click, or by the arrows and Enter. You see, look and walk on while it is up (W A S D and the mouse); Esc is
+ * the way out, and so is walking off (the city says how far). The dot in the middle of the screen says what a click does to what
  * it is on. A seat is sat on here: the walker put on it, in the captured pose, till a move key.
  */
 UCLASS()
@@ -50,6 +51,10 @@ public:
 
     /** A pop-up is up: the keys and the click are its own. */
     bool IsOpen() const { return Number > 0 && !bLeft; }
+    /** The wheel, while it is up: to the next answer or the one before. False with none up. */
+    static bool Wheel(const UWorld* World, int32 By);
+    /** How high up the screen it begins, for what else is said at the foot; far below it with none up. */
+    static float Top(const UWorld* World);
     /** The arrows go through its answers, and do not walk. */
     static bool TakesArrows(const UWorld* World);
     void Choose(const FString& Id);
@@ -72,8 +77,9 @@ public:
     static int32 Aimed(const TArray<FKerbsideTarget>& Among, const FVector& Eye, const FVector& Way, const FVector& Me, double& OutFar);
     /** The answer the arrows go to from ``At`` (-1: none yet), ``By`` 1 down or -1 up: those that can be picked, and the way out last (``Can``.Num()). Pure. */
     static int32 Next(const TArray<bool>& Can, int32 At, int32 By);
-    /** Where the panel is and a box for each answer, the way out last. ``Head``: how high the words over them are. All in pixels. Pure. */
-    static TArray<FBox2D> Layout(const FVector2D& Screen, float Wide, float Head, const TArray<float>& Rows, FBox2D& OutPanel);
+    /** Where the panel is and a box for each answer, the way out last. ``Head``: how high the words over them are; ``Left``: where the map in the
+     *  corner ends; ``Foot``: how far it stands from the foot of the screen. All in pixels. Pure. */
+    static TArray<FBox2D> Layout(const FVector2D& Screen, float Wide, float Head, const TArray<float>& Rows, float Left, float Foot, FBox2D& OutPanel);
     /** The place on a bench that was looked at: ``Tops`` is what lies under a net of points about it (Z over your feet). False where nothing is a seat's height. Pure. */
     static bool BenchSeat(const TArray<FVector>& Tops, const FVector2D& LookedAt, const FVector2D& Me, FVector2D& OutSeat, float& OutYaw);
 
@@ -92,6 +98,7 @@ private:
     TArray<FString> Lines;
     TArray<FKerbsideAnswer> Answers;
     int32 On = INDEX_NONE;
+    float PanelTop = UE_BIG_NUMBER;
     double OpenedAt = -100.0, ChosenAt = -100.0, LeftAt = -100.0, GoneAt = -1.0, GuardTill = 0.0;
     bool bLeft = false, bFreed = false;
 

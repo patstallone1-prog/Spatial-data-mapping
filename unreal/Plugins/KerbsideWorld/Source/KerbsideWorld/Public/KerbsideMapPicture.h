@@ -42,6 +42,8 @@ namespace KerbsideMapPicture
     struct FStuck { FVector2D At; const FKerbsideMapPin* Pin = nullptr; bool bOff = false; };
     /** A place ``Off`` from the middle held within ``Half``; true if it had to be. Pure. */
     bool Hold(FVector2D& Off, const FVector2D& Half);
+    /** A circle cut off at the edges of ``Within``: its outline, point after point, or none where it is all outside. Pure. */
+    TArray<FVector2D> Round(const FVector2D& Centre, double Radius, const FBox2D& Within);
     /** Pins closer than ``Gap`` moved apart, none out of ``Within``: each can be seen and clicked. The first ones stay where they are. Pure. */
     void Spread(TArray<FStuck>& Stuck, double Gap, const FBox2D& Within);
     /** A pin: its picture on a disc of its colour. */

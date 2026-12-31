@@ -55,8 +55,9 @@ float FKerbsideCornerMap::LargestOn(const FVector2D& Screen, float U)
 void FKerbsideCornerMap::Read(const TSharedPtr<FJsonObject>& Told)
 {
     bThere = Told.IsValid();
-    if (!bThere) return;
     const double Now = Play.GetWorld()->GetRealTimeSeconds();
+    ReadPolice(Told, Now);
+    if (!bThere) return;
     HalfCm = FMath::Max(2000.f, Float(Told, TEXT("half"), HalfCm));
     ToldN = static_cast<int32>(Num(Told, TEXT("n"))); From = static_cast<int32>(Num(Told, TEXT("from")));
     // (Just clicked: what is chosen is what you clicked, not what a snapshot from before it says.)
@@ -71,6 +72,84 @@ void FKerbsideCornerMap::Read(const TSharedPtr<FJsonObject>& Told)
         Paint(Str(O, TEXT("tint")), Pin.Tint);
         if (Pin.bOn) LockName = Pin.Name;
         Marks.Add(MoveTemp(Pin));
+    }
+}
+
+void FKerbsideCornerMap::ReadPolice(const TSharedPtr<FJsonObject>& Told, double Now)
+{
+    // (As long as one snapshot is after the other: there when the next one comes.)
+    if (ToldAt > 0.0 && Now > ToldAt) Every = FMath::Clamp(FMath::Lerp(Every, Now - ToldAt, .2), .08, .8);
+    ToldAt = Now;
+    TMap<FString, FCop> Is;
+    for (const auto& O : Objects(Told, TEXT("cops")))
+    {
+        const FString Id = Str(O, TEXT("id")); const FVector2D To(Num(O, TEXT("x")), Num(O, TEXT("y")));
+        const FCop* Was = Cops.Find(Id);
+        FVector2D Begin = Was ? Was->Now(Now, Every) : To;
+        // (So far in one snapshot is no driving: it is there now.)
+        if (FVector2D::Distance(Begin, To) > 6000.0) Begin = To;
+        Is.Add(Id, { Begin, To, Now, Flag(O, TEXT("car")) });
+    }
+    Cops = MoveTemp(Is);
+    const TSharedPtr<FJsonObject> Area = Told.IsValid() ? Obj(Told, TEXT("search")) : nullptr;
+    const bool bWas = Search.bOn && Search.Seen > .05f;
+    Search.bOn = Area.IsValid();
+    if (!Search.bOn) return;
+    Search.To = FVector2D(Num(Area, TEXT("x")), Num(Area, TEXT("y"))); Search.ToR = Num(Area, TEXT("r"));
+    if (!bWas) { Search.At = Search.To; Search.R = Search.ToR; }
+}
+
+void FKerbsideCornerMap::DrawSearch(UCanvas* Canvas, const FKerbsideCornerPlace& At, const KerbsideMapPicture::FView& View)
+{
+    const float Dt = Play.GetWorld()->GetDeltaSeconds();
+    Search.Seen = FMath::FInterpConstantTo(Search.Seen, Search.bOn ? 1.f : 0.f, Dt, 2.5f);
+    if (Search.Seen <= 0.f || !GWhiteTexture) return;
+    Search.At = FMath::Vector2DInterpTo(Search.At, Search.To, Dt, 4.f); Search.R = FMath::FInterpTo(Search.R, Search.ToR, static_cast<double>(Dt), 4.0);
+    const FBox2D Map = View.Box();
+    const TArray<FVector2D> Edge = KerbsideMapPicture::Round(View.Put(Search.At), Search.R * View.Scale, Map);
+    if (Edge.Num() < 3) return;
+    const FPen& P = At.P;
+    const FLinearColor Shade = Hex(0x3f6dff, .24f * Search.Seen), Line = Hex(0x8fb0ff, .85f * Search.Seen);
+    TArray<FCanvasUVTri> Tris;
+    for (int32 I = 1; I + 1 < Edge.Num(); ++I)
+    {
+        FCanvasUVTri T; T.V0_Pos = P.At + Edge[0] * P.U; T.V1_Pos = P.At + Edge[I] * P.U; T.V2_Pos = P.At + Edge[I + 1] * P.U;
+        T.V0_Color = T.V1_Color = T.V2_Color = Shade; Tris.Add(T);
+    }
+    FCanvasTriangleItem Item(FCanvasUVTri(), GWhiteTexture); Item.TriangleList = MoveTemp(Tris); Item.BlendMode = SE_BLEND_Translucent; Canvas->DrawItem(Item);
+    // Its own line, not the map's edge where it goes on past that.
+    const auto OnEdge = [&](const FVector2D& A, const FVector2D& B) { return (FMath::Abs(A.X - B.X) < .01 && (FMath::Abs(A.X - Map.Min.X) < .01 || FMath::Abs(A.X - Map.Max.X) < .01)) || (FMath::Abs(A.Y - B.Y) < .01 && (FMath::Abs(A.Y - Map.Min.Y) < .01 || FMath::Abs(A.Y - Map.Max.Y) < .01)); };
+    for (int32 I = 0; I < Edge.Num(); ++I) if (const FVector2D &A = Edge[I], &B = Edge[(I + 1) % Edge.Num()]; !OnEdge(A, B)) P.Line(A.X, A.Y, B.X, B.Y, 1.8f, Line);
+}
+
+void FKerbsideCornerMap::DrawCops(const FKerbsideCornerPlace& At, const KerbsideMapPicture::FView& View, UCanvas* Canvas)
+{
+    if (!Cops.Num()) return;
+    const double Now = Play.GetWorld()->GetRealTimeSeconds();
+    const FPen& P = At.P;
+    const FLinearColor Blue = Hex(0x2f6bff), Red = Hex(0xff3b30);
+    int32 Nth = 0;
+    for (const TPair<FString, FCop>& One : Cops)
+    {
+        // Two lamps in turn, twice a second, as on the roof of a patrol car; each car in its own time.
+        const double Turn = FMath::Frac(Now * 1.9 + (Nth++) * .37);
+        const bool bBlue = Turn < .5; const float Glow = 1.f - FMath::Abs(static_cast<float>(FMath::Frac(Turn * 2.0)) * 2.f - 1.f);
+        const FVector2D Where = One.Value.Now(Now, Every);
+        FVector2D Off = (Where - View.Me) * View.Scale;
+        const bool bOff = KerbsideMapPicture::Hold(Off, FVector2D(View.Half.X - 9.0, Off.Y > 0.0 ? View.Half.Y - 9.0 - LineHigh : View.Half.Y - 9.0));
+        const FVector2D S = View.Mid + Off;
+        const FLinearColor Colour = bBlue ? Blue : Red;
+        const float R = One.Value.bCar ? 6.6f : 5.6f;
+        P.Disc(S.X, S.Y, R + 2.f + 5.5f * Glow, Colour.CopyWithNewOpacity(.38f));
+        P.Disc(S.X, S.Y, R + 1.8f, FLinearColor::White);
+        P.Disc(S.X, S.Y, R, Colour);
+        if (bOff && GWhiteTexture)
+        {
+            // Off the map: a point on its rim, the way they are.
+            const FVector2D To = (Where - View.Me).GetSafeNormal(), Side(-To.Y, To.X), C = P.At + S * P.U;
+            FCanvasTriangleItem Item(C + To * (R + 8.0) * P.U, C + (To * (R + 1.0) + Side * 5.5) * P.U, C + (To * (R + 1.0) - Side * 5.5) * P.U, GWhiteTexture);
+            Item.SetColor(FLinearColor::White); Item.BlendMode = SE_BLEND_Translucent; Canvas->DrawItem(Item);
+        }
     }
 }
 
@@ -209,6 +288,7 @@ void FKerbsideCornerMap::DrawMap(AKerbsideHUD* Hud, UCanvas* Canvas, const APawn
         else { Streets = MakeUnique<FCanvasTriangleItem>(FCanvasUVTri(), GWhiteTexture); Streets->TriangleList = MoveTemp(Tris); Streets->BlendMode = SE_BLEND_Translucent; }
     }
     if (Streets) Canvas->DrawItem(*Streets);
+    DrawSearch(Canvas, At, View);
     // (What a street's thickness has put over the edge.)
     const FBox2D Map = View.Box(); const float Wd = At.Half.X * 2.f, Hi = At.Half.Y * 2.f;
     const FLinearColor Frame = Hex(0x0b0e12);
@@ -283,6 +363,9 @@ void FKerbsideCornerMap::DrawMap(AKerbsideHUD* Hud, UCanvas* Canvas, const APawn
         if (!bPulling) Hud->AddButton(Press, TEXT("map"), S.Pin->Id);
     }
     Names(P, View, Stuck, 14.f, Hex(0x0b0e12, .8f), FLinearColor::White, true, [&](const FBox2D& Label) { return Label.Max.Y > LineY || (Label.Max.X > Map.Max.X - GripWide && Label.Min.Y < Map.Min.Y + GripWide); });
+
+    // The police after you, over everything: they are what matters then.
+    DrawCops(At, View, Canvas);
 
     // The corner to pull: three strokes across it, plain once the mouse can take them.
     const bool bHot = bPulling || Hud->Over(Corner);

@@ -220,8 +220,12 @@ public:
     static void Letter(AActor* Owner, USceneComponent* Root, const FTransform& Base, const FTaken& Of, class UMaterialInterface* Material, TArray<TObjectPtr<USceneComponent>>& Out);
     /** The nearest parked car or stood bus to ``From``, by its sides. */
     bool NearestVehicle(const FVector& From, float WithinCm, FTaken& Out) const;
+    /** The nearest bicycle that stands somewhere (``Only``: that one), by its middle (KerbsideBike.h). */
+    bool NearestBike(const FVector& From, float WithinCm, FTaken& Out, const FString& Only = FString()) const;
     /** The player has it: it is drawn by AKerbsideCar from now on. */
     void Take(const FString& Id);
+    /** Left standing in the street: the city's to draw again. */
+    void GiveBack(const FString& Id) { Taken.Remove(Id); }
     bool WhereIs(const FString& Id, FVector& At, FRotator& Facing, float& SpeedCm) const;
     /** Those within ``WithinCm`` of a place, by id, and where their feet are. */
     TArray<TPair<FString, FVector>> PeopleNear(const FVector& From, float WithinCm) const;

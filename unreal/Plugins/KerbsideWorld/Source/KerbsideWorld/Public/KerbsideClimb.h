@@ -1,0 +1,84 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "KerbsideClimb.generated.h"
+
+class AKerbsideWalker;
+
+/** What is in front of you, as it was measured there: a fence, a wall, a bin, a car (UKerbsideClimb::Look). All in cm. */
+struct FKerbsideLedge
+{
+    /** On its face, at its top; and out of the face, towards you. */
+    FVector Edge = FVector::ZeroVector;
+    FVector2D Out = FVector2D(-1.0, 0.0);
+    /** Your feet, how high its top is over them, and how thick it is there. */
+    FVector Feet = FVector::ZeroVector;
+    float Rise = 0.f, Thick = 0.f;
+    /** Room for you on its top, and where; and beyond it, and where the ground is there. */
+    bool bOnTop = false, bBeyond = false, bWire = false;
+    FVector Top = FVector::ZeroVector, Beyond = FVector::ZeroVector;
+};
+
+/** What will be done about it. */
+enum class EKerbsideClimb : uint8 { None, Over, Up };
+
+/** Where you are so far into it. */
+struct FKerbsideClimbPose
+{
+    FVector Feet = FVector::ZeroVector;
+    float Yaw = 0.f;
+    /** 0 reaching, 1 up (or over in one), 2 down the far side, 3 falling the rest. */
+    int32 Phase = 0;
+    /** How much the hands are on the top and the feet on the face. */
+    float Hands = 0.f, Soles = 0.f;
+    bool bDone = false;
+};
+
+/**
+ * Climbing (the owner, 30 December 2026: "the player isn't climbing"). Jump towards a fence, a wall, a bin or a car: its face
+ * is found and its top measured, by what stops a walker and nothing else, and you go over it or on to it: hands on its own top,
+ * feet on its own face, the body never through it. The web game's rules (docs/131-jump-stand-climb-stack.md, docs/city/
+ * climb-route.mjs, stand-on.mjs): a top as thick as a foot is stood on, a thinner one gone over; what is higher than you can
+ * catch is not begun, but for wire, which is held anywhere; and nowhere is landed where there is no room or no ground, or
+ * whence it could not be climbed again. A running jump that comes to a fence takes hold of it then.
+ */
+UCLASS()
+class KERBSIDEWORLD_API UKerbsideClimb : public UTickableWorldSubsystem
+{
+    GENERATED_BODY()
+public:
+    virtual void Tick(float DeltaTime) override;
+    virtual TStatId GetStatId() const override;
+
+    static bool IsUp(const UWorld* World);
+    /** Space: begun, if there is something to climb. If not, the jump is yours, and what it brings you to in the air is taken hold of. */
+    bool Jumped(AKerbsideWalker* Who);
+
+    /** What is within ``ReachCm`` of the walker, on the way it goes or faces. */
+    static bool Look(const AKerbsideWalker* Who, float ReachCm, FKerbsideLedge& Out);
+    /** What is done about it: None where it is too high, or there is nowhere to come down. Pure. */
+    static EKerbsideClimb Decide(const FKerbsideLedge& Ledge);
+    /** Where you are ``Seconds`` into it. Pure. */
+    static FKerbsideClimbPose At(const FKerbsideLedge& Ledge, EKerbsideClimb How, float Seconds);
+    /** How far a top can be over the feet: caught by a standing jump (a reach of 2.17 m and half a metre), or climbed by its wire. */
+    static float Highest(bool bWire) { return bWire ? 420.f : 262.f; }
+
+    /** Lower than this is stepped or hopped on to; so thick is stood on (the page's STAND thin_m). */
+    static constexpr float LeastCm = 32.f, StandCm = 22.f;
+    /** One this low is gone over in one go, a hand on it. */
+    static constexpr float VaultCm = 118.f;
+    /** Hung by the hands, the feet are so far under them. */
+    static constexpr float HangCm = 205.f;
+
+private:
+    void Begin(AKerbsideWalker* Who, const FKerbsideLedge& Ledge, EKerbsideClimb How);
+    void End(bool bLand);
+    void Show(AKerbsideWalker* Who, const FKerbsideClimbPose& Pose);
+
+    TWeakObjectPtr<AKerbsideWalker> Who;
+    FKerbsideLedge Ledge;
+    EKerbsideClimb How = EKerbsideClimb::None;
+    float For = 0.f, WantFor = 0.f;
+    int32 Phase = INDEX_NONE;
+};

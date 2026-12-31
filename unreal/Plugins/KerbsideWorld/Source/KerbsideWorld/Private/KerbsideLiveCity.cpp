@@ -236,6 +236,23 @@ bool AKerbsideLiveCity::NearestVehicle(const FVector& From, float WithinCm, FTak
     return Best != nullptr;
 }
 
+bool AKerbsideLiveCity::NearestBike(const FVector& From, float WithinCm, FTaken& Out, const FString& Only) const
+{
+    double Near = WithinCm; bool bFound = false;
+    for (const TPair<FString, FAgent>& P : Vehicles)
+    {
+        const FAgent& A = P.Value;
+        if (!A.bDrawn || !A.bParked || !(P.Key.StartsWith(TEXT("bike:")) || A.Model == FName(TEXT("bike")) || A.Kind == TEXT("bike") || A.Kind == TEXT("bicycle")) || (!Only.IsEmpty() && P.Key != Only)) continue;
+        const double D = FVector::Dist2D(From, A.Drawn.At);
+        if (D >= Near || FMath::Abs(From.Z - 88.0 - A.Drawn.At.Z) > 200.0) continue;
+        Near = D; bFound = true;
+        const float* Offset = YawOf.Find(A.Model);
+        FillTaken(P.Key, A, Out);
+        Out.At = A.Drawn.At; Out.Yaw = A.Drawn.Yaw; Out.Turn = (Offset ? *Offset : 90.f) + ImportYaw;
+    }
+    return bFound;
+}
+
 void AKerbsideLiveCity::Take(const FString& Id)
 {
     Taken.Add(Id);

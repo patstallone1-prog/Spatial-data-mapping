@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimInstanceProxy.h"
+#include "KerbsideLimbs.h"
 #include "KerbsideGaitAnim.generated.h"
 
 class UAnimSequence;
@@ -54,11 +55,13 @@ private:
     const UAnimSequence* Act = nullptr;
     const UAnimSequence* ActAsked = nullptr;
     int32 ActNumber = 0;
-    float ActTime = 0.f, ActFrom = 0.f, ActShown = 0.f, Mouth = 0.f;
+    float ActTime = 0.f, ActFrom = 0.f, ActShown = 0.f, ActRate = 1.f, Mouth = 0.f;
     bool bActOnce = false, bActHolds = false, bOnceAsked = false, bHoldsAsked = false;
     float Turning = 0.f, TurnShown = 0.f, TurnTime = 0.f;
     bool bTurnRight = false;
     float Speed = 0.f, Shown = 0.f, IdleTime = 0.f, Stride = 0.f;
+    FKerbsideLimbs Limbs;
+    FKerbsideLimbs::FBones Bones;
 };
 
 /**
@@ -89,6 +92,13 @@ public:
     void Do(FName Act);
     /** ``Act`` once from its start, whatever is asked for meanwhile. */
     void Once(FName Act);
+    /** What is just begun is over in ``Seconds``, as far as a move can be hurried or slowed and still be one (0.6 to 2 times). */
+    void PlayIn(float Seconds);
+    float ActRate = 1.f;
+    /** Whether this body has a clip of that name. */
+    bool Has(FName Act);
+    /** Hands and feet held to real things over the clip (a fence's top, a bicycle's grips); none, unless somebody asks. */
+    FKerbsideLimbs Limbs;
     /** Played through once and not round again; and of those, held at its end (a fall). */
     static bool PlaysOnce(FName Act, bool& bHolds);
     /** How far in a captured move is begun (s). Pure. */

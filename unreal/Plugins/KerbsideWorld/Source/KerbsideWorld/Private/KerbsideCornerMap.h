@@ -39,6 +39,12 @@ public:
 private:
     AKerbsidePlay& Play;
     TArray<FKerbsideMapPin> Marks;
+    /** The police after you, and none but them: where each was and is told to be, gone over in between two snapshots; and where they look for you. */
+    struct FCop { FVector2D From, To; double At = 0.0; bool bCar = false; FVector2D Now(double T, double Every) const { return FMath::Lerp(From, To, FMath::Clamp((T - At) / Every, 0.0, 1.0)); } };
+    TMap<FString, FCop> Cops;
+    struct FSearch { FVector2D At = FVector2D::ZeroVector, To = FVector2D::ZeroVector; double R = 0.0, ToR = 0.0; float Seen = 0.f; bool bOn = false; };
+    FSearch Search;
+    double ToldAt = 0.0, Every = .3;
     TArray<FKerbsideMapLine> Lines;
     TArray<FVector2D> Way;
     FString Lock, LockName, Left;
@@ -56,6 +62,9 @@ private:
 
     void Ask(const FString& Press);
     void Take(const TSharedPtr<FJsonObject>& Told);
+    void ReadPolice(const TSharedPtr<FJsonObject>& Told, double Now);
+    void DrawSearch(UCanvas* Canvas, const struct FKerbsideCornerPlace& At, const KerbsideMapPicture::FView& View);
+    void DrawCops(const struct FKerbsideCornerPlace& At, const KerbsideMapPicture::FView& View, UCanvas* Canvas);
     void Pull(AKerbsideHUD* Hud, float Largest);
     void DrawMap(AKerbsideHUD* Hud, UCanvas* Canvas, const APawn* Pawn, const struct FKerbsideCornerPlace& At);
 };
