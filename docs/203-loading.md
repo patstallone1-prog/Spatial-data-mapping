@@ -42,6 +42,16 @@ KERBSIDE_LEVEL=... KERBSIDE_PAINT=paint.json   UnrealEditor-Cmd <project> -run=p
 
 Done to City_r1223d on 30 December: 543 actors changed, none added or gone. It can be run again after an import.
 
+## Frames of 170 ms while squares are read: the test runs, not the packed app
+
+A drive at 80 km/h in a photo run fell to 6 to 9 frames a second, 88 frames of about 185 ms in 22 s. Recorded (`-trace=cpu,frame`), frame by frame: the
+time went into opening a model's file (`ProcessLinkerLoadPackageSummary`, 512 times, middle 0.9 ms, 15 of them 100 to 200 ms) and into asking
+whether a file is there (`DoesPackageExistEx`). The files lie on a USB drive, and now and then it answers late. Unreal reads them **on the game's own
+thread** when the game is started from the editor with its loose files (log: "Async Loading Thread: false"); in a packed game it reads beside the game, and
+from one file. It was so before the paint and the grass: the runs of the same morning have 172 to 177 ms, the afternoon before 94.
+
+So a photo run's drive says little about the packed app's. That is measured in the app itself with `-KerbsideMemory` (docs/195).
+
 ## Tests of one corner load one corner (Unreal)
 
 The owner, 30 December 2026: fewer and larger tests, and tests that load only the part of the city they need.
