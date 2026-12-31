@@ -27,7 +27,8 @@ export const TURN = {
 //: The same with no city lattice (docs/199): every run's squares lie exactly along its own kerb and are counted from it,
 //: whole ones from corner to corner, and any turn that shows has its triangle. ``height(x, z)``, where the page gives it,
 //: makes a square three feet along the hill, not along the map.
-export const OWN_TURN = { ...TURN, own: true, turn_deg: 1, run_turn_deg: 1.5 };
+//: (``like_deg``: two streets this near to square have one corner, however little of a turn shows: a few metres aslant there are no run.)
+export const OWN_TURN = { ...TURN, own: true, turn_deg: 1, run_turn_deg: 1.5, like_deg: 12 };
 const DEG = Math.PI / 180;
 //: An angle between two ways of a square grid (rad), in (-45, 45] degrees.
 export const quarter = (a) => { const q = Math.PI / 2; let d = a - q * Math.round(a / q); if (d <= -Math.PI / 4) d += q; return d; };
@@ -183,7 +184,8 @@ function meet(p, u, q, v) { const d = cross(u, v); if (Math.abs(d) < 0.17) retur
 export function layWalks(lines, grids, T = TURN) {
   const M = T.square_m, runs = [], links = [], ends = [];
   const walks = lines.map((line, k) => (line.under ? [whole(line.c)] : runsOf(line.c, T)).filter(Boolean).map((r) => ({ ...r, line: k, F: T.own ? ownFrame(line, r) : frameOf(r.u, grids, T) })));
-  const alike = (r, q) => Math.abs(quarter(r.F.way - q.F.way)) < T.turn_deg * DEG, nextTo = besides(lines, walks, T);
+  if (T.own) lieUnder(lines, walks, T);
+  const alike = (r, q) => Math.abs(quarter(r.F.way - q.F.way)) < (T.like_deg ?? T.turn_deg) * DEG, nextTo = besides(lines, walks, T);
   lines.forEach((line, k) => {
     const c = line.c, mine = walks[k];
     if (!mine.length) return;
@@ -286,6 +288,36 @@ function groupsOf(links) {
   for (const l of links) { const a = top(l.a), b = top(l.b); if (a !== b) up.set(b, a); }
   for (const l of links) { const k = top(l.a), g = groups.get(k); if (g) { g.links.push(l); g.L = Math.max(g.L, l.a.L, l.b.L); } else groups.set(k, { links: [l], L: Math.max(l.a.L, l.b.L) }); }
   return [...groups.values()].sort((a, b) => b.L - a.L).map((g) => g.links);
+}
+//: What is filled in under the walks and behind them (``under``) has no kerb of its own and bends with the walks: piece by piece it has the
+//: squares of the walk with a kerb that is nearest to it. As one run from its first point to its last it lay aslant to every kerb.
+function lieUnder(lines, walks, T) {
+  const M = 12, cells = new Map(), key = (i, j) => i * 65536 + j, at = (v) => Math.floor(v / M) + 32768;
+  walks.forEach((mine, k) => { if (!lines[k].under && lines[k].street) for (const r of mine) if (r.L > T.cut_m) for (let i = r.i0; i < r.i1; i += 1) {
+    const a = lines[k].c[i], b = lines[k].c[i + 1], seg = { a, b, r };
+    for (let x = at(Math.min(a[0], b[0])); x <= at(Math.max(a[0], b[0])); x += 1) for (let z = at(Math.min(a[1], b[1])); z <= at(Math.max(a[1], b[1])); z += 1) { const q = key(x, z); if (!cells.has(q)) cells.set(q, []); cells.get(q).push(seg); }
+  } });
+  const nearest = (x, z) => {
+    let best = null, off = M;
+    for (let i = -1; i <= 1; i += 1) for (let j = -1; j <= 1; j += 1) for (const { a, b, r } of cells.get(key(at(x) + i, at(z) + j)) || []) {
+      const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1e-9))), d = Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
+      if (d < off - 1e-6) { off = d; best = r; }
+    }
+    return best;
+  };
+  lines.forEach(({ c, under }, k) => {
+    if (!under || !walks[k].length) return;
+    const of = Array.from({ length: c.length - 1 }, (_, i) => nearest((c[i][0] + c[i + 1][0]) / 2, (c[i][1] + c[i + 1][1]) / 2)), known = of.findIndex(Boolean);
+    if (known < 0) return;
+    for (let i = known - 1; i >= 0; i -= 1) of[i] = of[i + 1];
+    for (let i = known + 1; i < of.length; i += 1) of[i] ||= of[i - 1];
+    const out = [];
+    for (let i = 0; i < of.length; i += 1) {
+      const x = c[i + 1][0] - c[i][0], z = c[i + 1][1] - c[i][1], L = Math.hypot(x, z), last = out.at(-1);
+      if (last && last.as === of[i]) { last.i1 = i + 1; last.L += L; } else out.push({ i0: i, i1: i + 1, u: L > 1e-6 ? [x / L, z / L] : of[i].u, L, line: k, F: of[i].F, as: of[i] });
+    }
+    walks[k] = out;
+  });
 }
 //: The long runs of other walks that pass within a walk's breadth of a place: (point, its own line) -> [run].
 function besides(lines, walks, T) {

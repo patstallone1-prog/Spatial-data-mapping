@@ -88,6 +88,16 @@ test("every square lies along its own kerb and is counted from it, whole ones fr
     if (square) for (const r of runs) for (const p of P) { const [x, y] = inFrame(r.F, ...p); if (Math.abs(y) < 0.01) assert.ok(Math.abs(x - Math.round(x)) < 0.02, `corner ${x}`); }
   }
 });
+test("what is filled in under the walks has the squares of the walk it lies beside, piece by piece", () => {
+  // Two walks round a corner that is not square, and the strip under both, bent with them.
+  const a = [[-40, 0], [0, 0]], dir = [Math.cos(1.2), Math.sin(1.2)], b = [[2, 2], [2 + 40 * dir[0], 2 + 40 * dir[1]]];
+  const beside = (c, o) => c.map(([x, z]) => { const [p, q] = c, L = Math.hypot(q[0] - p[0], q[1] - p[1]); return [x - (q[1] - p[1]) / L * o, z + (q[0] - p[0]) / L * o]; });
+  const lines = [a, b].map((c) => ({ c, left: beside(c, 1.5), right: beside(c, -1.5), street: 1, under: false }));
+  lines.push({ c: [[-38, 2], [-20, 2], [-2, 2], [0, 4], [0 + 15 * dir[0], 4 + 15 * dir[1]], [30 * dir[0], 4 + 30 * dir[1]]], left: null, right: null, street: 0, under: true });
+  const { runs } = layWalks(lines, [], OWN_TURN), of = (k) => runs.filter((r) => r.line === k), strip = of(2);
+  assert.deepEqual([strip[0].i0, strip.at(-1).i1], [0, 5]);
+  assert.equal(strip[0].F, of(0)[0].F); assert.equal(strip.at(-1).F, of(1)[0].F);
+});
 test("up a hill a square is three feet along the hill", () => {
   const c = Array.from({ length: 9 }, (_, i) => [i * 10, 2]), e = (z) => c.map(([x]) => [x, z]), { runs } = layWalks([{ c, left: e(4), right: e(0), street: -1 }], [], { ...OWN_TURN, height: (x) => x * 0.25 });
   assert.ok(Math.abs((1 + runs[0].F.a) * Math.hypot(1, 0.25) - 1) < 1e-6);

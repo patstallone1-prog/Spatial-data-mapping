@@ -884,6 +884,9 @@ async function main() {
     k.scene.traverse((o) => { if (o.userData?.surface === "terrain") at.push(o); });
     const got = writeGroundShapes({ THREE, roots: at, dir: resolve(ROOT, shapesInto), tileM: TILE_M, only: ONLY ? new Set(ONLY.split(";")) : null, corners: globalThis.__kerbsideCityGround.corners,
       surfaceOf: (o) => (o.userData?.exportSkip ? null : o.userData?.surface || o.parent?.userData?.surface) });
+    // (And every walk's line as the squares were laid along it: recut_squares.mjs, tools/dev/street_grades/walks.mjs.)
+    const walks = globalThis.__kerbsideNearSurface?.walkGrid;
+    if (walks?.lines) writeFileSync(resolve(ROOT, shapesInto, "walks.json"), JSON.stringify({ lines: walks.lines.map(({ key, c, left, right, street, under }) => ({ key, c, left, right, street, under })), grid_ways: walks.grid_ways }));
     console.log(`ground shapes: ${JSON.stringify(got)} in ${((performance.now() - t0) / 1000).toFixed(0)} s`);
     if (!GROUND_ONLY) return;
   }
