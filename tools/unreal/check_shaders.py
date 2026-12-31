@@ -50,6 +50,7 @@ def shaders() -> dict[str, str]:
     import ground_setup as ground
     import quixel_trees as quixel
     import skins
+    import surfaces_setup as surfaces
 
     def whole(body, inputs, outputs, uses_parameters=False):
         args, decl, call, fields = [], [], [], []
@@ -85,6 +86,7 @@ def shaders() -> dict[str, str]:
         "tree_bark": whole(quixel.BARK_HLSL, {**tree, "Side": ""}, {"NormalOut": 3}),
         "tree_sway": whole(quixel.WPO_HLSL, {"Sway": 2, "Wind": 4, "Leaf": "", "Own": "", "Time": "", "WorldPos": 3}, {}),
         "skin": whole(skins.SKIN_HLSL, look, {"NormalOut": 3, "RoughOut": ""}),
+        "wire": whole(surfaces.WIRE_HLSL, {"UV": 2, "W": 3, "Eye": 3, "Nrm": 3}, {}),
         "grass_tuft": whole(grass.GRASS_WPO, tuft, {"Face": 3, "Sheet": 3, "Look": 4}),
         "grass_colour": whole(grass.GRASS_COLOUR, {"Sheet": 3, "Look": 4, "Ink": "texture"}, {"Through": 3, "Seen": ""}, uses_parameters=True),
     }

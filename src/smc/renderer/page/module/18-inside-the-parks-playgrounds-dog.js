@@ -1262,13 +1262,14 @@ const groundReady = (async () => {
   }
 
   // The ground left on a commercial, office, downtown or public lot: a forecourt, a service
-  // yard, a plaza -- paved, in the same concrete as the footways, so that downtown is not a
+  // yard, a plaza -- paved, in the same concrete as the footways (its colour too: it was a shade
+  // yellower, and the walk changed colour along every lot line, docs/202), so that downtown is not a
   // meadow between the towers (scripts/build_ground_cover.py decides which lots).
   for (const y of ground.plazas || []) { const k = seenAs("plazas", y); if (k === "grass") seenGrass.push(y.p); else if (k === "asphalt") seenAsphalt.push(y.p); }
   const plazaGeom = ringGeometry((ground.plazas || []).filter((y) => !["grass", "asphalt"].includes(seenAs("plazas", y))).map((y) => y.p), PLAZA_Y, true, null, true);
   if (plazaGeom) {
     const plazaMesh = new THREE.Mesh(plazaGeom, new THREE.MeshStandardMaterial({
-      map: SIDEWALK, color: 0xc4c1b8, roughness: 0.96, metalness: 0.0,
+      map: SIDEWALK, color: 0xffffff, roughness: 0.94, metalness: 0.0,
       side: THREE.DoubleSide, depthTest: false,
     }));
     // The coarse backdrop can bridge above the finer measured ground in steep 4 m cells.
@@ -1294,7 +1295,7 @@ const groundReady = (async () => {
     // park at Walnut and Delaware was a grey slab with blotches of its own asphalt and stalls
     // breaking through. The parcel is the whole lot, so the slab was the lot's size.
     const neutralMesh = addGround(new THREE.Mesh(neutralServiceGeom, new THREE.MeshStandardMaterial({
-      map: SIDEWALK, color: 0xa6a39a, roughness: 0.98, metalness: 0.0, side: THREE.DoubleSide,
+      map: SIDEWALK, color: 0xffffff, roughness: 0.94, metalness: 0.0, side: THREE.DoubleSide,
       depthTest: false,
     })), "neutral_ground");
     neutralMesh.renderOrder = -1.6;
@@ -1323,7 +1324,7 @@ const groundReady = (async () => {
     // surface name and basis, never by its look. docs/110.)
     ["paving", { map: SIDEWALK, color: 0xffffff, roughness: 0.94 }],
     ["asphalt", { map: ROAD, color: 0xffffff, roughness: 0.92 }],
-    ["service", { map: SIDEWALK, color: 0xa6a39a, roughness: 0.98 }],
+    ["service", { map: SIDEWALK, color: 0xffffff, roughness: 0.94 }],
   ]) {
     // Not clipped to the carriageway: it lies under the road surface, and the strip the clip
     // would cut away at a road's edge is exactly the bare ground it is there to cover. Drawn

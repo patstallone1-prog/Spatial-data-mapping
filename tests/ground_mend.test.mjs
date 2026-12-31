@@ -1,0 +1,40 @@
+// A finished export's ground and nets put right without the page (tools/unreal/ground_mend.mjs, docs/202).
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { Ground, backEdges, footDown, hang, letDown, outOfLawns, panelsOf, raise, refine, runsOf } from "../tools/unreal/ground_mend.mjs";
+
+//: A flat rectangle at height y(x, z), as the tool holds a mesh.
+const sheet = (x0, z0, x1, z1, y, step = 2) => {
+  const soup = { names: ["POSITION", "NORMAL"], sizes: [3, 3], starts: [0, 3], at: 0, V: [], T: [] }, h = typeof y === "function" ? y : () => y, nx = Math.max(1, Math.round((x1 - x0) / step)), nz = Math.max(1, Math.round((z1 - z0) / step));
+  for (let i = 0; i <= nx; i += 1) for (let j = 0; j <= nz; j += 1) { const x = x0 + (x1 - x0) * i / nx, z = z0 + (z1 - z0) * j / nz; soup.V.push([x, h(x, z), z, 0, 1, 0]); }
+  for (let i = 0; i < nx; i += 1) for (let j = 0; j < nz; j += 1) { const a = i * (nz + 1) + j, b = a + nz + 1; soup.T.push([a, b, b + 1], [a, b + 1, a + 1]); } return soup;
+};
+const area = (s) => s.T.reduce((m, [a, b, c]) => { const [p, q, r] = [a, b, c].map((v) => s.V[v]); return m + Math.abs((q[0] - p[0]) * (r[2] - p[2]) - (q[2] - p[2]) * (r[0] - p[0])) / 2; }, 0);
+const world = (parts) => { const g = new Ground(); for (const [n, s] of parts) g.add(n, s); return g; };
+
+test("split triangles keep the ground whole and leave no crack", () => {
+  const s = sheet(0, 0, 8, 8, 0); refine(s, 0.5, (x, z, r) => x - r < 3); assert.ok(Math.abs(area(s) - 64) < 1e-9);
+  const n = new Map(); for (const t of s.T) for (let k = 0; k < 3; k += 1) { const e = [t[k], t[(k + 1) % 3]].sort((a, b) => a - b).join(); n.set(e, (n.get(e) || 0) + 1); }
+  const rim = [...n].filter(([, c]) => c === 1).every(([e]) => { const [p, q] = e.split(",").map((v) => s.V[v]); return [0, 8].some((v) => (p[0] === v && q[0] === v) || (p[2] === v && q[2] === v)); }); assert.ok(rim, "an edge inside has one face only");
+});
+test("a car park's way out: the walk level with the gutter through its whole depth, up again either side", () => {
+  const s = sheet(-10, 0, 10, 3, 0.18); letDown(s, [{ x: 0, z: 0, ox: 0, oz: 1, w: 5, depth: 3.3 }], () => 0);
+  for (const [x, y] of s.V) { if (Math.abs(x) <= 2.5) assert.ok(Math.abs(y - 0.062) < 1e-6); if (Math.abs(x) >= 3.5) assert.equal(y, 0.18); }
+});
+test("paving a hand below the walk comes up to it, a lawn's does not, and none in a house", () => {
+  const walk = sheet(0, 0, 10, 3, 0.18), under = sheet(0, 0, 10, 12, 0.01), lawn = sheet(6, 3, 10, 12, 0.02), g = world([["walk", walk], ["walk_fill_underlay", under], ["yard", lawn]]);
+  const edges = backEdges([walk], g); assert.ok(edges.length); raise(under, edges, g, { inHouse: (x, z) => x < 2 && z > 4 });
+  const top = world([["walk_fill_underlay", under]]); assert.ok(Math.abs(top.top(4, 4, -1, 1)[0] - 0.18) < 0.005); assert.ok(top.top(8, 5, -1, 1)[0] < 0.02); assert.ok(top.top(1, 6, -1, 1)[0] < 0.02);
+  assert.ok(Math.abs(top.top(4, 11, -1, 1)[0] - 0.01) < 0.005, "far from the walk it lies where it lay");
+});
+test("the walk's squares under a lawn go, those beside it stay", () => {
+  const walk = sheet(0, 0, 10, 4, 0.1, 1), lawn = sheet(4, 0, 10, 4, 0.11); const gone = outOfLawns(walk, world([["yard", lawn]])); assert.ok(gone > 20 && gone <= 24.001); assert.ok(Math.abs(area(walk) - (40 - gone)) < 1e-9);
+});
+test("a net's foot goes into the ground drawn there; its bar lies on its top; its posts stand at even distances", () => {
+  const hill = (x) => Math.sin(x / 4), net = { names: ["POSITION", "NORMAL"], sizes: [3, 3], starts: [0, 3], at: 0, V: [], T: [], fresh: [0, 0, 0, 0, 0, 0] };
+  for (let i = 0; i <= 16; i += 1) net.V.push([i * 0.75, hill(i * 0.75), 0, 0, 0, 1], [i * 0.75, hill(i * 0.75) + 2, 0, 0, 0, 1]); for (let i = 0; i < 16; i += 1) net.T.push([i * 2, i * 2 + 2, i * 2 + 3], [i * 2, i * 2 + 3, i * 2 + 1]);
+  const ground = world([["terrain", sheet(-2, -2, 14, 2, (x) => hill(x) - 0.4, 0.5)]]), runs = runsOf(panelsOf(net).panels); assert.equal(runs.length, 1); assert.equal(runs[0].length, 17);
+  assert.equal(footDown(net, ground), 17); for (let i = 0; i <= 16; i += 1) assert.ok(net.V[i * 2][1] <= hill(i * 0.75) - 0.45);
+  const metal = { ...net, V: [], T: [] }, stats = { rails: 0, posts: 0 }; hang(metal, runs, stats); assert.equal(stats.posts, 6); assert.ok(stats.rails > 2);
+  for (const [x, y] of metal.V.filter((v) => v[1] > hill(v[0]) + 1.9 && v[1] < hill(v[0]) + 2.05)) assert.ok(Math.abs(y - hill(x) - 2) < 0.05);
+});

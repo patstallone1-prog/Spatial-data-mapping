@@ -331,13 +331,20 @@ def test_chain_link_has_its_wires_worked_out_and_its_posts_do_not():
     export, page = (ROOT / "tools/unreal/export_tiles.mjs").read_text(), next((ROOT / "src/smc/renderer/page/module").glob("17-*.js")).read_text()
     assert f"WIRE_REPEAT = {s.WIRE_REPEAT}, WIRE_TILE_M = WIRE_REPEAT / 14.142" in export
     assert f"kbCW = {s.WIRE_HALF};" in page and abs(s.WIRE_SPACING_CM - 5.0) < 1e-6
-    # As much of the sheet is wire however far off it is: a widened wire is thinned by as much, up to the veil that follows it.
-    full = 4 * s.WIRE_HALF
-    for pixel in (0.02, 0.1, 0.2, 0.3, 0.45, 0.5, 0.8, 1.5):
-        half = min(max(s.WIRE_HALF, 0.6 * pixel), 0.5)
-        lines = 4 * half * (1 - half)
-        assert abs(lines * min(1, full / lines) - full) < 0.01, pixel
-    assert "Wires * Kept, Full, smoothstep" in s.WIRE_HLSL and "Veil : Wires" not in s.WIRE_HLSL
+    # As much of the sheet is wire however far off it is and wherever the pixel falls: the share the shader works out, averaged.
+    from math import floor
+    half = s.WIRE_HALF
+    upto = lambda x: floor(x) * 2 * half + min(max(x - floor(x) - (0.5 - half), 0), 2 * half)  # noqa: E731
+    for wide in (0.05, 0.3, 0.9, 1.7, 6.0):
+        shares = [(upto(q / 97 + wide / 2) - upto(q / 97 - wide / 2)) / wide for q in range(97)]
+        assert abs(sum(shares) / 97 - 2 * half) < 0.01 and min(shares) >= 0 and max(shares) <= 1.0001, wide
+    # Nothing in it changes from one frame to the next, and it is never cut out: that was the frosted glass.
+    assert "StateFrame" not in s.WIRE_HLSL and "SvPosition" not in s.WIRE_HLSL and "< " not in s.WIRE_HLSL
+    source = (ROOT / "tools/unreal/surfaces_setup.py").read_text()
+    made = source[source.index("def wire_master"):source.index("def _values(")]
+    assert "BLEND_TRANSLUCENT" in made and '("output_translucent_velocity", True)' in made and "BLEND_MASKED" not in made
+    import ground_setup
+    assert ground_setup.nanite_policy("fence:chainlink|property", None, True, "") is False and ground_setup.nanite_policy("fence:chainlink_post", None, True, "") is True
     text = (ROOT / "tools/unreal/surfaces_setup.py").read_text()
     assert "self.board = _master(BOARD, False, flat=flat, weather=weather, white=SIGN_WHITE" in text
 

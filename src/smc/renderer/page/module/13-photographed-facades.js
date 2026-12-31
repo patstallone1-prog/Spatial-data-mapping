@@ -476,6 +476,10 @@ function noteLotMouths(ways) {
   }
   return LOT_MOUTHS.length;
 }
+//: The ways out of the lot round ``ring``: at its edge, or across the walk from it.
+function lotMouthsOf(ring) {
+  return LOT_MOUTHS.filter((m) => { const x = m.x + m.ox * (m.depth + 1), z = m.z + m.oz * (m.depth + 1); return pointInRing(x, z, ring) || ring.some((a, i) => { const b = ring[(i + 1) % ring.length]; return distanceToSegmentSquared(x, z, a[0], a[1], b[0], b[1]) < 49; }); });
+}
 window.kerbsideLotMouths = () => ({ ...lotMouthStats, mouths: LOT_MOUTHS.map((m) => ({ x: +m.x.toFixed(2), z: +m.z.toFixed(2), ox: +m.ox.toFixed(3), oz: +m.oz.toFixed(3), w: +(m.half * 2).toFixed(1), depth: +m.depth.toFixed(2), walk: +m.walk.toFixed(2), from: m.lot })) });
 //: The wall a front door needs beside a garage: the leaf and clear wall either side.
 const GARAGE_DOOR_ROOM_M = 1.05 + 2 * 0.35;

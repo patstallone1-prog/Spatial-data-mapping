@@ -622,7 +622,7 @@ def nanite_policy(surface: str, layer: str | None, blocking: bool, archetype_id:
     """True / False to set Nanite on / off, or None to leave the surface as imported."""
     if layer == "paint" or archetype_id == PAINT_ARCHETYPE or archetype_id in FLUSH_ARCHETYPES:
         return False
-    if GLASS.match(surface):
+    if GLASS.match(surface) or surfaces_setup.WIRE_SURFACE.match(surface):   # (nothing see-through is drawn by Nanite)
         return False
     if layer == "ground" or blocking:
         return True

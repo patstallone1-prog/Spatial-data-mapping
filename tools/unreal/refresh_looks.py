@@ -11,7 +11,7 @@ In the editor, headless, with KERBSIDE_REFRESH one of:
     looks   the instances named in KERBSIDE_LOOKS (a JSON list), else every one of the old masters'
     flags   the masters marked for instanced meshes (a refresh made before this was in surfaces_setup.py)
     wire    the chain link's looks given its own material (surfaces_setup.py WIRE), known by the pictures its tiles' materials hold
-    wirelook  only that material, made again where its shader has changed (WIRE_HLSL); no fence is touched
+    wirelook  only that material, made again where its shader has changed (WIRE_HLSL), and the fences that wear it off Nanite
     sward   the grass's look (docs/grass-strands.mjs GRASS_LOOK, through grass_shape.json) in the material already made,
             the flat lawns (ground_setup.py LAWN_GAIN) and the parks of the city beyond the edge
     grass   the fields of KERBSIDE_LEVEL, from KERBSIDE_SODS (rekind_sods.py's folder), and its plain walls (``plain``)
@@ -172,7 +172,22 @@ def wirelook() -> dict:
     was = lib.get_metadata_tag(lib.load_asset(path), surfaces.WIRE_TAG)
     master = surfaces.wire_master()
     looks = [p for p in lib.list_assets(f"{surfaces.FOLDER}/Looks", recursive=False) if own_wire(p.rsplit("/", 1)[1].split(".")[0])]
-    return {"was": was, "now": lib.get_metadata_tag(master, surfaces.WIRE_TAG), "looks": len(looks)}
+    # (The fences that wear it off Nanite, which draws nothing see-through: docs/202.)
+    plain, known = 0, unreal.AssetRegistryHelpers.get_asset_registry()
+    for a in known.get_assets_by_path("/Game/KerbsideRuntime/Tiles", recursive=True):
+        if "/StaticMeshes/" not in str(a.package_name):
+            continue
+        name = str(a.asset_name)
+        if not surfaces.WIRE_SURFACE.match(name):
+            continue
+        mesh = a.get_asset()
+        worn = [s.material_interface.get_base_material().get_name() for s in mesh.static_materials if s.material_interface]
+        if surfaces.WIRE not in worn or not mesh.get_editor_property("nanite_settings").get_editor_property("enabled"):
+            continue
+        if not unreal.KerbsideWorldLibrary.configure_surface_nanite(mesh, False, 0, False, False) or not lib.save_loaded_asset(mesh, only_if_is_dirty=False):
+            raise RuntimeError(f"{a.package_name} was not taken off Nanite")
+        plain += 1
+    return {"was": was, "now": lib.get_metadata_tag(master, surfaces.WIRE_TAG), "looks": len(looks), "taken_off_nanite": plain}
 
 
 def own_wire(name: str) -> bool:
