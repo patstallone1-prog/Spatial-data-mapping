@@ -1,0 +1,89 @@
+"""lowered_ceilings.py: which rooms get a hung ceiling, how low, and that nobody sees over it."""
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools/unreal"))
+import check_rooms  # noqa: E402
+import lowered_ceilings as low  # noqa: E402
+
+RING = np.array([[0.0, 0.0], [8.0, 0.0], [8.0, 8.0], [0.0, 8.0]])
+quad = lambda a, b, c, d: [[a, b, c], [a, c, d]]   # noqa: E731
+flat = lambda x0, z0, x1, z1, y: quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1])   # noqa: E731
+upright = lambda x0, z0, x1, z1, y0, y1: quad([x0, y0, z0], [x1, y0, z1], [x1, y1, z1], [x0, y1, z0])   # noqa: E731
+
+
+def storey(lid=4.5, well=False):
+    """One storey 4.5 m high in two rooms, parted at x = 4 with a door 2.1 m high; a well at the far corner of the second."""
+    holes = ((0, 0, 8, 5), (0, 5, 5.5, 8)) if well else ((0, 0, 8, 8),)
+    t = [q for y in (0, lid) for h in holes for q in flat(*h, y)]
+    for a, b in zip(RING, np.roll(RING, -1, axis=0), strict=True):
+        t += upright(*a, *b, 0, lid)
+    for x in (3.95, 4.05):
+        t += upright(x, 0, x, 3, 0, lid) + upright(x, 4, x, 8, 0, lid) + upright(x, 3, x, 4, 2.1, lid)
+    return np.array(t, float)
+
+
+def hung(tris, glass=(), **more):
+    glass = np.array([q for g in glass for q in upright(*g)], float).reshape(-1, 3, 3)
+    return low.hang(tris, np.full((len(tris), 3), 0.5), glass, 0.0, 4.5, RING, [], scan=True, **more)
+
+
+def test_a_tall_room_comes_down_and_nobody_sees_over_it():
+    faces, colours, rows = hung(storey())
+    assert [r["why"] for r in rows] == ["hung", "hung"] and all(r["now"] == low.HANG_M and r["looks"] > 1000 and r["gaps"] == 0 for r in rows)
+    assert len(faces) == len(colours) and faces[:, :, 1].max() <= 4.5
+    assert faces[:, :, [0, 2]].min() >= -1e-6 and faces[:, :, [0, 2]].max() <= 8 + 1e-6, "nothing through the outer wall"
+
+
+def test_a_high_window_raises_it_in_its_own_room_only():
+    rows = hung(storey(), [(0, 1, 0, 2, 1.0, 3.3)])[2]
+    assert sorted(r["now"] for r in rows) == [low.HANG_M, round(3.3 + low.OVER_HEAD_M, 2)]
+
+
+def test_a_window_as_high_as_the_ceiling_gets_a_cove():
+    faces, _, rows = hung(storey(), [(0, 1, 0, 2, 1.0, 4.4)])
+    row = next(r for r in rows if r["why"].startswith("hung, short"))
+    assert row["now"] == low.HANG_M and row["gaps"] == 0
+    level = faces[np.ptp(faces[:, :, 1], axis=1) < 1e-6]
+    assert level[level[:, :, 0].max(1) < 4][:, :, 0].min() == pytest.approx(low.COVE_M), "it stops short of that wall, in a straight line"
+
+
+def test_a_shallow_room_with_high_windows_stays_as_it_is(monkeypatch):
+    monkeypatch.setattr(low, "COVE_M", 2.6)
+    faces, _, rows = hung(storey(), [(0, 1, 0, 2, 1.0, 4.4)])
+    assert "too shallow for its high windows" in [r["why"] for r in rows]
+
+
+def test_the_well_stays_open_and_is_closed_off_by_a_strip():
+    faces, _, rows = hung(storey(well=True))
+    assert all(r["gaps"] == 0 for r in rows)
+    level = faces[np.ptp(faces[:, :, 1], axis=1) < 1e-6].mean(1)
+    assert not ((level[:, 0] > 5.6) & (level[:, 2] > 5.1)).any(), "nothing hangs over the stair"
+    assert (np.ptp(faces[:, :, 1], axis=1) > 1).any()
+
+
+def test_the_scan_sees_a_gap(monkeypatch):
+    whole = low.without
+    monkeypatch.setattr(low, "without", lambda polys, zone: whole(polys, zone)[1:])     # (a piece of the ceiling left out)
+    assert sum(r["gaps"] for r in hung(storey(well=True))[2]) > 0
+
+
+def test_a_garage_stays_tall_and_a_living_room_behind_a_garage_door_does_not():
+    door, sofa = np.array([[0.05, 1.0, 1.5]]), np.tile([1.5, 0.5, 1.5], (low.FURNISHED, 1))
+    assert [r["why"] for r in hung(storey(), garage=door)[2]].count("a garage") == 1
+    assert [r["why"] for r in hung(storey(), garage=door, things=sofa)[2]] == ["hung", "hung"]
+
+
+def test_homes_only():
+    assert low.is_home({"tags": {"building": "apartments"}})
+    assert not low.is_home({"tags": {"building": "school"}}) and not low.is_home({"tags": {"building": "yes", "shop": "bakery"}}) and not low.is_home(None)
+
+
+def test_what_is_written_reads_back(tmp_path):
+    faces, colours, _ = hung(storey())
+    path = tmp_path / "tile_0_0.glb"
+    path.write_bytes(low.glb({"0_0": [(faces, colours)]}))
+    assert np.allclose(np.sort(check_rooms.triangles(path, low.SURFACE).reshape(-1, 3), axis=0), np.sort(faces.reshape(-1, 3), axis=0), atol=1e-3)
