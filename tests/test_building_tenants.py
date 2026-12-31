@@ -6,7 +6,14 @@ import json
 import re
 from pathlib import Path
 
-from smc.buildings.tenants import AddressBook, apply_review, digest, judge, parse_address, street_key
+from smc.buildings.tenants import (
+    AddressBook,
+    apply_review,
+    digest,
+    judge,
+    parse_address,
+    street_key,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 M_LON, M_LAT = 1 / (111320 * 0.7902), 1 / 111320

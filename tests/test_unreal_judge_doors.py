@@ -2,8 +2,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools" / "unreal"))
-import doors_setup  # noqa: E402
-import judge_doors  # noqa: E402
+import doors_setup
+import judge_doors
 
 
 def test_the_doors_are_asked_for_by_their_squares_actor_and_place():

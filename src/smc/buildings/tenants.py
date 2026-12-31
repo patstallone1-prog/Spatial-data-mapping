@@ -75,7 +75,7 @@ class Verdict(NamedTuple):
 
 def street_key(name: str) -> str:
     """'North Point Street', 'N Point St' -> 'north point'."""
-    words = [SHORT.get(w, w) for w in re.sub(r"[.'’]", "", name.lower()).split()]
+    words = [SHORT.get(w, w) for w in re.sub("[.'\u2019]", "", name.lower()).split()]
     while len(words) > 1 and words[-1] in ENDS:
         words.pop()
     return " ".join(words)
@@ -109,7 +109,7 @@ def _off(point, building: Mapping[str, Any]) -> float:
         d = (bx - ax) ** 2 + (by - ay) ** 2
         t = 0.0 if d == 0 else max(0.0, min(1.0, -(ax * (bx - ax) + ay * (by - ay)) / d))
         best = min(best, math.hypot(ax + t * (bx - ax), ay + t * (by - ay)))
-        if (ay > 0) != (by > 0) and 0 < (bx - ax) * -ay / (by - ay) + ax:
+        if (ay > 0) != (by > 0) and (bx - ax) * -ay / (by - ay) + ax > 0:
             inside = not inside
     return 0.0 if inside else best
 

@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools/unreal"))
-import check_rooms  # noqa: E402
-import lowered_ceilings as low  # noqa: E402
+import check_rooms
+import lowered_ceilings as low
 
 RING = np.array([[0.0, 0.0], [8.0, 0.0], [8.0, 8.0], [0.0, 8.0]])
 quad = lambda a, b, c, d: [[a, b, c], [a, c, d]]   # noqa: E731

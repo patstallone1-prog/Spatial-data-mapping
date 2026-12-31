@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools/unreal"))
-import window_openings as wo  # noqa: E402
+import window_openings as wo
 
 GLASS, FRAME, SKIN, LINING = (("window", "window|g"), ("house_shell", "house_shell|frame"), ("house_shell", "house_shell|skin"), ("room_structure", "room_structure|w"))
 
