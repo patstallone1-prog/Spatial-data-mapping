@@ -147,3 +147,24 @@ def test_the_second_area_brings_the_looks_of_the_first(macs, tmp_path):
     C.put(here, tmp_path / "v10.tar", keep, [])      # (either first)
     C.put(here, out, keep, [])
     assert len([1 for k in everything(here) if k.startswith(A)]) == 31 - 10 + 8 - 1 + 1
+
+
+def test_a_step_over_the_whole_map_here_is_known_and_nothing_else(macs):
+    here, _, _, out, keep = macs
+    before = C.state(here, MAP)
+    for i in range(0, 30, 2):
+        write(here, f"{A}/0/AA/OLD{i}.uasset", f"old {i}, lower")
+    steps = C.known(before, C.state(here, MAP))
+    was = everything(here)
+    with pytest.raises(C.Stop, match="5 files"):
+        C.put(here, out, keep, [])
+    assert everything(here) == was
+    C.put(here, out, keep, [], None, steps)
+    assert "already" in C.put(here, out, keep, []) and (keep / f"v9/replaced/{A}/0/AA/OLD4.uasset").read_text() == "old 4, lower"
+    C.undo(here, out, keep)
+    assert everything(here) == {**was, f"{L}/MI_b.uasset": "look b"}
+    write(here, f"{A}/0/AA/OLD4.uasset", "somebody's")
+    with pytest.raises(C.Stop, match="1 files"):
+        C.put(here, out, keep, [], None, steps)
+    (here / f"{A}/0/AA/OLD20.uasset").unlink()
+    assert f"{A}/0/AA/OLD20.uasset" not in C.known(before, C.state(here, MAP))

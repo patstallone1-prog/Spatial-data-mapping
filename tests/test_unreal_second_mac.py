@@ -30,8 +30,11 @@ def test_one_area(tmp_path, fails):
     r, c = tmp_path / "root", tmp_path / "root/Kerbside/Content"
     write(r / "UE_5.8/Engine/Binaries/Mac/UnrealEditor-Cmd", FAKE)
     (r / "UE_5.8/Engine/Binaries/Mac/UnrealEditor-Cmd").chmod(0o755)
-    for rel in ("Kerbside.uproject", "Plugins/KerbsideWorld/Binaries/Mac/libUnrealEditor-KerbsideWorld.dylib"):
+    for rel in ("Kerbside.uproject", "Saved/KerbsideFoliage/textures/T_White.png", "Plugins/KerbsideWorld/Binaries/Mac/libUnrealEditor-KerbsideWorld.dylib"):
         write(r / "Kerbside" / rel, "{}")
+    # (What runs on this Mac is not the test's business: an Unreal is up when root/up counts down to nothing.)
+    write(tmp_path / "bin/pgrep", '#!/bin/bash\nn="$(cat "$UP" 2>/dev/null)" || exit 1; [ "$n" -gt 0 ] || exit 0; echo $((n-1)) > "$UP"; exit 1\n')
+    (tmp_path / "bin/pgrep").chmod(0o755)
     write(r / "areas/in-x1/manifest.json", '{"renderer_sha256": "a"}')
     write(r / "areas/doors-x1/tile_1_1.json", "{}")
     (r / "tree/tools/unreal").mkdir(parents=True)
@@ -43,9 +46,15 @@ def test_one_area(tmp_path, fails):
     was = {p.relative_to(c).as_posix(): (p.read_text(), p.stat().st_mtime_ns) for p in c.rglob("*.u*")}
 
     def run():
-        env = {**os.environ, "KERBSIDE_LOOK_S": "0.2", "KERBSIDE_SWAP_MB": "-1" if (r / "Kerbside/no-memory").exists() else "90000"}
+        env = {**os.environ, "PATH": f"{tmp_path}/bin:{os.environ['PATH']}", "UP": str(tmp_path / "up"), "KERBSIDE_LOOK_S": "0.2", "KERBSIDE_SWAP_MB": "-1" if (r / "Kerbside/no-memory").exists() else "90000"}
         return subprocess.run(["bash", str(TOOLS / "second_mac.sh"), str(r), "x1", "1:1"], capture_output=True, text=True, env=env)
 
+    for looks in ("0", "1"):   # (up at the first look; started by somebody during the record)
+        write(tmp_path / "up", looks)
+        said = run().stdout
+        assert "Unreal runs" in said or "less than 15 GB" in said
+        assert not (r / "content-before-x1").exists() and not (r / "packs/x1-in.log").exists()
+    (tmp_path / "up").unlink()
     if fails:
         write(r / "Kerbside" / fails, "")
         for _ in range(2):
