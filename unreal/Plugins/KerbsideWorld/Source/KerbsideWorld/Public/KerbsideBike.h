@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "KerbsideLiveCity.h"
+#include "KerbsideMoves.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "KerbsideBike.generated.h"
 
@@ -21,7 +22,9 @@ class KERBSIDEWORLD_API UKerbsideBike : public UTickableWorldSubsystem
 {
     GENERATED_BODY()
 public:
-    virtual void Tick(float DeltaTime) override;
+    virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+    virtual void Deinitialize() override;
+    virtual void Tick(float) override {}
     virtual TStatId GetStatId() const override;
 
     static bool IsRiding(const UWorld* World);
@@ -40,11 +43,19 @@ public:
     static float TurnRate(float Speed);
     /** Where a pedal is, in the bicycle's own space (ahead, right, up; cm), the crank ``Turned`` (radians). Pure. */
     static FVector PedalAt(bool bRight, float Turned);
+    /** What a rider holds on to: palms on the grips, the balls of the feet on the pedals (``Stood``: so much of the left foot is on the street),
+     *  each place in the bicycle's own space brought to the body's by ``ToBody``. ``Share`` of the way there. Pure. */
+    static void HoldsOf(const FKerbsideWear& Wear, float Turned, float Stood, float Share, TFunctionRef<FVector(const FVector&)> ToBody, TArray<FKerbsideTouch, TInlineAllocator<4>>& Out);
+    /** Where the hips are over it (ahead, right, up; cm): on the saddle, or slid off its nose to the street. Pure. */
+    static FVector HipsOver(float Stood);
 
     //: As fast as it goes on a road and on a pavement (cm/s).
     static constexpr float RoadCm = 800.f, WalkCm = 500.f;
 
 private:
+    /** Before anyone's own tick: the rider's feet and the pedals are of one moment (as UKerbsideMoves::Step). */
+    void Step(float DeltaTime);
+    void LetGo(AKerbsideWalker* Who);
     void GetOff(bool bTell);
     void Pose(AKerbsideWalker* Who, float Dt);
     void Drop();
@@ -58,6 +69,7 @@ private:
     FString On, LeftId;
     TSet<FString> Had;
     FVector From = FVector::ZeroVector;
-    float Speed = 0.f, Yaw = 0.f, Steer = 0.f, Lean = 0.f, Pitch = 0.f, Rolled = 0.f, Pedalled = 0.f, For = 0.f, LeftFor = 0.f;
+    float Speed = 0.f, Yaw = 0.f, Steer = 0.f, Lean = 0.f, Pitch = 0.f, Rolled = 0.f, Pedalled = 0.f, Foot = 1.f, For = 0.f, LeftFor = 0.f;
+    FDelegateHandle Each;
     bool bTold = false, bWantsOff = false;
 };

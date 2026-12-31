@@ -394,6 +394,52 @@ void FKerbsideWear::Reach(const FKerbsideMoves& Book, FKerbsideTurns& Pose, int3
     Pose.Q[Low] = FQuat::FindBetweenNormals((C - B).GetSafeNormal(), (End - Joint).GetSafeNormal()) * Pose.Q[Low];
 }
 
+FVector FKerbsideWear::FromBody(const FVector& V) const { return Round(-Face).RotateVector(FVector(V.X, V.Z, V.Y) / 100.0); }
+
+float FKerbsideWear::Hold(const FKerbsideMoves& Book, FKerbsideTurns& Pose, TConstArrayView<FKerbsideTouch> Held) const
+{
+    using M = FKerbsideMoves;
+    //: How much of the bow each joint of the back has: the head stays up and looks ahead.
+    static constexpr float Bows[M::Joints] = { .3f, 0, 0, 0, 0, 0, 0, 0, 0, .55f, .8f, 1.f, .6f, .2f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f };
+    const auto Bowed = [&](float A)
+    {
+        FKerbsideTurns T = Pose;
+        for (int32 J = 0; J < M::Joints; ++J) if (Bows[J] > 0.f) T.Q[J] = FQuat(FVector(1, 0, 0), A * Bows[J]) * T.Q[J];
+        for (const FKerbsideTouch& H : Held) T.Q[H.Limb] = FQuat::Slerp(Pose.Q[H.Limb], H.Turn, H.Share);
+        return T;
+    };
+    // How far a limb is from being long enough, with a little of it left bent.
+    const auto Short = [&](const FKerbsideTurns& T, const FKerbsideTouch& H, double Of)
+    {
+        FVector At[22]; Places(Book, T, At);
+        const int32 Low = M::Parent[H.Limb], High = M::Parent[Low];
+        return FVector::Dist(H.Want - T.Q[H.Limb].RotateVector(H.Tip), At[High]) - Of * (Offsets[Low].Size() + Offsets[H.Limb].Size());
+    };
+    const auto Arms = [&](float A)
+    {
+        double Most = -1.0; const FKerbsideTurns T = Bowed(A);
+        for (const FKerbsideTouch& H : Held) if (H.Limb == M::LeftHand || H.Limb == M::RightHand) Most = FMath::Max(Most, Short(T, H, .94) * H.Share);
+        return Most;
+    };
+    float Least = 0.f, Bow = 0.f;
+    if (Arms(0.f) > 0.0)
+    {
+        Bow = 1.6f;
+        for (int32 I = 0; I < 12; ++I) { const float Mid = (Least + Bow) * .5f; if (Arms(Mid) > 0.0) Least = Mid; else Bow = Mid; }
+    }
+    Pose = Bowed(Bow);
+    for (const FKerbsideTouch& H : Held)
+    {
+        if (H.Limb == M::LeftFoot || H.Limb == M::RightFoot)
+        {
+            const FQuat Level = Pose.Q[H.Limb];
+            for (float Down = .05f; Down < .7f && Short(Pose, H, .985) > 0.0; Down += .05f) Pose.Q[H.Limb] = FQuat(FVector(1, 0, 0), Down * H.Share) * Level;
+        }
+        Reach(Book, Pose, H.Limb, H.Tip, H.Want, H.Share, 3.f);
+    }
+    return Bow;
+}
+
 // ---- which blow, and where they stand -------------------------------------------------------------------
 
 float UKerbsideMoves::LiftFor(const FKerbsideMoves& Book, const FKerbsideMovePair& Pair, float SizeA, float SizeB)

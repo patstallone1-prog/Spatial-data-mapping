@@ -18,6 +18,7 @@
 #include "KerbsideClimb.h"
 #include "KerbsideCrime.h"
 #include "KerbsideBike.h"
+#include "KerbsideMoves.h"
 #include "KerbsideLimbs.h"
 #include "KerbsideDoors.h"
 #include "KerbsideFramePace.h"
@@ -1091,6 +1092,55 @@ bool FKerbsideBikeTest::RunTest(const FString&)
     const FVector R = UKerbsideBike::PedalAt(true, 0.f), L = UKerbsideBike::PedalAt(false, 0.f), Next = UKerbsideBike::PedalAt(true, .3f);
     TestTrue(TEXT("Its pedals are opposite each other"), FMath::IsNearlyEqual((R.X + L.X) * .5, -18.2, .1) && R.Y > 0.0 && L.Y < 0.0);
     TestTrue(TEXT("and the front one goes down"), R.X > L.X && Next.Z < R.Z);
+    return true;
+}
+
+namespace KerbsideTestBody
+{
+#include "KerbsideTestBodies.inl"
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideRiderTest, "Kerbside.Rider", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FKerbsideRiderTest::RunTest(const FString&)
+{
+    // Five bodies on the bicycle, once round with the crank: palms on the grips, the balls of the feet on the pedals.
+    using M = FKerbsideMoves; using namespace KerbsideTestBody;
+    FKerbsideMoves Book; Book.Ankle = TestAnkle;
+    for (const FTestBody& B : TestBodies)
+    {
+        FKerbsideWear Wear; Wear.Leg = B.Leg; Wear.Ankle = B.Ankle;
+        for (int32 J = 0; J < 22; ++J) Wear.Offsets[J] = FVector(B.Offsets[J][0], B.Offsets[J][1], B.Offsets[J][2]);
+        FKerbsideTurns Seat; Seat.Hips = FVector(TestSeat[0], TestSeat[1], TestSeat[2]);
+        for (int32 J = 0; J < 22; ++J) Seat.Q[J] = FQuat(TestSeatTurns[J][0], TestSeatTurns[J][1], TestSeatTurns[J][2], TestSeatTurns[J][3]).GetNormalized();
+        FVector At[22]; Wear.Places(Book, Seat, At);
+        const FVector Hip = At[M::Hips];
+        double Palm = 0.0, Sole = 0.0, Street = 0.0, Jump = 0.0; float Bow = 0.f; FVector Was[22];
+        for (int32 I = 0; I <= 73; ++I)
+        {
+            const bool bStood = I == 73; const float Turned = I * UE_TWO_PI / 72.f, Stood = bStood ? 1.f : 0.f;
+            const FVector Over = UKerbsideBike::HipsOver(Stood);
+            // (Ahead, right, up of the bicycle in cm: left, up, ahead of the body in m, its hips where they sit.)
+            const auto ToBody = [&](const FVector& P) { const FVector D = (P - Over) / 100.0; return Hip + FVector(-D.Y, D.Z, D.X); };
+            TArray<FKerbsideTouch, TInlineAllocator<4>> Holds; UKerbsideBike::HoldsOf(Wear, Turned, Stood, 1.f, ToBody, Holds);
+            FKerbsideTurns Pose = Seat; Bow = Wear.Hold(Book, Pose, Holds); Wear.Places(Book, Pose, At);
+            for (int32 H = 0; H < 4; ++H)
+            {
+                const FKerbsideTouch& T = Holds[H];
+                const bool bHand = T.Limb == M::LeftHand || T.Limb == M::RightHand, bRight = T.Limb == M::RightHand || T.Limb == M::RightFoot;
+                const FVector Tip = At[T.Limb] + Pose.Q[T.Limb].RotateVector(T.Tip);
+                // (Measured to the drawn thing itself, not to what was asked for.)
+                const double Off = FVector::Dist(Tip, ToBody(bHand ? FVector(24.3, bRight ? 33.5 : -33.5, 101.2 + 1.7) : UKerbsideBike::PedalAt(bRight, Turned) + FVector(0.0, 0.0, .9))) * 100.0;
+                if (bHand) Palm = FMath::Max(Palm, Off); else if (!bStood) Sole = FMath::Max(Sole, Off); else if (bRight) Sole = FMath::Max(Sole, Off); else Street = FMath::Abs(ToBody(FVector::ZeroVector).Y - Tip.Y) * 100.0;
+            }
+            if (I > 0 && !bStood) for (int32 J = 0; J < 22; ++J) Jump = FMath::Max(Jump, FVector::Dist(At[J], Was[J]) * 100.0);
+            for (int32 J = 0; J < 22; ++J) Was[J] = At[J];
+        }
+        AddInfo(FString::Printf(TEXT("%s: palm %.1f cm, foot %.1f cm, the foot on the street %.1f cm, bowed %.0f degrees, %.1f cm at most from one picture to the next"), B.Name, Palm, Sole, Street, FMath::RadiansToDegrees(Bow), Jump));
+        TestTrue(TEXT("palms on the grips"), Palm < 3.0);
+        TestTrue(TEXT("feet on the pedals"), Sole < 4.0);
+        TestTrue(TEXT("a foot on the street where it stands"), Street < 6.0);
+        TestTrue(TEXT("no knee or elbow leaps"), Jump < 6.0);
+    }
     return true;
 }
 
