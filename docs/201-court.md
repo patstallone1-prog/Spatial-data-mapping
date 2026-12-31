@@ -55,9 +55,9 @@ sentence for every usual charge. With several charges, each is a sentence of its
 the words and never said: "You pay the whole fine" is said, "$1,250" is read.
 
 The judge is always one of two voices, and so is each of the others (`COURT_VOICES`). Those who were harmed have the
-voice they have in the street. Until the recording is made, every sentence is read for as long as it takes to read.
-To record: 107 sentences, 442 clips, about 6 minutes on the card, prepared in the folder `court-1230` with a
-HOW-TO-START.txt. `node tools/npc-voices/cast.mjs --court` counts what is missing.
+voice they have in the street. A sentence with no
+recording is read for as long as it takes to read. Recorded on 30 December 2026: all 107 sentences, 442 clips (by the
+coordinator's count). `node tools/npc-voices/cast.mjs --court` counts what is missing.
 
 ## The building
 
@@ -66,7 +66,7 @@ What was wrong, and why:
 | Seen | Cause | Mended in |
 | --- | --- | --- |
 | no way to your chair | the gate in the bar was exported as one solid piece with the rest of its wood, half open | `export_court.mjs`: the gate goes out by itself, on its hinge |
-| an empty doorway | the frames of the courtroom, the jury room, the judge's room and five more had no doors in them, and Enter did nothing in court | `KerbsideCourt.cpp` hangs the city's own wooden leaf in each |
+| an empty doorway | the frames of the courtroom, the jury room, the judge's room and four more had no doors in them, and Enter did nothing in court | `KerbsideCourt.cpp` hangs the city's own wooden leaf in each |
 | flicker | each shared wall was drawn twice in one place, once from each room; the street doors stood in the wall over them; the lift doors in the wall | `courthouse.mjs`: half a wall from each room, the hole as high as the doors |
 | black or broken view from the windows | a flat picture in an endless dark, one hanging in front of another | a closed box behind each row of windows |
 | dark signs, light in the wrong places | signs were lit like walls; eight lamps stood where no room was | `M_CourtLit`; `play-court.mjs` `courtLamps` from the plan |
@@ -81,3 +81,15 @@ up to one, away from them, and shut by themselves after two seconds, never on yo
 
 `city_joined_case`, `city_court_session`, `city_court_building` (no two faces in one place, a body gets to your chair,
 every doorway has a door), `city_courthouse`, `live_legal`, `test_unreal_play.py`, and `Kerbside.Court` in the engine.
+
+## The card you are let out under
+
+"Released after 1 day in custody" (and the hospital's) is over the screen while the city goes on. Behind it nobody hits
+or arrests you, no car hurts you, and your own blows and weapons do nothing (`play.moment` in `server/live/play.mjs`,
+`play-fight.mjs`, `sheltered` in `police.mjs`). Police cars on their way to you wait; those leaving go on. It goes with
+1, when you walk (1.2 s after it came up; 5 s if you were walking already), or by itself after 12 s. The veil is light, and
+the words stand on plates of their own.
+
+What you were booked for is written by `bookedFor` (`joined-case.mjs`), for the page and for Unreal: the names in it keep
+their capitals. A fine names whoever it was done to once; `plain` takes the second name out of older saves.
+Tests: `tests/live_release_card.test.mjs`.

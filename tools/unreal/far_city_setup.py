@@ -6,7 +6,8 @@ unseen wall (AKerbsideWorldEdge) still stops you where the built city ends.
 
 On a finished city, in a commandlet: KERBSIDE_FAR_CITY=<folder of far_city.json>
 KERBSIDE_FAR_LEVEL=/Game/KerbsideRuntime/Maps/City_x. Run again, it replaces what it laid before.
-KERBSIDE_FAR_CITY=0 takes it up.
+KERBSIDE_FAR_CITY=0 takes it up. KERBSIDE_FAR_ONLY=<start of a name> does it for those pieces alone,
+KERBSIDE_FAR_ONLY=listed for just the ones in far_city.json and its ``gone`` (far_open.mjs).
 """
 from __future__ import annotations
 
@@ -108,17 +109,27 @@ def ensure_material(kind: str, folder: Path):
     return mat
 
 
-def take_up(actors, only: str = "") -> int:
-    lib, mark = unreal.WorldPartitionBlueprintLibrary, f"{LABEL} - {only}" if only else LABEL
+def listed(manifest: dict) -> set[str]:
+    """The names of the pieces a far_city.json is about: the ones it brings and the ones that are to go."""
+    return {Path(p["file"]).stem for p in manifest["pieces"]} | set(manifest.get("gone", []))
+
+
+def is_of(label: str, only: str, names: set[str] | None) -> bool:
+    """An actor of the far city this run replaces. (By their whole names where they are listed: far_plain_500_0_1 is the start of _0_12.)"""
+    return label in {f"{LABEL} - {n}" for n in names} if names is not None else label.startswith(f"{LABEL} - {only}" if only else LABEL)
+
+
+def take_up(actors, only: str = "", names: set[str] | None = None) -> int:
+    lib = unreal.WorldPartitionBlueprintLibrary
     known = lib.get_actor_descs()
-    old = [d for d in (known[1] if isinstance(known, tuple) else known) if str(d.get_editor_property("label")).startswith(mark)]
+    old = [d for d in (known[1] if isinstance(known, tuple) else known) if is_of(str(d.get_editor_property("label")), only, names)]
     lib.load_actors([d.get_editor_property("guid") for d in old])
-    return sum(int(actors.destroy_actor(a)) for a in actors.get_all_level_actors() if str(a.get_actor_label()).startswith(mark))
+    return sum(int(actors.destroy_actor(a)) for a in actors.get_all_level_actors() if is_of(str(a.get_actor_label()), only, names))
 
 
 def lay(folder: Path, yaw: float, actors, only: str = "") -> dict:
-    rows = [r for r in plan(json.loads((folder / "far_city.json").read_text()), folder) if r["name"].startswith(only)]
-    if not rows:
+    rows = [r for r in plan(json.loads((folder / "far_city.json").read_text()), folder) if only == "listed" or r["name"].startswith(only)]
+    if not rows and only != "listed":
         raise ValueError(f"no piece is called {only}")
     lib, triangles = unreal.EditorAssetLibrary, 0
     if not only and lib.does_directory_exist(f"{FOLDER}/Pieces"):
@@ -169,8 +180,13 @@ def main() -> None:
         plan(json.loads((Path(given) / "far_city.json").read_text()), Path(given))   # (before anything is taken up)
     if not levels.load_level(level):
         raise RuntimeError(f"{level} did not open")
-    gone = take_up(actors, only)
+    names = listed(json.loads((Path(given) / "far_city.json").read_text())) if only == "listed" else None
+    gone = take_up(actors, only, names)
+    if names is not None and gone != len(names):
+        raise RuntimeError(f"{gone} of {len(names)} far pieces stood there: another far city; nothing saved")
     done = lay(Path(given), setup_world.import_probe(), actors, only) if given != "0" else {}
+    for name in sorted((names or set()) - {Path(p["file"]).stem for p in json.loads((Path(given) / "far_city.json").read_text())["pieces"]} if names else ()):
+        unreal.EditorAssetLibrary.delete_directory(f"{FOLDER}/Pieces/{name}")
     if not levels.save_current_level():
         raise RuntimeError(f"saving {level} failed")
     unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)

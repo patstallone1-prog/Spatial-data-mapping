@@ -31,6 +31,7 @@ export class LiveFight {
     await new Promise((r) => setTimeout(r, SHOWN_MS)); return this.answered === n ? { ok: true } : this.play.punch(id);
   }
   async blow({ who, end = "hit", zone = "head", x, z, by = "you", move = null }) {
+    if (this.play.moment) return { ok: true, missed: true };   // (behind a card nobody hits anybody)
     this.shows = true; if (this.asked?.id === who) this.answered = this.asked.n;
     const P = this.play, law = P.police.people().find((o) => o.id === who), q = this.one(who) || (law ? { ...law, person: { id: who, role: "police", name: law.name ? `Officer ${law.name}` : "Officer" } } : null); if (!ENDS.has(end) || !q) { P.sounds.hear(MISS, P.at, { db: -4 }); P.bar.did("swing", P.at); return { ok: true, missed: true }; }
     const r = P.reacting.get(who); if (Number.isFinite(x)) { q.x = x; q.z = z; if (r) { r.x = x; r.z = z; } }
@@ -100,7 +101,7 @@ export class LiveFight {
   }
   //: Each step: a fight ends when they have lost you, when it has gone on too long, or when the police have you.
   step(dt) {
-    const P = this.play, held = Boolean(P.hold) || P.car.active || P.courtroom.active || P.hidden;
+    const P = this.play, held = Boolean(P.hold) || P.car.active || P.courtroom.active || P.hidden || Boolean(P.moment);
     for (const foe of [...this.foes.values()]) {
       const q = this.one(foe.id); if (!q || q.down) { this.stop(foe.id); continue; }
       const far = Math.hypot(q.x - P.at.x, q.z - P.at.z); foe.lost = far > LOST_M || held ? foe.lost + dt * 1000 : 0;

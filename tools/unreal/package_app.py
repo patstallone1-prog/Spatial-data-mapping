@@ -136,13 +136,21 @@ def uat_command(engine: Path, project: Path, map_name: str, out: Path, cache: Pa
             f"-AdditionalCookerOptions={cooker}"]
 
 
-def app_command(engine: Path, project: Path, out: Path, config: str = "Shipping") -> list[str]:
+def cook_command(engine: Path, project: Path, map_name: str, cache: Path) -> list[str]:
+    """Only the packing of the city, into the project's Saved/Cooked, by the editor itself. Its store of built models is plain files in
+    ``cache``: Zen's service is one for all the Unreals of a Mac, and this may be a Mac where another one is somebody's own."""
+    return [str(engine / "Engine/Binaries/Mac/UnrealEditor-Cmd"), str(project), "-run=Cook", "-targetplatform=Mac",
+            f"-map={map_path(map_name)}", "-unattended", "-nop4", "-notraceserver", "-stdout", "-utf8output", "-skipzenstore",
+            "-ddc=InstalledNoZenLocalFallback", f"-LocalDataCachePath={cache}", *COOK_LIGHTLY]
+
+
+def app_command(engine: Path, project: Path, out: Path, config: str = "Shipping", built: bool = False) -> list[str]:
     """The app put together from a city that is packed already (the project's own Saved/Cooked): built, staged, compressed. It is
     not archived: that is one more copy of everything, and the drive has no room for it. Apple's own chips only, as the helper."""
     if config not in ("Development", "Shipping"):
         raise ValueError("config is Development or Shipping")
     return [str(engine / "Engine/Build/BatchFiles/RunUAT.sh"), "BuildCookRun", f"-project={project}", "-noP4", "-platform=Mac",
-            f"-clientconfig={config}", "-utf8output", "-unattended", "-build", "-skipcook", "-stage", "-pak", "-iostore", "-compressed",
+            f"-clientconfig={config}", "-utf8output", "-unattended", *([] if built else ["-build"]), "-skipcook", "-stage", "-pak", "-iostore", "-compressed",
             "-nodebuginfo", "-clientarchitecture=arm64", "-ubtargs=-NoUBA -MaxParallelActions=3", f"-stagingdirectory={out / 'stage'}"]
 
 
@@ -194,6 +202,8 @@ def main() -> int:
     parser.add_argument("--cache", type=Path, default=DEFAULT_CACHE)
     parser.add_argument("--config", default="Development", choices=("Development", "Shipping"))
     parser.add_argument("--cooked", action="store_true", help="the city is packed already: only build and put the app together")
+    parser.add_argument("--built", action="store_true", help="with --cooked: the program is compiled already (on another Mac): only put the app together")
+    parser.add_argument("--cook-only", action="store_true", help="only pack the city, its store of built models as plain files in --cache")
     parser.add_argument("--no-link", action="store_true", help="leave ~/Applications alone")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
@@ -203,7 +213,14 @@ def main() -> int:
     map_name = args.map or default_map(project)
     if not map_name:
         parser.error("no --map and no GameDefaultMap in the project")
-    command = app_command(engine, project, args.out, args.config) if args.cooked else uat_command(engine, project, map_name, args.out, args.cache, args.config)
+    if args.built and not args.cooked:
+        parser.error("--built goes with --cooked")
+    if args.cook_only:
+        command = cook_command(engine, project, map_name, args.cache)
+    elif args.cooked:
+        command = app_command(engine, project, args.out, args.config, args.built)
+    else:
+        command = uat_command(engine, project, map_name, args.out, args.cache, args.config)
     if args.dry_run:
         print(" ".join(command))
         return 0
@@ -214,8 +231,10 @@ def main() -> int:
     env = dict(os.environ, DEVELOPER_DIR=str(developer_dir(xcode)))
     code = subprocess.call(command, env=env)
     if code:
-        print(f"package_app: BuildCookRun failed ({code})", file=sys.stderr)
+        print(f"package_app: {'the packing' if args.cook_only else 'BuildCookRun'} failed ({code})", file=sys.stderr)
         return code
+    if args.cook_only:
+        return 0
     app = next(iter(sorted((args.out / "stage").glob("*/*.app"))), None) if args.cooked else archived_app(args.out)
     if not app:
         print(f"package_app: no Kerbside.app under {args.out}", file=sys.stderr)

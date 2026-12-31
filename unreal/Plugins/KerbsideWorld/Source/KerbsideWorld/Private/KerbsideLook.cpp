@@ -23,12 +23,11 @@ namespace
         Who->StandAt(At, Yaw, false);
         if (AController* C = Who->GetController()) C->SetControlRotation(FRotator(-10.f, Yaw, 0.f));
     }
-    //: Whether what is climbed there is of the kind asked for. (A car is of the live city's, which is one actor; what is built says what it is.)
+    //: Whether what is climbed there is of the kind asked for. (What is built says what it is.)
     bool IsKind(const FKerbsideLedge& L, const FString& Kind)
     {
         const AActor* Of = L.Of.Get();
         const auto Says = [Of](const TCHAR* Part) { return Of && Of->Tags.ContainsByPredicate([Part](const FName& T) { const FString Name = T.ToString(); return Name.StartsWith(TEXT("kerbside.archetype:")) && Name.Contains(Part); }); };
-        if (Kind == TEXT("car")) return Of && Of->IsA<AKerbsideLiveCity>() && L.Rise > 60.f;
         if (Kind == TEXT("bin")) return Says(TEXT("_bin"));
         if (Kind == TEXT("wire")) return L.bWire;
         if (Kind == TEXT("wall")) return Says(TEXT("barrier.wall")) && L.Rise > 40.f && L.Rise < 140.f;
@@ -45,6 +44,26 @@ static FAutoConsoleCommandWithWorldAndArgs NearFence(TEXT("Kerbside.NearFence"),
         const FString Kind = Args[0].ToLower();
         const FVector Here = Who->GetActorLocation();
         FCollisionQueryParams Params(SCENE_QUERY_STAT(KerbsideNearFence), false, Who);
+        // A car: the live city's own nearest that is parked, stood at its side. (Only those near you are solid: none further off was found.)
+        if (Kind == TEXT("car"))
+        {
+            const TActorIterator<AKerbsideLiveCity> City(World);
+            AKerbsideLiveCity::FTaken Found;
+            if (City && City->NearestVehicle(Here, 14000.f, Found) && !Found.bBus)
+            {
+                const double Half = FMath::Min(Found.Box.GetSize().X, Found.Box.GetSize().Y) * .5;
+                for (const float Side : { 90.f, -90.f })
+                {
+                    const FVector2D Way(FRotator(0.f, Found.Yaw + Side, 0.f).Vector()), At = FVector2D(Found.At) + Way * (Half + 60.0);
+                    if (World->OverlapBlockingTestByChannel(FVector(At, Found.At.Z + 112.0), FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(26.f, 86.f), Params)) continue;
+                    UE_LOG(LogTemp, Display, TEXT("Kerbside near car: %s, %.0f m off"), *Found.Id, FVector::Dist2D(Here, Found.At) / 100.0);
+                    Face(Who, At, static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(-Way.Y, -Way.X))));
+                    return;
+                }
+            }
+            UE_LOG(LogTemp, Warning, TEXT("Kerbside near car: none parked within 140 m with room at its side"));
+            return;
+        }
         // Round about, ring after ring: from every place on the ground there, eight ways, what is a step off.
         for (double R = FMath::Max(1.5, Args.Num() > 1 ? FCString::Atod(*Args[1]) * 100.0 : 150.0); R < 14000.0; R += 150.0)
         {

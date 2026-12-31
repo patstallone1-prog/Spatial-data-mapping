@@ -1,5 +1,6 @@
 #include "KerbsideWorldActors.h"
 #include "KerbsideBike.h"
+#include "KerbsideSmall.h"
 #include "KerbsideChoices.h"
 #include "KerbsideClimb.h"
 #include "KerbsideCrime.h"
@@ -276,6 +277,7 @@ void AKerbsideWalker::BeginPlay()
     if (FParse::Param(FCommandLine::Get(), TEXT("KerbsideNearby"))) NearbyThings->bShowOnScreen = true;
     FParse::Value(FCommandLine::Get(), TEXT("KerbsideShots="), ShotsDir);
     FParse::Value(FCommandLine::Get(), TEXT("KerbsideLook="), LookSensitivity);
+    ShotsAfter = UKerbsideSmall::TourAfter(ShotsAfter);
     FParse::Value(FCommandLine::Get(), TEXT("KerbsideShotsAfter="), ShotsAfter);
     if (FString File; FParse::Value(FCommandLine::Get(), TEXT("KerbsideTour="), File)) LoadTour(File);
     FParse::Value(FCommandLine::Get(), TEXT("KerbsideNext="), NextDir);

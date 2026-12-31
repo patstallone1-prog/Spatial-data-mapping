@@ -663,6 +663,12 @@ function parkingRectangle(ring) {
   const at = (u, v) => [ox + ex * u + nx * v, oz + ez * u + nz * v];
   return { ring: [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1), at(u0, v0)], fill: Math.abs(area) / 2 / box };
 }
+//: The nearest of a lot's ways out (module 13 LOT_MOUTHS) to a stall: { x, z } at the kerb, { ox, oz } back into the lot, ``in_m``
+//: from the kerb to the lot. The cars go in and out there, over the dropped kerb (docs/202).
+function wayOutOf(q, ways) {
+  const m = ways.reduce((a, b) => (Math.hypot(b.x - q.x, b.z - q.z) < Math.hypot(a.x - q.x, a.z - q.z) ? b : a));
+  return { x: +m.x.toFixed(2), z: +m.z.toFixed(2), ox: +m.ox.toFixed(3), oz: +m.oz.toFixed(3), in_m: +(m.depth + 1).toFixed(1) };
+}
 //: The stalls painted in this world's car parks -- {id, lot, x, z, yaw} -- for the cars that park
 //: in them (docs/city/fleet.mjs City.setLots).
 function cityParkingStalls() {
@@ -670,9 +676,10 @@ function cityParkingStalls() {
   (DATA.ways || []).forEach((way, w) => {
     if (way.kind !== "parking_lot" || !way._parking?.stalls) return;
     const lot = String(way.osm_id ?? way.id ?? w);
+    const ways = typeof lotMouthsOf === "function" ? lotMouthsOf(way.points.map((p) => { const [x, y] = xy(p[0], p[1]); return [x, -y]; })) : [];
     // (A stall along a street -- angled off a lane, docs/135c -- with the way that lane runs.)
     way._parking.stalls.forEach((q, i) => out.push(Number.isFinite(q.tx) ? { id: `${lot}:${i}`, lot, x: q.x, z: q.z, yaw: q.yaw, street: { tx: q.tx, tz: q.tz, depth: q.depth || 5.2, centre: Boolean(q.centre) } }
-      : { id: `${lot}:${i}`, lot, x: q.x, z: q.z, yaw: q.yaw }));
+      : { id: `${lot}:${i}`, lot, x: q.x, z: q.z, yaw: q.yaw, ...(ways.length ? { out: wayOutOf(q, ways) } : {}) }));
   });
   return out;
 }
@@ -840,6 +847,7 @@ function addParkingLot(way) {
     if (layout.frontage) {
       const [gx0, gz0] = at(entryU - PARKING_GATE_M / 2, 0), [gx1, gz1] = at(entryU + PARKING_GATE_M / 2, 0);
       // (The lots are laid before the fences' own part of the page has run: kept until it has.)
+      if (typeof LOT_ENTRIES !== "undefined") { const [mx, mz] = at(entryU, 0); LOT_ENTRIES.push({ x: mx, z: mz, nx, nz, ring, reach: PARKING_FORECOURT_MAX_M + 2, id: way.osm_id ?? `${Math.round(mx)},${Math.round(mz)}` }); }
       if (fenceGatesOpen) noteFenceGate(gx0, gz0, gx1, gz1); else parkingGatesPending.push([gx0, gz0, gx1, gz1]);
     }
     const usable = (corners) => {
