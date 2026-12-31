@@ -86,3 +86,20 @@ test("a doorway straight on to the fall is walled up to its own head", () => {
   assert.equal(m.position.length, 36);
   assert.ok(Math.max(...m.position.filter((_, i) => i % 3 === 1)) < 3 + 2.2);
 });
+
+test("a door straight on to the well slides along its wall to where there is floor on both sides", async () => {
+  const { applyLayoutRules } = await import("../docs/inferred-interiors/layout-rules.mjs");
+  // A bedroom behind the stair (x < 0) that reaches along the well as a strip of a centimetre; the hall is at z < 2.
+  const poly = (...c) => ({ type: "Polygon", coordinates: [[...c, c[0]]] });
+  const h = house(2), f = h.storeys[1], seg = (p, q) => ({ type: "LineString", coordinates: [p, q] });
+  f.rooms = [{ id: "bed", kind: "bedroom", polygon: poly([-4, 1.99], [2.24, 1.99], [2.24, 2], [0, 2], [0, 5], [-4, 5]) }, { id: "hall", kind: "hallway", polygon: poly([-4, -4], [6, -4], [6, 1.99], [-4, 1.99]) }];
+  f.openings = [{ id: "d", type: "single_door", rooms: ["bed", "hall"], segment: seg([1, 2], [1.88, 2]), clearance: poly([1, 2], [1.88, 2], [1.88, 2.8], [1, 2.8]) }];
+  f.walls.push({ rooms: ["bed", "hall"], height_m: 2.85, segment: seg([-4, 2], [1, 2]) }, { rooms: ["bed", "hall"], height_m: 2.85, segment: seg([1.88, 2], [2.24, 2]) });
+  const out = applyLayoutRules(h), door = out.storeys[1].openings[0], xs = door.segment.coordinates.map((p) => p[0]);
+  assert.equal(out.layout_rules.doors_moved, 1);
+  assert.ok(Math.max(...xs) < 0 && Math.min(...xs) > -4, `${xs}`);
+  const own = out.storeys[1].walls.filter((w) => w.rooms).map((w) => w.segment.coordinates.map((p) => p[0]).sort((a, b) => a - b));
+  assert.ok(!own.some(([p, q]) => p < Math.max(...xs) - 0.01 && q > Math.min(...xs) + 0.01), "no wall across the door");
+  assert.ok(own.some(([p, q]) => p <= 1.01 && q >= 1.87), "the old doorway is walled up");
+  assert.deepEqual(h.storeys[1].openings[0].segment.coordinates, [[1, 2], [1.88, 2]], "the stored plan is not touched");
+});

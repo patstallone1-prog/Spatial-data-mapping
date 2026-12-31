@@ -357,10 +357,62 @@ function placeTables(house, f, report) {
 
 //: The house as the rules have it: a corrected copy (the original is left as it was) with a
 //: ``layout_rules`` report of what was changed.
+//: A door that opened straight on to the stairwell (play test, 31 December 2026: 16 rooms whose only door it was). The room
+//: reaches round the well as a strip a centimetre wide, and the door was put in that part of the wall. It slides along its
+//: own wall to the nearest place with DOOR_ROOM_M of floor on both sides, clear of other openings and of what stands there.
+export const DOOR_ROOM_M = 0.7;
+const DOOR_POST_M = 0.12;
+export function doorsOffTheWell(house, report = {}) {
+  report.doors_moved = 0; report.doors_left_on_well = 0;
+  for (const f of house.storeys || []) {
+    const wells = [...(house.stairs || []), ...(house.ramps || [])].filter((s) => s.from_level === f.level - 1).map((s) => (s.slab_opening || s.footprint)?.coordinates?.[0]).filter(Boolean);
+    if (!wells.length) continue;
+    const room = new Map((f.rooms || []).map((r) => [r.id, r])), fall = (x, z) => wells.some((w) => inRing(x, z, w));
+    for (const o of f.openings || []) {
+      const [ra, rb] = (o.rooms || []).map((id) => room.get(id));
+      if (o.type === "window" || !o.segment || !ra || !rb || ra.kind === "stair" || rb.kind === "stair") continue;
+      const [a, b] = o.segment.coordinates, L = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n = [-u[1], u[0]];
+      const spot = (t, d) => [a[0] + u[0] * t + n[0] * d, a[1] + u[1] * t + n[1] * d];
+      if (![0.35, -0.35].some((d) => fall(...spot(L / 2, d)))) continue;
+      const on = (p) => ({ t: (p[0] - a[0]) * u[0] + (p[1] - a[1]) * u[1], d: Math.abs((p[0] - a[0]) * n[0] + (p[1] - a[1]) * n[1]) });
+      const line = (segment, near = 0.03) => { const e = segment.coordinates.map(on); return e.every((q) => q.d < near) ? [Math.min(e[0].t, e[1].t), Math.max(e[0].t, e[1].t)] : null; };
+      const same = (w) => w.rooms?.length === 2 && o.rooms.every((r) => w.rooms.includes(r));
+      const walls = (f.walls || []).filter((w) => same(w) && line(w.segment)), others = f.openings.filter((q) => q !== o && q.segment).map((q) => line(q.segment, 0.12)).filter(Boolean);
+      const stands = (p) => (f.objects || []).find((q) => q.footprint && inRing(...p, q.footprint.coordinates[0]));
+      const floor = (t, d, free) => { const p = spot(t, d); return !fall(...p) && !(free && stands(p)) && [ra, rb].find((r) => inRing(...p, r.polygon.coordinates[0])); };
+      let best = null;
+      // (First where nothing stands; else where something does, and that goes: a bedroom one can get into is worth more than its dresser.)
+      for (const free of [true, false]) {
+        for (const w of walls) {
+          const [from, to] = line(w.segment);
+          for (let t = from + DOOR_POST_M; t + L <= to - DOOR_POST_M + 1e-9; t += 0.05) {
+            if ((best && Math.abs(t) >= Math.abs(best.t)) || others.some(([p, q]) => t < q + DOOR_POST_M && t + L > p - DOOR_POST_M)) continue;
+            const sides = [1, -1].map((s) => { let r = null; for (const k of [0.05, 0.5, 0.95]) for (const d of [0.12, 0.4, DOOR_ROOM_M]) { const got = floor(t + L * k, s * d, free); if (!got || (r && got !== r)) return null; r = got; } return r; });
+            if (sides[0] && sides[1] && sides[0] !== sides[1]) best = { t, w };
+          }
+        }
+        if (best) break;
+      }
+      if (best) for (const s of [1, -1]) for (const k of [0.05, 0.5, 0.95]) for (const d of [0.12, 0.4, DOOR_ROOM_M]) { const it = stands(spot(best.t + L * k, s * d)); if (it) f.objects = f.objects.filter((q) => q !== it && q.support?.object_id !== it.id); }
+      if (!best) { report.doors_left_on_well += 1; continue; }
+      // The old place is walled up as the wall beside it, the new one cut.
+      const like = walls.find((w) => line(w.segment).some((t) => Math.abs(t) < 0.03 || Math.abs(t - L) < 0.03)) || best.w;
+      const piece = (w, p, q) => ({ ...structuredClone(w), segment: { type: "LineString", coordinates: on(w.segment.coordinates[0]).t <= on(w.segment.coordinates[1]).t ? [spot(p, 0), spot(q, 0)] : [spot(q, 0), spot(p, 0)] } });
+      const [from, to] = line(best.w.segment);
+      f.walls = f.walls.flatMap((w) => (w === best.w ? [piece(w, from, best.t), piece(w, best.t + L, to)] : [w])).concat(piece(like, 0, L));
+      const by = [u[0] * best.t, u[1] * best.t], moved = (g) => (typeof g?.[0] === "number" ? [g[0] + by[0], g[1] + by[1]] : g.map(moved));
+      o.segment = { ...o.segment, coordinates: moved(o.segment.coordinates) };
+      if (o.clearance?.coordinates) o.clearance = { ...o.clearance, coordinates: moved(o.clearance.coordinates) };
+      o.moved_off_the_well_m = +best.t.toFixed(2); report.doors_moved += 1;
+    }
+  }
+}
+
 export function applyLayoutRules(house) {
   const out = structuredClone(house);
   const report = { stair_walls_cut: 0, tables: 0, tables_moved: 0, tables_turned: 0, tables_removed: 0, kitchen_seating_removed: 0, chairs_turned: 0 };
   try {
+    doorsOffTheWell(out, report);
     clearStairLandings(out, report);
     const food = isFoodBusiness(out);
     for (const f of out.storeys || []) {
