@@ -530,6 +530,8 @@ async function buildShells(k, only) {
   // Every door drawn first (the page draws only those near the walker): a house's shell cuts
   // the opening only for a door that is drawn, and the door, its stoop and its stair are the
   // house's front (module 24, kerbsideDoors).
+  // (Before that, each door where it stays: moved once it hangs, its opening was left behind, a bath in front of it.)
+  for (const list of byTile.values()) for (const e of list) if (R.isHome(e)) stats.doors_settled = (stats.doors_settled || 0) + (R.settleDoors?.(e) || 0);
   stats.doors_drawn = globalThis.kerbsideDoors?.showAll((x, z) => !only || only.has(key(x, z))) ?? 0;
   const t0 = performance.now();
   for (const list of byTile.values()) for (const e of list) {
@@ -545,6 +547,7 @@ async function buildShells(k, only) {
   stats.seconds = Math.round((performance.now() - t0) / 1000);
   // (Not for the downloaded world, which hangs none: they stay in its tiles, as its lane lines do.)
   const hung = process.env.KERBSIDE_DOORS !== "0" && process.env.KERBSIDE_STREET_SPLINES !== "0";
+  if (hung) for (const list of byTile.values()) for (const e of list) e.doorsHung = true;
   return { stats, byTile, doors: hung ? takeDoors(k, byTile) : new Map() };
 }
 

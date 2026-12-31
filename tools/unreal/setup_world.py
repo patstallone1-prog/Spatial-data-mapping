@@ -673,7 +673,7 @@ def main() -> None:
             unreal.log_warning(f"KERBSIDE PATCH corners {edge_wear_setup.lay(path.parent, base, yaw, actors, name_of_patch)}")
         for tile in tiles:
             if tile.get("patch_whole"):
-                patch_tiles.count_new(actors, tile)
+                patch_tiles.count_new(actors, tile, path.parent)
         streaming.finish(actors)
         if not levels.save_current_level():
             raise RuntimeError(f"Saving {LEVEL} failed")

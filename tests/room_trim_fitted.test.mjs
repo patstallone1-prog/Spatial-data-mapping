@@ -19,7 +19,7 @@ const buildInterior = (entry, INTERIORS) => new Function("THREE", "ROOM_TRIM", "
   const batchHomeShell = () => {}, floorShapeWithStairCuts = (ring) => new THREE.Shape(ring.map(([x, z]) => new THREE.Vector2(x, -z))), kbRoomsBackdrop = () => {}, syncPlainRooms = undefined, liningMitre = () => [0.08, 0.08];
   ${["CARPET_SHARE", "OPEN_PLAN", "LINING_PAINT"].map(line).join("\n")}
   const INTERIOR_WALL_INSET_M = 0.08, ROOM_SKIN_INSET_M = 0.004, ROOM_SKIN_REACH_M = 0.45, DOOR_HEIGHT_M = 2.1;
-  ${["pointInRing", "insideFootprint", "clipToFootprint", "clipOutsideZones", "entryAccessZones", "wallQuads", "fittedWalls", "liningGlass", "glassOnRing", "liningMaterial", "outsideWallLining", "insetRing", "buildInterior"].map(cut).join("\n")}
+  ${["pointInRing", "insideFootprint", "clipToFootprint", "clipOutsideZones", "entryAccessZones", "wallQuads", "fittedWalls", "liningGlass", "glassOnRing", "liningMaterial", "outsideWallLining", "insetRing", "fittedPlan", "buildInterior"].map(cut).join("\n")}
   buildInterior(entry); return entry.interior;`)(THREE, ROOM_TRIM, INTERIORS, entry);
 
 const file = new URL("../docs/sf-corridor-interiors.json", import.meta.url);

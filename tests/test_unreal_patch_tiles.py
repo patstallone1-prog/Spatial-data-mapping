@@ -161,3 +161,15 @@ def test_what_stands_there_is_counted_by_kind_and_nothing_twice():
     assert patch_tiles.tally([("walk", 1, 10), ("trees", 5, 50), ("walk", 1, 7)]) == {"trees": [1, 5, 50], "walk": [2, 2, 17]}
     rows = [("a", "/m", 1, 2, 3), ("b", "/m", 1, 2, 4), ("c", "/m", 1, 2, 3), ("d", "/n", 1, 2, 3)]
     assert patch_tiles.twice(rows) == ["c on a"] and patch_tiles.twice(rows[:2]) == []
+
+
+def test_an_area_without_trees_in_its_plan_is_not_called_wrong(tmp_path):
+    (tmp_path / "trees").mkdir()
+    for ix, cells in ((-4, {}), (-7, {"-14:-4": [1, 2, 3]})):
+        (tmp_path / f"trees/tile_{ix}_-6.json").write_text(json.dumps({"cells": cells}))
+    pier, street = {"ix": -4, "iz": -6}, {"ix": -7, "iz": -6}
+    got = {"terrain": [4, 4, 5715]}
+    assert patch_tiles.wrong_in(got, [], patch_tiles.trees_planned(tmp_path, pier)) is None
+    assert "trees None" in patch_tiles.wrong_in(got, [], patch_tiles.trees_planned(tmp_path, street))
+    assert patch_tiles.trees_planned(tmp_path, {"ix": 0, "iz": 0}), "no plan at all: trees are asked for, as before"
+    assert "stand twice" in patch_tiles.wrong_in(got, [("a", "m", 1, 2, 3), ("b", "m", 1, 2, 3)], False)
