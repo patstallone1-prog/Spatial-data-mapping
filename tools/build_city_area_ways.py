@@ -23,9 +23,15 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from smc.buildings.tenants import apply_review  # noqa: E402
+
 PAYLOAD = ROOT / "docs" / "sf-corridor-3d.json"
 AREA = ROOT / "docs" / "city-neighbourhoods.json"
 OUT = ROOT / "docs" / "city" / "area-ways.json"
+#: The businesses looked at one by one: a payload made before the rule (smc/buildings/tenants.py) is put right here.
+REVIEWED = ROOT / "tools" / "city" / "tenants-reviewed.json"
 
 #: A street's width past the area's edge: the streets that bound it are its own.
 MARGIN_DEG = 0.0012
@@ -92,7 +98,7 @@ def held_cells(grid: dict):
     return at
 
 
-def build(payload: dict, area_bbox, grid: dict | None = None) -> dict:
+def build(payload: dict, area_bbox, grid: dict | None = None, reviewed: dict | None = None) -> dict:
     s, w, n, e = area_bbox
     box = (w - MARGIN_DEG, s - MARGIN_DEG, e + MARGIN_DEG, n + MARGIN_DEG)
     holds = held_cells(grid) if grid else None
@@ -111,6 +117,8 @@ def build(payload: dict, area_bbox, grid: dict | None = None) -> dict:
         elif not _inside(pts, box) or (holds and not any(holds(p[0], p[1]) for p in pts)):
             continue
         out = slim(way)
+        if out and out["kind"] == "building" and reviewed:
+            apply_review(out, reviewed)
         if out:
             ways.append(out)
             counts[out["kind"]] = counts.get(out["kind"], 0) + 1
@@ -124,7 +132,7 @@ def main() -> int:
     import hashlib
     raw = PAYLOAD.read_bytes()
     area = json.loads(AREA.read_text())
-    out = build(json.loads(raw), area["city_area_bbox"], area)
+    out = build(json.loads(raw), area["city_area_bbox"], area, json.loads(REVIEWED.read_text()))
     out["source_sha256_16"] = hashlib.sha256(raw).hexdigest()[:16]
     OUT.write_text(json.dumps(out, separators=(",", ":")))
     print(f"{OUT.relative_to(ROOT)}: {out['counts']} ({OUT.stat().st_size / 1e6:.1f} MB)")
