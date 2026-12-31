@@ -387,7 +387,7 @@ const DRIVEWAY_SIDE_CLEAR_M = 0.4;
 //: A pole standing in the way from a kerb cut to its garage, moved to the nearer side of the
 //: driveway at the same distance from the kerb (or the farther, where the nearer is another
 //: driveway or a building). Null where it is not in a driveway, or there is nowhere clear.
-function clearOfDriveway(x, z) {
+function clearOfDriveway(x, z, clear = DRIVEWAY_SIDE_CLEAR_M, ok = null) {
   const zone = DRIVEWAY_ZONES.find((zone) => x >= zone.minX && x <= zone.maxX && z >= zone.minZ && z <= zone.maxZ
     && pointInRing(x, z, zone.ring));
   if (!zone) return null;
@@ -395,12 +395,88 @@ function clearOfDriveway(x, z) {
   const u = rx * zone.dy - ry * zone.dx, v = rx * zone.dx + ry * zone.dy;
   const side = u >= 0 ? 1 : -1;
   for (const s of [side, -side]) {
-    const nu = s * (zone.half + DRIVEWAY_SIDE_CLEAR_M);
+    const nu = s * (zone.half + clear);
     const nx = zone.kx + zone.dy * nu + zone.dx * v, nz = -(zone.ky - zone.dx * nu + zone.dy * v);
-    if (!inDriveway(nx, nz) && !buildingAt(nx, nz) && !insideCarriageway(nx, nz, 0.1)) return { x: nx, z: nz };
+    if (!inDriveway(nx, nz) && !buildingAt(nx, nz) && !insideCarriageway(nx, nz, 0.1) && (!ok || ok(nx, nz))) return { x: nx, z: nz };
   }
   return null;
 }
+// ---- the ways out of car parks, yards and garages (docs/202) ----
+//
+// The city's list has a kerb cut for every house's garage and none for a lot: every car park's way out crossed a whole
+// kerb and a walk standing a hand over the lot, with whatever stood there in the way. Where a service way (a driveway,
+// an aisle, the way into a car park or down to a garage) crosses a street's kerb the kerb is let down for it; a mapped
+// lot with no such way has one in the middle of its frontage, where its fence's gate already is (module 14). The walk
+// runs on through, level with the street there, up again either side. The ground is a driveway's: trees, poles, bins
+// and benches keep off it, and what stood there is carried to its side.
+const LOT_MOUTHS = [], LOT_ENTRIES = [], lotMouthStats = { ways: 0, lots: 0, joined: 0, no_kerb: 0, pads_moved: 0, pads_left_out: 0, trees_moved: 0, things_moved: 0 };
+const LOT_MOUTH = { least_m: 3.4, most_m: 7, flare_m: 0.9, beyond_m: 4, zone_m: 6, walk_m: 9, step_m: 0.5, joined_most_m: 13 };
+//: The street's edge nearest (x, z) -- a street's, never a service way's -- and the way out of the road there.
+function streetEdgeNear(x, z, reach = 3) {
+  const cx = Math.floor(x / CARRIAGEWAY_CELL), cz = Math.floor(z / CARRIAGEWAY_CELL); let best = null;
+  for (let dx = -1; dx <= 1; dx += 1) for (let dz = -1; dz <= 1; dz += 1) for (const s of carriagewayGrid.get((cx + dx) * 1048576 + (cz + dz)) || []) {
+    if (s[6] && isUnmarkedService(s[6])) continue;
+    const ux = s[2] - s[0], uz = s[3] - s[1], L2 = ux * ux + uz * uz; if (!(L2 > 1e-9)) continue;
+    const t = Math.max(0, Math.min(1, ((x - s[0]) * ux + (z - s[1]) * uz) / L2)), px = s[0] + ux * t, pz = s[1] + uz * t, d = Math.hypot(x - px, z - pz); if (d < 0.3) continue;
+    const half = s[7] === s[8] ? s[4] : carriagewayHalfAt(s, x, z), off = Math.abs(d - half) + (t === 0 || t === 1 ? 0.5 : 0);
+    if (off < reach && (!best || off < best.off)) best = { off, nx: (x - px) / d, nz: (z - pz) / d, x: px + (x - px) / d * half, z: pz + (z - pz) / d * half };
+  }
+  return best;
+}
+//: A way out at the kerb point (x, z), the walk behind it towards (nx, nz), ``w`` wide.
+function lotMouthAt(x, z, nx, nz, w, from) {
+  let walk = 0, gap = 0;
+  for (let d = 0.15; d <= LOT_MOUTH.walk_m && gap < 0.7; d += 0.15) { if (pavementSurfaceAt(x + nx * d, z + nz * d) !== null) { walk = d; gap = 0; } else gap += 0.15; }
+  const half = w / 2, depth = Math.max(1.5, walk + 0.3), reach = half + LOT_MOUTH.flare_m + depth;
+  return { x, z, ox: nx, oz: nz, half, depth, through: true, flare: LOT_MOUTH.flare_m, lot: from, walk, minX: x - reach, maxX: x + reach, minZ: z - reach, maxZ: z + reach };
+}
+function noteLotMouths(ways) {
+  const S = LOT_MOUTH, found = [], page = (p) => { const [x, y] = xy(p[0], p[1]); return [x, -y]; };
+  const node = (p) => `${Math.round(p[0] * 2)}:${Math.round(p[1] * 2)}`, group = new Map(), root = (k) => { let r = k; while (group.has(r) && group.get(r) !== r) r = group.get(r); return r; };
+  const drives = [];
+  for (const way of ways) {
+    if (!way.points || way.points.length < 2 || !((way.kind === "street" && isUnmarkedService(way)) || way.kind === "parking_aisle") || way.bridge || way._structure) continue;
+    const pts = way.points.map(page), keys = pts.map(node); drives.push({ way, pts, key: keys[0] });
+    for (const k of keys) { if (!group.has(k)) group.set(k, k); group.set(root(k), root(keys[0])); }
+  }
+  for (const { way, pts, key } of drives) {
+    const line = []; for (let i = 0; i + 1 < pts.length; i += 1) { const [a, b] = [pts[i], pts[i + 1]], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / S.step_m)); for (let k = i ? 1 : 0; k <= n; k += 1) line.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); }
+    const road = line.map(([x, z]) => insideStreetCarriageway(x, z, 0)), w = Math.max(S.least_m, Math.min(S.most_m, way.kind === "street" ? renderedRoadWidth(way) : S.least_m));
+    for (let i = 0; i + 1 < line.length; i += 1) {
+      if (road[i] === road[i + 1]) continue;
+      const step = road[i] ? 1 : -1, at = road[i] ? i + 1 : i; let run = 0;
+      for (let k = at; road[k] === false && run < S.beyond_m; k += step) run += S.step_m;
+      if (run < S.beyond_m) continue;   // (it leaves the road for less than a car's length: along the kerb, not across it)
+      const p = line[at], edge = streetEdgeNear(p[0], p[1]); if (!edge) { lotMouthStats.no_kerb += 1; continue; }
+      const q = line[Math.max(0, Math.min(line.length - 1, at + step * 6))], gx = q[0] - p[0], gz = q[1] - p[1], g = Math.hypot(gx, gz) || 1, square = (gx * edge.nx + gz * edge.nz) / g;
+      if (square < 0.35) continue;      // (alongside)
+      found.push(lotMouthAt(edge.x, edge.z, edge.nx, edge.nz, Math.min(S.most_m + 1, w / Math.max(0.7, square)), `way:${way.osm_id ?? key}`)); found.at(-1).net = root(key); lotMouthStats.ways += 1;
+    }
+  }
+  const out = new Set(found.map((m) => m.net));
+  for (const lot of LOT_ENTRIES) {
+    // (A lot some service way joins to the street has its way out already, and so has one with a way out at its edge.)
+    const near = (x, z, r) => lot.ring.some((a, i) => { const b = lot.ring[(i + 1) % lot.ring.length]; return distanceToSegmentSquared(x, z, a[0], a[1], b[0], b[1]) < r * r; });
+    if (drives.some((d) => out.has(root(d.key)) && d.pts.some(([x, z]) => pointInRing(x, z, lot.ring) || near(x, z, 2.5))) || found.some((m) => near(m.x, m.z, 9))) continue;
+    let hit = null; for (let d = 0; d <= lot.reach && !hit; d += 0.25) { const x = lot.x - lot.nx * d, z = lot.z - lot.nz * d; if (insideStreetCarriageway(x, z, 0)) hit = streetEdgeNear(x, z); else if (buildingAt(x, z)) break; }
+    if (!hit || hit.nx * lot.nx + hit.nz * lot.nz < 0.5) { lotMouthStats.no_kerb += 1; continue; }
+    found.push(lotMouthAt(hit.x, hit.z, hit.nx, hit.nz, 6, `lot:${lot.id}`)); lotMouthStats.lots += 1;
+  }
+  // Two lanes of one way out side by side, or two ways that meet at the kerb, are one opening.
+  for (const m of found) {
+    const old = LOT_MOUTHS.find((o) => o.ox * m.ox + o.oz * m.oz > 0.9 && Math.abs((m.x - o.x) * o.ox + (m.z - o.z) * o.oz) < 1.2 && Math.abs(-(m.x - o.x) * o.oz + (m.z - o.z) * o.ox) < o.half + m.half + 1);
+    if (!old) { LOT_MOUTHS.push(m); continue; }
+    const u = -(m.x - old.x) * old.oz + (m.z - old.z) * old.ox, lo = Math.min(-old.half, u - m.half), hi = Math.max(old.half, u + m.half); if (hi - lo > S.joined_most_m) continue;
+    const mid = (lo + hi) / 2; LOT_MOUTHS[LOT_MOUTHS.indexOf(old)] = lotMouthAt(old.x - old.oz * mid, old.z + old.ox * mid, old.ox, old.oz, hi - lo, old.lot); lotMouthStats.joined += 1;
+  }
+  for (const m of LOT_MOUTHS) {
+    const half = m.half + 0.4, far = Math.max(S.zone_m, m.depth + 1), ring = [[-half, -1], [half, -1], [half, far], [-half, far]].map(([u, v]) => [m.x - m.oz * u + m.ox * v, m.z + m.ox * u + m.oz * v]);
+    const xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]);
+    DRIVEWAY_ZONES.push({ ring, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs), kx: m.x, ky: -m.z, dx: m.ox, dy: -m.oz, half, lot: true });
+  }
+  return LOT_MOUTHS.length;
+}
+window.kerbsideLotMouths = () => ({ ...lotMouthStats, mouths: LOT_MOUTHS.map((m) => ({ x: +m.x.toFixed(2), z: +m.z.toFixed(2), ox: +m.ox.toFixed(3), oz: +m.oz.toFixed(3), w: +(m.half * 2).toFixed(1), depth: +m.depth.toFixed(2), walk: +m.walk.toFixed(2), from: m.lot })) });
 //: The wall a front door needs beside a garage: the leaf and clear wall either side.
 const GARAGE_DOOR_ROOM_M = 1.05 + 2 * 0.35;
 //: The compass bearing of a footprint edge's outward side, from the footprint itself.
@@ -1586,7 +1662,7 @@ function walkerKerbDrop(x, z, top, gutter) {
   if (!walkerDropGrid || walkerDropGrid.count !== drops.length) {
     const grid = new Map();
     for (const d of drops) {
-      const reach = d.half + APRON_FLARE_M + d.depth + 0.4;
+      const reach = d.half + (d.flare || APRON_FLARE_M) + d.depth + 0.4;
       for (let ix = Math.floor((d.x - reach) / WALKER_DROP_CELL_M); ix <= Math.floor((d.x + reach) / WALKER_DROP_CELL_M); ix += 1)
         for (let iz = Math.floor((d.z - reach) / WALKER_DROP_CELL_M); iz <= Math.floor((d.z + reach) / WALKER_DROP_CELL_M); iz += 1) {
           const key = ix * 1048576 + iz;
@@ -1601,9 +1677,10 @@ function walkerKerbDrop(x, z, top, gutter) {
   for (const d of walkerDropGrid.get(Math.floor(x / WALKER_DROP_CELL_M) * 1048576 + Math.floor(z / WALKER_DROP_CELL_M)) || []) {
     const dx = x - d.x, dz = z - d.z;
     const inward = dx * d.ox + dz * d.oz, across = Math.abs(-dx * d.oz + dz * d.ox);
-    if (inward < -0.35 || inward > d.depth || across > d.half + APRON_FLARE_M) continue;
-    const rise = Math.max(0, Math.min(1, inward / d.depth));
-    const flare = across <= d.half ? 1 : 1 - (across - d.half) / APRON_FLARE_M;
+    const side = d.flare || APRON_FLARE_M;
+    if (inward < -0.35 || inward > d.depth || across > d.half + side) continue;
+    const rise = d.through ? 0 : Math.max(0, Math.min(1, inward / d.depth));   // (a car park's way out: level all the way through)
+    const flare = across <= d.half ? 1 : 1 - (across - d.half) / side;
     const ramp = gutter + (top - gutter) * rise;
     lowest = Math.min(lowest, top - (top - ramp) * flare);
   }

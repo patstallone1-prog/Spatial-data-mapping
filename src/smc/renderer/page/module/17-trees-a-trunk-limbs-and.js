@@ -1100,6 +1100,8 @@ function fenceMaterial(style) {
 //: map so the sun picks out their edges, gaps and rails. The pictures are neutral (light grey with
 //: grain); the finish is the colour.
 const FENCE_LOOKS_LIB = await import(sharedAsset("fence-looks.mjs")).catch(() => null);
+//: How a wire fence stands (docs/202, docs/fence-net.mjs): bar, posts, foot and the holes left in a line.
+const FENCE_NET = await import(sharedAsset("fence-net.mjs")).catch(() => null);
 //: The basketball courts' painted concrete, weathered (docs/court-surface.mjs, docs/180).
 const COURT_SURFACE_LIB = await import(sharedAsset("court-surface.mjs")).catch(() => null);
 //: The baskets as they are built (docs/city/hoops/hardware.mjs).
@@ -1772,6 +1774,104 @@ function treeOntoGrass(x, z, grassAt, okAt = () => true) {
 //: Every panel laid, for the closing of the fences' free ends (closeFenceEnds): where it runs,
 //: how it stands, and the mesh it is drawn in (whose material a closing panel takes).
 var fencePanelsLaid = [];
+//: Every panel standing, whoever laid it, and the posts and bars that hold the nets (netHardware), by their paint.
+var fenceStanding = [], fenceHardware = new Map();
+const NET_POST_COLOUR = 0x1c1f21;
+//: The posts, the bar along the top and the wire along the foot of a net from a to b, laid along the ground as its
+//: panel is, so the net meets its bar all the way. The mapped chain link and what closes its ends had neither: a sheet
+//: of wire standing by itself (docs/202). ``colour``: the net's own finish (an [r, g, b]) or the dark one.
+function netHardware(ax, az, bx, bz, baseY, h, colour = null, posts = null) {
+  if (typeof FENCE_NET === "undefined" || !FENCE_NET || HEADSET || !(Math.hypot(bx - ax, bz - az) > 0.05)) return;
+  const frame = FENCE_NET.netFrame(ax, az, bx, bz, h, (x, z) => groundLiftAt(x, z) + baseY);
+  const paint = colour ? new THREE.Color(...colour).getHex() : NET_POST_COLOUR;
+  let set = fenceHardware.get(paint);
+  if (!set) fenceHardware.set(paint, set = { posts: new Map(), rails: [] });
+  for (const [x, z, tall] of posts ? posts.map(([x, z]) => [x, z, h + FENCE_NET.NET.post_over_m]) : frame.posts) {
+    const k = `${x.toFixed(1)}:${z.toFixed(1)}`, old = set.posts.get(k);
+    if (!old || old[3] < tall) set.posts.set(k, [x, groundLiftAt(x, z) + baseY, z, tall]);
+  }
+  set.rails.push(...frame.rails);
+}
+//: The posts and bars gathered by netHardware, drawn: one mesh of each a paint.
+function emitNetHardware() {
+  const dummy = new THREE.Object3D(), up = new THREE.Vector3(0, 1, 0), along = new THREE.Vector3(), out = { posts: 0, rails: 0 };
+  const postShape = new THREE.CylinderGeometry(0.5, 0.5, 1, 8), railShape = new THREE.CylinderGeometry(0.5, 0.5, 1, 6, 1, true), down = 0.3;
+  for (const [paint, { posts, rails }] of fenceHardware) {
+    const material = new THREE.MeshStandardMaterial({ color: paint, roughness: 0.5, metalness: 0.1 });
+    const add = (mesh, surface) => { mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere?.(); mesh.userData = { surface, liftedOntoGround: true, net: true }; groups.ground.add(mesh); };
+    if (posts.size) {
+      const mesh = new THREE.InstancedMesh(postShape, material, posts.size), d = FENCE_NET.NET.post_d; let i = 0;
+      for (const [x, y, z, h] of posts.values()) { dummy.position.set(x, y + (h - down) / 2, z); dummy.quaternion.identity(); dummy.scale.set(d, h + down, d); dummy.updateMatrix(); mesh.setMatrixAt(i++, dummy.matrix); }
+      add(mesh, "fence:chainlink_post"); out.posts += posts.size;
+    }
+    if (rails.length) {
+      const mesh = new THREE.InstancedMesh(railShape, material, rails.length);
+      rails.forEach(([ax, ay, az, bx, by, bz, d], i) => { along.set(bx - ax, by - ay, bz - az); const len = along.length() || 1;
+        dummy.position.set((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2); dummy.quaternion.setFromUnitVectors(up, along.divideScalar(len)); dummy.scale.set(d, len, d); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix); });
+      add(mesh, "fence:chainlink_rail"); out.rails += rails.length;
+    }
+  }
+  fenceHardware = new Map();
+  return out;
+}
+//: The panels of ``added`` (the sink they carry on -> their own positions) drawn in the material of the fence they carry on.
+function emitCarriedPanels(added) {
+  for (const [from, sink] of added) {
+    const material = from.mesh?.material;
+    if (!material || !sink.indices.length) continue;
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute("position", new THREE.Float32BufferAttribute(sink.positions, 3));
+    geom.setAttribute("uv", new THREE.Float32BufferAttribute(sink.uvs, 2));
+    if (sink.colours) geom.setAttribute("color", new THREE.Float32BufferAttribute(sink.colours, 3));
+    geom.setIndex(sink.indices); geom.computeVertexNormals();
+    const mesh = new THREE.Mesh(geom, material);
+    mesh.userData = { ...from.mesh.userData, closes: true, liftedOntoGround: true };
+    mesh.renderOrder = from.mesh.renderOrder; mesh.castShadow = from.mesh.castShadow;
+    (from.mesh.parent || groups.ground).add(mesh);
+  }
+}
+//: What in the way of a closing panel at (x, z), running (ux, uz), is an opening somebody mapped or the map implies: a
+//: gate, a path, a driveway, the roadway, or a pavement walked straight through (a fence that stands along a pavement's
+//: edge has it on one side only, and is no way through).
+function fenceMayBeOpen(x, z, ux, uz) {
+  if (insideCarriageway(x, z, 0.1) || inFenceGate(x, z) || pathThroughFence(x, z, ux, uz)) return true;
+  if ((typeof onPublicPath === "function" && onPublicPath(x, z)) || (typeof inDriveway === "function" && inDriveway(x, z))) return true;
+  const walked = (px, pz) => pavementTopAt(px, pz) !== undefined || (typeof parkPavementAt === "function" && parkPavementAt(px, pz));
+  return walked(x - uz, z + ux) && walked(x + uz, z - ux);
+}
+//: The holes still in the lines of fence, once every fence is laid and its ends are closed: as laid, a run stopped
+//: short of the next by an odd length was a way in that is on no map. Each is closed in the fence's own make, a net's
+//: with two posts as far from the one side as from the other (docs/202). Returns what was found and what is left.
+const fenceGapStats = { lines: 0, found: 0, closed_m: 0, left: 0, places: [] };
+function fenceHoles() {
+  const lines = fenceStanding.map((q) => [q.ax, q.az, q.bx, q.bz]);
+  return FENCE_NET.leftoverGaps(lines, { wallAt: (x, z) => Boolean(buildingAt(x, z)), openAt: fenceMayBeOpen });
+}
+function fillFenceGaps() {
+  if (typeof FENCE_NET === "undefined" || !FENCE_NET || HEADSET || typeof buildingAt !== "function") return null;
+  const holes = fenceHoles(), added = new Map();
+  fenceGapStats.lines = fenceStanding.length; fenceGapStats.found = holes.length;
+  for (const hole of holes) {
+    const q = fenceStanding[hole.line];
+    let sink = added.get(q.sink);
+    if (!sink) added.set(q.sink, sink = { positions: [], uvs: [], indices: [], closing: true, net: q.sink.net, ...(q.sink.colours ? { colours: [] } : {}) });
+    if (sink.colours) sink.colour = q.colour || [1, 1, 1];
+    typeof fenceOwnedBy === "function" && fenceOwnedBy(q.owner);
+    groundedFencePanel(sink, ...hole.a, ...hole.b, q.baseY, q.height, q.tileU, q.tileV);
+    if (q.sink.net) netHardware(...hole.a, ...hole.b, q.baseY, q.height, q.colour, FENCE_NET.gapPosts(hole.a, hole.b));
+    fenceGapStats.closed_m += hole.m;
+    fenceGapStats.places.push([+hole.a[0].toFixed(1), +hole.a[1].toFixed(1), +hole.m.toFixed(1), hole.to, q.sink.net ? "net" : "other"]);
+  }
+  emitCarriedPanels(added);
+  typeof fenceOwnedBy === "function" && fenceOwnedBy(null);
+  fenceGapStats.closed_m = Math.round(fenceGapStats.closed_m);
+  fenceGapStats.left = fenceHoles().length;
+  fenceStanding = fenceStanding.map(({ ax, az, bx, bz, owner, sink }) => ({ ax, az, bx, bz, owner, net: Boolean(sink.net) }));   // (what was drawn is let go)
+  return fenceGapStats;
+}
+//: The check over the whole city: every hole in a line of fence that no gate, path, driveway or road explains. None is right.
+window.kerbsideFenceOpenings = () => (typeof FENCE_NET !== "undefined" && FENCE_NET ? fenceHoles().map((h) => ({ x: +h.a[0].toFixed(1), z: +h.a[1].toFixed(1), m: +h.m.toFixed(2), to: h.to, owner: fenceStanding[h.line].owner })) : null);
+window.kerbsideFenceGaps = () => fenceGapStats;
 function groundedFencePanel(sink, ax, az, bx, bz, baseY, height, tileU, tileV = tileU) {
   const span=Math.hypot(bx-ax,bz-az);
   if (!(span>0) || !Number.isFinite(span)) return;
@@ -1780,6 +1880,11 @@ function groundedFencePanel(sink, ax, az, bx, bz, baseY, height, tileU, tileV = 
   if (!sink.closing && !sink.leaf && !sink.planned && typeof fencePanelsLaid !== "undefined") fencePanelsLaid.push({ sink, ax, az, bx, bz, baseY, height, tileU, tileV, colour: sink.colour || null,
     owner: typeof fenceOwnerNow === "undefined" ? null : fenceOwnerNow });
   noteFenceLine(ax, az, bx, bz);
+  // (Every panel standing, for the holes left in the lines of fence: fillFenceGaps.)
+  if (!sink.leaf && typeof fenceStanding !== "undefined") fenceStanding.push({ sink, ax, az, bx, bz, baseY, height, tileU, tileV, colour: sink.colour || null, owner: typeof fenceOwnerNow === "undefined" ? null : fenceOwnerNow });
+  // (A net goes well into the ground: what is drawn under it is lower than the ground asked for in places,
+  // and a third of the city's netting ended in the air over it, 2026-12-30.)
+  const bury = sink.net && typeof FENCE_NET !== "undefined" && FENCE_NET ? FENCE_NET.NET.bury_m : .035;
   const count=Math.max(1,Math.ceil(span/FENCE_GROUND_STEP_M));
   const base=sink.positions.length/3;
   for(let k=0;k<=count;k++) {
@@ -1787,8 +1892,8 @@ function groundedFencePanel(sink, ax, az, bx, bz, baseY, height, tileU, tileV = 
     const ground=groundLiftAt(x,z)+baseY;
     // Thirty-five mm buried at each sample prevents pinholes along the bottom;
     // the top remains the intended fence height above the sampled ground.
-    sink.positions.push(x,ground-.035,z,x,ground+height,z);
-    sink.uvs.push(span*t/tileU,0,span*t/tileU,height/tileV);
+    sink.positions.push(x,ground-bury,z,x,ground+height,z);
+    sink.uvs.push(span*t/tileU,(.035-bury)/tileV,span*t/tileU,height/tileV);
     // (A fence with its own finish: its colour at every vertex -- docs/108.)
     if (sink.colours) sink.colours.push(...sink.colour, ...sink.colour);
     if(k) {
@@ -1891,28 +1996,17 @@ function closeFenceEnds() {
       }
       if (!best || best.d < FENCE_CLOSE.least_m) { fenceCloseStats.open += best ? 0 : 1; if (best) fenceCloseStats.met += 1; continue; }
       let sink = added.get(q.sink);
-      if (!sink) added.set(q.sink, sink = { positions: [], uvs: [], indices: [], closing: true, from: q, ...(q.sink.colours ? { colours: [] } : {}) });
+      if (!sink) added.set(q.sink, sink = { positions: [], uvs: [], indices: [], closing: true, net: q.sink.net, from: q, ...(q.sink.colours ? { colours: [] } : {}) });
       if (sink.colours) sink.colour = q.colour || [1, 1, 1];
       const fx = best.x ?? x, fz = best.z ?? z;
       typeof fenceOwnedBy === "function" && fenceOwnedBy(q.owner);
       groundedFencePanel(sink, fx, fz, fx + best.ux * best.d, fz + best.uz * best.d, q.baseY, q.height, q.tileU, q.tileV);
+      if (q.sink.net && typeof netHardware === "function") netHardware(fx, fz, fx + best.ux * best.d, fz + best.uz * best.d, q.baseY, q.height, q.colour);
       fenceCloseStats.closed += 1; fenceCloseStats.closed_m += best.d;
     }
   }
   // Each closing panel in the material of the fence it closes.
-  for (const [from, sink] of added) {
-    const material = from.mesh?.material;
-    if (!material || !sink.indices.length) continue;
-    const geom = new THREE.BufferGeometry();
-    geom.setAttribute("position", new THREE.Float32BufferAttribute(sink.positions, 3));
-    geom.setAttribute("uv", new THREE.Float32BufferAttribute(sink.uvs, 2));
-    if (sink.colours) geom.setAttribute("color", new THREE.Float32BufferAttribute(sink.colours, 3));
-    geom.setIndex(sink.indices); geom.computeVertexNormals();
-    const mesh = new THREE.Mesh(geom, material);
-    mesh.userData = { ...from.mesh.userData, closes: true, liftedOntoGround: true };
-    mesh.renderOrder = from.mesh.renderOrder; mesh.castShadow = from.mesh.castShadow;
-    (from.mesh.parent || groups.ground).add(mesh);
-  }
+  emitCarriedPanels(added);
   typeof fenceOwnedBy === "function" && fenceOwnedBy(null);
   fenceCloseStats.closed_m = Math.round(fenceCloseStats.closed_m);
   fencePanelsLaid = [];
@@ -1936,7 +2030,7 @@ function* buildFencesSteps(ground) {
     if (!style || !flat || !flat.length) continue;
     const sinks = new Map();
     const sinkFor = (pattern) => {
-      if (!sinks.has(pattern)) sinks.set(pattern, { positions: [], uvs: [], indices: [], ...(lib ? { colours: [], colour: [1, 1, 1] } : {}) });
+      if (!sinks.has(pattern)) sinks.set(pattern, { positions: [], uvs: [], indices: [], net: kind === "chainlink", ...(lib ? { colours: [], colour: [1, 1, 1] } : {}) });
       return sinks.get(pattern);
     };
     let look = null, sink = sinkFor(lib ? "vertical" : "plain");
@@ -1988,7 +2082,8 @@ function* buildFencesSteps(ground) {
       const pattern = look?.pattern, tiles = FENCE_PATTERN_TILE[pattern];
       const h = style.h * (look ? look.heightScale : 1);
       const tileU = tiles ? tiles[0] : style.tile, tileV = tiles ? (tiles[1] || h) : style.tile;
-      layFence(sink, ax, az, bx, bz, YARD_Y, h, kind === "chainlink" ? style.tile : tileU, kind === "chainlink" ? style.tile : tileV, /chain/.test(String(kind)));
+      const pieces = layFence(sink, ax, az, bx, bz, YARD_Y, h, kind === "chainlink" ? style.tile : tileU, kind === "chainlink" ? style.tile : tileV, /chain/.test(String(kind)));
+      if (sink.net && typeof netHardware === "function") for (const q of pieces) netHardware(...q, YARD_Y, h, sink.colour || null);
     }
     typeof fenceOwnedBy === "function" && fenceOwnedBy(null);
     for (const [pattern, fenceSink] of sinks) {
@@ -2682,7 +2777,7 @@ function buildCourts(ground) {
   const fencePositions = [];
   const fenceUvs = [];
   const fenceIndices = [];
-  const courtFenceSink = { positions: fencePositions, uvs: fenceUvs, indices: fenceIndices };
+  const courtFenceSink = { positions: fencePositions, uvs: fenceUvs, indices: fenceIndices, net: true };
   const fencePosts = [];
   const fenceRails = [], fenceJoints = new Map(), fenceBars = [], courtGateList = [];
   courtGateStats.gates = 0; courtGateStats.list.length = 0;
@@ -2744,7 +2839,7 @@ function buildCourts(ground) {
   for (const o of courtGateList) {
     const G = COURT_GATE, ux = (o.b[0] - o.a[0]) / o.w, uz = (o.b[1] - o.a[1]) / o.w, h = Math.min(G.h, o.h - 0.3);
     const lift = (x, z) => groundLiftAt(x, z) + COURT_Y, foot = Math.max(lift(...o.a), lift(...o.b));
-    for (const [x, z] of [o.a, o.b]) fencePosts.push([x, z, o.h + 0.05]);
+    for (const [x, z] of [o.a, o.b]) fencePosts.push([x, z, foot + o.h + 0.05 - lift(x, z)]);   // (to the bar, on a slope too)
     const V = (x, y, z) => new THREE.Vector3(x, y, z), bar = (p, q) => fenceBars.push([p, q]);
     bar(V(o.a[0], foot + h, o.a[1]), V(o.b[0], foot + h, o.b[1])); bar(V(o.a[0], foot + o.h, o.a[1]), V(o.b[0], foot + o.h, o.b[1]));
     const sheet = (p, q, y0, y1) => { const base = fencePositions.length / 3, l = Math.hypot(q[0] - p[0], q[1] - p[1]);

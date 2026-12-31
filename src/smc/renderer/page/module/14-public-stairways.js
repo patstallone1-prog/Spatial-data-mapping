@@ -840,6 +840,7 @@ function addParkingLot(way) {
     if (layout.frontage) {
       const [gx0, gz0] = at(entryU - PARKING_GATE_M / 2, 0), [gx1, gz1] = at(entryU + PARKING_GATE_M / 2, 0);
       // (The lots are laid before the fences' own part of the page has run: kept until it has.)
+      if (typeof LOT_ENTRIES !== "undefined") { const [mx, mz] = at(entryU, 0); LOT_ENTRIES.push({ x: mx, z: mz, nx, nz, ring, reach: PARKING_FORECOURT_MAX_M + 2, id: way.osm_id ?? `${Math.round(mx)},${Math.round(mz)}` }); }
       if (fenceGatesOpen) noteFenceGate(gx0, gz0, gx1, gz1); else parkingGatesPending.push([gx0, gz0, gx1, gz1]);
     }
     const usable = (corners) => {
