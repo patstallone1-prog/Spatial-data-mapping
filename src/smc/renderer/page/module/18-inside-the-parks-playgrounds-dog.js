@@ -1442,11 +1442,14 @@ const groundReady = (async () => {
       }
     return false;
   }
-  // The openings are cut on the walk's squares, so the walks are waited for (module 19 lays
-  // them; not for ever: a minute, then the openings stand where the survey puts them).
+  // The openings are cut on the walk's squares, and a tree on walk built out into the road stands on it only where
+  // no corner took that walk away again: so the walks are waited for (module 19 lays them), however long that takes,
+  // unless the page's build has failed. (It was a minute at most. An export for Unreal takes over an hour, so all of
+  // its trees were stood before a corner was cut: three of Larkin Street's in the road, 2026-12-30, docs/202.)
   let walkSquares = null;
   if (survey && (ground.trees || []).some(t=>t.curb)) {
-    const laid = await Promise.race([streetSurfacesLaid.then(()=>true), new Promise(r=>setTimeout(()=>r(false),60000))]);
+    let laid = false; streetSurfacesLaid.then(() => { laid = true; });
+    while (!laid && !window.kerbsideBoot?.error) await Promise.race([streetSurfacesLaid, new Promise(r=>setTimeout(r,1000))]);
     if (laid) try { walkSquares = walkSquareIndex((ground.trees || []).filter(t=>t.curb).map(t=>{const [a,b]=xy(...t.curb);return [a,-b];})); }
       catch (error) { console.warn("kerbside: the walk's squares could not be read; openings stand as surveyed", error); }
   }

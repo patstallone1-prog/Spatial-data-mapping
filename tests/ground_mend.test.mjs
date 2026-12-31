@@ -1,7 +1,7 @@
 // A finished export's ground and nets put right without the page (tools/unreal/ground_mend.mjs, docs/202).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Ground, backEdges, footDown, hang, letDown, outOfLawns, panelsOf, raise, refine, runsOf } from "../tools/unreal/ground_mend.mjs";
+import { Ground, backEdges, footDown, hang, letDown, mendTile, outOfLawns, panelsOf, raise, refine, runsOf } from "../tools/unreal/ground_mend.mjs";
 
 //: A flat rectangle at height y(x, z), as the tool holds a mesh.
 const sheet = (x0, z0, x1, z1, y, step = 2) => {
@@ -17,15 +17,32 @@ test("split triangles keep the ground whole and leave no crack", () => {
   const n = new Map(); for (const t of s.T) for (let k = 0; k < 3; k += 1) { const e = [t[k], t[(k + 1) % 3]].sort((a, b) => a - b).join(); n.set(e, (n.get(e) || 0) + 1); }
   const rim = [...n].filter(([, c]) => c === 1).every(([e]) => { const [p, q] = e.split(",").map((v) => s.V[v]); return [0, 8].some((v) => (p[0] === v && q[0] === v) || (p[2] === v && q[2] === v)); }); assert.ok(rim, "an edge inside has one face only");
 });
-test("a car park's way out: the walk level with the gutter through its whole depth, up again either side", () => {
+test("a car park's way out: the walk level with the gutter, a finger over the asphalt behind the kerb, through its whole depth, up again either side", () => {
   const s = sheet(-10, 0, 10, 3, 0.18); letDown(s, [{ x: 0, z: 0, ox: 0, oz: 1, w: 5, depth: 3.3 }], () => 0);
-  for (const [x, y] of s.V) { if (Math.abs(x) <= 2.5) assert.ok(Math.abs(y - 0.062) < 1e-6); if (Math.abs(x) >= 3.5) assert.equal(y, 0.18); }
+  for (const [x, y, z] of s.V) { if (Math.abs(x) <= 2.5) assert.ok(Math.abs(y - 0.062 - 0.02 * Math.min(1, z / 0.3)) < 1e-6); if (Math.abs(x) >= 3.5) assert.equal(y, 0.18); }
 });
 test("paving a hand below the walk comes up to it, a lawn's does not, and none in a house", () => {
   const walk = sheet(0, 0, 10, 3, 0.18), under = sheet(0, 0, 10, 12, 0.01), lawn = sheet(6, 3, 10, 12, 0.02), g = world([["walk", walk], ["walk_fill_underlay", under], ["yard", lawn]]);
   const edges = backEdges([walk], g); assert.ok(edges.length); raise(under, edges, g, { inHouse: (x, z) => x < 2 && z > 4 });
   const top = world([["walk_fill_underlay", under]]); assert.ok(Math.abs(top.top(4, 4, -1, 1)[0] - 0.18) < 0.005); assert.ok(top.top(8, 5, -1, 1)[0] < 0.02); assert.ok(top.top(1, 6, -1, 1)[0] < 0.02);
   assert.ok(Math.abs(top.top(4, 11, -1, 1)[0] - 0.01) < 0.005, "far from the walk it lies where it lay");
+  // What does not rise stays as coarse as it was, and no wall stands between two raised pieces.
+  assert.ok(under.T.length < 1600, `${under.T.length} faces`); const upright = under.T.filter((t) => { const [p, q, r] = t.map((v) => under.V[v]); return Math.abs((q[0] - p[0]) * (r[2] - p[2]) - (q[2] - p[2]) * (r[0] - p[0])) < 1e-9; });
+  for (const t of upright) { const x = t.reduce((m, v) => m + under.V[v][0], 0) / 3, z = t.reduce((m, v) => m + under.V[v][2], 0) / 3; assert.ok(!(x > 3 && x < 5 && z > 3.7 && z < 6), "a wall inside the raised paving"); }
+});
+//: A square's file with these meshes, as readTile gives it.
+const file = (meshes) => {
+  const doc = { nodes: [], meshes: [], accessors: [], materials: [], bufferViews: [{}], scenes: [{ nodes: [] }] }, data = [], put = (type, list, Kind = Float32Array) => { data.push(new Kind(list)); return doc.accessors.push({ bufferView: 0, componentType: Kind === Float32Array ? 5126 : 5125, count: list.length / { SCALAR: 1, VEC3: 3 }[type], type }) - 1; };
+  for (const [surface, s] of meshes) { const primitives = [{ attributes: { POSITION: put("VEC3", s.V.flatMap((v) => v.slice(0, 3))), NORMAL: put("VEC3", s.V.flatMap((v) => v.slice(3, 6))) }, indices: put("SCALAR", s.T.flat(), Uint32Array), material: doc.materials.push({ name: surface, pbrMetallicRoughness: {} }) - 1 }];
+    doc.scenes[0].nodes.push(doc.nodes.push({ mesh: doc.meshes.push({ primitives }) - 1, extras: { surface, material_key: surface } }) - 1); }
+  return { doc, data };
+};
+const fence = (x0, x1, h) => { const s = { V: [], T: [] }; for (let i = 0; i <= 4; i += 1) { const x = x0 + (x1 - x0) * i / 4; s.V.push([x, 0, 0, 0, 0, 1], [x, h, 0, 0, 0, 1]); if (i) s.T.push([i * 2 - 2, i * 2, i * 2 + 1], [i * 2 - 2, i * 2 + 1, i * 2 - 1]); } return s; };
+test("a square with a net and no metal gets posts and bars; the holes in a net and in a board fence are closed in their own make", () => {
+  const f = file([["terrain", sheet(-2, -4, 30, 4, 0)], ["fence:chainlink", fence(0, 4, 2)], ["fence:board", fence(20, 24, 1.8)]]), faces = (n) => f.doc.nodes.filter((q) => q.extras.surface === n && q.mesh !== undefined).reduce((m, q) => m + f.doc.accessors[f.doc.meshes[q.mesh].primitives[0].indices].count / 3, 0);
+  const { stats } = mendTile(f, { holes: [{ a: [4, 0], b: [6.5, 0], y: 0, h: 2, net: true }, { a: [24, 0], b: [26, 0], y: 0, h: 1.8, net: false }] });
+  assert.equal(stats.closed, 2); assert.ok(faces("fence:chainlink") > 8 && faces("fence:board") > 8); assert.ok(faces("fence:chainlink_post") > 0 && stats.posts >= 5);
+  assert.ok(f.doc.scenes[0].nodes.includes(f.doc.nodes.findIndex((q) => q.extras.surface === "fence:chainlink_post")), "it is in the scene");
 });
 test("the walk's squares under a lawn go, those beside it stay", () => {
   const walk = sheet(0, 0, 10, 4, 0.1, 1), lawn = sheet(4, 0, 10, 4, 0.11); const gone = outOfLawns(walk, world([["yard", lawn]])); assert.ok(gone > 20 && gone <= 24.001); assert.ok(Math.abs(area(walk) - (40 - gone)) < 1e-9);
