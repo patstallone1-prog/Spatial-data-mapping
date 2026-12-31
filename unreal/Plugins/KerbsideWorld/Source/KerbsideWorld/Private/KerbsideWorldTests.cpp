@@ -617,20 +617,42 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideTakenCar, "Kerbside.World.TakenCar",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FKerbsideTakenCar::RunTest(const FString& Parameters)
 {
-    const auto After = [](float Speed, float Throttle, float Brake, bool bHand, float Seconds)
+    // Forward is the gas pedal, back the brake (the owner, 31 December 2026). What is held for so long, and what comes of it.
+    struct FDrive
     {
-        for (float T = 0.f; T < Seconds; T += .02f) Speed = AKerbsideCar::NextSpeed(Speed, Throttle, Brake, bHand, .02f);
-        return Speed;
+        float Speed = 0.f, Wheel = 0.f, Yaw = 0.f, Gone = 0.f; FKerbsidePedals P;
+        void Hold(float W, float S, float Steer, bool bHand, float Seconds)
+        {
+            for (float T = 0.f; T < Seconds - .001f; T += .02f)
+            {
+                Wheel = AKerbsideCar::NextWheel(Wheel, Steer, Speed, .02f);
+                const float Rate = AKerbsideCar::TurnRate(Speed, Wheel, 276.f);
+                AKerbsideCar::Pedals(P, Speed, W, S, bHand, Rate * Speed, .02f);
+                Yaw += FMath::RadiansToDegrees(Rate) * .02f; Gone += Speed * .02f;
+            }
+        }
     };
-    TestEqual(TEXT("Left alone it stands"), After(0.f, 0.f, 0.f, false, 2.f), 0.f);
-    TestTrue(TEXT("Sixty miles an hour in eight to twelve seconds"), After(0.f, 1.f, 0.f, false, 8.f) < 2682.f && After(0.f, 1.f, 0.f, false, 12.f) > 2682.f);
-    TestTrue(TEXT("Never past its top"), After(0.f, 1.f, 0.f, false, 120.f) <= AKerbsideCar::TopCm);
-    TestEqual(TEXT("The brake stops it, and does not throw it into reverse"), After(1300.f, 0.f, 1.f, false, 1.6f) > 0.f, false);
-    TestTrue(TEXT("Held, it backs away"), After(0.f, 0.f, 1.f, false, 2.f) < -100.f);
-    TestEqual(TEXT("The hand brake holds it"), After(600.f, 0.f, 0.f, true, 2.f), 0.f);
-    TestEqual(TEXT("It does not turn where it stands"), AKerbsideCar::TurnRate(0.f, 1.f, 270.f), 0.f);
-    TestTrue(TEXT("Backing, it turns the other way"), AKerbsideCar::TurnRate(300.f, 1.f, 270.f) > 0.f && AKerbsideCar::TurnRate(-300.f, 1.f, 270.f) < 0.f);
-    TestTrue(TEXT("At speed no more than its tyres hold"), AKerbsideCar::TurnRate(2600.f, 1.f, 270.f) * 2600.f < 700.f);
+    constexpr float Fifty = 1389.f;
+    { FDrive C; C.Hold(0.f, 0.f, 0.f, false, 2.f); TestEqual(TEXT("Left alone it stands"), C.Speed, 0.f); }
+    { FDrive C; C.Hold(1.f, 0.f, 0.f, false, 4.f); TestTrue(TEXT("Forward held: not at fifty km/h after four seconds"), C.Speed < Fifty);
+      C.Hold(1.f, 0.f, 0.f, false, 2.f); TestTrue(TEXT("but after six"), C.Speed > Fifty);
+      C.Hold(1.f, 0.f, 0.f, false, 60.f); TestTrue(TEXT("and no further than its top, a street's"), C.Speed > 1900.f && C.Speed <= AKerbsideCar::TopCm); }
+    { FDrive C; C.Speed = Fifty; C.Hold(0.f, 0.f, 0.f, false, 5.f); TestTrue(TEXT("Let go, it rolls on, slower and slower"), C.Speed > 900.f && C.Speed < 1200.f);
+      C.Hold(0.f, 0.f, 0.f, false, 30.f); TestEqual(TEXT("to a stand"), C.Speed, 0.f); }
+    { FDrive C; C.Speed = Fifty; C.Hold(0.f, 1.f, 0.f, false, 2.f); TestEqual(TEXT("Back brakes it from fifty to a stand"), C.Speed, 0.f);
+      TestTrue(TEXT("within sixteen metres"), C.Gone < 1600.f); C.Hold(0.f, 1.f, 0.f, false, 2.f); TestTrue(TEXT("and held on after that, it backs away"), C.Speed < -100.f);
+      C.Hold(0.f, 1.f, 0.f, false, 20.f); TestTrue(TEXT("no faster than one backs"), C.Speed >= -AKerbsideCar::ReverseCm);
+      C.Hold(1.f, 0.f, 0.f, false, 3.f); TestTrue(TEXT("Forward brakes that, and goes on"), C.Speed > 200.f); }
+    { FDrive C; C.Speed = 833.f; C.Hold(1.f, 1.f, 0.f, false, 6.f); TestEqual(TEXT("Both at once: the brake has it, and it does not creep"), C.Speed, 0.f); }
+    { FDrive C; C.Speed = Fifty; C.Hold(1.f, 0.f, 0.f, true, 1.7f); TestEqual(TEXT("The hand brake holds it, whatever the pedal says"), C.Speed, 0.f); }
+    TestEqual(TEXT("It does not turn where it stands"), AKerbsideCar::TurnRate(0.f, 1.f, 276.f), 0.f);
+    TestTrue(TEXT("Backing, it turns the other way"), AKerbsideCar::TurnRate(300.f, 1.f, 276.f) > 0.f && AKerbsideCar::TurnRate(-300.f, 1.f, 276.f) < 0.f);
+    TestTrue(TEXT("At speed no more than its tyres hold"), AKerbsideCar::TurnRate(AKerbsideCar::TopCm, 1.f, 276.f) * AKerbsideCar::TopCm < 551.f);
+    // (Half the wheel was the whole of the bend already, from 30 km/h up: every tap was a swing.)
+    TestTrue(TEXT("Half the wheel is half the bend at any speed"), FMath::IsNearlyEqual(AKerbsideCar::TurnRate(Fifty, .5f, 276.f) * 2.f, AKerbsideCar::TurnRate(Fifty, 1.f, 276.f), .001f));
+    { FDrive C; C.Speed = Fifty; C.Hold(0.f, 0.f, 1.f, false, .1f); C.Hold(0.f, 0.f, 0.f, false, 1.5f); TestTrue(TEXT("A tap at fifty is a touch, not a swing"), C.Yaw > .1f && C.Yaw < 2.f); TestEqual(TEXT("and the wheel comes back to the middle"), C.Wheel, 0.f); }
+    { FDrive C; C.Speed = 280.f; C.Hold(0.f, 0.f, 1.f, false, .4f); TestTrue(TEXT("At a crawl the wheel is quick"), C.Wheel > .9f); }
+    { FDrive C; C.Hold(1.f, 0.f, 0.f, false, 1.f); C.Hold(1.f, 0.f, 1.f, false, 4.f); TestTrue(TEXT("Round a corner on the gas it keeps to a speed the bend can take"), C.Yaw > 90.f && C.Speed < 600.f); }
     // In the street (the owner, 31 December 2026): up and down the steepest hill at full speed, over a kerb, and with wheels over nothing.
     for (const float Slope : { .31f, -.31f })
         for (const float Dt : { .016f, .05f })
