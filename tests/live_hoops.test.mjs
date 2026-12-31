@@ -137,3 +137,9 @@ test("for pictures each court can have its own number of players: 2 on 2 on the 
   const h = host([3, 5], [COURT, { ...COURT, id: "court:next", x: 90 }]); for (let i = 0; i < 40; i += 1) h.frame(readAsk(ask({ x: 65, z: -25 })));
   assert.deepEqual([0, 1].map((i) => h.sites.get(i).g.players.length), [3, 5]);
 });
+test("a scene with the ball just taken: the line says to carry it out, Q does nothing, and behind the line it is a shot again", () => {
+  const h = host(3); h.clock.taken = true; let S = 0; const go = (n, o = {}) => { for (let i = 0; i < n; i += 1) { const A = readAsk(ask({ x: COURT.x, z: COURT.z, want: h.on ? -1 : 0, view: h.look || 0, ...o })); A.scene = S; h.frame(A); } };
+  go(90); const g = h.on.g; assert.equal(g.players.length, 4); assert.equal(g.full, false); S = 2; go(12);
+  assert.equal(g.ball.by, g.me); assert.equal(g.tip(), 6); assert.ok(!g.behind(g.me));
+  go(30, { shoot: true }); go(3); assert.equal(g.ball.by, g.me, "nothing was shot"); assert.equal(g.tip(), 6);
+});
