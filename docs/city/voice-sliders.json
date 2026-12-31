@@ -57,6 +57,7 @@
   ["serv.driver.", "friendly"],
   ["serv.favour.help", "friendly"],
   ["serv.favour.", "annoyed"],
+  ["court.bailiff.", "police"],
   ["you.rob", "angry"],
   ["you.till", "angry"],
   ["you.", "calm"],

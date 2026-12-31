@@ -3,8 +3,9 @@
 // order it is worth recording. The game's own rules decide who may (npc-script.mjs), so nobody is given a line that
 // nobody with that voice would ever be handed.
 //
-//   node tools/npc-voices/cast.mjs [jobs.json] [--short]   prints the counts; writes [{pass, rank, group, voice, id, text, moment}]
+//   node tools/npc-voices/cast.mjs [jobs.json] [--short|--court]   prints the counts; writes [{pass, rank, group, voice, id, text, moment}]
 //                                                          --short: only what is said in passing (docs/197)
+//                                                          --court: only what is said at a hearing (docs/201)
 //
 // Pass 1 gives each line two voices (one where only one can say it) and each voice something for every occasion; passes
 // 2 and 3 give each voice more to choose from. In a pass, what is heard most comes first.
@@ -12,12 +13,15 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { TEMPERS, setScript, setVoices, temperOf, voiceFor } from "../../docs/city/npc-script.mjs";
 import { momentOf } from "../../docs/city/voice-sliders.mjs";
+import { COURT_ROLES, COURT_VOICES } from "../../docs/city/court-words.mjs";
 import { hash32 } from "../../docs/city/people.mjs";
 
 const read = (f) => JSON.parse(fs.readFileSync(new URL(`../../docs/city/${f}`, import.meta.url), "utf8"));
 //: What nothing in either game asks for yet (docs/179): not recorded.
 const UNASKED = { clerk: ["closing", "notmine"], react: ["film", "known_owes", "honk_long"], phone: ["parked_car", "on_bus", "pushing_child"], police: ["clean", "warning"], ambulance: ["ride"], doctor: ["exam"] };
 const OFFICE = ["reception", "judge", "bailiff", "clerk", "banker", "lawyer", "boss", "landlord"];
+//: What a judge or a bailiff says that no hearing asks for (court-words.mjs beatsOf).
+const NOT_IN_COURT = { judge: ["open", "verdict", "outburst"], bailiff: ["order"] };
 //: The ages a written character can be of (npc-script.mjs typeFor).
 const AGES = { retiree: ["old", "adult"], oldtimer: ["old"], teen: ["young"], student: ["young"], parent: ["adult"] };
 //: How much each voice should have to say on every occasion, by pass.
@@ -67,7 +71,7 @@ export function cast(script = read("npc-script.json"), table = read("voice-slide
   for (const [set, lines] of Object.entries(script.first || {})) share(lines, POOL[set] || street, `first.${set}`, (pass, k, l) => put(pass, "answer", `choice.${set}`, k, l));
   // ---- robbing, the police, the ambulance
   for (const [role, moments] of Object.entries(script.service)) {
-    if (OFFICE.includes(role)) continue;
+    if (OFFICE.includes(role) || COURT_ROLES.includes(role)) continue;
     for (const [m, lines] of Object.entries(moments)) {
       if (UNASKED[role]?.includes(m)) continue;
       const group = `serv.${role}.${m}`;
@@ -77,6 +81,14 @@ export function cast(script = read("npc-script.json"), table = read("voice-slide
     }
   }
   for (const f of script.faces) for (const l of Object.values(script.amounts[faces[f].buys])) put(1, "face", `face.${f}.sum`, f, { ...l, t: l.say });
+  // ---- at a hearing: the court's own people, each always in the same voice (two of each: a woman and a man); those it was done to
+  // in whichever voice is theirs in the street, all of it in all of them (docs/201-court.md)
+  const COURT = { ...COURT_VOICES, saw: { ...COURT_VOICES.witness, of: COURT_VOICES.officer.f, om: COURT_VOICES.officer.m } };
+  for (const role of COURT_ROLES) for (const [m, lines] of Object.entries(script.service[role] || {})) {
+    if (NOT_IN_COURT[role]?.includes(m)) continue;
+    const pool = role === "harmed" ? [...street, ...script.faces, ...police, ...medical] : [...new Set(Object.values(COURT[role]))];
+    for (const l of lines) for (const k of pool) if (!made?.has(`${k}|${l.id}`)) put(1, "police", `court.${role}.${m}`, k, l);
+  }
   // ---- counters
   for (const [kind, moments] of Object.entries(script.clerk)) for (const [m, lines] of Object.entries(moments)) if (!UNASKED.clerk.includes(m)) share(lines, grown, `clerk.${kind}.${m}`, (pass, k, l) => put(pass, "counter", `clerk.${kind}.${m}`, k, l));
   // ---- talk in the street: a whole subject in a voice, and the few everybody needs in all of them
@@ -121,7 +133,7 @@ export function cast(script = read("npc-script.json"), table = read("voice-slide
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const parts = read("npc-voices.json"), made = new Set((parts.parts ? parts.parts.flatMap((f) => read(f).packs) : parts.packs).flatMap((p) => p.ids.map((id) => `${p.voice}|${id}`)));
-  const only = process.argv.includes("--short"), file = process.argv.slice(2).find((a) => !a.startsWith("--")), jobs = cast(undefined, undefined, undefined, made).filter((j) => !only || j.group.startsWith("short.")), words = (l) => l.reduce((n, j) => n + j.text.split(/\s+/).length, 0);
+  const only = process.argv.includes("--short") ? /^short\./ : process.argv.includes("--court") ? /^(court\.|you\.court_)/ : null, file = process.argv.slice(2).find((a) => !a.startsWith("--")), jobs = cast(undefined, undefined, undefined, made).filter((j) => !only || (only.test(j.group) && !(j.group.startsWith("you.") && made.has(`${j.voice}|${j.id}`)))), words = (l) => l.reduce((n, j) => n + j.text.split(/\s+/).length, 0);
   for (const pass of [1, 2, 3]) { const l = jobs.filter((j) => j.pass === pass); console.log(`pass ${pass}: ${l.length} clips, ${words(l)} words, by rank ${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((r) => l.filter((j) => j.rank === r).length).join(" ")}`); }
   console.log(`${new Set(jobs.map((j) => j.id)).size} lines, ${new Set(jobs.map((j) => `${j.voice}|${j.moment}`)).size} voices in a moment`);
   console.log(Object.entries(Object.groupBy(jobs, (j) => j.moment)).map(([k, l]) => `${k} ${l.length}`).join(", "));

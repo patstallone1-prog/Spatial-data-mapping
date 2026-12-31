@@ -5,7 +5,8 @@
     qwen_kaggle.py ways <folder> <name> <refs name> <hours> <mood,mood>      these moods from their clip and told in words: the better kept
     qwen_kaggle.py record <folder> <name> <refs name> [hours] [passes]   what is not in <folder>/have.json yet, most heard first; two may
                                                               wait at once. <refs name>,<older refs name>: robbed and clipped from the older
-    qwen_kaggle.py prepare <folder> <name> <refs name> [hours] [passes]    only what is said in passing (docs/197), written out and not sent
+    qwen_kaggle.py prepare <folder> <name> <refs name> [hours] [passes] [short|court]    only what is said in passing
+                                                              (docs/197) or at a hearing (docs/201), written out and not sent
     qwen_kaggle.py send <folder> <name>                       what was prepared, sent: this is what takes the card's hours
     qwen_kaggle.py status <folder>
     qwen_kaggle.py fetch <folder> [name]                      packs and logs brought here, have.json made longer
@@ -80,8 +81,8 @@ def coarse(group):
     return ".".join(parts[:1] if parts[0] in ("you", "leave") else parts[:2])
 
 
-def jobs(folder, passes=3, short=False):
-    subprocess.run(["node", str(HERE / "cast.mjs"), str(folder / "jobs.json"), *(["--short"] if short else [])], check=True, stdout=subprocess.DEVNULL)
+def jobs(folder, passes=3, only=None):
+    subprocess.run(["node", str(HERE / "cast.mjs"), str(folder / "jobs.json"), *([f"--{only}"] if only else [])], check=True, stdout=subprocess.DEVNULL)
     have = set(json.loads((folder / "have.json").read_text())) if (folder / "have.json").exists() else set()
     for p in folder.glob("*/again.json"):          # (check_part.py: heard here and not good enough; the later take counts)
         good = {f"{q['voice']}|{i}" for f in folder.glob("*/packs/packs.json") if (f.parents[1] / "taken").exists() and f.parents[1].name != p.parent.name and (f.parents[1] / "taken").stat().st_mtime > (p.parent / "taken").stat().st_mtime for q in json.loads(f.read_text()) for i in q["ids"]}
@@ -232,7 +233,7 @@ if __name__ == "__main__":
         print(len(left), "clips given;", len(away), "with parts still away")
     elif do == "prepare":
         hours, passes = float(rest[2]) if len(rest) > 2 else 1.0, int(rest[3]) if len(rest) > 3 else 2
-        left = jobs(where, passes, short=True)[1][:int(hours * 8000)]
+        left = jobs(where, passes, only=rest[4] if len(rest) > 4 else "short")[1][:int(hours * 8000)]
         push(where, rest[0], "record", {"AT/jobs.json": json.dumps(left, ensure_ascii=False)}, int(hours * 3600), rest[1].split(","), send_=False)
         (where / rest[0] / "given.json").write_text(json.dumps([f"{j['voice']}|{j['id']}" for j in left]))
         print(len(left), "clips prepared; nothing was sent")
