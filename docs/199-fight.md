@@ -6,8 +6,8 @@ that touched nothing, while the keys pushed your body along.
 
 ## The library
 
-`tools/moves` cuts 122 moves from motion captures (ACCAD, CMU, BallPlay-M, Kimodo and the page's own takes);
-`tools/moves/INDEX.md` lists them. 108 are packed in one file, `moves.bin` (1.5 MB), with 190 pairs: which answer fits
+`tools/moves` cuts 140 moves from motion captures (ACCAD, CMU, BallPlay-M, Kimodo and the page's own takes);
+`tools/moves/INDEX.md` lists them. 123 are packed in one file, `moves.bin` (1.7 MB), with 207 pairs: which answer fits
 which blow, how far apart the two stand, and when it lands.
 
 - Build: `.venv/bin/python tools/moves/build.py <library> <library>/src/page-takes.json`
@@ -31,6 +31,13 @@ of clips for each person. The MetaHuman has other bones and keeps the old punch.
 
 Nobody in reach: a blow at the air, and the helper only looks for glass and cars.
 
+For pictures: `Kerbside.Blow <you|they|down> [hit|hard|fall|behind|block|dodge] [move]` (not in a shipped build).
+
+## Climbs
+
+`FenceClimb`, `FenceUp`, `WallPullUp`, `FenceVault`, `JumpCatch` and `Land` have their own travel taken out
+(`root: carried`): the lower foot stays at the body's feet, and the climb (docs/200-play.md) carries the body.
+
 ## Keys
 
 In a move the walking keys do nothing. The body goes where the captured one went, so feet stay planted. A key held
@@ -47,4 +54,5 @@ you for 3.5 s, after 45 s, or when the police have you. Children are never struc
 ## Taken down
 
 `play.fight.takedown` names the officer. Two shots: the officer pulls you round by the elbow, then stands behind you
-and cuffs you. E, Space, Enter or a click skips. The police's own clock waits for it, nine seconds at most.
+and cuffs you, your hands put behind your back. Nobody kneels: no take of an officer over somebody on the ground was
+good enough. E, Space, Enter or a click skips. The police's own clock waits for it, nine seconds at most.
