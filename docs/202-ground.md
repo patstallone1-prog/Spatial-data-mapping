@@ -63,6 +63,16 @@ went on without. They now wait until the streets are laid or the page has failed
 from afar. For the next version: cut the car park's asphalt away where the road covers it, so that one layer lies in one place. Not by changing how far the import
 lifts either of them.
 
+**Open: a court on a hill beside a street.** The page lowers a front garden to the street and lays a hard court level, but moves no ground by
+more than 8 m (3 m round a court) and leaves the rest as surveyed. By the courts at Hyde and Lombard the lowered garden (92 m) met the court's
+edge (99 m) in one step: a grass pyramid, cut off by the edge of the finished square. In 0:-2 it is let down by hand (patch `gm1231t`). In the
+page the bank should run on up to the court. Counted over the finished squares: 15 places stand more than 3 m over the open ground within 10 m
+where the survey has none; this one has 7 m, the others are one to eleven cells of 2 m between or behind houses.
+
+**Open: hills missing in the far city.** The page fills a far park from the heights of its rim alone, so a hill inside it is a flat sheet. Beside
+the finished squares that lacks more than 4 m of height on 1.3 ha, most of it in -7:2, -1:-2, -4:3 and -6:3. For -1:-2 the hill is laid
+(one far piece); the others wait.
+
 **Open: walks built out at corners.** In 26 places of the built squares (185 of 270 pieces of built-out walk) the walk at a corner should reach
 further into the street than it is drawn, longest at page x, z -1851,-770; -702,-1011; -1541,-594; -536,-1015; -1517,-589; -203,-844. Module 19's corner outlines
 clear walk that lies past the street's own kerb. Trees follow the kerb as drawn, so none stands in the road there, but the walk is still narrow.
