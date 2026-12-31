@@ -31,6 +31,8 @@ from array import array
 from pathlib import Path
 
 
+#: The rooms' surfaces a walker is held up or stopped by.
+HOLDS_YOU = {"room_structure", "stair_guard"}
 #: What a house is made of. Over a line inside the city it stays whole; the ground is cut there, since the next square has its own.
 HOUSE = re.compile(r"^(awning|building|detail|door|hero|house|inferred_storefront|parapet|plain_room|roof|storefront|window|structure:(antenna|mast))")
 
@@ -186,7 +188,8 @@ def is_old(label: str, tile: dict) -> bool:
     if label.startswith(f"Kerbside edge wear {tile['ix']},{tile['iz']} - "):
         return bool(tile.get("edges"))
     if label.startswith(f"Kerbside rooms {tile['ix']},{tile['iz']} — ") or label == f"Kerbside {tile['ix']},{tile['iz']} — doors":
-        return bool(tile.get("patch_indoors"))
+        # (What was added to the rooms goes with them when they come in anew; a second go at an addition takes up only the first.)
+        return bool(tile.get("patch_indoors")) or bool(tile.get("rooms_only") and re.match(tile["patch_surfaces"], label.split(" — ", 1)[-1]))
     if tile.get("patch_whole") and re.match(rf"^Kerbside (lamps|street lines|trees) {tile['ix']},{tile['iz']}(?![\d.])", label):
         return True
     head = f"Kerbside {tile['ix']},{tile['iz']} — "
