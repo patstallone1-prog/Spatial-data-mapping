@@ -144,8 +144,12 @@ function regularHomeWindows(length, bottom, top, seed, storeys = null) {
 //: as a mistake (the owner, 2026-11-24): none is drawn nearer than this, whatever it came from.
 const WINDOW_CLEAR_OF = { garage: { side: 0.55, above: 0.6 }, door: { side: 0.3, above: 0.35 } };
 //: Whether window ``o`` (u, v, w, h on a wall) is too near any of the wall's reserved openings.
+//: (One that a photograph shows straight over a door is there: it is only kept off the door's own
+//: lintel, which is in the reserved height. 1547 Francisco's lower left window stood 27 cm "too near"
+//: its door and was left out, between two that were drawn -- the owner, 2026-12-31.)
 function windowTooNear(o, reserved) {
-  return reserved.some((c) => { const k = WINDOW_CLEAR_OF[c.kind] || WINDOW_CLEAR_OF.door;
+  return reserved.some((c) => { let k = WINDOW_CLEAR_OF[c.kind] || WINDOW_CLEAR_OF.door;
+    if (c.kind === "door" && ["image_on_prior_geometry", "inferred_from_alignment"].includes(o.grade)) k = { ...k, above: 0.02 };
     return o.u < c.u + c.w + k.side && o.u + o.w > c.u - k.side && o.v < c.v + c.h + k.above && o.v + o.h > c.v - k.above; });
 }
 //: An inferred house's windows, composed round its door and its garage (``reserved``: what the
@@ -501,6 +505,19 @@ function completedFrontOpenings(fit) {
       added.push(made);
     }
   });
+  // A window with one straight over it and one straight under it, and none between: a stair's small window is on one storey only,
+  // so this needs no twin (the owner, 2026-12-31). It is as high in the wall as that storey's own windows.
+  for (let i = 1; i + 1 < rows.length; i += 1) for (const m of rows[i + 1]) {
+    const row = rows[i], under = rows[i - 1].find((o) => over(o, m));
+    if (!under || !like(m.w, under.w) || [...row, ...added].some((o) => over(o, m) && Math.abs(o.v - row[0].v) < 0.5 * row[0].h)) continue;
+    const mate = row.reduce((p, q) => (Math.abs(q.h - m.h) < Math.abs(p.h - m.h) ? q : p));
+    if (!like(mate.h, m.h)) continue;
+    const made = { ...m, id: `${m.id ?? "window"}:between:${i}`, u: (m.u + under.u) / 2, w: (m.w + under.w) / 2, v: mate.v, h: mate.h, grade: "inferred_from_alignment", inferredMissed: true };
+    if (Number.isFinite(fit.width_m) && (made.u < 0 || made.u + made.w > fit.width_m)) continue;
+    if ([...all.filter(good), ...added].some((c) => made.u < c.u + c.w + 0.05 && made.u + made.w > c.u - 0.05
+      && made.v < c.v + c.h + K.clear_m && made.v + made.h > c.v - K.clear_m)) continue;
+    added.push(made);
+  }
   return added.length ? [...all, ...added] : all;
 }
 //: The faces of a house's front (the flat wall and each side of a bay), along the photograph's own
@@ -1180,7 +1197,7 @@ function buildHomeShell(entry) {
     for (const d of doors) cutDoors.add(d);
     // No window behind a door: one its door could not be moved off (doorClearOfWindows) gives way
     // here, whatever layout it came from -- no patch of wall is hung over it.
-    if (cuts.length) windows = windows.filter((o) => !windowTooNear(o, cuts.map((c) => ({ ...c, v: Math.min(c.v, bottom), h: c.v + c.h - Math.min(c.v, bottom) }))));
+    if (cuts.length) windows = windows.filter((o) => !windowTooNear(o, cuts.map((c) => ({ ...c, v: Math.min(c.v, bottom), h: c.v + c.h + 0.2 - Math.min(c.v, bottom) }))));   // (0.2: the door's lintel)
     const bays=frontageOutcropsOnEdge(entry,a,[a[0]+ux*length,a[1]+uz*length],length,bottom);
     const projected=homeOutcropSurfaces(a,ux,uz,nx,nz,bays,windows);
     const uvMap = (u, v) => [(spec.clockwise ? length - u : u) / BAY_M, (v - bottom) / storeyM];
