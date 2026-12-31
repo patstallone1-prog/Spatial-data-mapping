@@ -15,6 +15,7 @@ In the editor, headless. The map is not opened, and no actor changes:
 
 from __future__ import annotations
 
+import array
 import json
 import os
 import re
@@ -43,15 +44,29 @@ def base(name: str) -> str:
 
 
 def pieces(glb: Path) -> list[dict]:
-    """Each piece of an export: its model's name, its box in metres, its faces and its material's number."""
+    """Each piece of an export: its model's name, the box of its faces in metres, their number and its material's number.
+    (The file's own note of a box is that of all its points, and some are no face's: 70 pieces of 1,672 were up to 230 m too large.)"""
     data = glb.read_bytes()
-    j = json.loads(data[20:20 + struct.unpack("<I", data[12:16])[0]])
-    out = []
+    size = struct.unpack("<I", data[12:16])[0]
+    j, start, out = json.loads(data[20:20 + size]), 28 + size, []
+
+    def numbers(at: int, kind: str, wide: int, what: str) -> array.array:
+        a = j["accessors"][at]
+        view = j["bufferViews"][a["bufferView"]]
+        if a["componentType"] != {"f": 5126, "I": 5125, "H": 5123}[kind] or view.get("byteStride", wide) != wide:
+            raise RuntimeError(f"{glb.name}: {what} kept in another way than was read here")
+        begin = start + view.get("byteOffset", 0) + a.get("byteOffset", 0)
+        return array.array(kind, data[begin:begin + a["count"] * wide])
+
     for node in j["nodes"]:
         for q in j["meshes"][node["mesh"]]["primitives"] if "mesh" in node else ():
-            at = j["accessors"][q["attributes"]["POSITION"]]
-            out.append({"name": re.sub(r"[^A-Za-z0-9_\-]", "_", node.get("name", "")), "box": (at["min"], at["max"]), "material": q["material"],
-                        "faces": j["accessors"][q["indices"]]["count"] // 3})
+            at = numbers(q["attributes"]["POSITION"], "f", 12, "points")
+            short = j["accessors"][q["indices"]]["componentType"] == 5123
+            faces = numbers(q["indices"], "H" if short else "I", 2 if short else 4, "faces")
+            used = set(faces)
+            axes = [[at[3 * i + k] for i in used] for k in range(3)]
+            out.append({"name": re.sub(r"[^A-Za-z0-9_\-]", "_", node.get("name", "")), "box": ([min(a) for a in axes], [max(a) for a in axes]),
+                        "material": q["material"], "faces": len(faces) // 3})
     return out
 
 
@@ -100,10 +115,12 @@ def main() -> dict:
             return None
         return dresser.look(material, surface, skin=skins.split(slot)[1], indoors=rooms, lit=surfaces.lit_face(surface))[0]
 
-    work, told = [], {"bare": 0, "right": 0, "wrong": [], "unknown": []}
+    work, told = [], {"bare": 0, "right": 0, "wrong": [], "unsaid": 0, "unknown": []}
     for folder, names in bare.items():
         tile, rooms = FOLDER.match(folder).groups()
-        all_ = pieces(manifest_at.parent / ("rooms" if rooms else "tiles") / f"tile_{tile}.glb")
+        source = manifest_at.parent / ("rooms" if rooms else "tiles") / f"tile_{tile}.glb"
+        all_ = pieces(source)
+        surfaces.learn(source)   # (which surfaces are cut out by their pictures: else they pass for glass, which keeps its own)
         available = inside if rooms else next(t for t in manifest["tiles"] if f"{t['ix']}_{t['iz']}" == tile)["surfaces"]
         assets = [lib.load_asset(p) for p in lib.list_assets(f"{root}/{folder}", recursive=True)]
         models = [a for a in assets if isinstance(a, unreal.StaticMesh)]
@@ -128,8 +145,10 @@ def main() -> dict:
                 got = look(str(slots[0].material_slot_name), own[piece["material"]], available, bool(rooms))
                 if got == worn:
                     told["right"] += 1
+                elif got is None:    # (nothing is put on a piece this way says nothing of)
+                    told["unsaid"] += 1
                 else:
-                    told["wrong"].append(f"{folder}/{name}: {got.get_name() if got else None} for {worn.get_name()}")
+                    told["wrong"].append(f"{folder}/{name}: {got.get_name()} for {worn.get_name()}")
         unreal.log_warning(f"KERBSIDE BARE {folder}: way {way}, {len(models)} models")
     unreal.log_warning("KERBSIDE BARE " + json.dumps({**told, "wrong": [len(told["wrong"]), told["wrong"][:30]], "unknown": [len(told["unknown"]), told["unknown"][:30]]}))
     if len(told["wrong"]) > told["right"] // 100:
