@@ -16,8 +16,8 @@ import { loadCity } from "../server/city/http.mjs";
 const HERE = mkdtempSync(join(tmpdir(), "kerbside-built-")), CACHE = join(HERE, "district.json");
 let ms = Date.UTC(2026, 11, 17, 21);
 const start = (area, state = null) => new LiveSidecar({ cachePath: CACHE, state, economy: Boolean(state), area, now: () => ms, log: () => {} }).load();
-//: One place in each part that was empty: Fillmore and Union, Pacific Heights, Lafayette Park, Ghirardelli, Russian Hill's foot.
-const PARTS = { "Fillmore and Union": [-1040, 60], "Pacific Heights": [-880, 420], "by Lafayette Park": [-640, 600], Ghirardelli: [-330, -880], "Van Ness and Bay": [-640, -760] };
+//: One street in each part that was empty: Gough at Union and up the hill, Broadway, upper Fillmore, Lafayette Park, Ghirardelli, North Point.
+const PARTS = { "Gough and Union": [-679, -93], "Pacific and Gough": [-669, 377], Broadway: [-1155, 346], "upper Fillmore": [-1302, 650], "by Lafayette Park": [-601, 566], Ghirardelli: [-365, -907], "North Point": [-132, -886] };
 
 test("every built square has its people's places, and the Marina keeps all of its own", () => {
   const { R, canon } = loadCity(), marina = loadDistrict({ R, canon, cachePath: CACHE, area: "marina" }), built = loadDistrict({ R, canon, cachePath: CACHE, area: "built" });
@@ -42,31 +42,35 @@ test("the record of places takes in the rest, and the Marina's homes on the mark
 test("a save from the Marina's days opens in the larger city: the same home, money and name", async () => {
   const state = join(HERE, "state"), was = start("marina", state); was.city.setPlayer({ x: -1470, z: -280, y: null, yaw: 0, speed: 0, driving: false });
   for (let i = 0; i < 5; i += 1) { ms += 100; was.step(); } await was.refreshWallet();
-  assert.ok(was.wallet.joined && was.wallet.home, JSON.stringify(was.wallet)); const then = was.wallet, home = was.homeSpot(); await was.economy.save?.(); await was.close?.();
+  assert.ok(was.wallet.joined && was.wallet.home, JSON.stringify(was.wallet)); const then = was.wallet, home = was.homeSpot(); await was.economy.save?.(); was.hoops?.stop();
   const now = start("built", state); for (let i = 0; i < 5; i += 1) { ms += 100; now.step(); } await now.refreshWallet();
   assert.equal(now.wallet.home, then.home); assert.equal(now.wallet.balance, then.balance); assert.equal(now.wallet.name, then.name); assert.deepEqual(now.homeSpot(), home);
   assert.ok(now.homesListed().every((l) => inSquares(l.x, l.z)), "no home for sale behind the city's wall");
-  await now.close?.();
+  now.hoops?.stop();
 });
 
 test("in each new part people walk and cars drive, on the ground as it is drawn", () => {
   const side = start("built"), C = side.city, ground = readGround(GROUND_DIR, C.F);
   for (let i = 0; i < 4320 && Math.abs((C.fleetAt(ms).gameMinute / 60) % 24 - 13) > 0.1; i += 1) ms += 1000;   // (One o'clock by the game's clock: at night a street has two people in it.)
-  for (const [name, [x, z]] of Object.entries(PARTS)) {
+  let all = 0, walls = 0;
+  try { for (const [name, [x, z]] of Object.entries(PARTS)) {
+    const who = new Set();
     let people = 0, cars = 0, inWall = 0, offRoad = 0, parked = 0, onWalk = 0, known = 0, most = 0;
     for (let i = 0; i < 300; i += 1) {
       ms += 100; C.setPlayer({ x, z, y: null, yaw: 0, speed: 0, driving: false }); const s = side.step(); if (i < 150 || i % 10) continue;
       most = Math.max(most, s.people.length);
-      for (const p of s.people) { if (p.indoors || p.inside) continue; people += 1; if (C.city.footprintAt(p.x, p.z)) inWall += 1; }
+      for (const p of s.people) { if (p.indoors || p.inside) continue; people += 1; if (C.city.footprintAt(p.x, p.z)) { inWall += 1; who.add(p.id); } }
       for (const v of s.vehicles) {
         if (Math.hypot(v.x - x, v.z - z) > 200) continue; const on = ground.onRoad(v.x, v.z), moving = Math.abs(v.speed || 0) > 0.5; if (moving) cars += 1; else parked += 1;
         if (on === null) continue; known += 1; if (!on && moving && !v.inStall) offRoad += 1; if (!on && !moving && !v.inStall && !v.lot) onWalk += 1;
       }
     }
     console.log(`  ${name}: ${most} people at once, ${inWall}/${people} in a wall, ${cars} sightings of a moving car (${offRoad} off the road), ${parked} parked (${onWalk} off the road), ground known for ${known}`);
-    assert.ok(most >= 3, `${name}: people`); assert.ok(cars > 5 && parked > 20, `${name}: cars`); assert.ok(inWall <= people * 0.02, `${name}: ${inWall} of ${people} in a wall`);
+    assert.ok(most >= 3, `${name}: people`); assert.ok(cars > 5 && parked > 20, `${name}: cars`); assert.ok(who.size <= 2, `${name}: ${who.size} people in a wall`); all += people; walls += inWall;
     if (known) assert.ok(offRoad <= known * 0.03, `${name}: ${offRoad} driving off the road`);
-  }
+  } } finally { side.hoops?.stop(); }
+  // (A slow walker cuts a house's corner now and then, in the Marina as here: 27 in 6,837 sightings on 30 December.)
+  assert.ok(walls <= all * 0.01, `${walls} of ${all} in a wall`);
 });
 
 test("a game day that is over is let go of, whoever's it was, and today is kept", () => {
