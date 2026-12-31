@@ -44,7 +44,7 @@ export function courtPeople(play) {
 //: how you leave (no leaf of ours: they ask), the cell is barred, the hall is an arch. The bar's gate is one of them.
 export const courtDoors = () => [...COURT_PLAN.doors.filter((d) => !d.open && !d.bars), COURT_PLAN.gate].map((d, i) => {
   const wide = Math.max(d.x1 - d.x0, d.z1 - d.z0), across = d.z1 - d.z0 > d.x1 - d.x0, x = (d.x0 + d.x1) / 2, z = (d.z0 + d.z1) / 2;
-  return { id: `court:${i}`, x, z, across, wide, leaves: wide > 1.7 ? 2 : 1, high: d.high || 2.4, gate: Boolean(d.gate) };
+  return { id: `court:${i}`, x, z, across, wide, leaves: wide > 1.7 ? 2 : 1, high: d.high || 2.446, gate: Boolean(d.gate) };
 });
 //: A lamp under the ceiling every few metres of each room.
 export function courtLamps() {

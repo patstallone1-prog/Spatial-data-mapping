@@ -36,6 +36,9 @@ import { Walkers } from "./walkers.mjs";
 //: Cars nearer the player than this are driven by the rules (view.mjs SIM_M).
 //: How far behind the feet's point the hips are in the captured "Sit" (m): 0.24 in her, 0.29 in him.
 const SIT_BACK_M = 0.26;
+//: Where somebody sitting (or stood before their chair) has their feet: ahead of the seat's middle by that. A heading faces
+//: (-sin, -cos): it was added, and everyone sat half a metre back, through the backs of their chairs (30 December 2026).
+export const feetOf = (q, sits) => { const by = sits ? SIT_BACK_M : 0; return { x: q.x - Math.sin(q.yaw || 0) * by, z: q.z - Math.cos(q.yaw || 0) * by }; };
 export const SIM_M = 240;
 //: The traffic lights sent (m from the player), and in how many bearings each junction's are given.
 const LIGHTS_M = 260;
@@ -610,8 +613,8 @@ export class LiveCity {
       const p = e.p, bag = pos.extra || pos.down ? null : bagCarried(this.R, this.city, p, tt), moving = Boolean(pos.moving), act = this.play ? actOf(pos, moving) : null, mouth = this.play?.bar.mouthOf(pos.id);
       // (A guest at a table: the captured move has the hips behind the feet's point, so forward by that, as AKerbsideWalker::SitAt does.)
       // (In court too, up as well as down: they stand before their chair, not in it.)
-      const fwd = (act === "Sit" && pos.activity === "at a table") || pos.chair ? SIT_BACK_M : 0;
-      return { id: pos.extra ? pos.id : p.id, x: round(pos.x + Math.sin(pos.yaw || 0) * fwd), y: Number.isFinite(pos.at_y) ? round(pos.at_y) : null, ...(act ? { act } : {}), ...(bag !== null ? { bag: round(bag) } : {}), ...(pos.lift ? { lift: round(pos.lift) } : {}), ...(Number.isFinite(mouth) && mouth > 0.02 ? { mouth: round(mouth) } : {}), z: round(pos.z + Math.cos(pos.yaw || 0) * fwd), yaw: round(wrapYaw(pos.yaw || 0), 1000),
+      const feet = feetOf(pos, (act === "Sit" && pos.activity === "at a table") || pos.chair);
+      return { id: pos.extra ? pos.id : p.id, x: round(feet.x), y: Number.isFinite(pos.at_y) ? round(pos.at_y) : null, ...(act ? { act } : {}), ...(bag !== null ? { bag: round(bag) } : {}), ...(pos.lift ? { lift: round(pos.lift) } : {}), ...(Number.isFinite(mouth) && mouth > 0.02 ? { mouth: round(mouth) } : {}), z: round(feet.z), yaw: round(wrapYaw(pos.yaw || 0), 1000),
         speed: moving ? round(pos.speed ?? pos.walk?.pace ?? p.pace ?? 1.3) : 0, moving, kind: pos.down ? "down" : pos.gesture?.kind === "sit" ? "sit" : moving ? "walk" : "stand",
         turn: round(pos.turning || 0, 100), activity: pos.activity || null, look: { seed: hash32(p.id, "look") % 1000, sex: p.sex || null, age: p.age ?? null, height: round(p.height ?? 1.72), clothes: p.uniform || null },
         role: p.visitor ? (p.kind || "visitor") : p.role || null };

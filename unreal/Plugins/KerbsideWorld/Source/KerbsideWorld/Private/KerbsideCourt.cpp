@@ -59,7 +59,7 @@ TArray<FKerbsideDoorLeaf> AKerbsideCourthouse::LeavesFor(const FVector& Middle, 
         L.Hinge = Middle + Along * (I == 0 ? -.5 : .5) * WideCm;
         L.Yaw = (bAcross ? 90.f : 0.f) + (I == 0 ? 0.f : 180.f);
         L.Swing = (bAcross ? -1.f : 1.f) * (I == 0 ? 1.f : -1.f);
-        L.WidthCm = Leaves > 1 ? WideCm * .5f - .5f : WideCm;
+        L.WidthCm = Leaves > 1 ? WideCm * .5f - .1f : WideCm;
     }
     return Out;
 }
