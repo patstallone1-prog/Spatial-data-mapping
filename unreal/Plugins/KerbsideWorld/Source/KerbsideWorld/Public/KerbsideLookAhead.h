@@ -100,5 +100,11 @@ private:
     void WatchArrival(bool bJumped, float Dt);
     /** So many seconds more until the light's map of shapes is made anew for the last time after an arrival; under nought: not asked for. */
     float MapIn = -1.f;
+    /** A square asked for again while the engine is still clearing it away is held by that very request as it is: a world
+     *  without its level. It counts as read, has nothing in it and is asked for again in every frame, for ever: black picture,
+     *  and whoever is carried there waits for ground without end (31 December 2026). Looked for ten times a second; such
+     *  remains get another name, and the square is read anew. */
+    void SetRemainsAside(float Dt);
+    float SinceRemains = 0.f;
     bool bHasPlayer = false, bSpare = true;
 };
