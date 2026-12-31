@@ -736,8 +736,11 @@ void AKerbsideLiveCity::GroundUnder(FAgent& Agent, const FVector& At, float Yaw,
     const FVector2D Here(At.X, At.Y);
     const float Retrace = Car ? RetraceCarCm : bNear ? RetraceNearCm : RetraceFarCm;
     const bool bIndoors = !Car && bNear;   // (may be: somebody near enough for the rooms round them to be in)
-    if (Agent.bGround && FVector2D::DistSquared(Here, Agent.Traced) < Retrace * Retrace && !(bIndoors && Now >= Agent.FloorAgain) && Now < Agent.GroundAgain) return;
+    // (A car that turns on a hill lies another way at once: with the slope of its old way a corner of it was 23 cm in the street.)
+    const bool bTurned = Car && FMath::Abs(FMath::FindDeltaAngleDegrees(Agent.TracedYaw, Yaw)) > 4.f;
+    if (Agent.bGround && !bTurned && FVector2D::DistSquared(Here, Agent.Traced) < Retrace * Retrace && !(bIndoors && Now >= Agent.FloorAgain) && Now < Agent.GroundAgain) return;
     if (Now < Agent.TraceAgain) return;
+    Agent.TracedYaw = Yaw;
     // (Not all in one snapshot: each by its own moment.)
     const UWorld* World = GetWorld();
     // From a little over where they last stood (a street climbs, a deck passes over), else from high

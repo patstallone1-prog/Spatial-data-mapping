@@ -324,6 +324,7 @@ private:
         /** On the bare terrain that lies some 40 cm under every street: the street is likely still on its way. */
         bool bBare = false;
         int32 BareLooks = 0;
+        float TracedYaw = 0.f;
         /** What they are doing (a clip's name), how open their mouth is, how far off the ground they are (on a stretcher). */
         FName Act;
         float Mouth = 0.f, Lift = 0.f;

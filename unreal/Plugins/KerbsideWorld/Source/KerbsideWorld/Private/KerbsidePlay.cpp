@@ -209,6 +209,9 @@ void AKerbsideCar::Tick(float DeltaSeconds)
         Roll = bStood ? FMath::FInterpTo(Roll, WantRoll, Dt, 14.f) : WantRoll;
         Z = bStood ? AKerbsideLiveCity::OnWheels(Feet, Want, (On[0] - On[1]) / Long, Speed * Dt, Dt, 14.f) : Want;
         bStood = true;
+        // (Nor either end of it, while its nose is still coming up or down to the street.)
+        const float Up = Long * .5f * FMath::Tan(FMath::DegreesToRadians(Pitch));
+        Z += FMath::Clamp(FMath::Max(On[0] - Up, On[1] + Up) - Z - AKerbsideLiveCity::SinkCm, 0.f, 40.f);
     }
     // (Not even that: on as the street went, not straight into the hill.)
     else if (bStood) Z = Feet + Rise / Long * Speed * Dt;
