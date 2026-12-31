@@ -21,34 +21,34 @@ namespace
     TAutoConsoleVariable<int32> CVarSteady(TEXT("kerbside.Steady"), FKerbsideSteady::Usual,
         TEXT("What keeps the picture still while you move: 1 clouds, 2 thin lines held at 30 frames a second, 4 no shadows of wires, 8 thin things by depth (to try). 0: the engine's own."));
 
-    struct FSetting { const TCHAR* Name; int32 Bit; float Wanted; };
-    constexpr FSetting Settings[] = {
+    struct FSteadySetting { const TCHAR* Name; int32 Bit; float Wanted; };
+    constexpr FSteadySetting SteadySettings[] = {
         {TEXT("r.VolumetricRenderTarget.Mode"), FKerbsideSteady::Clouds, 2.f},
         {TEXT("r.TSR.ShadingRejection.Flickering.AdjustToFrameRate"), FKerbsideSteady::Lines, 0.f},
         // (What passes by faster than this is not held, or it would smear. Counted in frames now too: as it was at 30 a second.)
         {TEXT("r.TSR.ShadingRejection.Flickering.MaxParallaxVelocity"), FKerbsideSteady::Lines, 20.f},
         {TEXT("r.TSR.ThinGeometryDetection"), FKerbsideSteady::Thin, 1.f},
     };
-    TMap<FString, float> Was;   // (the engine's own, before the first change)
+    TMap<FString, float> SteadyWas;   // (the engine's own, before the first change)
 
-    void Wire(const AActor& Actor, bool bShadow)
+    void ShadeWire(const AActor& Actor, bool bShadow)
     {
         static const FName Tag(TEXT("kerbside.archetype:furniture.overhead_wire"));
         if (!Actor.ActorHasTag(Tag)) return;
         Actor.ForEachComponent<UPrimitiveComponent>(false, [bShadow](UPrimitiveComponent* Part) { if (Part->CastShadow != bShadow) Part->SetCastShadow(bShadow); });
     }
-    void AllWires(UWorld& World) { for (TActorIterator<AActor> It(&World); It; ++It) Wire(**It, !(FKerbsideSteady::Now() & FKerbsideSteady::WireShadows)); }
+    void ShadeWires(UWorld& World) { for (TActorIterator<AActor> It(&World); It; ++It) ShadeWire(**It, !(FKerbsideSteady::Now() & FKerbsideSteady::WireShadows)); }
 }
 
 int32 FKerbsideSteady::Now() { return CVarSteady.GetValueOnGameThread(); }
 
 void FKerbsideSteady::Apply(int32 Bits)
 {
-    for (const FSetting& Setting : Settings)
+    for (const FSteadySetting& Setting : SteadySettings)
     {
         IConsoleVariable* Variable = IConsoleManager::Get().FindConsoleVariable(Setting.Name);
         if (!Variable) { UE_LOG(LogTemp, Warning, TEXT("Kerbside steady: this engine has no %s"), Setting.Name); continue; }
-        const float Own = Was.FindOrAdd(Setting.Name, Variable->GetFloat()), Wanted = Bits & Setting.Bit ? Setting.Wanted : Own;
+        const float Own = SteadyWas.FindOrAdd(Setting.Name, Variable->GetFloat()), Wanted = Bits & Setting.Bit ? Setting.Wanted : Own;
         if (Variable->GetFloat() != Wanted) Variable->SetWithCurrentPriority(*FString::SanitizeFloat(Wanted, 0));
     }
 }
@@ -56,19 +56,19 @@ void FKerbsideSteady::Apply(int32 Bits)
 void FKerbsideSteady::Begin(UWorld& World)
 {
     Apply(Now());
-    AllWires(World);
+    ShadeWires(World);
     const TWeakObjectPtr<UWorld> In(&World);
     CVarSteady->SetOnChangedCallback(FConsoleVariableDelegate::CreateLambda([In](IConsoleVariable* Variable)
     {
         Apply(Variable->GetInt());
-        if (UWorld* Of = In.Get()) AllWires(*Of);
+        if (UWorld* Of = In.Get()) ShadeWires(*Of);
         UE_LOG(LogTemp, Display, TEXT("Kerbside steady: %d"), Variable->GetInt());
     }));
 }
 
 void FKerbsideSteady::Square(const ULevel& Level)
 {
-    if (Now() & WireShadows) for (const AActor* Actor : Level.Actors) if (Actor) Wire(*Actor, false);
+    if (Now() & WireShadows) for (const AActor* Actor : Level.Actors) if (Actor) ShadeWire(*Actor, false);
 }
 
 float FKerbsideSteady::HoldOn(float Share, float Fps, bool bInFrames)
@@ -84,12 +84,12 @@ namespace
 {
 /** So many frames one after the other, for measuring what flickers: kept in memory while they come (a file each would be a stop
  *  each) and written into -KerbsideShots at the end. */
-class FBurst : public FTickableGameObject
+class FKerbsideBurst : public FTickableGameObject
 {
 public:
-    FBurst(UWorld* InWorld, const FString& InName, int32 InWant, float InAfter) : World(InWorld), Name(InName), Want(InWant), After(InAfter) {}
-    virtual ~FBurst() override { if (Got.IsValid()) UGameViewportClient::OnScreenshotCaptured().Remove(Got); }
-    virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(FBurst, STATGROUP_Tickables); }
+    FKerbsideBurst(UWorld* InWorld, const FString& InName, int32 InWant, float InAfter) : World(InWorld), Name(InName), Want(InWant), After(InAfter) {}
+    virtual ~FKerbsideBurst() override { if (Got.IsValid()) UGameViewportClient::OnScreenshotCaptured().Remove(Got); }
+    virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(FKerbsideBurst, STATGROUP_Tickables); }
     virtual bool IsTickable() const override { return World.IsValid() && !bDone; }
     virtual UWorld* GetTickableGameObjectWorld() const override { return World.Get(); }
     virtual void Tick(float Dt) override
@@ -118,11 +118,11 @@ private:
     TWeakObjectPtr<UWorld> World; FString Name, Said; int32 Want; float After; bool bDone = false;
     TArray<TArray<FColor>> Frames; FIntPoint Size = FIntPoint::ZeroValue; FDelegateHandle Got;
 };
-TUniquePtr<FBurst> Burst;
+TUniquePtr<FKerbsideBurst> SteadyBurst;
 FAutoConsoleCommandWithWorldAndArgs BurstCommand(TEXT("Kerbside.Burst"), TEXT("Kerbside.Burst <name> [frames, 12] [seconds from now]: so many frames in a row, as pictures (measuring only)"),
     FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
     {
-        if (World && Args.Num()) Burst = MakeUnique<FBurst>(World, FPaths::MakeValidFileName(Args[0]), FMath::Clamp(Args.Num() > 1 ? FCString::Atoi(*Args[1]) : 12, 3, 24), Args.Num() > 2 ? FCString::Atof(*Args[2]) : 0.f);
+        if (World && Args.Num()) SteadyBurst = MakeUnique<FKerbsideBurst>(World, FPaths::MakeValidFileName(Args[0]), FMath::Clamp(Args.Num() > 1 ? FCString::Atoi(*Args[1]) : 12, 3, 24), Args.Num() > 2 ? FCString::Atof(*Args[2]) : 0.f);
     }));
 }
 #endif

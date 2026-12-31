@@ -236,6 +236,9 @@ def test_nanite_is_off_for_paint_on_for_ground_and_solids_else_as_imported(monke
     assert g.nanite_policy("building", None, True, "building.exterior") is True
     assert g.nanite_policy("foliage:broadleaf", None, False, "vegetation.foliage") is True   # Nanite foliage
     assert g.nanite_policy("bench", None, False, "furniture.bench") is None
+    # The wires over the street are thinner than what Nanite may leave out (docs/209).
+    assert g.nanite_policy("furniture:trolley_wire", None, False, "furniture.overhead_wire") is False
+    assert g.nanite_policy("furniture_overhead_wire", None, False, "furniture.overhead_wire") is False
     source = (ROOT / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideWorldActors.cpp").read_text()
     body = source.split("bool UKerbsideWorldLibrary::ConfigureSurfaceNanite")[1].split("\n}\n")[0]
     assert "Settings.PositionPrecision" in body and "FallbackPercentTriangles = 1.f" in body
