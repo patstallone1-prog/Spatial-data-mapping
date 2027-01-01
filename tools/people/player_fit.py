@@ -15,7 +15,7 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
-from player_glb import P, smooth_normals
+from player_glb import HIDES, P, smooth_normals
 from scipy.spatial import ConvexHull, cKDTree
 from wear_human import Glb, bare, slerp_at, turn_of
 
@@ -334,6 +334,34 @@ def holes(sex: str, shapes: dict[str, float] = {}, moves=MOVES, combos=None) -> 
     return out
 
 
+#: The sliders as far as they go: (weight, muscle, curves). Thin and weak go less far than heavy and strong (KerbsidePerson.cpp does the same).
+LEAN = {"Weight": 0.4, "Muscle": 0.5, "Curves": 1.0}
+ENDS = [{k: v * (LEAN[k] if v < 0 else 1) for k, v in zip(LEAN, e, strict=True)} for e in ((1, 0, 0), (-1, -1, 0), (1, 1, 1), (-1, -1, -1), (0, 1, -1), (0, 0, 1))]
+
+
+def reopen(sex: str, moves=MOVES, all_shapes=({}, *ENDS)) -> int:
+    """low/<sex>.open.npz: every point of the skin somebody could look at through an opening though it was cut away. The next build leaves it."""
+    w, file = Wardrobe(sex), P / f"low/{sex}.open.npz"
+    kinds = tuple(HIDES)
+    old = np.load(file) if file.is_file() else {}
+    found = {k: np.array(old[k]) if k in old and len(old[k]) == len(w.masks) else np.zeros(len(w.masks), bool) for k in kinds}
+    columns, count = {"Tee": 0, "Long": 1, "Jeans": 2, "Shorts": 3, "Shoes": 5}, 0
+    every = combinations(sex)
+    few = [c for c in every if c[-1] == every[0][-1] or c[0] == every[0][0]]                 # (each top with each bottom, each bottom with each shoe)
+    for n, shapes in enumerate(all_shapes):
+        for m, (clip, share) in enumerate(moves):
+            if n and (m + n) % 3:                                                           # (a third of the moves at each end of the sliders)
+                continue
+            for _, c, im, who in views(w, clip, share, shapes, few, EYES if n == 0 else EYES[n % 2::2]):
+                at = np.unique(who[im == 4])
+                count += int((im == 4).sum())
+                for kind, k in columns.items():
+                    if any(x in HIDES[kind] for x in c):
+                        found[kind][at[w.masks[at, k] > 0.3]] = True
+    np.savez_compressed(file, **found)
+    return count
+
+
 DYES = {"Jeans": (70, 88, 130), "Shorts": (150, 130, 100), "Skirt": (110, 60, 70), "HighTops": (200, 200, 200), "Runners": (200, 200, 200), "Boots": (90, 65, 45)}
 
 
@@ -378,6 +406,8 @@ if __name__ == "__main__":
                 print(sex, top)
                 for r in ("upper arm", "forearm", "shoulder", "chest", "belly", "back"):
                     print(f"  {r:10s}", *(f"{k[1]} {v[0]}/{v[1]}" for k, v in g.items() if k[0] == top and k[2] == r), sep="  ")
+        if what == "open":
+            print(sex, "pixels that looked into something empty", reopen(sex), flush=True)
         if what == "holes":
             h = holes(sex)
             for c, by in h.items():

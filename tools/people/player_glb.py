@@ -448,7 +448,7 @@ def garment(sex: str, name: str, body: Body, order: tuple[str, ...]) -> list[dic
                 keep = tailor.smooth((p[:, 1] - (top - 0.34)) / 0.04) * tailor.smooth((0.15 - np.abs(p[:, 0])) / 0.04) * ~vest
                 by = 1 - keep
             if name in ("Jeans", "Shorts"):         # (close at the waist, loose down the leg)
-                at = tailor.smooth((band - 0.09 - p[:, 1]) / 0.16)
+                at = tailor.smooth((band - 0.15 - p[:, 1]) / 0.16)
                 least, most = (b * cm * (1 - at) + v * at for b, v in zip(tailor.BAND, (least, most), strict=True))
                 by = tailor.smooth((p[:, 1] - 0.28) / 0.16)     # (and as wide as it was made where it goes over a shoe)
             if name == "LongSleeve" or vest.any():  # (and a close top goes into the waistband)
@@ -674,6 +674,16 @@ def main(sex: str, want: list[str]) -> None:
                     c = covered(slim, p + np.einsum("vk,vkc->vc", w, body.moves["Build"][i]), np.einsum("vk,vkc->vc", w, slim.n[i]), cloth)
                     # (Shared by several: only what every one of them covers.)
                     hide[mat, kind] = np.minimum(hide.get((mat, kind), 1), c)
+        # (And wherever a camera still saw into something empty, player_fit.py open wrote it down: there the skin stays.)
+        seen = P / f"low/{sex}.open.npz"
+        if seen.is_file():
+            at, of = np.concatenate([skins[k][0] for k in ("human_skin", "human_body")]), np.load(seen)
+            for kind in HIDES:
+                if kind in of and of[kind].any() and len(of[kind]) == len(at):
+                    tree = cKDTree(at[of[kind]])
+                    for mat in ("human_skin", "human_body"):
+                        if (mat, kind) in hide:
+                            hide[mat, kind] = np.minimum(hide[mat, kind], np.clip(tree.query(skins[mat][0])[0] / 0.05, 0, 1))
         for mat in ("human_skin", "human_body"):
             p, n, uv, tri = skins[mat]
             i, w = body.nearest(p, n)

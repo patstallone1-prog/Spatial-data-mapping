@@ -148,7 +148,7 @@ namespace
     void Shaped(USkeletalMeshComponent* Part, const FKerbsidePerson& P)
     {
         Part->ClearMorphTargets();
-        for (const TPair<FName, float>& S : P.Shape) if (S.Value != 0.f) Part->SetMorphTarget(S.Key, S.Value);
+        for (const TPair<FName, float>& S : P.Shape) if (S.Value != 0.f) Part->SetMorphTarget(S.Key, FKerbsidePerson::Reach(S.Key, S.Value));
         if (const float A = FKerbsidePerson::Aged(P.Age); A > 0.f) Part->SetMorphTarget(TEXT("Aged"), A);
     }
     TArray<USkeletalMeshComponent*> PiecesOn(const USkeletalMeshComponent* Body)
