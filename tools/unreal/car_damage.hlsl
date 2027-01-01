@@ -79,7 +79,8 @@ float3 KdInner(KD_TEX, float3 P, float Row)
 float3 KdFace(KD_TEX, float3 P, float3 N, float Row)
 {
     float3 T = normalize(cross(N, abs(N.y) < 0.9 ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0))), B = cross(N, T);
-    float E = 0.012;
+    // (On a tall body the lattice is coarse: taken over a wider step there, or every cell of it shows as a straight line.)
+    float E = 0.012 + 0.4 * max(0.0, KdLine(KD_ARG, Row, 0.0).y / 7.0 - 0.24);
     float3 M = KdMove(KD_ARG, P, Row);
     float3 X = T * E + KdMove(KD_ARG, P + T * E, Row) - M, Y = B * E + KdMove(KD_ARG, P + B * E, Row) - M;
     float3 R = cross(X, Y); float L = length(R);

@@ -23,7 +23,7 @@ WIDE, HIGH, ROWS, ROW_DATA = 288, 9, 24, 8
 #: The furthest a place of a body goes (cm; car-dents.mjs DENTS.end_m, and its folds), which Nanite has to know.
 FURTHEST_CM = 110.0
 #: Raised when what is made here is another: the twins are then made anew.
-MADE_TAG, MADE = "KerbsideHurtMade", "1"
+MADE_TAG, MADE = "KerbsideHurtMade", "2"
 SMOKE = "M_KerbsideCarSmoke"
 
 #: The shader text stands in a struct, the only way a Custom node can have functions. A place is turned to the model's own frame
@@ -64,7 +64,7 @@ SMOKE_LOOK = """float Age = frac(Time * 0.34 + Turn); float2 D = UV - 0.5;
 float2 Q = UV * 3.2 + float2(Turn * 17.0, Age * 1.3), I = floor(Q), F = frac(Q); F = F * F * (3.0 - 2.0 * F);
 float4 H = frac(sin(float4(dot(I, float2(127.1, 311.7)), dot(I + float2(1, 0), float2(127.1, 311.7)), dot(I + float2(0, 1), float2(127.1, 311.7)), dot(I + float2(1, 1), float2(127.1, 311.7)))) * 43758.5);
 float Cloud = lerp(lerp(H.x, H.y, F.x), lerp(H.z, H.w, F.x), F.y);
-return saturate(1.0 - length(D) * 2.0 - Cloud * 0.35) * smoothstep(0.0, 0.12, Age) * (1.0 - Age) * Much * 0.75;"""
+return saturate((1.0 - length(D) * 2.0) * 2.0 - Cloud * 0.7) * smoothstep(0.0, 0.08, Age) * pow(1.0 - Age, 0.7) * saturate(Much * 1.4) * 0.8;"""
 
 
 def code_of(kind: str, shader: str | None = None) -> str:
@@ -250,7 +250,7 @@ def ensure_smoke(folder: str):
             _connect(given[name], "", node, name)
         lib.connect_material_property(node, "", prop)
     grey = X(unreal.MaterialExpressionConstant3Vector, 800)
-    grey.set_editor_property("constant", unreal.LinearColor(0.16, 0.16, 0.17, 1.0))
+    grey.set_editor_property("constant", unreal.LinearColor(0.30, 0.30, 0.31, 1.0))
     lib.connect_material_property(grey, "", unreal.MaterialProperty.MP_BASE_COLOR)
     return _finish(material, ())
 
@@ -276,3 +276,14 @@ def twins(meshes: list[str], folder: str) -> dict:
                 twin = picture_twin(worn, folder).get_path_name()
             done[worn.get_path_name()] = twin
     return done
+
+
+def main() -> None:
+    """The twins alone, for models imported before."""
+    import live_city_setup as live
+    meshes = [path for entry in live.import_plan(live.load_manifest()) if entry["model"] != "bike" for path in live.meshes_there(entry)]
+    unreal.log_warning(f"Kerbside car damage: {len(twins(meshes, live.MATERIALS))} materials have their twin, making {MADE}")
+
+
+if __name__ == "__main__" and unreal is not None:
+    main()

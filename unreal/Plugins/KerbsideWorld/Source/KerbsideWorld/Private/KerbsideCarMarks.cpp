@@ -120,7 +120,7 @@ void UKerbsideCarMarks::Undress(TArrayView<const TObjectPtr<UStaticMeshComponent
 {
     if (!Shown) return;
     Shown = 0;
-    for (UStaticMeshComponent* Part : Parts) if (Part) Part->EmptyOverrideMaterials();
+    for (UStaticMeshComponent* Part : Parts) if (Part) { Part->EmptyOverrideMaterials(); Part->SetAffectDistanceFieldLighting(true); }
 }
 
 void UKerbsideCarMarks::Show(AKerbsideLiveCity* City, const FString& Id, int32 Dmg, TArrayView<const TObjectPtr<UStaticMeshComponent>> Parts, TFunctionRef<bool(int32)> IsWheel, int32& Shown)
@@ -149,6 +149,8 @@ void UKerbsideCarMarks::Show(AKerbsideLiveCity* City, const FString& Id, int32 D
             if (UMaterialInterface* Twin = TwinOf(Part->GetStaticMesh()->GetMaterial(Slot))) Part->SetMaterial(Slot, Twin);
         Part->SetCustomPrimitiveDataFloat(RowData, static_cast<float>(Row));
         // (Bent once and not again every frame: its shadow is kept.)
+        // (Its distance field is the body as it was: what was pushed in lies inside that, and was black.)
+        Part->SetAffectDistanceFieldLighting(false);
         Part->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid;
         Part->MarkRenderStateDirty();
     }
