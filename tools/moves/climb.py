@@ -361,7 +361,7 @@ def measured(book, who, fence, old=False, step=1 / 30):
         over = (v[:, 2] > .002) & (v[:, 2] < th - .002)
         q = v[(palm["Left"] | palm["Right"]) & (v[:, 1] < -.06) & (v[:, 2] < .3), 2]
         # (Fingers that are over its top hang down behind it: that is holding on to it.)
-        if fence.at(t)[0] < -20 and len(q) and max(hands.values(), default=0) < .6:
+        if fence.at(t)[0] < -20 and len(q) and max(hands.values(), default=0) < .49:
             out["hands through"] = max(out.get("hands through", 0.), float(q.max()))
         q = v[over & legs & (v[:, 1] > -.3), 1]
         if len(q):

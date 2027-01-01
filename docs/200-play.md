@@ -32,12 +32,13 @@ in the air):
 3. `At` says where the body is each moment: up to it, up its face, over, down the other side; a low one (under 1.18 m) in
    one go. The body never passes through it; a test goes along the whole way for six kinds of fence.
 4. The move is a captured one from `tools/moves/INDEX.md`, played as long as this fence takes. `KerbsideLimbs.h` then bends
-   the arms and legs so that the hands are on this fence's own top and the feet on its own face.
+   the arms and legs so that the hands are on this fence's own top and the feet on its own face (over a thin top: `KerbsideClimbFit.h`,
+   docs/211-body.md).
 
 **Over a thin top** (under 22 cm: boards, wire, pickets) the body goes the captured way, not one of its own. `tools/moves/ways.py`
 writes how the hips went over the edge in the captures to `KerbsideClimbWays.inl`, and the pose is given the same moment. The
 hips stay 15 to 50 cm over the edge with both hands on it. Before, the feet were lifted over the edge and the body stood up on
-4 cm of board. Up to 52 cm: `StepOver`, a leg at a time. Up to 1.18 m: `FenceVault`. Higher: `JumpCatch`, the pull up of
+4 cm of board. Up to 44 cm: `StepOver`, a leg at a time. Up to 1.18 m: `FenceVault`. Higher: the spring and the pull up of
 `FenceClimb`, then over with `FenceVault` and down. More than 2.7 m down (wire only): round, hung by the hands, and climbed down.
 Run `ways.py` again when one of these moves is cut differently.
 
