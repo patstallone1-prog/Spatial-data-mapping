@@ -93,3 +93,37 @@ def test_the_knees_bend_before_a_jump_and_the_feet_stay():
         for f in foot:
             y = [book.at(who, name, t)[0][I[f], 1] for t in np.linspace(0.05, off * 0.85, 7)]
             assert max(y) - min(y) < 0.05, f"{name}: {f} stays down"
+
+
+def test_a_climb_is_fitted_by_the_rule_that_was_measured():
+    climb = pytest.importorskip("climb", reason="numpy and scipy")
+    fit = (CODE / "Private/KerbsideClimbFit.cpp").read_text()
+    for name in ("PALM", "UNDER", "APART", "SOLE", "TOE", "HEEL", "LEG", "KNEE", "CLEAR", "GAP", "FOOT", "SINK", "HANGS", "FOLD", "RAISE", "LIFT", "NEARS", "RUNG", "STEPS", "GOES"):
+        assert number(fit, name) == getattr(climb, name), name
+
+    def table(name):
+        body = re.search(rf"\b{name}(?:\[\d\])+ = (\{{.*?\}})(?:, [A-Z]|;)", fit).group(1)
+        return [float(v) for v in re.findall(r"[.\d]+(?=f)", body)]
+
+    both = lambda d: [*d["Left"], *d["Right"]]  # noqa: E731
+    assert table("PASSED") == both(climb.PASSED)
+    assert (table("SINKS_VAULT"), table("SINKS_CLIMB")) == ([*climb.SINKS["FenceVault"]], [*climb.SINKS["FenceClimb"]])
+    assert (table("CROSS_VAULT"), table("CROSS_STEP")) == (both(climb.CROSS["FenceVault"]), both(climb.CROSS["StepOver"]))
+    code, head = (CODE / "Private/KerbsideClimb.cpp").read_text(), (CODE / "Public/KerbsideClimb.h").read_text()
+    assert (number(code, "KneeOff"), number(code, "BackOff"), number(code, "ReachS"), number(code, "PerMetreS")) == (climb.KNEE_OFF, climb.BACK, climb.REACH_S, climb.PER_M)
+    assert tuple(number(head, n) for n in ("StepCm", "VaultCm", "DropCm", "HangCm")) == (climb.STEP, climb.VAULT, climb.DROP, climb.HANG)
+
+
+@real
+@pytest.mark.parametrize("low", [0.0, 40.0])
+def test_hands_are_on_the_rail_and_legs_just_over_it_at_every_height(low):
+    import climb
+    import touch
+
+    for r in climb.tried(touch.Book(MOVES), HUMANS, rises=range(32, 263, 10), low=low):
+        who = f"{r['rise']} cm, {r['who']}"
+        if r["rise"] > climb.STEP:
+            assert -0.025 < r["in"] and r["hand"] < 0.01, f"{who}: a palm {r['hand'] * 100:.1f} cm off the rail"
+        assert r["deep"] > -0.03, f"{who}: a leg {-r['deep'] * 100:.1f} cm in the rail"
+        assert r["through"] < 0.02, f"{who}: a leg {r['through'] * 100:.1f} cm through the fence"
+        assert r["least"] < 0.13 and r["most"] < 0.19, f"{who}: the legs go {r['most'] * 100:.1f} cm over it"

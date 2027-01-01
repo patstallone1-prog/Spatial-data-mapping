@@ -74,11 +74,11 @@ class Fence:
         room, ends = max(10., self.far - self.thick), WAYS["FenceVault"][-1, 0]
         return over + room * min(1., (1 - np.exp(-a / room)) / (1 - np.exp(-ends / room)))
 
-    def vault(self, t, start, ahead, up, blend):
+    def vault(self, t, start, ahead, up, blend, held=True):
         at = start + t * RATE
         if at < LET_GO:
             w, still = way("FenceVault", at), 1 - ease(t / blend)
-            return self.past(w[0] + ahead * still), w[1] + up * still, "FenceVault", at, np.clip(1 - (at - .6) * 9, 0, 1), False
+            return self.past(w[0] + ahead * still), w[1] + up * still, "FenceVault", at, np.clip(1 - (at - .6) * 9, 0, 1) * (1 if held or self.old else ease(t / .12)), False
         t -= (LET_GO - start) / RATE
         off = way("FenceVault", LET_GO)
         sinks = (off[1] - way("FenceVault", LET_GO - .03)[1]) / .03 * RATE
@@ -109,7 +109,7 @@ class Fence:
                 if t < back:
                     return self.start + (room - self.start) * ease(t / back), self.ground, "FenceVault", start - (back - t) * .4, 0., False
                 t -= back
-            return self.vault(t, start, min(self.start, room) - as_, self.ground - way("FenceVault", start)[1], .38)
+            return self.vault(t, start, min(self.start, room) - as_, self.ground - way("FenceVault", start)[1], .38, False)
         hung = max(self.ground, -HANG)
         if t < REACH_S:
             k = ease(t / REACH_S)
@@ -162,7 +162,7 @@ SINKS, SINK, HANGS = {"FenceVault": (.16, .36, .44, .60), "FenceClimb": (.80, 1.
 #: When each leg goes over it: outside of this it is beside the fence, in it over it (s of the move: from, wholly, still, no longer).
 CROSS = {"FenceVault": {"Left": (.30, .46, .66, .76), "Right": (.26, .46, .62, .72)}, "StepOver": {"Left": (.45, .65, .85, 1.05), "Right": (.80, 1.15, 1.90, 2.10)}}
 #: As near as an ankle comes to its hip (in legs); how far the body is raised for its legs (m), in so many goes.
-FOLD, RAISE, LIFT, GOES, NEARS = .30, .14, .45, 7, .10
+FOLD, RAISE, LIFT, GOES, NEARS = .30, .18, .45, 7, .10
 #: A rung for the feet up a high one (m), and for how much of it a foot is on its way to the next.
 RUNG, STEPS = .34, .4
 
@@ -299,7 +299,7 @@ def fitted(P, R, who, fence, on, hands, move, when_=0.):
         held[s] = share
         if share <= .001:
             continue
-        P, R = bend(P, R, who, s + "Hand", wrist[s], share, np.array([q * .5, -.6, -.4]))
+        P, R = reach(P, R, who, s + "Hand", np.zeros(3), wrist[s], 3., share)
         flat = np.array([[0, 0, -q], [0, 1, 0], [q, 0, 0]], float)
         tilt = T.Rot.from_euler("x", 14, degrees=True).as_matrix()
         c = I[s + "Hand"]

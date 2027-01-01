@@ -1,4 +1,6 @@
 #include "KerbsideChoices.h"
+#include "KerbsideClimb.h"
+#include "KerbsideClimbFit.h"
 #include "KerbsideJump.h"
 #include "KerbsideMoves.h"
 #include "KerbsideSeat.h"
@@ -72,6 +74,35 @@ bool FKerbsideSeatTest::RunTest(const FString&)
             TestTrue(TEXT("Beside it, looking away from it"), (D | R) * Side > 28.0 && (D | R) * Side < 50.0 && FMath::Abs(D | F) < 12.0 && FMath::Abs(FMath::FindDeltaAngleDegrees(Q.Yaw, 90.f + static_cast<float>(Side) * 90.f)) < 10.f);
         }
     }
+    return true;
+}
+
+// A captured climb made to fit the fence: what it is told of it, and that every height has a way with the hands on it.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideClimbFitTest, "Kerbside.ClimbFit", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FKerbsideClimbFitTest::RunTest(const FString&)
+{
+    using EWay = FKerbsideClimbFit::EWay;
+    for (float Rise = UKerbsideClimb::LeastCm; Rise <= UKerbsideClimb::Highest(false); Rise += 10.f) for (const float Low : { -20.f, 0.f, 40.f })
+    {
+        FKerbsideLedge L; L.Edge = FVector(60.0, 0.0, Rise); L.Out = FVector2D(-1.0, 0.0); L.Rise = Rise; L.Thick = 4.f; L.bBeyond = true; L.Beyond = FVector(95.0, 0.0, -Low);
+        float Held = 0.f; bool bDone = false; TSet<EWay> Ways;
+        for (float T = 0.f; T < 8.f && !bDone; T += 1.f / 60.f)
+        {
+            const FKerbsideClimbPose P = UKerbsideClimb::At(L, EKerbsideClimb::Over, T); bDone = P.bDone;
+            const FKerbsideClimbFit F = FKerbsideClimbFit::For(L, P, 100.0);
+            if (P.Move && !F.IsOn()) AddError(FString::Printf(TEXT("%s is not made to fit"), P.Move));
+            if (!F.IsOn()) continue;
+            Ways.Add(F.Way);
+            if (F.Hands > .9f) Held += 1.f / 60.f;
+            if (!FMath::IsNearlyEqual(F.Ahead * 100.0, P.Feet.X - 60.0, .1) || !FMath::IsNearlyEqual(F.Up * 100.0, P.Feet.Z - Rise, .1) || !FMath::IsNearlyEqual(F.Rise * 100.f, Rise, .1f)) { AddError(TEXT("It is told another place than the body is at")); break; }
+        }
+        TestTrue(FString::Printf(TEXT("%.0f high, %.0f lower beyond: over it"), Rise, Low), bDone);
+        TestTrue(FString::Printf(TEXT("%.0f high: the hands on it, unless it is stepped over"), Rise), Ways.Contains(EWay::Step) ? Rise <= UKerbsideClimb::StepCm : Held > .3f);
+    }
+    // Half as big a body: the same fence is twice as high to it. And what is stood on is another matter.
+    FKerbsideLedge L; L.Edge = FVector(60.0, 0.0, 90.0); L.Rise = 90.f; L.Thick = 4.f; FKerbsideClimbPose P; P.Move = TEXT("FenceVault");
+    TestTrue(TEXT("In the body's own size"), FMath::IsNearlyEqual(FKerbsideClimbFit::For(L, P, 50.0).Rise, 1.8f, .01f));
+    L.Thick = 60.f; TestFalse(TEXT("Not a bin"), FKerbsideClimbFit::For(L, P, 100.0).IsOn());
     return true;
 }
 

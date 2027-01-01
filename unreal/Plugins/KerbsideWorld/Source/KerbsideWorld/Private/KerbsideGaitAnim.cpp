@@ -258,7 +258,7 @@ void FKerbsideGaitProxy::PreUpdate(UAnimInstance* Instance, float DeltaSeconds)
             if (const FKerbsideMoves* Book = FKerbsideMoves::Get()) { FKerbsideTurns First; Book->Sample(*Gait->Move, Gait->MoveTime, First); Was.Hips.X = First.Hips.X; Was.Hips.Z = First.Hips.Z; }
         Gait->MoveTurned = 0.f; Gait->bMoveJoined = false;
     }
-    Wear = Gait->Wear; Move = Gait->Move; MoveTime = Gait->MoveTime; MoveShare = Gait->Wear.IsValid() && Gait->Move ? Gait->MoveShare : 0.f; Touch = Gait->Touch; Holds = Gait->Holds; Seat = Gait->Seat;
+    Wear = Gait->Wear; Move = Gait->Move; MoveTime = Gait->MoveTime; MoveShare = Gait->Wear.IsValid() && Gait->Move ? Gait->MoveShare : 0.f; Touch = Gait->Touch; Holds = Gait->Holds; Seat = Gait->Seat; Climb = Gait->Climb;
     if (Walk != Gait->Clips.Walk) { IdleTime = Gait->Start; Stride = FMath::Frac(Gait->Start); }
     Idle = Gait->Clips.Idle ? Gait->Clips.Idle.Get() : Gait->Clips.Walk.Get();
     Walk = Gait->Clips.Walk;
@@ -320,6 +320,7 @@ void FKerbsideGaitProxy::WearMove(FPoseContext& Output)
     bPosed = true;
     FKerbsideTurns Shown_ = Pose;
     if (Seat.IsOn()) Seat.Apply(*Book, *Wear, Shown_, MoveTime);
+    if (Climb.IsOn()) Climb.Apply(*Book, *Wear, Shown_, MoveTime);
     if (Touch.Limb != INDEX_NONE && Touch.Share > .001f)
     {
         if (Touch.bGrasp) { Wear->Grasp(*Book, Shown_, FKerbsideMoves::LeftHand, Touch.Want, Touch.Share); Wear->Grasp(*Book, Shown_, FKerbsideMoves::RightHand, Touch.WantOther, Touch.Share); }

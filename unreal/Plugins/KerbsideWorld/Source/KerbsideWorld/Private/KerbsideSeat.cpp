@@ -22,7 +22,7 @@ namespace
     constexpr float RUNG_DOWN0 = .45f, RUNG_DOWN1 = .1f, RUNG_SITS1 = .35f, RUNG_UPR1 = .25f, RUNG_UPL0 = .1f, RUNG_UPL1 = .4f;
     constexpr double BodyCm = 15.0, AheadCm = 14.0, PersonCm = 48.0, SeatedCm = 45.0;
 
-    float Smooth(float A, float B, float X) { const float K = FMath::Clamp((X - A) / (B - A), 0.f, 1.f); return K * K * (3.f - 2.f * K); }
+    float SeatSmooth(float A, float B, float X) { const float K = FMath::Clamp((X - A) / (B - A), 0.f, 1.f); return K * K * (3.f - 2.f * K); }
     /** A way in the moves' frame (to the left, ahead) from a body that faces ``Yaw``, in the world's. */
     FVector2D Turned(const FVector& V, float Yaw) { const double R = FMath::DegreesToRadians(Yaw); return FVector2D(FMath::Cos(R) * V.Z + FMath::Sin(R) * V.X, FMath::Sin(R) * V.Z - FMath::Cos(R) * V.X); }
     FVector2D Facing(float Yaw) { const double R = FMath::DegreesToRadians(Yaw); return FVector2D(FMath::Cos(R), FMath::Sin(R)); }
@@ -56,9 +56,9 @@ void FKerbsideSeatWarp::Apply(const FKerbsideMoves& Book, const FKerbsideWear& W
     const double To = High + Under - ((Part == EPart::Sits ? P[0].Y : static_cast<double>(HipsSat)) + Own);
     // How much of each foot is up on the rung.
     float Up[2] = { 0.f, 0.f };
-    if (bRung && Part == EPart::Down) Up[0] = Smooth(Seconds - RUNG_DOWN0, Seconds - RUNG_DOWN1, T);
-    else if (bRung && Part == EPart::Sits) { Up[0] = 1.f; Up[1] = Smooth(0.f, RUNG_SITS1, Sat); }
-    else if (bRung) { Up[0] = 1.f - Smooth(RUNG_UPL0, RUNG_UPL1, T); Up[1] = 1.f - Smooth(0.f, RUNG_UPR1, T); }
+    if (bRung && Part == EPart::Down) Up[0] = SeatSmooth(Seconds - RUNG_DOWN0, Seconds - RUNG_DOWN1, T);
+    else if (bRung && Part == EPart::Sits) { Up[0] = 1.f; Up[1] = SeatSmooth(0.f, RUNG_SITS1, Sat); }
+    else if (bRung) { Up[0] = 1.f - SeatSmooth(RUNG_UPL0, RUNG_UPL1, T); Up[1] = 1.f - SeatSmooth(0.f, RUNG_UPR1, T); }
     const int32 Feet[2] = { M::LeftFoot, M::RightFoot }, Hands[2] = { M::LeftHand, M::RightHand };
     FVector Stands[2];
     for (int32 S = 0; S < 2; ++S)
@@ -80,7 +80,7 @@ void FKerbsideSeatWarp::Apply(const FKerbsideMoves& Book, const FKerbsideWear& W
         for (const int32 Thigh : { int32(M::LeftUpLeg), int32(M::RightUpLeg) })
             if (const double D = FMath::PointDistToSegment(Palm, P[Thigh], P[Thigh + 1]); D < Near) { Near = D; Lie[S].Thigh = Thigh; }
         Lie[S].Lies = Pose.Q[Lie[S].Thigh].UnrotateVector(Palm - P[Lie[S].Thigh]);
-        Lie[S].On = 1.f - Smooth(HAND_ON, HAND_OFF, static_cast<float>(Near));
+        Lie[S].On = 1.f - SeatSmooth(HAND_ON, HAND_OFF, static_cast<float>(Near));
     }
     Pose.Hips.Y += (Own + To * Share) / FMath::Max(.1f, Wear.Leg);
     for (int32 S = 0; S < 2; ++S) Wear.Reach(Book, Pose, Feet[S], FVector::ZeroVector, Stands[S], 1.f, 3.f);
@@ -383,7 +383,7 @@ bool FKerbsideSeating::Step(AKerbsideWalker* Me, float Dt, bool bKeys)
     else if (Now == EStep::Sits)
     {
         // (The hips over the seat's own middle: what was left of that in the pose they came down in goes as the one runs into the other.)
-        Put(Me, FMath::Lerp(From, FVector2D(Seat.At), static_cast<double>(Smooth(0.f, .3f, For))), Seat.Yaw, Dt);
+        Put(Me, FMath::Lerp(From, FVector2D(Seat.At), static_cast<double>(SeatSmooth(0.f, .3f, For))), Seat.Yaw, Dt);
         Gait->MoveShare = 1.f; Gait->MoveTime += Dt;
         Gait->Seat.Sat = For;
         if (Extra && Gait->MoveTime > Extra->Seconds - .3f)

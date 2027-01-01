@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimInstanceProxy.h"
+#include "KerbsideClimbFit.h"
 #include "KerbsideLimbs.h"
 #include "KerbsideMoves.h"
 #include "KerbsideSeat.h"
@@ -88,6 +89,7 @@ private:
     FKerbsideTouch Touch;
     TArray<FKerbsideTouch, TInlineAllocator<4>> Holds;
     FKerbsideSeatWarp Seat;
+    FKerbsideClimbFit Climb;
     float MoveTime = 0.f, MoveShare = 0.f, Mix = 1.f, MixFor = .16f, Curl = .3f;
     int32 MoveNumber = 0;
     bool bPosed = false;
@@ -170,6 +172,8 @@ public:
     FKerbsideTouch Touch;
     /** The seat a move of sitting is made to fit (KerbsideSeat.h). */
     FKerbsideSeatWarp Seat;
+    /** The fence a captured climb is made to fit (KerbsideClimbFit.h). */
+    FKerbsideClimbFit Climb;
     /** What the hands and feet hold on to for as long as it is so (a bicycle's grips and pedals): FKerbsideWear::Hold. */
     TArray<FKerbsideTouch, TInlineAllocator<4>> Holds;
     TSharedPtr<const FKerbsideWear, ESPMode::ThreadSafe> Wear;
