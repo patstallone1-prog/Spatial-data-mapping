@@ -554,8 +554,8 @@ void AKerbsidePlay::DrawPhone(AKerbsideHUD* Hud, UCanvas* Canvas)
             P.Round(X - S * .5f, Top + 4.f, S, S, 20.f, Hex(0x0d1424));
             P.Round(X - S * .5f, Top + Down, S, S, 20.f, Tint);
             if (Busy(A.Id)) Dots(X, Top + S * .5f, White); else P.Draw(A.Icon, X - 19.f, Top + Down + 13.f, 38.f, White);
-            const TArray<FString> Called = P.Fit(A.Name, 15.f, 86.f, 2, true);
-            for (int32 K = 0; K < Called.Num(); ++K) P.Middle(Called[K], X, Top + 71.f + K * 17.f, 15.f, White, true);
+            const TArray<FString> AppName = P.Fit(A.Name, 15.f, 86.f, 2, true);
+            for (int32 K = 0; K < AppName.Num(); ++K) P.Middle(AppName[K], X, Top + 71.f + K * 17.f, 15.f, White, true);
             if (A.Badge > 0) { P.Disc(X + S * .5f - 3.f, Top + 3.f, 14.f, App); P.Disc(X + S * .5f - 3.f, Top + 3.f, 12.f, Hex(0xe5322d)); P.Middle(FString::FromInt(FMath::Min(99, A.Badge)), X + S * .5f - 3.f, Top - 7.f, 15.f, White, true); }
             Press(At, A.Id);
         }
@@ -648,17 +648,17 @@ void AKerbsidePlay::DrawPhone(AKerbsideHUD* Hud, UCanvas* Canvas)
             {
                 Slab(X0, At + 3.f, Broad, Q.High - 12.f, 18.f, Hex(PhoneShade)); Slab(X0, At, Broad, Q.High - 12.f, 18.f, White);
                 if (!Row.Text.IsEmpty()) { if (Seen(At + 12.f, 22.f)) P.Say(Row.Text, X0 + 16.f, At + 12.f, 18.f, Dark, true); if (Seen(At + 35.f, 18.f) && Q.Sub.Num()) P.Say(Q.Sub[0], X0 + 16.f, At + 35.f, 15.f, Quiet); }
-                const FVector2D Corner(X0, At + (Row.Text.IsEmpty() ? 14.f : 62.f));
+                const FVector2D Lies(X0, At + (Row.Text.IsEmpty() ? 14.f : 62.f));
                 int32 On = INDEX_NONE; const int32 N = Row.Axes.Num();
                 for (int32 K = 0; K < N; ++K) for (const FBox2D& Hit : KerbsidePolygon::Hits(Q.Figure, K, N, Row.Axes[K].Value, Row.Most))
                 {
-                    const double A = FMath::Max(Corner.Y + Hit.Min.Y, static_cast<double>(Top)), B = FMath::Min(Corner.Y + Hit.Max.Y, static_cast<double>(Low));
+                    const double A = FMath::Max(Lies.Y + Hit.Min.Y, static_cast<double>(Top)), B = FMath::Min(Lies.Y + Hit.Max.Y, static_cast<double>(Low));
                     if (B - A < 6.0) continue;
-                    const FBox2D Where = P.Area(static_cast<float>(Corner.X + Hit.Min.X), static_cast<float>(A), static_cast<float>(Hit.GetSize().X), static_cast<float>(B - A));
+                    const FBox2D Where = P.Area(static_cast<float>(Lies.X + Hit.Min.X), static_cast<float>(A), static_cast<float>(Hit.GetSize().X), static_cast<float>(B - A));
                     if (Hud->Over(Where) || Held(Row.Axes[K].Id)) On = K;
                     Press(Where, Row.Axes[K].Id);
                 }
-                KerbsidePolygon::Draw(P, Corner, Q.Figure, Row.Axes, Row.Most, Row.Tint, In, Top - 30.f, Low, On);
+                KerbsidePolygon::Draw(P, Lies, Q.Figure, Row.Axes, Row.Most, Row.Tint, In, Top - 30.f, Low, On);
                 continue;
             }
             if (Row.bHead) { for (const FString& T : Q.Text) if (Seen(At + 17.f, 20.f)) { P.Say(T, X0 + 4.f, At + 17.f, 16.f, Quiet, true); break; } continue; }

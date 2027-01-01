@@ -126,7 +126,10 @@ test("the player's position is the street's focus, and the traffic brakes for th
   const said = playerFrom({ op: "player", ue: { x: (sx + 30) * 100, y: (sz - 20) * 100, z: 300, yaw: 0, speed: 150 } });
   assert.ok(Math.abs(said.x - (sx + 30)) < 1e-9 && Math.abs(said.z - (sz - 20)) < 1e-9 && said.speed === 1.5);
   assert.ok(Math.abs(said.yaw - -Math.PI / 2) < 1e-9, "Unreal's yaw 0 (east) is the page's -pi/2");
-  assert.equal(city.setPlayer(said), true);
+  // (In the water, and what has been done so far: KerbsideAble.cpp Telling, heights in cm.)
+  const wet = playerFrom({ op: "player", ue: { x: 0, y: 0, z: 0, yaw: 0, speed: 0, vx: 0, vy: 0, did: { jumps: 2, leaps: 1, climbs: 3, rise: 180 }, how: "dive" }, driving: false }); assert.deepEqual([wet.how, wet.did], ["dive", { jumps: 2, leaps: 1, climbs: 3, rise: 1.8 }]);
+  assert.equal(city.setPlayer(wet), true); assert.deepEqual([city.player.how, city.player.did.climbs], ["dive", 3]);
+  assert.equal(city.setPlayer(said), true); assert.deepEqual([city.player.how, city.player.did], [null, null]);
   assert.equal(city.setPlayer({ x: Number.NaN, z: 0 }), false);
   const snap = city.step(T0 + 600);
   assert.ok(seen.some((q) => q && q.player && Math.abs(q.x - said.x) < 1e-9), "the drivers see the player in the road");
