@@ -8,6 +8,7 @@ them. All the looks are in car_damage.hlsl, which docs/city/car-damage.html draw
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 try:
@@ -280,6 +281,8 @@ def twins(meshes: list[str], folder: str) -> dict:
 
 def main() -> None:
     """The twins alone, for models imported before."""
+    # (Run as a script Unreal has this folder on no path of its own.)
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
     import live_city_setup as live
     meshes = [path for entry in live.import_plan(live.load_manifest()) if entry["model"] != "bike" for path in live.meshes_there(entry)]
     unreal.log_warning(f"Kerbside car damage: {len(twins(meshes, live.MATERIALS))} materials have their twin, making {MADE}")
