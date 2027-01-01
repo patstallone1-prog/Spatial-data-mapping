@@ -11,11 +11,9 @@ class FJsonObject;
 class UCanvas;
 class UMaterialInterface;
 class UPrimitiveComponent;
-class USceneCaptureComponent2D;
 class UStaticMesh;
 class UStaticMeshComponent;
 class UTexture2D;
-class UTextureRenderTarget2D;
 
 /** A camera that sees nothing nearer than it is told: the floors over the one that is looked at are cut away. */
 UCLASS()
@@ -78,7 +76,7 @@ private:
     struct FRoom { FString Id, Name; TArray<FVector2D> Ring; bool bCan = true; };
     struct FFloor { int32 Level = 0; double Z = 0.0, High = 300.0; TArray<FRoom> Rooms; };
     struct FItem { FString Id, Name, Kind, On; FVector At = FVector::ZeroVector; double W = 0.0, D = 0.0, H = 0.0; float Yaw = 0.f; bool bMove = false, bSwap = false, bSize = false; TArray<FVector2D> Ring() const; };
-    struct FOffer { FString Id, Name, Mesh; double W = 0.0, D = 0.0, H = 0.0; };
+    struct FOffer { FString Id, Name; TObjectPtr<UTexture2D> Picture; double W = 0.0, D = 0.0, H = 0.0; };
     struct FPiece { FString Id, Mesh; FVector At; float Yaw; FVector Scale; };
 
     void Ask(const FString& Op, const FString& Fields, TFunction<void(const TSharedPtr<FJsonObject>&)> Then);
@@ -107,7 +105,8 @@ private:
     static UStaticMesh* ModelOf(const FString& Name);
     AActor* Holder();
     /** The ten, photographed from above in a row: a picture of each on its card. */
-    void Photograph();
+    /** The picture on a card (the city sends it, a JPEG), made once. */
+    UTexture2D* CardOf(const FString& Mesh, const FString& Jpeg);
 
     TSharedPtr<class IInputProcessor> Typist;
     FString Building, RoomId, PickedId, Typed, Said, KindOn;
@@ -115,8 +114,8 @@ private:
     FVector2D DoorIn = FVector2D::ZeroVector;
     double FloorZ = 0.0;
     int32 Floor = 0, KindPage = 0, Version = 0, Drawn = 0, Asked = -1, Wanted = 0;
-    float SaidFor = 0.f, SinceLook = 1.f, SinceFetch = 0.f, UpFor = 0.f;
-    bool bUp = false, bOpening = false, bFloorKnown = false, bDoorTold = false, bFetching = false, bReplacing = false, bEditing = false, bBusy = false, bMasked = false, bWantPhotograph = false;
+    float SaidFor = 0.f, SinceLook = 1.f, UpFor = 0.f;
+    bool bUp = false, bOpening = false, bFloorKnown = false, bDoorTold = false, bFetching = false, bReplacing = false, bEditing = false, bBusy = false, bMasked = false;
     TArray<FFloor> Floors;
     TArray<FItem> Items;
     TArray<FOffer> Offers;
@@ -150,8 +149,5 @@ private:
     TArray<FMasked> Masked;
     TWeakObjectPtr<UPrimitiveComponent> SolidsOff;
 
-    UPROPERTY(Transient) TObjectPtr<USceneCaptureComponent2D> Lens;
-    UPROPERTY(Transient) TObjectPtr<UTextureRenderTarget2D> Photo;
-    UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Sitters;
-    TSharedPtr<struct FStreamableHandle> SittersComing;
+    UPROPERTY(Transient) TMap<FString, TObjectPtr<UTexture2D>> Cards;
 };

@@ -27,7 +27,8 @@ public:
 
     /** What the city tells of it (play.tutorial), or null. */
     void Read(const TSharedPtr<FJsonObject>& Told);
-    void DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas);
+    /** What to do now, drawn with the way to skip it (KerbsidePlay.cpp), as every question of the street is. */
+    const FString& Said() const { return Hint; }
     /** (For a look at it: from that part of it, with you where it is.) */
     void Again(const FString& Stage);
 
@@ -46,9 +47,9 @@ private:
 
     TArray<FVector2D> Way, Points;
     TArray<float> Heights;      // (of Points, where the ground was found: the rest are asked again as it comes in)
-    FString Hint, HintWas;
+    FString Hint;
     FVector2D PlanksAt = FVector2D::ZeroVector;
-    float PlanksYaw = 0.f, Since = 1.f, HintFor = 0.f;
+    float PlanksYaw = 0.f, Since = 1.f;
     bool bPlanks = false, bPlanksPut = false, bHeard = false, bPutMe = false;
     int32 Laid = -1;
     TWeakObjectPtr<AActor> Keeper;

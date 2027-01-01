@@ -38,6 +38,11 @@ export function identity(dir) {
   return made;
 }
 
+//: What a new player is given to live in: a hundred square metres or so a floor, its rooms of an ordinary size and furnished, its own
+//: door at the walk and room before it for the first minutes (tutorial.mjs). Chosen from the 133 such homes whose door is drawn in the
+//: game's map (docs/217-home-editor.md). Their plans come with the game (seats.mjs WITH_IT). Whoever has a home keeps it.
+export const FIRST_HOMES = ["263401190", "263401187"];
+
 export class LiveEconomy {
   //: ``state``: the directory the world and the identity are kept in (null: in memory only, as
   //: the tests run it). ``now``: the real clock.
@@ -99,6 +104,8 @@ export class LiveEconomy {
   }
   //: The last message's number in the record as saved.
   cachedSeq() { return this.authority.cache?.state?.world?.mail?.seq || 0; }
+  //: The home a new player is given: the first of FIRST_HOMES that the city has here, else the nearest.
+  firstHome(at) { return FIRST_HOMES.map((id) => this.canon.places.get(id)).find((p) => p?.use === "residential") || this.homeNear(at); }
   //: The nearest home of the city's record (for joining), within the server's reach of ``at``.
   homeNear(at) {
     let best = null, bd = Infinity;
@@ -114,8 +121,10 @@ export class LiveEconomy {
     const { player } = await this.read();
     if (player) return { ok: true, joined: false };
     if (!this.at) return { ok: false, error: "the city does not know where you are yet" };
-    const home = this.homeNear(this.at);
-    const r = await this.command("join", { name: this.name, ...(home ? { home: { id: home.id } } : {}) }, { join: false });
+    const home = this.firstHome(this.at);
+    // (They join at home: that is where the game puts them, and a home too far from where one stands is not given, guard.mjs.)
+    const r = await this.command("join", { name: this.name, ...(home ? { home: { id: home.id }, at: { x: home.x, z: home.z } } : {}) }, { join: false });
+    if (home && r.result?.ok !== false) this.at = { x: home.x, z: home.z };
     return { ok: Boolean(r.result?.ok), joined: true, result: r.result, error: r.error };
   }
   //: A command of the player's, through the server's door: {ok, result, version} as the server answers.

@@ -190,7 +190,7 @@ export class LiveSidecar {
     const t0 = performance.now();
     const snap = this.city.step(this.now());
     // (While its plan is being read nobody is told where to stand: they would be put at the wrong side of the house.)
-    snap.home = this.homeSpot(); if (snap.home) snap.home = this.doors?.get(String(snap.home.building))?.wait > this.now() ? null : this.city.play.tutorial?.spot(snap.home) ?? snap.home; this.hoops?.keepOff(snap.people);
+    snap.home = this.homeSpot(); if (snap.home) snap.home = this.doors?.get(String(snap.home.building))?.wait > this.now() ? null : this.city.play.tutorial?.spot(snap.home) ?? snap.home; this.hoops?.keepOff(snap.people); this.city.play.tutorial?.keepOff(snap.people);
     if (this.hoops && this.now() - (this.hoopsAt ?? -Infinity) > 1000) { this.hoopsAt = this.now(); this.hoops.tell(this.hoopsClock(), this.city.play.weather?.rain ? 0.65 : 0); }
     snap.economy = { sign: this.city.play.R.currency.symbol, wallet: this.wallet, shops: this.shops };
     snap.sidecar = { step_ms: Math.round(this.stepMs * 10) / 10, rss_mb: Math.round(process.memoryUsage().rss / 1e6), district: this.district };

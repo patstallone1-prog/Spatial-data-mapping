@@ -848,6 +848,7 @@ void AKerbsideLiveCity::Apply(const TSharedPtr<FJsonObject>& Root, double Now)
         bHasHome = true;
         HomeAt = FVector(Num(Home, TEXT("x")), Num(Home, TEXT("y")), 0.0);
         HomeYaw = static_cast<float>(Num(Home, TEXT("yaw")));
+        bHomeAhead = Flag(Home, TEXT("along"));
     }
     if (Play) Play->Read(Obj(Root, TEXT("play")));
     MadeNow = 0;
