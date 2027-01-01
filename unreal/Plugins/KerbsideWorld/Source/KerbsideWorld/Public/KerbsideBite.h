@@ -6,7 +6,7 @@ class UKerbsideGaitAnim;
 class USkeletalMeshComponent;
 
 /** What is eaten or drunk, brought all the way to the mouth: the captured moves end a hand's breadth before it, each body and each
- *  thing at another one (docs/211-body.md). The arm alone is bent for it, and only while the capture has the hand up there. */
+ *  thing at another one (docs/213-body.md). The arm alone is bent for it, and only while the capture has the hand up there. */
 struct KERBSIDEWORLD_API FKerbsideBite
 {
     /** How much of it at this moment of this move: nothing for any other. */
