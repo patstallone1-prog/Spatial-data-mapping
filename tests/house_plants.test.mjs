@@ -6,6 +6,7 @@ import * as THREE from "../docs/vendor/three-0.160.0/three.module.min.js";
 import { FILE, SIZES, housePlant, plantGroup } from "../docs/inferred-interiors/house-plants.mjs";
 import { buildInferredHouse } from "../docs/inferred-interiors/renderer.mjs";
 import { storeFixtures } from "../docs/city/store-room.mjs";
+import { bare, sprigs, stood } from "../tools/plants/house_plants.mjs";
 import { roomBudget } from "../tools/unreal/room_budget.mjs";
 
 const GLB = new URL(`../docs/interior-assets/${FILE}`, import.meta.url);
@@ -58,4 +59,12 @@ test("a home's limit leaves a plant out whole or not at all", () => {
     const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.3, 20)), soil = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.01, 0.1)), leaves = new THREE.Mesh(new THREE.SphereGeometry(0.5, 40, 16)); h.add(pot, soil, leaves); g.add(floor, h);
     assert.equal(roomBudget(THREE, g, { budget, holds: (o) => o === floor }), out); assert.ok([pot, soil, leaves].every((o) => Boolean(o.userData.exportSkip) === out > 0));
   }
+});
+//: Faces as the builder keeps them: a list of triangles of places.
+const faces = (...tris) => ({ p: tris.flat(), n: tris.flat().map(() => [0, 1, 0]), uv: tris.flat().map(() => [0, 0]), c: tris.flat().map(() => [1, 1, 1]), i: tris.flat().map((_, k) => k) });
+test("the builder stands a plant on its stem, leaves a model's own earth behind and takes a scan's sprigs apart", () => {
+  const stem = [[2, 1, 3], [2.02, 1, 3], [2.01, 2, 3]], leaf = [[2.01, 2, 3], [3, 2.5, 3], [2.5, 2.2, 3]], earth = [[1.8, 1, 3], [2.2, 1, 3], [2, 1.03, 3.2]];
+  const g = stood(bare(faces(stem, leaf, earth))); assert.equal(g.i.length, 6); assert.equal(Math.min(...g.p.map((p) => p[1])), 0); assert.ok(Math.abs(g.p[0][0] + 0.01) < 1e-9);
+  const sprig = (x) => [[[x, 0, 0], [x + 0.01, 0, 0], [x, 0.2, 0]], [[x - 0.05, 0.15, 0], [x + 0.05, 0.15, 0], [x, 0.18, 0]]], parts = sprigs(faces(...sprig(0), ...sprig(0.2), ...sprig(0.5)), 3);
+  assert.deepEqual(parts.map((q) => q.i.length), [6, 6, 6]); assert.ok(Math.abs(Math.min(...parts[2].p.map((p) => p[0])) - 0.45) < 1e-9); assert.throws(() => sprigs(faces(...sprig(0)), 2));
 });

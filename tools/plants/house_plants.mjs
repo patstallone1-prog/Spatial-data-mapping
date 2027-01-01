@@ -48,14 +48,14 @@ function read(node, tile, prim = null) {
   return out;
 }
 //: Stood on its foot, its stem (the middle of its lowest twentieth) over the origin.
-function stood(g, foot = null) {
+export function stood(g, foot = null) {
   const low = Math.min(...g.p.map((p) => p[1])), high = Math.max(...g.p.map((p) => p[1])), near = g.p.filter((p) => p[1] < low + (high - low) * 0.05);
   const at = foot || [near.reduce((a, p) => a + p[0], 0) / near.length, low, near.reduce((a, p) => a + p[2], 0) / near.length];
   for (const p of g.p) for (let k = 0; k < 3; k += 1) p[k] -= at[k];
   return g;
 }
 //: Without what lies flat at its foot: a potted model's own earth and the band round its pot.
-function bare(g, high = 0.13) {
+export function bare(g, high = 0.13) {
   const parent = g.p.map((_, k) => k), find = (k) => { while (parent[k] !== k) k = parent[k] = parent[parent[k]]; return k; }, at = new Map(), low = Math.min(...g.p.map((p) => p[1])), top = new Map();
   g.p.forEach((p, k) => { const q = p.map((v) => v.toFixed(4)).join(); if (at.has(q)) parent[find(k)] = find(at.get(q)); else at.set(q, k); });
   for (let t = 0; t < g.i.length; t += 3) { parent[find(g.i[t])] = find(g.i[t + 1]); parent[find(g.i[t + 1])] = find(g.i[t + 2]); }
@@ -66,7 +66,7 @@ function bare(g, high = 0.13) {
 }
 const joined = (list) => { const out = { p: [], n: [], uv: [], c: [], i: [] }; for (const g of list) { const b = out.p.length; for (const k of ["p", "n", "uv", "c"]) out[k].push(...g[k]); out.i.push(...g.i.map((v) => v + b)); } return out; };
 //: The separate sprigs of a scan laid out in a row (shrub_04 has four), each leaf with the sprig it is nearest.
-function sprigs(g, n) {
+export function sprigs(g, n) {
   const x = g.p.map((p) => p[0]), stems = [], order = [...new Set(g.p.filter((p) => p[1] < 0.03).map((p) => p[0]))].sort((a, b) => a - b);
   for (const v of order) { const last = stems.at(-1); if (last && v - last.at(-1) < 0.05) last.push(v); else stems.push([v]); }
   if (stems.length !== n) throw new Error(`${stems.length} stems, ${n} expected`);
