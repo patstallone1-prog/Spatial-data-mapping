@@ -72,3 +72,15 @@ def test_squares_are_read_out_of_a_map_and_told_their_kind():
     for k in range(4):
         assert made[k * 16:k * 16 + 12] == rows[k * 16:k * 16 + 12]
     assert [struct.unpack_from("<BBb", made, k * 16 + 12) for k in range(4)] == [(255, 52, 30), (255, 52, 30), (255, 30, 0), (219, 150, 90)]
+
+
+def test_every_floor_wood_of_the_page_is_laid_in_boards():
+    """The four woods have the page's own board sizes, and the shader's braces are whole (docs/210)."""
+    import re as _re
+
+    import surfaces_setup as surfaces
+    page = (ROOT / "docs/floor-finish.mjs").read_text()
+    sizes = {(float(a), float(b), float(c)) for a, b, c in _re.findall(r'kind: "boards".*?board: \[([\d.]+), ([\d.]+)\], grain: ([\d.]+)', page)}
+    assert {row[:3] for row in surfaces.WOODS.values()} == sizes and len(sizes) == 4
+    code = surfaces.BOARDS_HLSL
+    assert code.count("{") == code.count("}") and code.count("(") == code.count(")") and "{{" not in code
