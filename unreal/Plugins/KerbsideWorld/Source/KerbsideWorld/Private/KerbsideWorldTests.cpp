@@ -876,6 +876,43 @@ bool FKerbsideHomeFromAboveTest::RunTest(const FString&)
     TestEqual(TEXT("The rooms' own floor is taken"), UKerbsideHomeEditor::RoomFloor(992.5, 993.5, true), 993.5);
     TestEqual(TEXT("The ground under the house is not"), UKerbsideHomeEditor::RoomFloor(468.9, 440.2, false), 469.9);
     TestEqual(TEXT("Nor a table in the way"), UKerbsideHomeEditor::RoomFloor(468.9, 510.0, true), 469.9);
+    // Slantwise: what is asked of the floor under the pointer is what is drawn there, all over the picture and at any height.
+    {
+        using FHome = UKerbsideHomeEditor;
+        const FVector2D Up = FVector2D(.6, -.8), Right(-Up.Y, Up.X);
+        const TArray<FVector2D> Room = { Up * 0.0, Right * 600.0, Right * 600.0 + Up * 400.0, Up * 400.0 };
+        TArray<FVector> Points;
+        for (const FVector2D& P : Room) { Points.Emplace(P, 1000.0); Points.Emplace(P, 1270.0); }
+        const FBox2D Free(FVector2D(190.0, 118.0), FVector2D(1410.0, 562.0));
+        const FHome::FView S = FHome::Fit(Points, Up, Free, 2462.0, 1000.0);
+        FBox2D Got(ForceInit);
+        for (const FVector& P : Points) Got += FHome::ToScreen(S, P);
+        TestTrue(TEXT("The room is in the picture, and fills it"), Free.ExpandBy(1.0).IsInside(Got) && (Got.GetSize().X > Free.GetSize().X * .98 || Got.GetSize().Y > Free.GetSize().Y * .98));
+        const FVector Mid((Right * 300.0 + Up * 200.0).X, (Right * 300.0 + Up * 200.0).Y, 1000.0);
+        TestEqual(TEXT("From 62 degrees over the floor"), FMath::RadiansToDegrees(FMath::Atan2(S.Eye.Z - Mid.Z, FVector2D::Distance(FVector2D(S.Eye), FVector2D(Mid)))), 62.0, .1);
+        TestTrue(TEXT("What is further off is higher in the picture, and what is high leans that way"), FHome::ToScreen(S, FVector(Up * 400.0, 1000.0)).Y < FHome::ToScreen(S, FVector(Up * 0.0, 1000.0)).Y && FHome::ToScreen(S, Mid + FVector(0.0, 0.0, 200.0)).Y < FHome::ToScreen(S, Mid).Y);
+        // (The ray itself, from the eye through that point of the picture, and where it goes through the floor.)
+        for (double X = 200.0; X < 1400.0; X += 150.0) for (double Y = 120.0; Y < 560.0; Y += 70.0)
+        {
+            const FVector2D On((X - S.Middle.X) / S.Focal, (Y - S.Middle.Y) / S.Focal);
+            const FVector Ray(Right.X * On.X - Up.X * On.Y, Right.Y * On.X - Up.Y * On.Y, -1.0), Hit = S.Eye + Ray * (S.Eye.Z - 1000.0);
+            if (!FHome::ToWorld(S, FVector2D(X, Y), 1000.0).Equals(FVector2D(Hit), .01)) { AddError(FString::Printf(TEXT("the floor under %.0f, %.0f is missed"), X, Y)); break; }
+        }
+        const TArray<FVector2D> Box = { FVector2D(Mid) - Right * 30.0 - Up * 30.0, FVector2D(Mid) + Right * 30.0 - Up * 30.0, FVector2D(Mid) + Right * 30.0 + Up * 30.0, FVector2D(Mid) - Right * 30.0 + Up * 30.0 };
+        TestEqual(TEXT("Its top is met at its top"), FHome::Meets(S, FHome::ToScreen(S, Mid + FVector(0.0, 0.0, 180.0)), Box, 1000.0, 1180.0), 1180.0, .01);
+        TestEqual(TEXT("Its front half way up"), FHome::Meets(S, FHome::ToScreen(S, FVector(FVector2D(Mid) - Up * 30.0, 1090.0)), Box, 1000.0, 1180.0), 1090.0, .01);
+        TestTrue(TEXT("The floor before it is not it"), FHome::Meets(S, FHome::ToScreen(S, FVector(FVector2D(Mid) - Up * 45.0, 1000.0)), Box, 1000.0, 1180.0) < 1000.0);
+        // The wall towards you is left out, the one behind stays though the next room begins there; that room's own is left out too.
+        TArray<FHome::FSide> Sides = FHome::Sides(Room, Up, true, true);
+        TArray<FVector2D> Next = Room;
+        for (FVector2D& P : Next) P += Up * 410.0;
+        Sides.Append(FHome::Sides(Next, Up, false, true));
+        TestTrue(TEXT("The near wall"), FHome::IsOpen(Sides, Right * 300.0 - Up * 5.0));
+        TestFalse(TEXT("The far wall"), FHome::IsOpen(Sides, Right * 300.0 + Up * 405.0));
+        TestFalse(TEXT("A side wall"), FHome::IsOpen(Sides, Right * 605.0 + Up * 200.0));
+        TestTrue(TEXT("The whole floor: no wall between its rooms"), FHome::IsOpen([&] { TArray<FHome::FSide> All = FHome::Sides(Room, Up, true, false); All.Append(FHome::Sides(Next, Up, true, false)); return All; }(), Right * 300.0 + Up * 405.0));
+        TestEqual(TEXT("The outline round eight corners"), FHome::Round({ { 0, 0 }, { 4, 0 }, { 4, 4 }, { 0, 4 }, { 1, 1 }, { 2, 2 } }).Num(), 4);
+    }
     TestTrue(TEXT("In its foot"), UKerbsideHomeEditor::InRing(L, FVector2D(80.0, 20.0)));
     TestFalse(TEXT("Not in its corner"), UKerbsideHomeEditor::InRing(L, FVector2D(80.0, 80.0)));
     TArray<double, TInlineAllocator<16>> X;
