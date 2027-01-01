@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools/unreal"))
-import map_pieces as mp  # noqa: E402
+import map_pieces as mp
 
 
 def values(name, rows, wide):
@@ -35,8 +35,8 @@ def test_the_faces_come_out_in_the_page_s_metres():
 
 def test_rooms_at_another_height_are_told_apart():
     here = mp.faces(piece(POINTS, [[0, 1, 2], [0, 2, 3]]))
-    assert mp.unlike(here, here + [0, 0.005, 0]) == 0
-    assert mp.unlike(here, here + [0, 0.13, 0]) == 2
+    assert mp.unlike(here, here + np.array([0, 0.005, 0])) == 0
+    assert mp.unlike(here, here + np.array([0, 0.13, 0])) == 2
 
 
 def test_another_layout_is_an_error_and_not_a_wrong_face():
