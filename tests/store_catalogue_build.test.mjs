@@ -29,3 +29,9 @@ test("every aisle says how it is displayed, and its items are catalogued in it",
     }
   }
 });
+
+test("every car is listed with its name, price, seats and worth after five years", () => {
+  const { vehicles } = JSON.parse(readFileSync(new URL("docs/city/catalogue.json", ROOT), "utf8"));
+  assert.ok(vehicles.length > 10);
+  for (const v of vehicles) assert.ok(v.name && v.new_price > 0 && v.seats > 0 && v.fuel && v.used_5y > 0 && v.used_5y < v.new_price, JSON.stringify(v));
+});
