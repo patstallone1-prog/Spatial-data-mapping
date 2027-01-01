@@ -906,6 +906,10 @@ static FAutoConsoleCommandWithWorldAndArgs GKerbsidePhone(TEXT("Kerbside.Phone")
 {
     if (AKerbsidePlay* Play = AKerbsidePlay::In(World)) Play->PutPhone(!Args.Num() || Args[0] != TEXT("0"));
 }));
+static FAutoConsoleCommandWithWorldAndArgs GKerbsidePhoneScroll(TEXT("Kerbside.PhoneScroll"), TEXT("Turn the wheel on the phone by so much of its height (down is more)"), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+{
+    if (AKerbsidePlay* Play = AKerbsidePlay::In(World); Play && Args.Num()) Play->ScrollPhone(FCString::Atof(*Args[0]));
+}));
 static FAutoConsoleCommandWithWorldAndArgs GKerbsideType(TEXT("Kerbside.Type"), TEXT("Type words into the phone's search line"), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 {
     if (AKerbsidePlay* Play = AKerbsidePlay::In(World)) Play->TypeWords(FString::Join(Args, TEXT(" ")));
