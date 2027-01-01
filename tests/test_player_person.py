@@ -18,7 +18,11 @@ WHO = (PRIVATE / "KerbsideWho.cpp").read_text()
 PERSON = (PRIVATE / "KerbsidePerson.cpp").read_text()
 HEADER = (PRIVATE / "KerbsidePerson.h").read_text()
 SETUP = (ROOT / "tools/unreal/player_setup.py").read_text()
-BODY, SKIN, WEAR, GLB = ((PEOPLE / f"player_{k}.py").read_text() for k in ("body", "skin", "wear", "glb"))
+# (Two of them only run inside Blender, and one wants the painted skins: read, not imported.)
+BODY = (ROOT / "tools/people/player_body.py").read_text()
+SKIN = (ROOT / "tools/people/player_skin.py").read_text()
+WEAR = (ROOT / "tools/people/player_wear.py").read_text()
+GLB = (ROOT / "tools/people/player_glb.py").read_text()
 
 
 def told(text: str, start: str, end: str) -> str:
