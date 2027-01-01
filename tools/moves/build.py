@@ -184,6 +184,51 @@ def spliced(c: dict, a: float, b: float) -> dict:
     return {**c, "hips": hips, "R": R}
 
 
+def planted(c: dict, body: Body, slow=0.4, least=0.17) -> dict:
+    """The feet kept where they were put: a foot that stands creeps a few centimetres in a generated take. Each stretch in which it
+    goes slower than ``slow`` (m/s) is held to one place, and what that moves it by is let go of over the steps between."""
+    P, R = body.stand(c["hips"], c["R"]), c["R"].copy()
+    n, t = len(P), np.arange(len(P))
+    for s in ("Left", "Right"):
+        a, b, e = I[s + "UpLeg"], I[s + "Leg"], I[s + "Foot"]
+        x = P[:, e][:, [0, 2]]
+        still = np.linalg.norm(np.gradient(gaussian_filter1d(x, 0.05 * c["fps"], axis=0), 1 / c["fps"], axis=0), axis=1) < slow
+        knots, want = [], []
+        i = 0
+        while i < n:
+            j = i
+            while j < n and still[j] == still[i]:
+                j += 1
+            if still[i] and j - i >= least * c["fps"]:
+                knots += list(range(i, j))
+                want += list(np.median(x[i:j], 0) - x[i:j])
+            i = j
+        if not knots:
+            continue
+        off = np.stack([np.interp(t, knots, np.array(want)[:, k]) for k in (0, 1)], 1)
+        off = gaussian_filter1d(off, 0.03 * c["fps"], axis=0, mode="nearest")
+        for k in range(n):
+            A, B, E = P[k, a], P[k, b], P[k, e]
+            to = E + [off[k, 0], 0, off[k, 1]]
+            l1, l2 = np.linalg.norm(B - A), np.linalg.norm(E - B)
+            way = to - A
+            far = np.clip(np.linalg.norm(way), abs(l1 - l2) + 0.01, l1 + l2 - 0.001)
+            way /= np.linalg.norm(way)
+            pole = (B - A) - way * ((B - A) @ way)
+            if np.linalg.norm(pole) < 1e-4:
+                pole = R[k, a] @ [0, 0, 1] - way * ((R[k, a] @ [0, 0, 1]) @ way)
+            pole /= np.linalg.norm(pole)
+            cos = np.clip((l1 * l1 + far * far - l2 * l2) / (2 * l1 * far), -1, 1)
+            knee, end = A + way * l1 * cos + pole * l1 * np.sqrt(1 - cos * cos), A + way * far
+            for j, u, v in ((a, B - A, knee - A), (b, E - B, end - knee)):
+                u, v = u / np.linalg.norm(u), v / np.linalg.norm(v)
+                w = np.cross(u, v)
+                m = np.linalg.norm(w)
+                if m > 1e-9:
+                    R[k, j] = Rot.from_rotvec(w / m * np.arctan2(m, u @ v)).as_matrix() @ R[k, j]
+    return {**c, "R": R}
+
+
 def rounded(v, n=3):
     return [round(float(x), n) for x in np.ravel(v)]
 
@@ -265,6 +310,8 @@ def one(name: str, m: dict, src: Path, body: Body) -> tuple[dict, dict | None]:
         raw = {**raw, "hips": raw["hips"] + np.outer(1 - k * k * (3 - 2 * k), [np.sin(a), 0, np.cos(a)]) * m["over"]}
     if m.get("skip"):
         raw, span = spliced(raw, *m["skip"]), (span[0], span[1] - (m["skip"][1] - m["skip"][0]))
+    if m["group"] == "seat":
+        raw = planted(raw, body)
     c = cut(raw, *span, rate)
     if m.get("back"):
         c = {**c, "hips": c["hips"][::-1].copy(), "R": c["R"][::-1].copy()}
@@ -436,7 +483,7 @@ def write_bin(path: Path, said: list[dict], motion: dict[str, dict], pairs: list
             blob += np.round(q[t] * 32767).astype("<i2").tobytes()
         book.append({k: v for k, v in m.items() if k not in ("what", "source", "licence", "file", "stretch_s", "rate", "packed")} | {"from": at})
         at += n
-    head = json.dumps({"fps": FPS, "tall": TALL, "joints": list(J), "ankle": round(C.mocap.ANKLE_H / 0.86, 5), "moves": book, "pairs": pairs, "girth": json.loads(Path(__file__).with_name("girth.json").read_text())["people"], "credits": T.CREDITS}, separators=(",", ":")).encode()
+    head = json.dumps({"fps": FPS, "tall": TALL, "joints": list(J), "ankle": round(C.mocap.ANKLE_H / 0.86, 5), "moves": book, "pairs": pairs, "girth": json.loads(Path(__file__).with_name("girth.json").read_text())["people"], "under": json.loads(Path(__file__).with_name("girth.json").read_text()).get("under", {}), "credits": T.CREDITS}, separators=(",", ":")).encode()
     head += b" " * (-len(head) % 4)
     path.write_bytes(b"KBMV" + struct.pack("<III", 1, len(head), at) + head + blob)
 
