@@ -159,6 +159,13 @@ MOVES = {
     "DrinkStand": {"src": f"{K}DrinkStand~2.npz", "t": (0.4, 3.8), "rate": 1.25, "group": "eat", "root": "still", "mouth": True, "early": 0.6, "what": "a drink from what is in the right hand, standing"},
     "SitEat": {"src": f"{K}SitEat~3.npz", "t": (0.1, 3.4), "rate": 1.2, "group": "eat", "root": "still", "mouth": True, "early": 0.6, "what": "a bite of what is in the right hand, sat on a chair"},
     "SitDrink": {"src": f"{K}SitDrink~2.npz", "t": (0.5, 4.0), "rate": 1.2, "group": "eat", "root": "still", "mouth": True, "early": 0.6, "what": "a drink from what is in the right hand, sat on a chair"},
+    # (A cook at the worktop, KerbsideKitchen.cpp: the knife is in the right hand. Where the hands are is measured: kitchen-cook.mjs.)
+    "CookChop": {"src": f"{K}CookBeat~3.npz", "t": (1.4, 4.9), "rate": 1.35, "loop": True, "best": 1.7, "root": "still", "group": "cook", "what": "chopping on a board at the waist, bent over it, the left hand holding what is cut"},
+    "CookStir": {"src": f"{K}CookRound~1.npz", "t": (0.5, 6.2), "loop": True, "best": 2.6, "root": "still", "group": "cook", "what": "stirring a pan before them with the right hand"},
+    "CookStirLeft": {"src": f"{K}CookRound~1.npz", "mirror": True, "t": (0.5, 6.2), "loop": True, "best": 2.6, "root": "still", "group": "cook", "what": "the same with the left hand"},
+    "CookReady": {"src": f"{K}CookLean~1.npz", "t": (2.2, 7.0), "loop": True, "best": 3.0, "root": "still", "group": "cook", "what": "both hands on a worktop, putting things straight, looking down"},
+    "CookPut": {"src": f"{K}CookPlate~3.npz", "t": (1.15, 3.35), "rate": 1.5, "root": "still", "group": "cook", "early": 0.3, "what": "a thing put down before them with the right hand"},
+    "CookServe": {"src": f"{K}CookGive~3.npz", "t": (1.2, 3.3), "rate": 1.3, "root": "still", "group": "cook", "early": 0.3, "what": "a plate set down before them with both hands"},
     # (A jump, KerbsideJump.cpp: knees bent and arms back, off, and down again. ``jump``: when it leaves the ground, is highest, and is down.)
     "JumpStand": {"src": f"{K}JumpStand~1.npz", "t": (3.13, 4.5), "jump": (3.54, 3.74, 3.97), "group": "jump", "root": "flight", "early": 0.9, "what": "a jump on the spot off both feet, the arms back and up"},
     "JumpLeft": {"src": f"{K}JumpRun~1.npz", "t": (2.41, 3.6), "jump": (2.58, 2.83, 3.17), "group": "jump", "root": "flight", "early": 0.8, "what": "a leap out of a run off the left foot, down on the right and on"},
