@@ -29,7 +29,7 @@ BOOK = json.loads((Path(__file__).parent / "player.json").read_text())
 HIDES = {"Tee": ("Tee",), "Long": ("LongSleeve", "Sweater", "Hoodie", "Jacket"), "Jeans": ("Jeans",), "Shorts": ("Shorts",), "Skirt": ("Skirt",), "Shoes": ("HighTops", "Runners", "Boots"), "Dress": ("Dress", "SummerDress")}
 SHAPES = [*BOOK["shapes"], "Blink", "Ease"]
 #: How much of a smile a face has at rest: without one Humanoit's mouth hangs at its corners, and everybody looks cross. (It goes into the points, it is no shape.)
-EASE = 0.24
+EASE = 0.4
 LEAST = 0.00015     # (m: a shape smaller than this on a piece is left out of it)
 
 
@@ -340,6 +340,41 @@ def eased(body: Body, name: str, names: list[str], p: np.ndarray, tri: np.ndarra
 COLLARS = ("Tee", "LongSleeve", "Sweater")
 
 
+#: How far a garment stands off the body, as a share of how Humanoit cut it: made for a large man, it hung on everybody like a tent.
+SLIMMER = {"Tee": 0.72, "Sweater": 0.62, "Hoodie": 0.75}
+
+
+def slimmer(body: Body, p: np.ndarray, share: float) -> np.ndarray:
+    far, i = cKDTree(body.p).query(p, 10)
+    near = 1 / np.maximum(far, 1e-3)
+    under = np.einsum("vk,vkc->vc", near / near.sum(1)[:, None], body.p[i])
+    d = far[:, 0]
+    below = np.clip((body.p[:, 1].max() - 0.33 - p[:, 1]) / 0.05, 0, 1)            # (collars and hoods are left)
+    by = np.where(d < 0.012, 0, (1 - share) * (1 - 0.012 / np.maximum(d, 0.012))) * below
+    return p + (under - p) * by[:, None]
+
+
+def tucked(body: Body, p: np.ndarray, top: float) -> np.ndarray:
+    """A close top goes into the waistband: what is below it lies on the skin."""
+    far, i = cKDTree(body.p).query(p, 8)
+    near = 1 / np.maximum(far, 1e-3)
+    under, out = (np.einsum("vk,vkc->vc", near / near.sum(1)[:, None], a[i]) for a in (body.p, body.n))
+    out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9)
+    by = np.clip((top - 0.005 - p[:, 1]) / 0.03, 0, 1) * (np.abs(p[:, 0]) < 0.26)
+    return p + (under + out * 0.003 - p) * by[:, None]
+
+
+def over_waist(body: Body, p: np.ndarray, top: float) -> np.ndarray:
+    """A top hangs outside the waistband, which came through it."""
+    far, i = cKDTree(body.p).query(p, 8)
+    near = 1 / np.maximum(far, 1e-3)
+    under, out = (np.einsum("vk,vkc->vc", near / near.sum(1)[:, None], a[i]) for a in (body.p, body.n))
+    out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9)
+    gap = np.einsum("vc,vc->v", p - under, out)
+    want = 0.03 * np.clip((top + 0.06 - p[:, 1]) / 0.07, 0, 1) * (np.abs(p[:, 0]) < 0.26)
+    return p + out * np.maximum(want - gap, 0)[:, None]
+
+
 def longer(body: Body, p: np.ndarray, by: float) -> np.ndarray:
     """A top that ended above the waistband, drawn down over it: lower along the body, as far off it as it was."""
     low = p[:, 1].min()
@@ -382,8 +417,9 @@ def flatter(body: Body, p: np.ndarray, name: str) -> np.ndarray:
     under, up = (np.einsum("vk,vkc->vc", near / near.sum(1)[:, None], a[i]) for a in (body.p, body.n))
     ease = lambda t: np.clip(t, 0, 1) ** 2 * (3 - 2 * np.clip(t, 0, 1))  # noqa: E731
     by = ease((up[:, 1] - 0.45) / 0.4) * ease(np.abs(p[:, 0]) / 0.028) * (0.36 if name in ("Quiff", "Crop") else 0.5)
+    d = far[:, 0]
+    by = np.where(d < 0.008, 0, by * (1 - 0.008 / np.maximum(d, 0.008)))
     if name in TIED:                    # (drawn back tight: what stands off at the temples lies close, the tail is left)
-        d = far[:, 0]
         close = 1 - np.where(d < 0.008, d, 0.008 + 0.25 * (d - 0.008)) / np.maximum(d, 1e-4)
         by = np.maximum(by, close * ease((p[:, 2] + 0.05) / 0.04) * ease((p[:, 1] - (body.p[:, 1].max() - 0.2)) / 0.03))
     return p + (under - p) * by[:, None]
@@ -465,7 +501,7 @@ def growth(sex: str, body: Body, skins: dict) -> None:
         out[:, :, channel] = np.maximum(out[:, :, channel], np.clip(im / (np.percentile(im[im > im.max() * 0.02], 50) * full), 0, 1))
     roots = [np.fromfile(P / f"raw/{sex}-{h}.strands.bin", "<f4").reshape(-1, 24, 3)[:, 0] for h in ("Crop",) if (P / f"raw/{sex}-{h}.strands.bin").is_file()]
     for r in roots:
-        splat(hair_place(sex, r.astype(float)), 0, 5, 0.9)
+        splat(hair_place(sex, r.astype(float)), 0, 13, 0.45)
     if sex == "male":
         for name, channel in (("BeardShort", 1), ("Goatee", 2), ("Moustache", 3)):
             f = P / f"raw/{sex}-{name}.glb"
@@ -576,8 +612,17 @@ def main(sex: str, want: list[str]) -> None:
                 c = g.read(a["COLOR_0"]).astype(float) if "COLOR_0" in a else np.tile([1.0, 0, 0, 1], (len(p), 1))
                 if name == "Jacket":                # (its own cloth first, and the vest under it second)
                     c = c[:, [1, 0, 2, 3]]
-                if name == "LongSleeve" and sex == "male":
-                    p = longer(body, p, 0.085)
+                if name == "LongSleeve":
+                    p = longer(body, p, 0.085 if sex == "male" else 0.06)
+                if name in SLIMMER:
+                    p = slimmer(body, p, SLIMMER[name])
+                band = 1.09 if sex == "male" else 1.04
+                if name in ("Tee", "Sweater"):
+                    p = over_waist(body, p, band)
+                elif name == "LongSleeve":
+                    p = tucked(body, p, band)
+                elif name == "Jacket":              # (the vest only)
+                    p = np.where(c[:, 1:2] > 0.5, tucked(body, longer(body, p, 0.10), band), p)
                 if name in COLLARS:
                     p = collared(body, p)
                 i, w = body.round(p, ids, w0, theirs)

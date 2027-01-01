@@ -58,12 +58,15 @@ return normalize(float3(N.xy, max(N.z, 0.05)));
 """
 #: The skin under a garment is let go of (its points say which garments cover it), so that no arm comes through a sleeve.
 HIDE_HLSL = r"""
+// (Three of the four come in as a colour does, bent; the last one straight.)
+Under.rgb = Under.rgb <= 0.04045 ? Under.rgb / 12.92 : pow(max((Under.rgb + 0.055) / 1.055, 0.0001), 2.4);
 // (Added up: where a top's hem lies over a waistband each alone is near its edge, and both together cover.)
 float H = dot(Under, HideA) + More.y * HideB.g;
 return H > HideAt ? 0.0 : 1.0;
 """
 #: Under a skirt or a dress it stays, for one sees up it when its owner sits; but it is cloth there, close shorts.
 SHORTS_HLSL = r"""
+Under.rgb = Under.rgb <= 0.04045 ? Under.rgb / 12.92 : pow(max((Under.rgb + 0.055) / 1.055, 0.0001), 2.4);
 float Hung = max(More.x * HideB.r, Dress.x * HideB.b);
 float On = Hung > 0.02 && Hung + dot(Under, HideA) > HideAt ? 1.0 : 0.0;
 RoughOut = lerp(Rough, 0.9, On);
@@ -252,7 +255,7 @@ def master(kind: str, sample: dict):
     return mat
 
 
-VERSION = " 1"
+VERSION = " 2"
 
 
 def look(name: str, kind: str, sample: dict, textures: dict, colours: dict | None = None):

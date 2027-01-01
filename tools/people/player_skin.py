@@ -74,7 +74,7 @@ def painted(sex: str, part: str, was=None) -> dict:
         by = (want - was)[None, None] * skin[..., None] + 0
         by = by + blood[..., None] * np.array([-2.2, 5.5, 1.6]) * pale + tired[..., None] * np.array([-3.0, 1.0, -1.5]) * pale
         by = by + blot[..., None] * np.array([0.7, 0.8, 0.3]) + fine[..., None] * np.array([0.55, 0.25, 0.2])
-        lip_to = want + (np.array([-9.0, 9.0, -1.0]) if name == "light" else np.array([-2.0, 6.0, -5.0]))
+        lip_to = want + (np.array([-10.0, 12.0, 0.0]) if name == "light" else np.array([-1.0, 8.5, -4.0]))
         by = by * (1 - lips[..., None]) + (lip_to - smooth) * lips[..., None]
         # The detail between the two sizes stays as it was baked.
         out = np.empty_like(rgb)
