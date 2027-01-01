@@ -244,6 +244,8 @@ export class LiveRobbery {
     if (hit && P.random() > hitChance(this.R, m)) hit = null;
     // (A window in the way of it goes too.)
     const end = { x: from.x + d.x * m, y: from.y + d.y * m, z: from.z + d.z * m }, g = this.crime.glass, pane = g.panes.hit(from, end); if (pane) await g.struck(pane.pane, { item: "brick", joules: 480, u: pane.u, v: pane.v });
+    // (A car in the way of it takes it, and whoever is behind that is not hit.)
+    const car = P.crashes?.inLine(from, d, m); if (car) { hit = null; m = car.m; Object.assign(end, { x: from.x + d.x * m, y: from.y + d.y * m, z: from.z + d.z * m }); await P.crashes.shot(car); }
     const r = await P.send("shoot", { hit: hit ? { id: hit.id, name: hit.person?.name, role: hit.person?.role || null, x: hit.x, z: hit.z } : null, seen: P.witnesses(at.x, at.z) > 0 });
     if (!r.ok) { P.notify(r.error); this.lastShot = now + 200; return r; }
     this.shot("you", from, end, Boolean(hit)); this.scatter(at);

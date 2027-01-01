@@ -37,6 +37,7 @@ export class ShopMenu {
       return { id, name: it.name, info: [menu ? d?.description || dishLine(R, rec) : null, effect].filter(Boolean).join("   "), price: P.asks.price(place, id), section: menu ? d?.section || dishSection(R, id, rec) : aisleName(R, id) || topic(it),
         most: it.service ? 1 : Math.min(MOST, can), off: can < 1 ? (w.needsText(it)).replace(/^./, (c) => c.toUpperCase()) : null };
     });
+    list.unshift(...(P.crashes?.repairs(place) || []));
     const first = new Map(); list.forEach((q, i) => { if (!first.has(q.section)) first.set(q.section, i); });
     return list.sort((a, b) => (menu ? orderOf(a.section) - orderOf(b.section) : 0) || first.get(a.section) - first.get(b.section) || (menu ? 0 : a.name.localeCompare(b.name)));
   }
@@ -50,7 +51,7 @@ export class ShopMenu {
 
   sum() {
     const P = this.play, R = this.R, U = this.up, w = P.world(), p = P.self(), bag = P.asks.bill(), chain = w?.where?.(p)?.chain || []; let count = bag.lines.reduce((k, l) => k + l.n, 0), price = bag.price, tax = bag.tax;
-    for (const [id, n] of U.cart) { const q = U.items.find((o) => o.id === id).price * n; count += n; price += q; tax += itemTax(R, chain, R.items[id], q, w?.laws) || 0; }
+    for (const [id, n] of U.cart) { const q = U.items.find((o) => o.id === id).price * n; count += n; price += q; tax += R.items[id] ? itemTax(R, chain, R.items[id], q, w?.laws) || 0 : 0; }
     const purse = w?.purse?.(p) || { cash: 0, card: 0 }, plan = payPlan(R, purse, price + tax), F = R.fmt;
     return { count, price: F(price), tax: F(tax), total: F(price + tax), pay: `Pay ${F(plan.total)}`, by: plan.from === "card" ? `By Kerbcard${plan.fee ? `, ${F(plan.fee)} of it the card's fee` : ""}` : "In cash",
       off: !count ? "Choose something first." : plan.enough ? null : `Not enough money. You have ${F(purse.cash)} in cash and ${F(purse.card)} on your card.` };
@@ -86,6 +87,8 @@ export class ShopMenu {
     this.paying = true;
     try {
       const bag = P.asks.bill().lines.length > 0;
+      // (Work on a car of yours, first: what is not paid for is not begun.)
+      for (const id of [...U.cart.keys()]) { const q = U.items.find((o) => o.id === id); if (!q?.run) continue; const r = await q.run(); if (!r.ok) return { ok: false, error: capital(r.error), sum: this.sum() }; U.cart.delete(id); }
       if (U.cart.size) { const r = await P.asks.order(U.place, Object.fromEntries(U.cart)); if (!r.ok) return { ok: false, error: capital(r.error), sum: this.sum() }; U.cart.clear(); }
       if (bag) { await P.shopping.act({ act: "shop_pay" }); const r = await P.shopping.act({ act: "shop_confirm" }); if (!r.ok) return this.up ? { ...this.told(), ok: false, error: capital(r.error || "That did not work.") } : { ok: false }; }
       else P.counter.paid();

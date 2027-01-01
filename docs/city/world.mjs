@@ -81,6 +81,8 @@ export const AUTHORITIES = {
   "authority:edd": "Employment Development Department",
   "authority:court": "Superior Court",
 };
+//: How much of a car's own change of speed in a crash its engine and gear feel (its body gives for the rest).
+const WEAR = 0.62;
 const DAY = 86_400_000;
 //: The most one backend grant may put in a wallet (cents): the same ceiling a saved self brings in.
 export const ACCOUNT_GRANT_MAX = 5_000_000_00;
@@ -1242,8 +1244,8 @@ export class CityWorld {
   //: it was struck (``where``: crash.mjs impactZone -- scraped, dented, or that end pushed in).
   //: Broken or wrecked, it stands where it stopped until it is towed (clearCrash: the page's
   //: scene, when the truck has it or nobody is there to watch; ``tow_at`` at the latest).
-  damageVehicle(h, speed, at, cause, where = null) {
-    const d = vehicleDamage(this.R, h.condition, speed);
+  damageVehicle(h, speed, at, cause, where = null, worn = speed) {
+    const d = vehicleDamage(this.R, h.condition, worn);
     h.condition = d.condition; h.state = d.state;
     h.damage = damaged(h.damage, where, { model: h.model, shade: h.shade, speed });
     delete h.shop;
@@ -1567,7 +1569,7 @@ export class CityWorld {
   //: (your car hit someone), "hit_vehicle" (your car and one of the city's). ``speed``: the
   //: impact in m/s; ``own`` and ``other``: the speeds of your car and the other, for who was at fault
   //: (two cars meeting head on close at both speeds: by the impact alone it was always you).
-  cmd_collision(pid, { kind, speed = 0, own = null, npc = null, vehicle = null, other = 0, at = {}, where = null, drove = null }) {
+  cmd_collision(pid, { kind, speed = 0, own = null, npc = null, vehicle = null, other = 0, at = {}, where = null, drove = null, wear = null }) {
     const p = this.player(pid);
     speed = Math.max(0, Math.min(45, Number(speed) || 0));
     const place = { x: npc?.x ?? vehicle?.x ?? p.x, z: npc?.z ?? vehicle?.z ?? p.z, yaw: vehicle?.yaw ?? npc?.yaw ?? 0 };
@@ -1587,7 +1589,8 @@ export class CityWorld {
     const damageMine = (v) => {
       const a = mine ? mine.attrs : taken;
       if (!a) return null;
-      const d = vehicleDamage(this.R, a.condition ?? 100, v);
+      // (``wear``: each car's own change of speed in it, where that was worked out: a bus hardly feels what ends a hatchback.)
+      const d = vehicleDamage(this.R, a.condition ?? 100, Number.isFinite(wear?.mine) ? wear.mine * WEAR : v);
       a.condition = d.condition; a.state = d.state;
       a.damage = damaged(a.damage, zoneOf(where?.mine), { model: a.model, shade: a.shade, speed: v });
       return { ...d, damage: a.damage };
@@ -1621,7 +1624,7 @@ export class CityWorld {
     } else if (kind === "hit_vehicle") {
       if (!vehicle?.id) throw new CityError("no car hit");
       const h = known(this.harmed(vehicle.id, "vehicle", vehicle.plate || null));
-      out.vehicle = this.damageVehicle(h, speed, place, `hit by ${p.name}'s car`, zoneOf(where?.other));
+      out.vehicle = this.damageVehicle(h, speed, place, `hit by ${p.name}'s car`, zoneOf(where?.other), Number.isFinite(wear?.other) ? wear.other * WEAR : speed);
       // (Struck: it stands where it is until it is cleared, whatever its condition.)
       if (speed >= CRASH.dent_ms && !vehicle.parked) this.standWrecked(h, place);
       out.mine = damageMine(speed);
