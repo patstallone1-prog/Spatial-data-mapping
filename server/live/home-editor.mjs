@@ -114,7 +114,7 @@ export class HomeEditor {
     const key = String(building);
     if (!this.had.has(key)) this.had.set(key, (async () => {
       const F = this.play.live.F, place = this.play.live.roster?.places.get(building) || this.play.live.roster?.places.get(key), at = place || this.homeAt(), [lon, lat] = F.toLonLat(at.x, at.z), got = await this.plans.of(key, lon, lat); if (!got) return null;
-      const base = withPictures(asDrawn(got.house)), [x, z] = F.fromLonLat(...got.origin); return { base, house: changed(base, this.save.all.homes[key]), origin: { x, z } };
+      const base = this.rehung(withPictures(asDrawn(got.house))), [x, z] = F.fromLonLat(...got.origin); return { base, house: changed(base, this.save.all.homes[key]), origin: { x, z } };
     })().catch((e) => { this.log(`kerbside home: ${e.message}`); this.had.delete(key); return null; }));
     return this.had.get(key);
   }
@@ -176,7 +176,7 @@ export class HomeEditor {
       const c = CATALOGUE.pieces[o.asset.id], old = was.get(o.id)?.asset?.id === o.asset.id, k = o.size_m.map((v, i) => Math.round((v / c.size[i]) * 1e4) / 1e4);
       return [o.id, c.mesh, ...this.at(p, [o.position_m[0], o.position_m[2]]), cm(o.position_m[1] - g), turned(old ? -o.rotation_deg : 180 - o.rotation_deg), k[0], old ? -k[2] : k[2], k[1], old && !moved.has(o.id) ? 1 : 0];
     });
-    return { ok: true, v: this.v, foot, cuts: [...was.values()].filter((o) => CATALOGUE.pieces[o.asset?.id] || !here.has(o.id)).map((o) => [o.id, ...box({ ...o, ...o.built_m }, LIFT_M)]), pieces: drawn, solids: now.filter((o) => (o.support?.kind || "floor") === "floor" && o.size_m[1] > 0.25).map((o) => box(o)) };
+    return { ok: true, v: this.v, foot, cuts: [...was.values(), ...(p.base.taken || [])].filter((o) => CATALOGUE.pieces[o.asset?.id] || !here.has(o.id)).map((o) => [o.id, ...box({ ...o, ...o.built_m }, LIFT_M)]), pieces: drawn, solids: now.filter((o) => (o.support?.kind || "floor") === "floor" && o.size_m[1] > 0.25).map((o) => box(o)) };
   }
 
   // ---- what there is to choose --------------------------------------------------------------------
@@ -289,6 +289,17 @@ export class HomeEditor {
     const c = near || [table.position_m[0], table.position_m[2]]; spots.sort((a, b) => Math.hypot(a[0] - c[0], a[1] - c[1]) - Math.hypot(b[0] - c[0], b[1] - c[1]));
     for (const [x, z] of spots) { const n = { ...structuredClone(o), position_m: [x, y, z], rotation_deg: table.rotation_deg, room_id: table.room_id, support: { kind: "object", id: table.id, surface_y_m: y } }; if (!on.some((q) => touch(n, q))) { n.footprint = footOf(n); return n; } }
     return null;
+  }
+  //: What was hung where a room is open to the next has no wall behind it and hangs in the air (the plans are so, all over the city): in
+  //: your own home it goes to a wall of that room, and where none has space for it, it is not there.
+  rehung(house) {
+    const near = ([x, z], [a, b]) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz); };
+    for (const s of house.storeys) for (const o of s.objects.filter((q) => q.support?.kind === "wall")) {
+      const at = [o.position_m[0], o.position_m[2]]; if (!(s.openings || []).some((q) => q.segment?.coordinates?.length > 1 && near(at, [q.segment.coordinates[0], q.segment.coordinates.at(-1)]) < 0.25)) continue;
+      const r = s.rooms.find((q) => q.id === o.room_id), t = r && this.hang({ house }, s, r, o, at)[0], i = s.objects.indexOf(o), built_m = o.built_m || { position_m: o.position_m, size_m: o.size_m, rotation_deg: o.rotation_deg };
+      if (t) s.objects[i] = { ...t, built_m: { rotation_deg: o.rotation_deg, ...built_m } }; else { s.objects.splice(i, 1); (house.taken ||= []).push({ ...o, built_m }); }
+    }
+    return house;
   }
   //: On a wall: clear of doors, windows and what hangs there, its middle at the eye (or where it hung).
   hang(p, s, r, o, near) {

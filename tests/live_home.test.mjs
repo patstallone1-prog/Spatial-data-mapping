@@ -89,6 +89,15 @@ test("a new player's home is a modest one with its door at the walk, and whoever
   // (Where one joins does not matter, as long as it is the city; a home that is theirs is never changed here.)
   const far = E(); far.setPosition(-2100, -300); await far.ensureJoined(); assert.equal((await far.wallet()).home, FIRST_HOMES[0]);
 });
+test("in your own home a picture hangs on a wall, and is a picture", async () => {
+  for (const b of FIRST_HOMES) {
+    const c = play(), E = c.edit; E.homeAt = () => ({ building: b, x: 0, z: 0 }); c.P.live.roster.places.set(b, { x: 0, z: 0 }); const p = await E.plan(b), hung = p.base.storeys.flatMap((s) => s.objects.filter((o) => o.support?.kind === "wall").map((o) => [s, o])); assert.ok(hung.length >= 8);
+    const d = ([x, z], [a, q]) => { const dx = q[0] - a[0], dz = q[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz); };
+    for (const [s, o] of hung) { assert.ok(!/^spawn_home_picture/.test(o.asset.id)); for (const q of s.openings) if (q.segment?.coordinates?.length > 1) assert.ok(d([o.position_m[0], o.position_m[2]], [q.segment.coordinates[0], q.segment.coordinates.at(-1)]) > 0.2, `${b}: ${o.id} in the air`); }
+    const got = await ask(E, { op: "pieces" }), raw = asDrawn(JSON.parse(gunzipSync(readFileSync(new URL(`../server/live/homes/${b}.json.gz`, import.meta.url))))).storeys.flatMap((s) => s.objects).filter((o) => o.support?.kind === "wall" && CATALOGUE.pieces[o.asset.id]);
+    for (const o of raw) { const cut = got.cuts.find((q) => q[0] === o.id), [x, y] = E.at(p, [o.position_m[0], o.position_m[2]]); assert.ok(cut && Math.hypot(cut[1] - x, cut[2] - y) < 0.2, `${o.id} left out of the map where the map has it`); }
+  }
+});
 test("passers-by go round the planks, and nobody further off is moved", () => {
   const c = play(), T = c.T; T.begin(); const w = (T.find(), T.way), p = w.planks, L = Math.hypot(w.foot[0] - w.start[0], w.foot[1] - w.start[1]), u = [(w.foot[0] - w.start[0]) / L, (w.foot[1] - w.start[1]) / L], n = [-w.door.nx, -w.door.nz]; let last = null, least = 9;
   for (let a = -9; a <= 9; a += 0.1) for (const b of [0, 0.3]) {
