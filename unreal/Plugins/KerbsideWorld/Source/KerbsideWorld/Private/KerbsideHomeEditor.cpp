@@ -148,7 +148,7 @@ void UKerbsideHomeEditor::Read(const TSharedPtr<FJsonObject>& Told)
         Building = Now; bFloorKnown = bDoorTold = false; Drawn = 0; Floors.Reset(); Foot.Reset();
     }
     if (Now.IsEmpty()) return;
-    bChanged = Flag(Told, TEXT("changed")); Version = static_cast<int32>(Num(Told, TEXT("v")));
+    Version = static_cast<int32>(Num(Told, TEXT("v")));
     if (const TArray<double> D = Numbers(Of(Told, TEXT("door"), EJson::Array)); D.Num() == 4) { DoorAt = FVector(D[0], D[1], DoorAt.Z); DoorIn = FVector2D(D[2], D[3]); }
     const int32 N = static_cast<int32>(Num(Told, TEXT("asked")));
     const bool bOpen = Flag(Told, TEXT("open"));
@@ -344,7 +344,7 @@ void UKerbsideHomeEditor::Do(const FString& Op, const FString& Fields)
         bBusy = false; Ghost = FItem();
         if (!Flag(Told, TEXT("ok"))) { const FString Why = Str(Told, TEXT("error")); Tell(Why.IsEmpty() ? FString(TEXT("That did not work.")) : Why); return; }
         if (const FString Words = Str(Told, TEXT("said")); !Words.IsEmpty()) Tell(Words);
-        Version = static_cast<int32>(Num(Told, TEXT("v"))); bChanged = true;
+        Version = static_cast<int32>(Num(Told, TEXT("v")));
         const FString Id = Str(Told, TEXT("id"));
         if (Op == TEXT("remove") || Op == TEXT("undo")) PickedId.Reset(); else if (!Id.IsEmpty()) PickedId = Id;
         if (bReplacing) { bReplacing = false; Typed.Reset(); KindOn.Reset(); Offer(FString()); }
@@ -486,6 +486,16 @@ bool UKerbsideHomeEditor::KeyDown(const FKeyEvent& Event)
     return true;
 }
 
+bool UKerbsideHomeEditor::StandInside()
+{
+    if (!bFloorKnown) FindFloor();
+    APlayerController* PC = GetWorld()->GetFirstPlayerController();
+    AKerbsideWalker* Me = PC ? Cast<AKerbsideWalker>(PC->GetPawn()) : nullptr;
+    if (!bFloorKnown || !Me) return false;
+    Me->StandIn(FVector(DoorAt.X + DoorIn.X * 170.0, DoorAt.Y + DoorIn.Y * 170.0, FloorZ + 2.0), FMath::RadiansToDegrees(FMath::Atan2(DoorIn.Y, DoorIn.X)));
+    return true;
+}
+
 void UKerbsideHomeEditor::Command(const TArray<FString>& Args)
 {
     const FString What = Args.Num() ? Args[0] : FString(), Of = FString::JoinBy(Args.Num() > 1 ? TArray<FString>(Args.GetData() + 1, Args.Num() - 1) : TArray<FString>(), TEXT(" "), [](const FString& S) { return S; });
@@ -493,7 +503,7 @@ void UKerbsideHomeEditor::Command(const TArray<FString>& Args)
     if (What == TEXT("light")) { LampLux = FCString::Atof(*Of); if (Lamp) Lamp->SetIntensity(LampLux); }
     else if (What == TEXT("close")) Close();
     else if (What == TEXT("back")) Back();
-    else if (!bUp) Open();
+    else if (!bUp) { StandInside(); Open(); }
     else if (What == TEXT("floor")) { Floor = FMath::Clamp(N, 0, Floors.Num() - 1); RoomId.Reset(); PickedId.Reset(); }
     else if (What == TEXT("room")) { if (const FFloor* F = Here(); F && F->Rooms.IsValidIndex(N)) Enter(F->Rooms[N].Id); }
     else if (What == TEXT("pick")) { if (Items.IsValidIndex(N)) Pick(Items[N].Id); }
@@ -544,7 +554,7 @@ void UKerbsideHomeEditor::Fetch()
     Ask(TEXT("pieces"), FString(), [this, Of](const TSharedPtr<FJsonObject>& Told)
     {
         bFetching = false;
-        if (!Flag(Told, TEXT("ok"))) { Drawn = -1; return; }
+        if (!Flag(Told, TEXT("ok"))) { Drawn = Told.IsValid() ? Of : 0; return; }   // (a home with no plan: it stays as the map has it)
         Drawn = static_cast<int32>(Num(Told, TEXT("v"), Of));
         Build(Told);
     });
@@ -560,9 +570,17 @@ void UKerbsideHomeEditor::Build(const TSharedPtr<FJsonObject>& Told)
 {
     Pieces.Reset(); Cuts.Reset(); Solids.Reset();
     Foot = RingOf(Told, TEXT("foot"));
+    // (A piece as it was built whose model is not in the game is left to the map.)
+    TSet<FString> Left;
+    if (!FPackageName::DoesPackageExist(FString(HomeFolder) + CutMasters[0].Value)) { UE_LOG(LogTemp, Warning, TEXT("Kerbside home: its pieces are not in the game (tools/unreal/home_pieces_setup.py), the map's are kept")); return; }
     for (const TSharedPtr<FJsonValue>& V : *Arr(Told, TEXT("pieces")))
-        if (const TArray<double> N = Numbers(V, 2); N.Num() == 7) Pieces.Add({ V->AsArray()[0]->AsString(), V->AsArray()[1]->AsString(), FVector(N[0], N[1], FloorZ + N[2]), static_cast<float>(N[3]), FVector(N[4], N[5], N[6]) });
-    for (const TSharedPtr<FJsonValue>& V : *Arr(Told, TEXT("cuts"))) if (const TArray<double> N = Numbers(V); N.Num() == 7) for (const double One : N) Cuts.Add(static_cast<float>(One));
+        if (const TArray<double> N = Numbers(V, 2); N.Num() == 8)
+        {
+            const FString Id = V->AsArray()[0]->AsString(), Mesh = V->AsArray()[1]->AsString();
+            if (N[7] > .5 && !FPackageName::DoesPackageExist(FString(HomeFolder) + TEXT("SM_") + Mesh)) { Left.Add(Id); continue; }
+            Pieces.Add({ Id, Mesh, FVector(N[0], N[1], FloorZ + N[2]), static_cast<float>(N[3]), FVector(N[4], N[5], N[6]) });
+        }
+    for (const TSharedPtr<FJsonValue>& V : *Arr(Told, TEXT("cuts"))) if (const TArray<double> N = Numbers(V, 1); N.Num() == 7 && !Left.Contains(V->AsArray()[0]->AsString())) for (const double One : N) Cuts.Add(static_cast<float>(One));
     for (const TSharedPtr<FJsonValue>& V : *Arr(Told, TEXT("solids")))
         if (const TArray<double> N = Numbers(V); N.Num() == 7)
         {
@@ -644,21 +662,26 @@ void UKerbsideHomeEditor::Show()
         C->SetupAttachment(A->GetRootComponent()); C->RegisterComponent();
         Parts.Add(C);
     }
-    // The boxes that are left out of the map's rooms, two pixels each: its middle and turn, its half size and its heights.
+    // The boxes that are left out of the map's rooms, two pixels each: its middle and its turn, its half size and its heights.
     Boxes = nullptr;
     const int32 N = Cuts.Num() / 7;
     if (N)
     {
-        Boxes = UTexture2D::CreateTransient(2, N, PF_A32B32G32R32F);
+        Boxes = UTexture2D::CreateTransient(2, N + 1, PF_A32B32G32R32F);
         Boxes->SRGB = false; Boxes->Filter = TF_Nearest; Boxes->NeverStream = true; Boxes->CompressionSettings = TC_HDR;
         FLinearColor* To = static_cast<FLinearColor*>(Boxes->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE));
+        FBox All(ForceInit);
         for (int32 I = 0; I < N; ++I)
         {
             const float* C = &Cuts[I * 7];
-            const float T = FMath::DegreesToRadians(C[6]);
-            To[I * 2] = FLinearColor(C[0] - static_cast<float>(DoorAt.X), C[1] - static_cast<float>(DoorAt.Y), FMath::Cos(T), FMath::Sin(T));
-            To[I * 2 + 1] = FLinearColor(C[4], C[5], C[2], C[3]);
+            const float T = FMath::DegreesToRadians(C[6]), Round = C[4] + C[5];
+            All += FBox(FVector(C[0] - DoorAt.X - Round, C[1] - DoorAt.Y - Round, C[2]), FVector(C[0] - DoorAt.X + Round, C[1] - DoorAt.Y + Round, C[3]));
+            To[I * 2 + 2] = FLinearColor(C[0] - static_cast<float>(DoorAt.X), C[1] - static_cast<float>(DoorAt.Y), FMath::Cos(T), FMath::Sin(T));
+            To[I * 2 + 3] = FLinearColor(C[4], C[5], C[2], C[3]);
         }
+        // (First the box round all of them: the neighbours' rooms in the same model are done with at once.)
+        To[0] = FLinearColor(All.GetCenter().X, All.GetCenter().Y, 1.f, 0.f);
+        To[1] = FLinearColor(All.GetExtent().X, All.GetExtent().Y, All.Min.Z, All.Max.Z);
         Boxes->GetPlatformData()->Mips[0].BulkData.Unlock();
         Boxes->UpdateResource();
     }
@@ -793,13 +816,14 @@ void UKerbsideHomeEditor::Tick(float Dt)
         if (FVector::DistSquared2D(Me->GetActorLocation(), DoorAt) < NearCm * NearCm)
         {
             if (!bFloorKnown) FindFloor();
-            if (bFloorKnown && bChanged && Drawn != Version) Fetch();
-            else if (!bChanged && Parts.Num() && !bUp) PutBack();
+            if (bFloorKnown && Drawn != Version) Fetch();
             else if (Cuts.Num()) Mask();      // (rooms that have come in since)
         }
     }
     if (!bUp) return;
     UpFor += Dt; SaidFor -= Dt;
+    // (A question answered gives the pointer back to looking round, a moment after this has come up.)
+    if (AKerbsideHUD* Hud = AKerbsideHUD::Of(PC); Hud && !Hud->IsMouseFree()) Hud->FreeMouse(false);
     Aim(Dt, false);
     Drag();
     // (A model's picture comes in over some frames: taken again until it is all there.)

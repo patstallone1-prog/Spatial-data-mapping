@@ -4,8 +4,8 @@
 // inside its room). No walls. Free: furniture is not something the city's shops or its rules put a price on.
 //
 // Kept with the save (home-save.mjs) as what is different from the house as it was built: {t, set: [piece...], gone: [id...]}.
-// Unreal draws the house as it was built from its map, leaves out of it what was changed (``cuts``) and puts these pieces
-// there (UKerbsideHomeEditor); places are in its cm, heights from the entrance floor.
+// In the game's map a home's furniture is joined with its neighbours' into one model a block; of your own home it is left out of
+// that (``cuts``) and stands there piece by piece (UKerbsideHomeEditor). Places are in Unreal's cm, heights from the entrance floor.
 //
 //   {act: "home_edit", op}   open | close | pieces | room {room} | offer {room, kind?, q?, for?} | add {room, piece} | swap {id, piece}
 //                            remove {id} | move {id, x, y, yaw, room?} | size {id, w, d, x?, y?} | undo | door {doorUe}
@@ -87,7 +87,7 @@ export class HomeEditor {
   near() { const h = this.homeAt(), at = this.play.at; return Boolean(h) && (String(this.play.room ?? "") === String(h.building) || Math.hypot(at.x - h.x, at.z - h.z) < 60); }
   //: From the phone, from the offer after the first minutes: Unreal is told to open it.
   open() { if (!this.near()) return { ok: false, error: "You have to be at home for that." }; if (this.busy()) return { ok: false, error: "Not now." }; this.up = true; this.asked = (this.asked || 0) + 1; return { ok: true }; }
-  told() { const h = this.homeAt(); if (this.up && this.busy()) this.up = false; const d = h && this.doorOf(h.building); return h ? { building: String(h.building), door: d ? [cm(d.x), cm(d.z), d.nx, d.nz] : [], v: this.v, changed: Boolean(this.save.all.homes[String(h.building)]), open: this.up, asked: this.asked || 0 } : null; }
+  told() { const h = this.homeAt(); if (this.up && this.busy()) this.up = false; const d = h && this.doorOf(h.building); return h ? { building: String(h.building), door: d ? [cm(d.x), cm(d.z), d.nx, d.nz] : [], v: this.v, open: this.up, asked: this.asked || 0 } : null; }
 
   async act(body) {
     const op = String(body.op || ""); if (op === "close") { this.up = false; return { ok: true }; }
@@ -128,20 +128,18 @@ export class HomeEditor {
     return { ok: true, v: this.v, room: id, name: roomName(at.r.kind), items: at.s.objects.filter((o) => o.room_id === id).map((o) => ({ id: o.id, name: named(o), kind: o.role, x: this.at(p, [o.position_m[0], o.position_m[2]])[0], y: this.at(p, [o.position_m[0], o.position_m[2]])[1], z: cm(o.position_m[1] - g), h: cm(o.size_m[1]), w: cm(o.size_m[0]), d: cm(o.size_m[2]), yaw: turned(-o.rotation_deg || 0), on: o.support?.kind || "floor",
       move: Boolean(CATALOGUE.pieces[o.asset?.id]) && o.support?.kind !== "ceiling", swap: Boolean(CATALOGUE.kinds[o.role] || o.role === "bath_shower" || o.role === "shower"), size: Boolean(SIZED[o.role] && CATALOGUE.pieces[o.asset?.id]) })) };
   }
-  //: What Unreal draws of it: the boxes left out of the map's own rooms, and the pieces put there instead. A piece that stood
-  //: into one of those boxes is drawn with them, or a corner of it would be gone. (Not what stands on a rug for the rug's sake: a foot is a centimetre shorter.)
+  //: What Unreal draws of it: every piece of yours as one of its own (``same``: as it was built), and the boxes left out of the
+  //: map's own rooms for them. All of them, changed or not: the map has a home's furniture only up to so many triangles, the
+  //: smaller things left out (tools/unreal/room_budget.mjs), and what can be pointed at in here has to be there.
   pieces(p, key) {
-    const edits = this.save.all.homes[key], g = this.ground(p), foot = ringOf(p.base.storeys[0].footprint).slice(0, -1).map((q) => this.at(p, q)); if (!edits) return { ok: true, v: this.v, foot, cuts: [], pieces: [], solids: [] };
-    const now = new Map(p.house.storeys.flatMap((s) => s.objects.map((o) => [o.id, o]))), was = p.base.storeys.map((s) => s.objects), ids = new Set([...edits.gone, ...edits.set.map((o) => o.id)]), cut = new Set(was.flat().filter((o) => ids.has(o.id)).map((o) => o.id));
-    for (const list of was) for (let more = true; more;) { more = false; for (const o of list) if (!cut.has(o.id) && CATALOGUE.pieces[o.asset?.id] && list.some((q) => cut.has(q.id) && (!LAID.has(q.role) || LAID.has(o.role)) && touch(o, q, LIFT_M + 0.003))) { cut.add(o.id); more = true; } }
-    const box = (o, m = 0) => [...this.at(p, [o.position_m[0], o.position_m[2]]), cm(o.position_m[1] - g - m), cm(o.position_m[1] - g + o.size_m[1] + m), cm(o.size_m[0] / 2 + m), cm(o.size_m[2] / 2 + m), turned(-o.rotation_deg || 0)], drawn = [];
-    for (const o of now.values()) if (cut.has(o.id) || ids.has(o.id)) {
-      const c = CATALOGUE.pieces[o.asset?.id]; if (!c) continue;
+    const edits = this.save.all.homes[key], g = this.ground(p), foot = ringOf(p.base.storeys[0].footprint).slice(0, -1).map((q) => this.at(p, q)), was = new Map(p.base.storeys.flatMap((s) => s.objects.map((o) => [o.id, o]))), now = p.house.storeys.flatMap((s) => s.objects), here = new Set(now.map((o) => o.id)), moved = new Set((edits?.set || []).map((o) => o.id));
+    const box = (o, m = 0) => [...this.at(p, [o.position_m[0], o.position_m[2]]), cm(o.position_m[1] - g - m), cm(o.position_m[1] - g + o.size_m[1] + m), cm(o.size_m[0] / 2 + m), cm(o.size_m[2] / 2 + m), turned(-o.rotation_deg || 0)];
+    const drawn = now.filter((o) => CATALOGUE.pieces[o.asset?.id]).map((o) => {
       // (One that was built with the house is turned over left to right there, as the page draws it: so it is here, and nothing changes as it is lifted.)
-      const old = was.some((l) => l.some((q) => q.id === o.id && q.asset?.id === o.asset.id)), k = o.size_m.map((v, i) => Math.round((v / c.size[i]) * 1e4) / 1e4);
-      drawn.push([o.id, c.mesh, ...this.at(p, [o.position_m[0], o.position_m[2]]), cm(o.position_m[1] - g), turned(old ? -o.rotation_deg : 180 - o.rotation_deg), k[0], old ? -k[2] : k[2], k[1]]);
-    }
-    return { ok: true, v: this.v, foot, cuts: was.flat().filter((o) => cut.has(o.id)).map((o) => box(o, LIFT_M)), pieces: drawn, solids: [...now.values()].filter((o) => (o.support?.kind || "floor") === "floor" && o.size_m[1] > 0.25).map((o) => box(o)) };
+      const c = CATALOGUE.pieces[o.asset.id], old = was.get(o.id)?.asset?.id === o.asset.id, k = o.size_m.map((v, i) => Math.round((v / c.size[i]) * 1e4) / 1e4);
+      return [o.id, c.mesh, ...this.at(p, [o.position_m[0], o.position_m[2]]), cm(o.position_m[1] - g), turned(old ? -o.rotation_deg : 180 - o.rotation_deg), k[0], old ? -k[2] : k[2], k[1], old && !moved.has(o.id) ? 1 : 0];
+    });
+    return { ok: true, v: this.v, foot, cuts: [...was.values()].filter((o) => CATALOGUE.pieces[o.asset?.id] || !here.has(o.id)).map((o) => [o.id, ...box(o, LIFT_M)]), pieces: drawn, solids: now.filter((o) => (o.support?.kind || "floor") === "floor" && o.size_m[1] > 0.25).map((o) => box(o)) };
   }
 
   // ---- what there is to choose --------------------------------------------------------------------

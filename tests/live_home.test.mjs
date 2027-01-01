@@ -55,14 +55,14 @@ test("the rooms from above: ten for each, a kind, a search, and the nearest in s
   c.P.hold = "held"; assert.equal(E.told().open, false, "put away when something has hold of you");
 });
 test("a change is kept, drawn in place of what was there, and nothing ends up in a door, on the stairs or in another piece", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "kerbside-home-")), c = play(dir), E = c.edit; c.P.room = B; const o = await ask(E, { op: "open" }), living = o.floors[0].rooms[0]; assert.deepEqual((await ask(E, { op: "pieces" })).cuts, [], "as it was built, there is nothing to draw");
+  const dir = mkdtempSync(join(tmpdir(), "kerbside-home-")), c = play(dir), E = c.edit; c.P.room = B; const o = await ask(E, { op: "open" }), living = o.floors[0].rooms[0]; const whole = await ask(E, { op: "pieces" }); assert.ok(whole.pieces.length > 240 && whole.pieces.every((q) => q.at(-1) === 1), "all of it, as it was built");
   const room = async () => (await ask(E, { op: "room", room: living.id })).items, sofa = (await room()).find((i) => i.kind === "sofa");
   const p = await E.plan(B), s = p.base.storeys[0], hall = s.openings.find((q) => q.clearance), door = hall.clearance.coordinates[0][0];
   const into = await ask(E, { op: "move", id: sofa.id, x: (ORIGIN.x + door[0]) * 100, y: (ORIGIN.z - door[1]) * 100 }); if (into.ok) { const now = p.house.storeys[0].objects.find((q) => q.id === sofa.id); assert.ok(Math.hypot(now.position_m[0] - door[0], now.position_m[2] - door[1]) > 0.3); await ask(E, { op: "undo" }); }
-  assert.ok((await ask(E, { op: "remove", id: sofa.id })).ok); let d = await ask(E, { op: "pieces" }); assert.ok(d.cuts.some((q) => Math.hypot(q[0] - sofa.x, q[1] - sofa.y) < 1)); assert.ok(!d.pieces.some((q) => q[0] === sofa.id));
+  assert.ok((await ask(E, { op: "remove", id: sofa.id })).ok); let d = await ask(E, { op: "pieces" }); assert.ok(d.cuts.some((q) => q[0] === sofa.id && Math.hypot(q[1] - sofa.x, q[2] - sofa.y) < 1)); assert.ok(!d.pieces.some((q) => q[0] === sofa.id));
   let n = 0; for (const r of o.floors.flatMap((f) => f.rooms).slice(0, 7)) for (const i of (await ask(E, { op: "offer", room: r.id })).items) n += Boolean((await ask(E, { op: "add", room: r.id, piece: i.id })).ok); assert.ok(n > 30, `${n} put somewhere`);
   for (const f of p.house.storeys) { const mine = f.objects.filter((q) => q.id.startsWith("mine:") && q.support.kind === "floor"); for (const q of mine) for (const k of f.objects) if (k !== q && (k.support?.kind || "floor") === "floor") assert.ok(!touch(q, k, -0.01), `${q.role} in ${k.role}`); }
-  d = await ask(E, { op: "pieces" }); assert.ok(d.pieces.length >= n && d.pieces.every((q) => q.length === 9 && q.slice(2).every(Number.isFinite)));
+  d = await ask(E, { op: "pieces" }); assert.ok(d.pieces.filter((q) => q.at(-1) === 0).length >= n && d.pieces.every((q) => q.length === 10 && q.slice(2).every(Number.isFinite)));
   const again = play(dir); assert.deepEqual(differences(p.base, (await again.edit.plan(B)).house).set.length, differences(p.base, p.house).set.length, "there after a restart"); again.P.room = B; assert.equal((await ask(again.edit, { op: "pieces" })).pieces.length, d.pieces.length);
   for (let k = 0; k < 30; k += 1) await ask(E, { op: "undo" }); assert.ok(differences(p.base, p.house).set.length < n);
 });

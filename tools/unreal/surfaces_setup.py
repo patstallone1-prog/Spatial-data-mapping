@@ -258,17 +258,20 @@ def night_input(material, x: int, y: int):
 
 
 #: The same masters for the rooms of your own home where it was changed: nothing is drawn inside the boxes its texture holds, two
-#: pixels a box (its middle and turn; its half sizes and its heights, all from HomeOrigin; UKerbsideHomeEditor::Show writes them).
+#: pixels a box, the first round all the rest (its middle and turn; its half sizes and its heights, all from HomeOrigin; UKerbsideHomeEditor::Show writes them).
 HOME_FOLDER = "/Game/KerbsideRuntime/Home"
 HOME_MASTERS = {"M_KerbsideHome": (SOLID, False, False), "M_KerbsideHomeBoards": ("M_KerbsideBoards", False, True), "M_KerbsideHomeCut": (CUT, True, False)}
 HOME_HLSL = """
 int n = (int)(Count + 0.5);
+if (n < 1) return 1.0;
 float3 p = P - Origin.xyz;
-for (int i = 0; i < n; i++)
+for (int i = 0; i <= n; i++)
 {
     float4 a = Boxes.Load(int3(0, i, 0)), b = Boxes.Load(int3(1, i, 0));
     float2 d = p.xy - a.xy;
-    if (p.z > b.z && p.z < b.w && abs(d.x * a.z + d.y * a.w) < b.x && abs(d.y * a.z - d.x * a.w) < b.y) return 0.0;
+    bool inside = p.z > b.z && p.z < b.w && abs(d.x * a.z + d.y * a.w) < b.x && abs(d.y * a.z - d.x * a.w) < b.y;
+    if (i == 0 && !inside) return 1.0;
+    if (i > 0 && inside) return 0.0;
 }
 return 1.0;
 """

@@ -31,9 +31,9 @@ public:
  * Your own home, changed: what stands in it, seen from straight above (docs/217-home-editor.md). The city says what there is and
  * what may stand where (server/live/home-editor.mjs); here it is drawn and pointed at.
  *
- * A home's rooms are in the map joined with its neighbours' into one model a block. So what was changed is left out of that model
- * (its material draws nothing in the boxes told of: tools/unreal/home_pieces_setup.py) and stands there as pieces of its own. It is
- * so whenever you are about, not only in here: what you changed is what you walk in on.
+ * A home's rooms are in the map joined with its neighbours' into one model a block. So in your own home what stands in the rooms is left out of that model
+ * (its material draws nothing in the boxes told of: tools/unreal/home_pieces_setup.py) and stands there as pieces of its own, whenever
+ * you are about and not only in here: what you changed is what you walk in on.
  *
  * The view: a camera looking straight down whose near plane lies under the ceiling, which cuts floor after floor open. First the
  * whole floor; a room picked, that room alone, with ten things that go in it, every kind there is and a field to search in.
@@ -61,6 +61,8 @@ public:
     void Pressed(const FString& What, const FString& Id, const FVector2D& At);
     bool KeyDown(const struct FKeyEvent& Event);
     void Command(const TArray<FString>& Args);
+    /** (For a look at it: you, a step inside your own door.) False while the door is not here. */
+    bool StandInside();
 
     struct FView { FVector Eye = FVector::ZeroVector; double Yaw = 0.0, Focal = 1.0; FVector2D Middle = FVector2D::ZeroVector; };
     /** Where on the screen a place in the world is, and the place at a height under a point of the screen, seen from straight above. Pure. */
@@ -114,7 +116,7 @@ private:
     double FloorZ = 0.0;
     int32 Floor = 0, KindPage = 0, Version = 0, Drawn = 0, Asked = -1, Wanted = 0;
     float SaidFor = 0.f, SinceLook = 1.f, SinceFetch = 0.f, UpFor = 0.f;
-    bool bUp = false, bOpening = false, bFloorKnown = false, bDoorTold = false, bChanged = false, bFetching = false, bReplacing = false, bEditing = false, bBusy = false, bMasked = false, bWantPhotograph = false;
+    bool bUp = false, bOpening = false, bFloorKnown = false, bDoorTold = false, bFetching = false, bReplacing = false, bEditing = false, bBusy = false, bMasked = false, bWantPhotograph = false;
     TArray<FFloor> Floors;
     TArray<FItem> Items;
     TArray<FOffer> Offers;

@@ -28,6 +28,8 @@ public:
     /** What the city tells of it (play.tutorial), or null. */
     void Read(const TSharedPtr<FJsonObject>& Told);
     void DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas);
+    /** (For a look at it: from that part of it, with you where it is.) */
+    void Again(const FString& Stage);
 
     /** Points ``Step`` apart along ``Way``, its corners among them. Pure. */
     static TArray<FVector2D> Along(const TArray<FVector2D>& Way, double Step);
@@ -47,7 +49,7 @@ private:
     FString Hint, HintWas;
     FVector2D PlanksAt = FVector2D::ZeroVector;
     float PlanksYaw = 0.f, Since = 1.f, HintFor = 0.f;
-    bool bPlanks = false, bPlanksPut = false, bHeard = false;
+    bool bPlanks = false, bPlanksPut = false, bHeard = false, bPutMe = false;
     int32 Laid = -1;
     TWeakObjectPtr<AActor> Keeper;
     UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> Line;

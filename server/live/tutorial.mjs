@@ -100,7 +100,7 @@ export class Tutorial {
   told() {
     const w = this.way, stage = this.stage, gone = this.inAt && this.play.now() - this.inAt > PLANKS_MS; if (!w || (stage === "done" && (!this.inAt || gone))) return null;
     const line = !this.near ? [] : stage === "go" ? w.line : stage === "sit" && this.seat ? this.inside : [], p = w.planks;
-    return { stage, hint: this.near, line: line.map(cm), planks: p && !gone && (stage === "go" || this.inAt) ? { x: cm([p.x, 0])[0], y: cm([p.z, 0])[0], yaw: Math.round((Math.atan2(Math.cos(p.yaw), Math.sin(p.yaw)) * 1800) / Math.PI) / 10 } : null };
+    return { stage, hint: this.near, line: line.map(cm), ...(stage === "go" ? { start: [...cm(w.start), Math.round((Math.atan2(w.foot[1] - w.start[1], w.foot[0] - w.start[0]) * 1800) / Math.PI) / 10] } : {}), planks: p && !gone && (stage === "go" || this.inAt) ? { x: cm([p.x, 0])[0], y: cm([p.z, 0])[0], yaw: Math.round((Math.atan2(Math.cos(p.yaw), Math.sin(p.yaw)) * 1800) / Math.PI) / 10 } : null };
   }
   //: For a look at any part of it (the console's Kerbside.Tutorial): {stage}.
   act(body) { if (body.op === "skip") return this.skip(); if (["go", "sit", "told", "offer", "done"].includes(body.stage)) { this.over = false; this.inAt = null; this.sat = 0; this.to(body.stage); return { ok: true, stage: this.stage }; } return { ok: false, error: "go, sit, told, offer or done" }; }

@@ -9,6 +9,7 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "KerbsideChoices.h"
+#include "KerbsideHomeEditor.h"
 #include "KerbsideJson.h"
 #include "KerbsidePen.h"
 #include "KerbsidePlay.h"
@@ -25,7 +26,7 @@ namespace
         TEXT("Kerbside.Tutorial [go|sit|told|offer|done]: the first minutes of a new player again, from that part of them (go)."),
         FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
         {
-            if (AKerbsidePlay* Play = AKerbsidePlay::In(World)) Play->Act(TEXT("tutorial"), FString::Printf(TEXT("\"stage\":%s"), *KerbsideJson::Quoted(Args.Num() ? Args[0] : FString(TEXT("go")))));
+            if (UKerbsideTutorial* First = UKerbsideTutorial::In(World)) First->Again(Args.Num() ? Args[0] : FString(TEXT("go")));
         }));
 
     /** The ground under a place, no more than a step over or under ``Near``: a stair is followed, a roof or a room under it is not taken. */
@@ -66,6 +67,16 @@ int32 UKerbsideTutorial::Ahead(const TArray<FVector2D>& Points, const FVector2D&
     return Near < FMath::Square(250.0) ? FMath::Min(Best + 2, Points.Num()) : Best;
 }
 
+void UKerbsideTutorial::Again(const FString& Stage)
+{
+    AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
+    if (!Play) return;
+    TakePlanks(true); Way.Reset(); Points.Reset(); Heights.Reset();
+    Play->Act(TEXT("tutorial"), FString::Printf(TEXT("\"stage\":%s"), *KerbsideJson::Quoted(Stage)));
+    bPutMe = Stage == TEXT("go");
+    if (!bPutMe && Stage != TEXT("done")) if (UKerbsideHomeEditor* Home = UKerbsideHomeEditor::In(GetWorld())) Home->StandInside();
+}
+
 void UKerbsideTutorial::Read(const TSharedPtr<FJsonObject>& Told)
 {
     using namespace KerbsideJson;
@@ -76,6 +87,12 @@ void UKerbsideTutorial::Read(const TSharedPtr<FJsonObject>& Told)
     for (int32 I = 0; bSame && I < Now.Num(); ++I) bSame = Now[I].Equals(Way[I], 1.0);
     if (!bSame) { Way = MoveTemp(Now); Points = Along(Way, StepCm); Heights.Init(UE_BIG_NUMBER, Points.Num()); Laid = -1; }
     Hint = Str(Told, TEXT("hint"));
+    if (const TArray<TSharedPtr<FJsonValue>>& From = *Arr(Told, TEXT("start")); bPutMe && From.Num() == 3 && Str(Told, TEXT("stage")) == TEXT("go"))
+    {
+        bPutMe = false;
+        const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+        if (AKerbsideWalker* Me = PC ? Cast<AKerbsideWalker>(PC->GetPawn()) : nullptr) Me->StandAt(FVector2D(From[0]->AsNumber(), From[1]->AsNumber()), static_cast<float>(From[2]->AsNumber()), true);
+    }
     const TSharedPtr<FJsonObject> Wood = Obj(Told, TEXT("planks"));
     bPlanks = Wood.IsValid();
     if (bPlanks) { PlanksAt = FVector2D(Num(Wood, TEXT("x")), Num(Wood, TEXT("y"))); PlanksYaw = Float(Wood, TEXT("yaw")); }
