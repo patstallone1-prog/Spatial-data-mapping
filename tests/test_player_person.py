@@ -119,3 +119,20 @@ def test_pieces_get_their_own_cuts(setup):
     assert {"body", "hair", "fuzz", "piece"} == set(setup.LODS)
     for cuts in setup.LODS.values():
         assert cuts[0] == (1.0, 1.0) and [s for s, _ in cuts] == sorted((s for s, _ in cuts), reverse=True)
+
+
+def test_no_place_on_a_garment_is_black_for_being_covered(maker, tmp_path, setup):
+    np = pytest.importorskip("numpy")
+    from PIL import Image
+
+    im = np.full((128, 128, 4), 255, np.uint8)
+    im[:, :, 0] = 240
+    im[60:70, :, 0] = 0                                                  # (the ring under a collar)
+    im[:20, :20, 1] = 90
+    file = tmp_path / "female-Tee.life.png"
+    Image.fromarray(im).save(file)
+    for _ in range(2):                                                   # (made again from the bake, not from itself)
+        maker.even_light(file)
+        now = np.asarray(Image.open(file))
+        assert now[:, :, 0].min() > 225 and (now[:, :, 1:] == im[:, :, 1:]).all()
+    assert "lerp(0.55, 1.0" in setup.SHADE_HLSL and "SHADE_HLSL" in SETUP.split("MP_AMBIENT_OCCLUSION")[1]

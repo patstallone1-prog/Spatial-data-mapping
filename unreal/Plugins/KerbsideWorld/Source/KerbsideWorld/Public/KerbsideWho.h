@@ -54,6 +54,9 @@ public:
     static constexpr int32 NameLeast = 2, NameMost = 20;
     /** A name as it is kept: no blanks round it, none doubled; empty where it is too short. Pure. */
     static FString NameFrom(const FString& Typed);
+    /** Which way to stand so that the camera before you sees you: as you stand (``Yaw``) if it does, else the nearest way in which no tree
+     *  (``Trees``: where, and how wide its leaves) is between, and no wall close (``Walled``). Pure. */
+    static float FreeYaw(const FVector2D& At, float Yaw, float Arm, float Across, TConstArrayView<FVector> Trees, TFunctionRef<bool(float)> Walled);
     static FString KeptFile();
     /** Where 1.1 and before kept it: the folder Unreal gives a packed game, Epic's. */
     static FString OldFile();
@@ -70,6 +73,7 @@ private:
     void Go(int32 By);
     void Wear(bool bNewBody);
     void Look(float Dt);
+    void FindView(float Dt);
     void DropTypist();
     void Set(const FString& What, float Share);
     /** (-KerbsideWhoShots=<folder>, with nobody at the keys: every step photographed; then each person in <folder>/people, face and whole.) */
@@ -91,6 +95,8 @@ private:
     EStep Step = EStep::Sex;
     int32 Part = 0;
     float Told = 0.f, Near = 0.f, Turned = 0.f, NextBlink = 3.f, BodyYaw = 0.f;
+    float ViewNext = 0.f, Aside = 0.f;      // (when a free view is looked for again; how far round it is,)
+    bool bFinding = false;      // (until the first thing is touched)
     struct { float Arm = 0.f, Lens = 0.f; FVector Side = FVector::ZeroVector, Up = FVector::ZeroVector; } View;
     TWeakObjectPtr<class UPointLightComponent> Lamp;
     bool bAsking = false, bEditing = false, bPlaced = false, bTold = false, bOwnBody = false, bBare = false;

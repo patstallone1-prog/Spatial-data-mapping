@@ -364,6 +364,25 @@ def eased(body: Body, name: str, names: list[str], p: np.ndarray, tri: np.ndarra
 COLLARS = ("Tee", "LongSleeve", "Sweater")
 
 
+def even_light(file: Path) -> None:
+    """What the bake found black only because another layer lies on it takes the light of what is round it. In the finer steps of picture
+    quality this is all the light a place gets in the shade: where a shirt's cloth came through its rib by a hair, it was pitch black. (The first bake is kept beside it: .baked)"""
+    from skin_life import soft
+    first = file.with_suffix(".baked")
+    if not first.is_file():
+        first.write_bytes(file.read_bytes())
+    im = np.asarray(Image.open(first).convert("RGBA"), np.float32) / 255
+    ao = im[:, :, 0]
+    good = (ao > 0.45).astype(np.float32)
+    fill = np.ones_like(ao) * 0.9
+    for r in (64, 24, 8):                                   # (the nearest that is known, last)
+        w = soft(good, r)
+        fill = np.where(w > 0.02, soft(ao * good, r) / np.maximum(w, 1e-6), fill)
+    im = im.copy()
+    im[:, :, 0] = np.clip(np.where(good > 0, ao, np.maximum(fill, 0.7)), 0, 1)
+    Image.fromarray((im * 255 + 0.5).astype(np.uint8)).save(file)
+
+
 #: How far a garment stands off the body, as a share of how Humanoit cut it: made for a large man, it hung on everybody like a tent.
 SLIMMER = {"Tee": 0.66, "Sweater": 0.55, "Hoodie": 0.68, "LongSleeve": 0.8, "Jacket": 0.85}
 
@@ -713,8 +732,9 @@ def main(sex: str, want: list[str]) -> None:
                     p = np.where(c[:, 1:2] > 0.5, tucked(body, longer(body, p, 0.10), band), p)
                 if name in COLLARS or name == "Hoodie":
                     p = collared(body, p, name == "Hoodie")
-                i, w = body.round(p, ids, w0, theirs)
                 tri, bones = g.read(q["indices"])[:, 0].astype(int).reshape(-1, 3), (on_order(theirs, names)[ids], w0)
+                even_light(P / f"low/{sex}-{name}.life.png")
+                i, w = body.round(p, ids, w0, theirs)
                 if name not in HIDES["Shoes"] and name not in ("Glasses", "Beanie"):
                     bones = eased(body, name, names, p, tri, *bones)
                 m.part("human_piece", p, g.read(a["NORMAL"]).astype(float), g.read(a["TEXCOORD_0"]).astype(float), tri, *bones, shapes_at(body, i, w, False), c, two_sided=True)
