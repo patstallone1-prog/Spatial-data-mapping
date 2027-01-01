@@ -295,7 +295,12 @@ def bring(path: Path, folder: str, called: str, skeleton=None):
     if mesh and lib.get_metadata_tag(mesh, SOURCE_TAG) == mark:
         return mesh, False
     if mesh:
-        lib.delete_asset(f"{folder}/{called}")
+        # (Held from here it stays in memory under its name, and the new one cannot have it.)
+        mesh = None
+        unreal.SystemLibrary.collect_garbage()
+        if not lib.delete_asset(f"{folder}/{called}") or lib.does_asset_exist(f"{folder}/{called}"):
+            raise RuntimeError(f"Kerbside player: the old {called} could not be taken away")
+        skeleton = skeleton or _load(f"{folder}/Skeleton")
     assets = people_setup._engine("/Interchange/Pipelines/DefaultGLTFAssetsPipeline")
     common = assets.get_editor_property("common_skeletal_meshes_and_animations_properties")
     meshes = assets.get_editor_property("mesh_pipeline")
@@ -407,13 +412,13 @@ def import_player(source: Path) -> dict:
     people_setup.FOLDER = crime_setup.FOLDER = FOLDER
     for folder, moves in (("clips", crime_setup.MOVES), ("work", work_setup.MOVES)):
         if (ready / folder).is_dir():
-            unreal.log(f"KERBSIDE PLAYER {folder}: {crime_setup.import_clips(ready / folder, moves)}")
+            unreal.log_warning(f"KERBSIDE PLAYER {folder}: {crime_setup.import_clips(ready / folder, moves)}")
     if out:
         report = Path(unreal.Paths.project_saved_dir()) / "KerbsideValidation/player.json"
         report.parent.mkdir(parents=True, exist_ok=True)
         report.write_text(json.dumps(out, indent=1))
     for name, told in out.items():
-        unreal.log(f"KERBSIDE PLAYER {name}: {told['shapes']} shapes, points {told['points']}")
+        unreal.log_warning(f"KERBSIDE PLAYER {name}: {told['shapes']} shapes, points {told['points']}")
     return out
 
 
