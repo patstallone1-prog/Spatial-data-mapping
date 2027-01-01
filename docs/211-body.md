@@ -24,6 +24,12 @@ The knees bend from the frame Space is pressed: 0.27 s standing, 0.17 s out of a
 pace eases to 75 % by then, and that is what you leave with. A second Space does nothing, letting go of the keys does not stop it. A
 climb is asked for first and has its own start, without this one. Without the takes a body jumps as it did.
 
+## People of the city who sit (`KerbsideNpcSeat.h`)
+
+Only the court has any: nobody of the live city is drawn indoors, and nothing ever makes one tired enough for a street bench. The helper
+sends how high each one's chair or pew is (`seat_h`, `seat`; `play-court.mjs courtSeat`, 52 and 48 cm as the building is drawn), and
+within 25 m they sit in the captured moves made to fit it, and go down and get up by them. Your own chair there was told as 45 cm; it is 52.
+
 ## Eating and drinking
 
 `EatStand`, `DrinkStand`, `SitEat`, `SitDrink`. The hand is at the mouth (s): 2.10–2.43, 1.00–1.93, 1.17–1.73, 0.47–2.03. Sat down,
@@ -59,3 +65,9 @@ The −2.5 cm is one frame on the stoutest of them, at 162 cm.
 
 `tests/test_body_moves.py` measures seats, jumps and fences on the real library and people (`KERBSIDE_MOVES`, `KERBSIDE_HUMANS`), and holds
 the numbers in C++ and Python together. In the engine: `Kerbside.Seat`, `Kerbside.Jump`, `Kerbside.ClimbFit`, `Kerbside.Climb`.
+
+## Pictures
+
+`Kerbside.AtSeat <x> <y> <yaw>`, `Kerbside.NearBench`, `Kerbside.Sit`, `Kerbside.Block [ahead] [aside]` (a box there; nothing: away),
+`Kerbside.RunUp <walk|run> <cm before> [x y | planks]` (Space by itself, with a burst from the side), `Kerbside.Joints <name> [s]` (every
+joint of your body, frame by frame, in a file beside the pictures).
