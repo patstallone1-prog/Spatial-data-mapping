@@ -130,6 +130,8 @@ public:
     /** Something you can pick. ``N``, ``Say``, ``Gain``: your line for it and the number of its recording (0: none). */
     struct FHint { FString Id, Word; int32 N = 0; float Gain = 0.f; FString Say; };
     TArray<FHint> Hints;
+    FString HintsWere;
+    double HintsAt = -100.0;
     int32 SoundsPlaying() const { return Steady.Num(); }
 
     /** A line cut to a square of half-side ``Reach`` about nought; false if none of it is in there. */

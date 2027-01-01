@@ -648,6 +648,11 @@ void AKerbsideLiveCity::ReadEconomy(const TSharedPtr<FJsonObject>& Root)
         bJoined = Flag(Wallet, TEXT("joined"));
         WalletCents = static_cast<int64>(Num(Wallet, TEXT("balance")));
         CashCents = static_cast<int64>(Num(Wallet, TEXT("cash")));
+        // What has come in, shown for a moment (the owner, 1 January 2027). Card to cash and back is not earning, nor is the first count of all.
+        const int64 Sum = WalletCents + CashCents;
+        const double Now = GetWorld()->GetRealTimeSeconds();
+        if (bJoined && bCounted && Sum > CountedCents) { EarnedCents = Sum - CountedCents + (Now - EarnedAt < EarnedS ? EarnedCents : 0); EarnedAt = Now; }
+        bCounted = bJoined; CountedCents = Sum;
         OwedCents = static_cast<int64>(Num(Wallet, TEXT("owed")));
         Job = Str(Wallet, TEXT("job"));
     }
@@ -669,6 +674,16 @@ void AKerbsideLiveCity::ReadEconomy(const TSharedPtr<FJsonObject>& Root)
 FString AKerbsideLiveCity::WalletText() const
 {
     return bJoined ? MoneyText(WalletCents, CashCents, MoneySign) : FString(TEXT("--"));
+}
+
+FString AKerbsideLiveCity::EarnedText(float& OutAlpha) const
+{
+    const double For = GetWorld()->GetRealTimeSeconds() - EarnedAt;
+    OutAlpha = FMath::Clamp(static_cast<float>((EarnedS + .6 - For) / .6), 0.f, 1.f);
+    if (OutAlpha <= 0.f || EarnedCents <= 0) return FString();
+    FString Whole = FString::Printf(TEXT("%lld"), EarnedCents / 100);
+    for (int32 I = Whole.Len() - 3; I > 0; I -= 3) Whole.InsertAt(I, TEXT(","));
+    return FString::Printf(TEXT("+ %s%s"), *MoneySign, *Whole) + (EarnedCents % 100 ? FString::Printf(TEXT(".%02lld"), EarnedCents % 100) : FString());
 }
 
 FString AKerbsideLiveCity::MoneyText(int64 Card, int64 Cash, const FString& Sign)

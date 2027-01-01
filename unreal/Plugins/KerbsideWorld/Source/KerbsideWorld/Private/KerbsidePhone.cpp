@@ -1,5 +1,7 @@
 // The mouse pointer, what it can press, and the phone (docs/167-unreal-systems.md): the page's phone
 // (docs/city/phone.mjs) drawn on the HUD from what server/live/phone.mjs says is on its screen.
+#include "GameFramework/PlayerInput.h"
+#include "KerbsideArms.h"
 #include "KerbsideChoices.h"
 #include "KerbsideCornerMap.h"
 #include "KerbsideHoops.h"
@@ -75,6 +77,7 @@ void AKerbsideHUD::FreeMouse(bool bSay)
 {
     APlayerController* Player = GetOwningPlayerController();
     if (!Player) return;
+    bHeldOut = false; DownAt = -1.0;
     bMouseFree = true; FreedAt = bSay ? GetWorld()->GetRealTimeSeconds() : -100.0;
     Player->SetShowMouseCursor(true);
     FInputModeGameAndUI Mode;
@@ -90,7 +93,9 @@ void AKerbsideHUD::CaptureMouse()
 {
     APlayerController* Player = GetOwningPlayerController();
     if (!Player) return;
-    bMouseFree = false;
+    // (Held out it was never let go of: setting the mode again would drop the keys you walk by.)
+    if (bHeldOut && !bMouseFree) { bHeldOut = false; return; }
+    bMouseFree = bHeldOut = false;
     Player->SetShowMouseCursor(false);
     Player->SetInputMode(FInputModeGameOnly());
 }
@@ -104,21 +109,87 @@ const AKerbsideHUD::FButton* AKerbsideHUD::ButtonAt(const TArray<FButton>& Among
     return nullptr;
 }
 
-bool AKerbsideHUD::Over(const FBox2D& At) const { return bMouseFree && At.IsInside(Pointer); }
+bool AKerbsideHUD::Over(const FBox2D& At) const { return IsMouseFree() && At.IsInside(Pointer); }
+
+bool AKerbsideHUD::Tapped() const { return TapFrame != 0 && TapFrame == GFrameCounter; }
+
+bool AKerbsideHUD::Ray(FVector& Eye, FVector& Way) const
+{
+    const APlayerController* Player = GetOwningPlayerController();
+    int32 W = 0, H = 0;
+    if (!Player) return false;
+    Player->GetViewportSize(W, H);
+    return W > 0 && LastSize.X > 0.0 && Player->DeprojectScreenPositionToWorld(Pointer.X * W / LastSize.X, Pointer.Y * H / LastSize.Y, Eye, Way);
+}
+
+void AKerbsideHUD::HoldPointer(APlayerController* Player)
+{
+    const double Now = GetWorld()->GetRealTimeSeconds();
+    const UKerbsideArms* Arms = GetWorld()->GetSubsystem<UKerbsideArms>();
+    // (Aiming, the button is the trigger's and nothing else's.)
+    if (bMouseFree || (Arms && Arms->IsAiming())) { DownAt = -1.0; bHeldOut = false; return; }
+    if (Player->WasInputKeyJustPressed(EKeys::LeftMouseButton)) DownAt = Now;
+    const bool bDown = Player->IsInputKeyDown(EKeys::LeftMouseButton);
+    if (bDown && DownAt >= 0.0 && !bHeldOut && Now - DownAt >= HoldS && LastSize.X > 0.0) { bHeldOut = true; Pointer = LastSize * .5; bPointerSet = false; }
+    if (bHeldOut && Player->PlayerInput)
+    {
+        int32 W = 0, H = 0; Player->GetViewportSize(W, H);
+        const double K = H > 0 ? LastSize.Y / H : 1.0;
+        Pointer.X = FMath::Clamp(Pointer.X + Player->PlayerInput->GetRawKeyValue(EKeys::MouseX) * K, 1.0, LastSize.X - 2.0);
+        Pointer.Y = FMath::Clamp(Pointer.Y - Player->PlayerInput->GetRawKeyValue(EKeys::MouseY) * K, 1.0, LastSize.Y - 2.0);
+    }
+    if (bDown || DownAt < 0.0) return;
+    // Let go of: what the pointer is on, or, held for no time, the dot's click. (Held and thought better of: nothing.)
+    const double For = Now - DownAt;
+    DownAt = -1.0;
+    if (bHeldOut) { Click(); bHeldOut = false; }
+    else if (For <= TapS) TapFrame = GFrameCounter;
+}
+
+void AKerbsideHUD::DrawPointer()
+{
+    if (!Canvas || bMouseFree) return;
+    const double Now = GetWorld()->GetRealTimeSeconds();
+    const float U = FMath::Clamp(Canvas->ClipY / 900.f, .8f, 2.f), Round = bHeldOut || DownAt < 0.0 ? 0.f : Held(Now - DownAt);
+    // Filling round the middle while you hold.
+    const FVector2D C(Canvas->ClipX * .5f, Canvas->ClipY * .5f);
+    for (int32 I = 0, N = FMath::CeilToInt32(Round * 32.f); I < N; ++I)
+    {
+        const float A = -UE_HALF_PI + I * UE_TWO_PI / 32.f, B = -UE_HALF_PI + FMath::Min(I + 1.f, Round * 32.f) * UE_TWO_PI / 32.f;
+        FCanvasLineItem Line(C + FVector2D(FMath::Cos(A), FMath::Sin(A)) * 15.f * U, C + FVector2D(FMath::Cos(B), FMath::Sin(B)) * 15.f * U);
+        Line.LineThickness = 3.f * U; Line.SetColor(FLinearColor::White);
+        Canvas->DrawItem(Line);
+    }
+    if (!bHeldOut) return;
+    // The arrow every pointer is: white, edged in black.
+    const auto Arrow = [&](float S, const FVector2D& Off, const FLinearColor& Colour)
+    {
+        const FVector2D P = Pointer + Off;
+        const FVector2D Tip = P, Foot = P + FVector2D(0.0, 21.0 * S), Notch = P + FVector2D(5.0 * S, 16.5 * S), Wing = P + FVector2D(15.0 * S, 15.0 * S), ShaftA = P + FVector2D(8.5 * S, 24.0 * S), ShaftB = P + FVector2D(11.8 * S, 22.6 * S), Notch2 = P + FVector2D(8.3 * S, 15.0 * S);
+        for (const TStaticArray<FVector2D, 3>& T : { TStaticArray<FVector2D, 3>{ Tip, Foot, Notch }, TStaticArray<FVector2D, 3>{ Tip, Notch, Wing }, TStaticArray<FVector2D, 3>{ Notch, ShaftA, ShaftB }, TStaticArray<FVector2D, 3>{ Notch, ShaftB, Notch2 } })
+        {
+            FCanvasTriangleItem Item(T[0], T[1], T[2], GWhiteTexture);
+            Item.SetColor(Colour); Item.BlendMode = SE_BLEND_Translucent;
+            Canvas->DrawItem(Item);
+        }
+    };
+    for (const FVector2D& Off : { FVector2D(-1.6, 0.0), FVector2D(1.6, 0.0), FVector2D(0.0, -2.2), FVector2D(0.0, 1.8) }) Arrow(U, Off * U, FLinearColor(0.f, 0.f, 0.f, .9f));
+    Arrow(U, FVector2D::ZeroVector, FLinearColor::White);
+}
 
 void AKerbsideHUD::ReadPointer()
 {
     APlayerController* Player = GetOwningPlayerController();
     int32 W = 0, H = 0;
     float X = 0.f, Y = 0.f;
-    if (!Player || !Canvas || bPointerSet || !Player->GetMousePosition(X, Y)) return;
+    if (!Player || !Canvas || bPointerSet || bHeldOut || !Player->GetMousePosition(X, Y)) return;
     Player->GetViewportSize(W, H);
     if (W > 0 && H > 0) Pointer = FVector2D(X * Canvas->ClipX / W, Y * Canvas->ClipY / H);
 }
 
 void AKerbsideHUD::Click()
 {
-    if (!bMouseFree) return;
+    if (!IsMouseFree()) return;
     AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
     const FButton* On = ButtonAt(Buttons, Pointer);
     if (UKerbsideWho* Who = UKerbsideWho::In(GetWorld()); Who && Who->IsAsking()) { if (On && On->Act == TEXT("who")) { const FString Id = On->Id; Who->Pressed(Id); } return; }
@@ -140,7 +211,7 @@ void AKerbsideHUD::Click()
 void AKerbsideHUD::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
-    const APlayerController* Player = GetOwningPlayerController();
+    APlayerController* Player = GetOwningPlayerController();
     if (!Player) return;
     if (Player->WasInputKeyJustPressed(EKeys::Escape))
     {
@@ -151,7 +222,8 @@ void AKerbsideHUD::Tick(float DeltaSeconds)
         else if (Play && Play->IsPhoneOut()) { Play->PutPhone(false); CaptureMouse(); }
         else if (bMouseFree) CaptureMouse(); else FreeMouse();
     }
-    else if (Player->WasInputKeyJustPressed(EKeys::LeftMouseButton)) Click();
+    else if (bMouseFree && Player->WasInputKeyJustPressed(EKeys::LeftMouseButton)) Click();
+    else HoldPointer(Player);
 }
 
 // ---- the phone -----------------------------------------------------------------------------------

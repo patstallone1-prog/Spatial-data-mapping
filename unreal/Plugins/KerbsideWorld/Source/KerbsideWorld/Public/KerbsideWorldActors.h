@@ -356,11 +356,22 @@ public:
     virtual void DrawHUD() override;
     virtual void Tick(float DeltaSeconds) override;
 
-    /** Esc: the pointer out, and in again. A click on a button presses it; a click anywhere else goes
-     *  back to looking round with the mouse. */
+    /** The button held down (the owner, 1 January 2027): the dot in the middle becomes a pointer that goes where you move it
+     *  while you hold, and letting go presses what it is on and gives you back the look. A short click is Tapped. Esc, and
+     *  whatever has a screen of its own (the phone), frees it for good: a click on a button presses it; a click anywhere
+     *  else goes back to looking round with the mouse. */
     void FreeMouse(bool bSay = true);
     void CaptureMouse();
-    bool IsMouseFree() const { return bMouseFree; }
+    bool IsMouseFree() const { return bMouseFree || bHeldOut; }
+    /** Out only for as long as the button is held. */
+    bool IsHeldOut() const { return bHeldOut; }
+    /** The button was pressed and let go of at once, just now, while the mouse looks round: a click of the dot's. */
+    bool Tapped() const;
+    /** Where the pointer points into the street: its eye and its way. */
+    bool Ray(FVector& Eye, FVector& Way) const;
+    /** How long the button is held before the pointer comes (s), and how far round the ring is of it: 0 with nothing held. Pure. */
+    static constexpr double HoldS = .6, TapS = .3;
+    static float Held(double DownFor) { return DownFor <= TapS * .5 ? 0.f : FMath::Clamp(static_cast<float>((DownFor - TapS * .5) / (HoldS - TapS * .5)), 0.f, 1.f); }
     struct FButton { FBox2D At; FString Act, Id; };
     /** Something to click, drawn this frame: AKerbsidePlay::Pressed gets ``Act`` and ``Id``. */
     void AddButton(const FBox2D& At, const FString& Act, const FString& Id);
@@ -376,10 +387,14 @@ private:
     void DrawControls();
     void ReadPointer();
     void Click();
+    void HoldPointer(APlayerController* Player);
+    void DrawPointer();
     TArray<FButton> Buttons;
     FVector2D Pointer = FVector2D(-1.0, -1.0), LastSize = FVector2D::ZeroVector;
     double FreedAt = -100.0;
-    bool bMouseFree = false, bPointerSet = false;
+    bool bMouseFree = false, bPointerSet = false, bHeldOut = false;
+    double DownAt = -1.0;
+    uint64 TapFrame = 0;
 };
 
 /**

@@ -28,6 +28,9 @@ struct FKerbsideTarget
 /** One answer of a pop-up. */
 struct FKerbsideAnswer { FString Id, Word, Sub, Off; };
 
+/** One line you can pick, as it is drawn: its number or key, its words, what is said small after them, and the button it is. */
+struct FKerbsideAskLine { FString Key, Word, Small, Act, Id; bool bCan = true, bLit = false; };
+
 /**
  * What you are asked, and what you point at (the play test of 29 December 2026). The city asks
  * (server/live/choices.mjs and asks.mjs: a door, a car, the clerk, the menu, the till): one panel at
@@ -57,6 +60,8 @@ public:
     static float Top(const UWorld* World);
     /** The arrows go through its answers, and do not walk. */
     static bool TakesArrows(const UWorld* World);
+    /** Black words on white, a strip to each line and no wider than it, at the foot in the middle; each line a button. How high up it begins. */
+    static float DrawLines(AKerbsideHUD* Hud, UCanvas* Canvas, const TArray<FString>& Heads, const TArray<FKerbsideAskLine>& Rows, float Alpha);
     void Choose(const FString& Id);
     void Leave();
 
@@ -89,6 +94,9 @@ private:
     bool Do(const FKerbsideTarget& On);
     void Keys();
     void SitOrStand(AKerbsideWalker* Me);
+    /** Somebody faced from close by, for a moment: what you could say to them comes up by itself; turned away from, it goes. */
+    void Face(const AKerbsideWalker* Me, float Dt);
+    void LookAway(const class APlayerController* PC, const AKerbsideWalker* Me, float Dt);
     void GiveBackMouse();
     void DrawAsk(AKerbsideHUD* Hud, UCanvas* Canvas);
     void DrawDot(AKerbsideHUD* Hud, UCanvas* Canvas);
@@ -101,6 +109,10 @@ private:
     float PanelTop = UE_BIG_NUMBER;
     double OpenedAt = -100.0, ChosenAt = -100.0, LeftAt = -100.0, GoneAt = -1.0, GuardTill = 0.0;
     bool bLeft = false, bFreed = false;
+    /** What is up is only what you could say to somebody; whom you have faced, whom you are coming to face, and for how long (s). */
+    bool bStreet = false;
+    FString Faced, Facing;
+    double FacedFor = 0.0, Elsewhere = 0.0, AwayFor = 0.0, FadedAt = -100.0, AskedAt = -100.0;
 
     TArray<FKerbsideTarget> Uses, Around;
     FKerbsideTarget Aim, Bench;

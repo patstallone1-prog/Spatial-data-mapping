@@ -1512,17 +1512,26 @@ void AKerbsideHUD::DrawHUD()
         GetTextSize(Text, Wide, High, Font, 1.1f);
         DrawRect(FLinearColor(0.f, 0.f, 0.f, .45f), Canvas->ClipX - Wide - 52.f, 22.f, Wide + 28.f, High + 14.f);
         DrawText(Text, FLinearColor::White, Canvas->ClipX - Wide - 38.f, 29.f, Font, 1.1f);
+        float Alpha = 0.f;
+        if (const FString Came = It->EarnedText(Alpha); !Came.IsEmpty())
+        {
+            float CameW = 0.f, CameH = 0.f;
+            GetTextSize(Came, CameW, CameH, Font, 2.f);
+            const float CameX = (Canvas->ClipX - CameW) * .5f, CameY = Canvas->ClipY * .3f - (1.f - Alpha) * 24.f;
+            DrawText(Came, FLinearColor(0.f, 0.f, 0.f, .75f * Alpha), CameX + 2.f, CameY + 2.f, Font, 2.f);
+            DrawText(Came, FLinearColor(.16f, .85f, .25f, Alpha), CameX, CameY, Font, 2.f);
+        }
     }
     AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
     if (Play) Play->DrawOn(this, Canvas);
     // Last, over all of it: what you are asked, and the dot.
-    ON_SCOPE_EXIT { if (UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld()); Choices && Play && !Play->IsPhoneOut() && !Play->IsCard()) Choices->DrawOn(this, Canvas); };
+    ON_SCOPE_EXIT { if (UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld()); Choices && Play && !Play->IsPhoneOut() && !Play->IsCard()) Choices->DrawOn(this, Canvas); DrawPointer(); };
     if (!Walker) return;
     if (Walker->bShowControls)
         DrawControls();
     else if (Walker->ControlsHintSeconds > 0.f)
     {
-        DrawText(TEXT("? or /  all the keys      T  your phone      Esc  frees the mouse"), FLinearColor(1.f, 1.f, 1.f, FMath::Min(1.f, Walker->ControlsHintSeconds)), X, 30.f, Font);
+        DrawText(TEXT("? or /  all the keys      T  your phone      hold the click  for a pointer"), FLinearColor(1.f, 1.f, 1.f, FMath::Min(1.f, Walker->ControlsHintSeconds)), X, 30.f, Font);
     }
     // What the door you are at says (the app's hint line, KerbsideDoors); not over what somebody says there.
     if (const UKerbsideDoorways* Doorways = GetWorld()->GetSubsystem<UKerbsideDoorways>(); Doorways && !Doorways->Line().IsEmpty() && UKerbsideChoices::Top(GetWorld()) >= UE_BIG_NUMBER && !(Play && (Play->IsTalk() || Play->IsPhoneOut())))

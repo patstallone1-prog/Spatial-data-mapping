@@ -281,6 +281,9 @@ public:
     /** What is on you: what tips, a sale and a till come to. */
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") int64 CashCents = 0;
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") int64 OwedCents = 0;
+    /** "+ $12.50", just come in: whole for a second, then gone in a little over half of one. Empty with nothing new. */
+    FString EarnedText(float& OutAlpha) const;
+    static constexpr double EarnedS = 1.0;
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") FString Job;
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") TArray<FKerbsideLiveShop> NearbyShops;
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") int32 PeopleShown = 0;
@@ -303,6 +306,9 @@ public:
     virtual void Tick(float DeltaSeconds) override;
 
 private:
+    int64 CountedCents = 0, EarnedCents = 0;
+    double EarnedAt = -100.0;
+    bool bCounted = false;
     /** Where one was at a moment of the sidecar's. */
     struct FSeen
     {

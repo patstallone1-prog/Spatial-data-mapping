@@ -353,6 +353,7 @@ void AKerbsidePlay::Read(const TSharedPtr<FJsonObject>& Play)
     for (const TSharedPtr<FJsonValue>& V : *Arr(Moment, TEXT("lines"))) if (V.IsValid() && V->Type == EJson::String) MomentLines.Add(V->AsString());
     Hints.Reset();
     for (const auto& O : Objects(Play, TEXT("hints"))) if (Hints.Num() < HintsMost) Hints.Add({ Str(O, TEXT("id")), Str(O, TEXT("word")), static_cast<int32>(Num(O, TEXT("n"))), Float(O, TEXT("gain")), Str(O, TEXT("say")) });
+    { FString Now_; for (const FHint& H : Hints) Now_ += H.Id + TEXT("|"); if (Now_ != HintsWere) { HintsWere = Now_; HintsAt = GetWorld()->GetRealTimeSeconds(); } }   // (new ones fade in)
     for (const FHint& H : Hints) if (H.N > 0) FetchLine(H.N);
     if (Now - PickedAt < 1.0 && Hints.Num() == PickedFrom.Num())
     {
@@ -1040,41 +1041,12 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
     // What is being said, and what you can say back: a word each, picked by its number.
     // Or clicked, with the pointer out (Esc). (On the phone they are its own buttons.)
     if (bPhone) return;
-    float Low = FMath::Min(H * .86f, UKerbsideChoices::Top(GetWorld()) - (Hints.Num() ? 66.f : 12.f));   // (over a pop-up, while one is up, with the line under them)
+    float Low = FMath::Min(H * .86f, UKerbsideChoices::Top(GetWorld()) - 12.f);   // (over a pop-up, while one is up)
     if (Hints.Num())
     {
-        // (As many beside each other as there is room for beside the map; the rest in rows over them.)
-        float High = 0.f; TArray<float> Wide, Rows; TArray<int32> RowOf;
-        const float Free = W - FootLeft(GetWorld()) - 10.f;
-        for (int32 I = 0; I < Hints.Num(); ++I)
-        {
-            float Word = 0.f; Hud->GetTextSize(FString::Printf(TEXT("%d  %s"), I + 1, *Hints[I].Word), Word, High, Font, 1.2f);
-            Wide.Add(Word + 30.f);
-            if (!Rows.Num() || Rows.Last() + Word + 40.f > Free) Rows.Add(0.f);
-            Rows.Last() += Word + 40.f; RowOf.Add(Rows.Num() - 1);
-        }
-        const float Foot = Low; float X = 0.f;
-        for (int32 I = 0; I < Hints.Num(); ++I)
-        {
-            Low = Foot - (Rows.Num() - 1 - RowOf[I]) * (High + 26.f);
-            if (I == 0 || RowOf[I] != RowOf[I - 1]) X = FootX(GetWorld(), W, Rows[RowOf[I]] - 10.f, Low + High + 8.f);
-            const FBox2D Area(FVector2D(X, Low - 8.f), FVector2D(X + Wide[I], Low + High + 8.f));
-            Hud->AddButton(Area, TEXT("pick"), Hints[I].Id);
-            Hud->DrawRect(Hud->Over(Area) ? FLinearColor(.05f, .22f, .62f, .92f) : FLinearColor(.02f, .05f, .1f, .72f), X, Low - 8.f, Wide[I], High + 16.f);
-            Hud->DrawText(FString::FromInt(I + 1), FLinearColor(1.f, .82f, .35f), X + 12.f, Low, Font, 1.2f);
-            Hud->DrawText(Hints[I].Word, FLinearColor::White, X + 34.f, Low, Font, 1.2f);
-            X += Wide[I] + 10.f;
-        }
-        if (!Hud->IsMouseFree())
-        {
-            const FString How = TEXT("Press the number, or Esc for the mouse");
-            float HowW = 0.f, HowH = 0.f; Hud->GetTextSize(How, HowW, HowH, Font, 1.1f);
-            // (On a plate of its own: over white paint half of it could not be read.)
-            const float HowX = FootX(GetWorld(), W, HowW + 20.f, Foot + High + HowH + 24.f);
-            Hud->DrawRect(FLinearColor(.02f, .05f, .1f, .72f), HowX, Foot + High + 15.f, HowW + 20.f, HowH + 6.f);
-            Hud->DrawText(How, FLinearColor(.85f, .87f, .9f, 1.f), HowX + 10.f, Foot + High + 18.f, Font, 1.1f);
-        }
-        Low = Foot - (Rows.Num() - 1) * (High + 26.f) - High - 34.f;
+        TArray<FKerbsideAskLine> Rows;
+        for (int32 I = 0; I < Hints.Num(); ++I) Rows.Add({ FString::FromInt(I + 1), Hints[I].Word, FString(), TEXT("pick"), Hints[I].Id });
+        Low = UKerbsideChoices::DrawLines(Hud, Canvas, TArray<FString>(), Rows, FMath::Clamp(static_cast<float>((Now - HintsAt) / .35), 0.f, 1.f)) - 14.f;
     }
     const bool bCaption = !CaptionText.IsEmpty();
     const FString Text = bCaption ? CaptionText : LineText, Name = bCaption ? CaptionName + (CaptionTag.IsEmpty() ? TEXT("") : TEXT("  ·  ") + CaptionTag) : LineName;
