@@ -12,8 +12,8 @@ from scipy.spatial import cKDTree
 
 #: The build everybody starts from: this much of two of the body's own sliders, and how thick arms and legs are beside Humanoit's:
 #: (how far down the limb: 0 the shoulder or hip, 1 the elbow or knee, 2 the wrist or ankle; times its thickness).
-BUILD = {"female": {"Weight": -0.20, "Muscle": 0.0, "arm": ((0.2, 1.0), (0.5, 1.06), (0.8, 1.0), (1.0, 0.94), (1.3, 0.93), (1.9, 0.95), (2.06, 1.0)), "leg": ((0.0, 1.0), (0.2, 0.96), (0.6, 0.97), (1.0, 1.0)), "front": None},
-         "male": {"Weight": -0.30, "Muscle": -0.30, "arm": ((0.2, 1.0), (0.5, 1.05), (0.8, 0.97), (1.0, 0.90), (1.3, 0.90), (1.9, 0.87), (2.08, 1.0)), "leg": ((0.0, 1.0), (0.2, 0.95), (0.6, 0.96), (1.0, 0.98)), "front": (0.955, 1.32, 0.006)}}
+BUILD = {"female": {"Weight": -0.20, "Muscle": 0.0, "arm": ((0.15, 1.0), (0.4, 1.13), (0.6, 1.13), (0.85, 1.03), (1.0, 0.94), (1.3, 0.93), (1.9, 0.95), (2.06, 1.0)), "leg": ((0.0, 1.0), (0.2, 0.96), (0.6, 0.97), (1.0, 1.0)), "front": None, "cap": (0.76, 0.90)},
+         "male": {"Weight": -0.30, "Muscle": -0.30, "arm": ((0.15, 1.0), (0.4, 1.12), (0.6, 1.12), (0.85, 0.99), (1.0, 0.90), (1.3, 0.90), (1.9, 0.87), (2.08, 1.0)), "leg": ((0.0, 1.0), (0.2, 0.95), (0.6, 0.96), (1.0, 0.98)), "front": (0.955, 1.32, 0.006), "cap": (0.70, 0.88)}}
 #  front: Humanoit's man has a belly with nothing on. Between these two heights it is flat, but for so much (m) in the middle.
 
 #: How far off the skin each garment lies (cm): the least, and what its loosest folds come near to.
@@ -27,6 +27,25 @@ BAND, OVER, INTO, DEEP = (0.75, 1.0), 0.35, 0.35, 5.0
 def smooth(t):
     t = np.clip(t, 0, 1)
     return t * t * (3 - 2 * t)
+
+
+def capped(body, p: np.ndarray, down: float, slim: float) -> np.ndarray:
+    """The shoulders let down: Humanoit's stand up like balls, as high as the foot of the neck, and a sleeve over one looked padded. ``down``: how
+    much of its height over the joint it keeps, ``slim``: how much of its breadth round the arm."""
+    d = np.zeros_like(p)
+    for side in ("Left", "Right"):
+        at, elbow = (body.joints[side + n][:3, 3] for n in ("Arm", "ForeArm"))
+        out = np.sign(at[0])
+        r = p - at
+        high, far = r[:, 1], r[:, 0] * out
+        # (From half way to the neck outwards; what lies below the joint stays.)
+        d[:, 1] -= (1 - down) * np.maximum(high, 0) * smooth((far + 0.11) / 0.09) * (high < 0.14)
+        way = (elbow - at) / np.linalg.norm(elbow - at)
+        t = r @ way
+        round_ = r - t[:, None] * way
+        by = smooth((t + 0.05) / 0.06) * (1 - smooth((t - 0.06) / 0.09)) * smooth((far + 0.01) / 0.05) * (np.linalg.norm(round_, axis=1) < 0.14)
+        d -= (1 - slim) * round_ * by[:, None]
+    return d
 
 
 def build(body, sex: str) -> np.ndarray:
@@ -51,6 +70,7 @@ def build(body, sex: str) -> np.ndarray:
         by = np.interp(p[:, 1], up, np.where((up > low) & (up < high), (line - core) / (front - core), 1))
         d[:, 2] += np.minimum((by - 1) * np.maximum(p[:, 2] - core, 0), 0) * trunk
         p = body.p + d
+    d += capped(body, body.p + d, *want["cap"])
     for side in ("Left", "Right"):
         for kind, chain in (("arm", ("Arm", "ForeArm", "Hand")), ("leg", ("UpLeg", "Leg", "Foot"))):
             at = [body.joints[side + n][:3, 3] for n in chain]

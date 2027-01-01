@@ -1105,9 +1105,11 @@ void AKerbsideWalker::TakeTour(float DeltaSeconds)
     const float N = FMath::Max(1, TourFrames);
     const FPlatformMemoryStats Memory = FPlatformMemory::GetStats();
     const UKerbsideDoorways* Doorways = GetWorld()->GetSubsystem<UKerbsideDoorways>();
-    UE_LOG(LogTemp, Display, TEXT("Kerbside tour stop %s: %.1f fps, worst %.0f ms, %d of %d over 100 ms; game %.1f render %.1f gpu %.1f ms; %.0f MB used, %.0f MB free; at %s%s"),
+    UE_LOG(LogTemp, Display, TEXT("Kerbside tour stop %s: %.1f fps, worst %.0f ms, %d of %d over 100 ms; game %.1f render %.1f gpu %.1f ms; %.0f MB used, %.0f MB free; at %s%s; on %s, the camera %.0f cm over your feet and %.0f cm away"),
            *Stop.Name, N / FMath::Max(.001f, TourTime), TourWorst * 1000.f, TourSlow, TourFrames, TourGame / N, TourRender / N, TourGpu / N,
-           Memory.UsedPhysical / 1048576.0, Memory.AvailablePhysical / 1048576.0, *GetActorLocation().ToCompactString(), Doorways && Doorways->IsIndoors() ? TEXT(", indoors") : TEXT(""));
+           Memory.UsedPhysical / 1048576.0, Memory.AvailablePhysical / 1048576.0, *GetActorLocation().ToCompactString(), Doorways && Doorways->IsIndoors() ? TEXT(", indoors") : TEXT(""),
+           *GetNameSafe(GetCharacterMovement()->CurrentFloor.HitResult.GetActor()),
+           ShoulderCamera->GetComponentLocation().Z - GetActorLocation().Z + GetCapsuleComponent()->GetScaledCapsuleHalfHeight(), FVector::Dist(ShoulderCamera->GetComponentLocation(), Boom->GetComponentLocation()));
     if (!ShotsDir.IsEmpty()) FScreenshotRequest::RequestScreenshot(FPaths::Combine(ShotsDir, Stop.Name + TEXT(".png")), false, false);
     ++ShotsTaken;
     bShotsPlaced = false;

@@ -118,6 +118,9 @@ public:
     /** What there is to say just now, or nothing. */
     FString Line() const { return Said; }
     bool IsIndoors() const { return bIndoors; }
+    /** What you stand on is a room's: its floor, or the boxes its furniture is met by (KerbsideRoomSolids.h). On those alone you were
+     *  "outside" in the middle of your own room, and the camera went through its ceiling (1 January 2027). */
+    static bool IsOfRooms(const AActor* Under);
     /** The shops you may be standing in, the nearest door first, with the lamps about it (KerbsideShopFloor.h). */
     struct FShopDoor { FString Building; FVector At; FVector2D Into; float FloorZ = 0.f; TArray<FVector> Lamps; };
     void ShopsRound(const FVector& Feet, TArray<FShopDoor>& Out) const;
