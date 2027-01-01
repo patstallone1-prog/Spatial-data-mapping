@@ -44,11 +44,14 @@ public:
     void DrawOn(UCanvas* Canvas, float Edge, float Foot, TFunctionRef<class UTexture2D*(const FString&, int32)> Picture) const;
     /** How much of a word is seen ``Age`` s after it came (``bBig``: an unlock). Pure. */
     static float Seen(float Age, bool bBig);
+    /** The lowest place for one ``Tall`` high that none of ``Taken`` (from, and how high) is in the way of. Pure. */
+    static float LiftFor(float Tall, TConstArrayView<FVector2f> Taken);
 
 private:
-    struct FGain { int32 N = 0; FString Text, Sub, Icon; bool bBig = false; double At = 0.0; };
+    struct FGain { int32 N = 0; FString Text, Sub, Icon; bool bBig = false; double At = 0.0; float Lift = -1.f, Tall = 0.f; };
     FKerbsideFactors Is;
-    TArray<FGain> Gains;
+    /** (Each stays at the height it came up at, ``Lift`` units over the foot, whatever goes from under it: found as it is first drawn.) */
+    mutable TArray<FGain> Gains;
     int32 Jumps = 0, Leaps = 0, Climbs = 0;
     float RiseCm = 0.f;
 };
