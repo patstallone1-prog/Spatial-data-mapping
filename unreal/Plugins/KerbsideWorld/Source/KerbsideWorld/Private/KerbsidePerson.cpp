@@ -261,7 +261,7 @@ void KerbsideDresser::Dress(USkeletalMeshComponent* Body, const FKerbsidePerson&
     {
         USkeletalMeshComponent* Part = On.FindRef(W.Name);
         if (!Part) continue;
-        Shaped(Part, P);
+        // (Its shapes are the body's: whoever follows a pose follows its shapes.)
         Part->OverrideMinLOD(Least);
         const bool bBrow = W.Name.StartsWith(TEXT("Brows")), bBeard = W.Name == P.Beard;
         Give(Part, [&](const FString&, UMaterialInstanceDynamic* M)

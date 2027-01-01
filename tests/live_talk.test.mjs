@@ -162,7 +162,7 @@ test("nobody starts on you over the phone, a pop-up, a shop, or at the wheel", a
 });
 test("your voice is the character's: a woman's for each woman you can be, a man's for each man, the same each time, and it changes with you", async () => {
   const c = await city("fence:park"), P2 = c.play, ini = ["female_01", "male_01", "female_02", "male_02", "female_03", "male_03", "female_04", "male_04", "female_05"];
-  const who = [...ini.map((p, i) => ({ sex: p.split("_")[0], character: `Neighbour ${i + 1}` })), { sex: "", character: "Ada" }, { sex: "", character: "Quinn Teal" }, { sex: "", character: "Manny Rust" }], want = [...ini.map((p) => p.split("_")[0]), "female", "female", "male"];
+  const who = [...ini.map((p, i) => ({ sex: p.split("_")[0], character: `Neighbour ${i + 1}` })), { sex: "", character: "Celeste" }, { sex: "", character: "Quinn Teal" }, { sex: "", character: "Manny Rust" }], want = [...ini.map((p) => p.split("_")[0]), "female", "female", "male"];
   for (let round = 0; round < 2; round += 1) for (const [i, w] of who.entries()) { assert.ok((await P2.act({ act: "self", ...w })).ok); assert.equal(P2.you().sex, want[i], w.character); assert.equal(playerVoice(P2.you().sex).key, want[i] === "female" ? "player_f" : "player_m", w.character); }
   await P2.act({ act: "self", sex: "female", character: "Neighbour 1" }); const r = await P2.act({ act: "self", sex: "", character: "Somebody New" }); assert.equal(r.ok, false); assert.equal(P2.you().sex, "female", "not turned into a man for want of a name"); assert.equal(playerSex({ character: "male_07" }), "male");
 });
