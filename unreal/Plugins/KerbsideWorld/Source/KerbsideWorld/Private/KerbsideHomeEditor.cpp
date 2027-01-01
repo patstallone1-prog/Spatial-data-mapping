@@ -34,7 +34,7 @@ namespace
     //: Where the models and the cut masters are (tools/unreal/home_pieces_setup.py).
     const TCHAR* HomeFolder = TEXT("/Game/KerbsideRuntime/Home/");
     //: A master of the rooms, and the same one that leaves the changed boxes out.
-    const TPair<const TCHAR*, const TCHAR*> CutMasters[] = { { TEXT("M_KerbsideSkin3"), TEXT("M_KerbsideHome") }, { TEXT("M_KerbsideBoards"), TEXT("M_KerbsideHomeBoards") }, { TEXT("M_KerbsideSkinCut3"), TEXT("M_KerbsideHomeCut") } };
+    const TPair<const TCHAR*, const TCHAR*> CutMasters[] = { { TEXT("M_KerbsideSkin3"), TEXT("M_KerbsideHome2") }, { TEXT("M_KerbsideBoards"), TEXT("M_KerbsideHomeBoards2") }, { TEXT("M_KerbsideSkinCut3"), TEXT("M_KerbsideHomeCut2") } };
     constexpr double HalfFov = 18.0;            // (degrees: a narrow eye far up, so that walls hardly lean)
     constexpr double CutCm = 270.0;             // the floors are cut open so far over each: under the lowest ceiling there is (2.95 m)
     constexpr double NearCm = 9000.0;           // your home is put right when you are this near its door
@@ -62,7 +62,7 @@ namespace
     TArray<double> Numbers(const TSharedPtr<FJsonValue>& V, int32 From = 0)
     {
         TArray<double> Out;
-        if (V.IsValid() && V->Type == EJson::Array) for (int32 I = From; I < V->AsArray().Num(); ++I) Out.Add(V->AsArray()[I]->AsNumber());
+        if (V.IsValid() && V->Type == EJson::Array) for (int32 I = From; I < V->AsArray().Num(); ++I) Out.Add(V->AsArray()[I]->Type == EJson::Number ? V->AsArray()[I]->AsNumber() : 0.0);
         return Out;
     }
     TArray<FVector2D> RingOf(const TSharedPtr<FJsonObject>& O, const TCHAR* Key)
@@ -83,7 +83,102 @@ void UKerbsideHomeEditor::Deinitialize()
     Super::Deinitialize();
 }
 
-// ---- seen from straight above --------------------------------------------------------------------
+// ---- seen slantwise from above -------------------------------------------------------------------
+
+UKerbsideHomeEditor::FView UKerbsideHomeEditor::Fit(const TArray<FVector>& Points, const FVector2D& Up, const FBox2D& Free, double Focal, double Ground)
+{
+    const FVector2D Right(-Up.Y, Up.X);
+    FBox2D Flat(ForceInit);
+    double Top = Ground;
+    for (const FVector& P : Points) { Flat += FVector2D(FVector2D(P) | Right, FVector2D(P) | Up); Top = FMath::Max(Top, P.Z); }
+    const FVector2D C = Right * Flat.GetCenter().X + Up * Flat.GetCenter().Y;
+    FView V;
+    V.Yaw = FMath::RadiansToDegrees(FMath::Atan2(Up.Y, Up.X)); V.Focal = Focal;
+    double Deep = 2000.0;
+    FBox2D Box(ForceInit);
+    for (int32 I = 0; I < 12; ++I)
+    {
+        V.Eye = FVector(C - Up * (Deep * Slant), Ground + Deep);
+        Box = FBox2D(ForceInit);
+        for (const FVector& P : Points) Box += ToScreen(V, P);
+        if (I < 11) Deep = FMath::Max(Top - Ground + 250.0, Deep * FMath::Max(Box.GetSize().X / Free.GetSize().X, Box.GetSize().Y / Free.GetSize().Y));
+    }
+    V.Middle = Free.GetCenter() - Box.GetCenter();
+    return V;
+}
+
+double UKerbsideHomeEditor::Meets(const FView& V, const FVector2D& At, const TArray<FVector2D>& Ring, double Low, double High)
+{
+    // (Straight down that line of sight, from the top: where it comes in through the block's top or a side.)
+    const FVector2D T = ToWorld(V, At, High), D = ToWorld(V, At, Low) - T, M = MiddleOf(Ring);
+    double In = 0.0, Out = 1.0;
+    for (int32 I = 0; I < Ring.Num(); ++I)
+    {
+        const FVector2D A = Ring[I], E = Ring[(I + 1) % Ring.Num()] - A;
+        FVector2D N(-E.Y, E.X);
+        if (((M - A) | N) < 0.0) N *= -1.0;
+        const double S = (T - A) | N, G = D | N;
+        if (FMath::Abs(G) < 1e-9) { if (S < 0.0) return Low - 1.0; continue; }
+        if (G > 0.0) In = FMath::Max(In, -S / G); else Out = FMath::Min(Out, -S / G);
+    }
+    return In <= Out ? FMath::Lerp(High, Low, In) : Low - 1.0;
+}
+
+TArray<FVector2D> UKerbsideHomeEditor::Round(TArray<FVector2D> P)
+{
+    P.Sort([](const FVector2D& A, const FVector2D& B) { return A.X < B.X || (A.X == B.X && A.Y < B.Y); });
+    TArray<FVector2D> Out;
+    for (int32 Way = 0; Way < 2; ++Way)
+    {
+        const int32 From = Out.Num();
+        for (int32 K = 0; K < P.Num(); ++K)
+        {
+            const FVector2D Q = P[Way ? P.Num() - 1 - K : K];
+            while (Out.Num() > From + 1 && ((Out.Last() - Out[Out.Num() - 2]) ^ (Q - Out.Last())) <= 0.0) Out.Pop();
+            Out.Add(Q);
+        }
+        Out.Pop();
+    }
+    return Out;
+}
+
+TArray<UKerbsideHomeEditor::FSide> UKerbsideHomeEditor::Sides(const TArray<FVector2D>& Ring, const FVector2D& Up, bool bOwn, bool bAlone, bool bHole)
+{
+    TArray<FSide> Out;
+    for (int32 I = 0; I < Ring.Num(); ++I)
+    {
+        FSide S; S.A = Ring[I]; S.B = Ring[(I + 1) % Ring.Num()]; S.bOwn = bOwn;
+        const FVector2D E = (S.B - S.A).GetSafeNormal();
+        if (E.IsZero()) continue;
+        S.In = FVector2D(-E.Y, E.X);
+        if (!InRing(Ring, (S.A + S.B) * .5 + S.In) != !bHole) S.In *= -1.0;
+        const double Way = S.In | Up;      // (into the room and away from you: the wall towards you)
+        S.Keep = Way > .3 ? -1 : Way < -.3 && bOwn && bAlone ? 1 : 0;
+        Out.Add(S);
+    }
+    return Out;
+}
+
+bool UKerbsideHomeEditor::IsWithin(const TArray<FVector2D>& Ring, const TArray<FVector2D>& Other)
+{
+    const FVector2D M = MiddleOf(Ring);
+    for (const FVector2D& P : Ring) if (!InRing(Other, FMath::Lerp(P, M, .03))) return false;
+    return Ring.Num() > 2;
+}
+
+bool UKerbsideHomeEditor::IsOpen(const TArray<FSide>& All, const FVector2D& At)
+{
+    bool bOpen = false;
+    for (const FSide& S : All)
+    {
+        const FVector2D E = (S.B - S.A).GetSafeNormal();
+        const double Long = (At - S.A) | E, In = (At - S.A) | S.In;
+        if (!S.Keep || Long < -9.0 || Long > FVector2D::Distance(S.A, S.B) + 9.0 || In < -9.0 || In > 25.0) continue;
+        if (S.Keep > 0) return false;
+        bOpen = true;
+    }
+    return bOpen;
+}
 
 FVector2D UKerbsideHomeEditor::ToScreen(const FView& V, const FVector& At)
 {
@@ -180,7 +275,9 @@ void UKerbsideHomeEditor::Open()
         {
             FFloor& One = Floors.AddDefaulted_GetRef();
             One.Level = static_cast<int32>(Num(F, TEXT("level"))); One.Z = Num(F, TEXT("z")); One.High = Num(F, TEXT("h"), 300.0);
-            for (const TSharedPtr<FJsonObject>& R : Objects(F, TEXT("rooms"))) One.Rooms.Add({ Str(R, TEXT("id")), Str(R, TEXT("name")), RingOf(R, TEXT("ring")), Flag(R, TEXT("can")) });
+            const auto From = [](const TSharedPtr<FJsonObject>& O) { const TArray<double> N = Numbers(Of(O, TEXT("from"), EJson::Array)); return N.Num() == 2 ? FVector2D(N[0], N[1]).GetSafeNormal() : FVector2D(0.0, -1.0); };
+            One.From = From(F);
+            for (const TSharedPtr<FJsonObject>& R : Objects(F, TEXT("rooms"))) One.Rooms.Add({ Str(R, TEXT("id")), Str(R, TEXT("name")), RingOf(R, TEXT("ring")), Flag(R, TEXT("can")), From(R) });
         }
         for (const TSharedPtr<FJsonObject>& K : Objects(Told, TEXT("kinds"))) Kinds.Emplace(Str(K, TEXT("id")), Str(K, TEXT("name")));
         if (!Floors.Num()) return;
@@ -191,6 +288,8 @@ void UKerbsideHomeEditor::Open()
         RoomId.Reset(); PickedId.Reset(); Typed.Reset(); KindOn.Reset(); Items.Reset(); Offers.Reset(); Said.Reset(); Dragging = 0; KindPage = 0; bReplacing = bEditing = false; UpFor = 0.f;
         bUp = true;
         Look(true);
+        Dress();
+        Hide(); SinceHide = 0.f;
     });
 }
 
@@ -234,9 +333,17 @@ void UKerbsideHomeEditor::Look(bool bOn)
             Lamp->SetupAttachment(Camera); Lamp->SetMobility(EComponentMobility::Movable);
             Lamp->SetCastShadows(false); Lamp->SetAtmosphereSunLight(false); Lamp->SetAffectTranslucentLighting(false);
             Lamp->RegisterComponent();
+            // (Under it all a dark plate: what of the house is not this floor, and what is round it, is not in the picture.)
+            Plate = NewObject<UStaticMeshComponent>(A, TEXT("Plate"));
+            Plate->SetupAttachment(Camera); Plate->SetUsingAbsoluteLocation(true); Plate->SetUsingAbsoluteRotation(true); Plate->SetUsingAbsoluteScale(true);
+            Plate->SetMobility(EComponentMobility::Movable); Plate->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane")));
+            Plate->SetCollisionEnabled(ECollisionEnabled::NoCollision); Plate->SetCastShadow(false); Plate->SetWorldScale3D(FVector(400.0));
+            Plate->RegisterComponent();
+            Gray = FPackageName::DoesPackageExist(FString(HomeFolder) + TEXT("M_KerbsideHomeGray")) ? LoadObject<UMaterialInterface>(nullptr, *(FString(HomeFolder) + TEXT("M_KerbsideHomeGray.M_KerbsideHomeGray"))) : nullptr;
+            if (Gray) { UMaterialInstanceDynamic* Dark = UMaterialInstanceDynamic::Create(Gray, Plate); Dark->SetVectorParameterValue(TEXT("Colour"), FLinearColor(.006f, .0065f, .008f, 1.f)); Plate->SetMaterial(0, Dark); }
             Eye = A;
         }
-        Lamp->SetIntensity(LampLux); Lamp->SetVisibility(true);
+        Lamp->SetIntensity(LampLux); Lamp->SetVisibility(true); Plate->SetVisibility(true);
         ViewBefore = PC->GetViewTarget();
         Hidden = PC->GetPawn();
         if (Hidden.IsValid()) Hidden->SetActorHiddenInGame(true);
@@ -253,6 +360,9 @@ void UKerbsideHomeEditor::Look(bool bOn)
     for (const TPair<TWeakObjectPtr<UPrimitiveComponent>, float>& D : Drawing) if (D.Key.IsValid()) D.Key->SetCullDistance(D.Value);
     Drawing.Reset();
     if (Lamp) Lamp->SetVisibility(false);
+    if (Plate) Plate->SetVisibility(false);
+    PC->HiddenPrimitiveComponents.Reset();
+    Dress();
     if (Hidden.IsValid()) Hidden->SetActorHiddenInGame(false);
     if (Eye.IsValid() && PC->GetViewTarget() == Eye.Get()) PC->SetViewTarget(ViewBefore.IsValid() ? ViewBefore.Get() : Cast<AActor>(PC->GetPawn()));
     if (Typist.IsValid() && FSlateApplication::IsInitialized()) FSlateApplication::Get().UnregisterInputPreProcessor(Typist);
@@ -262,6 +372,13 @@ void UKerbsideHomeEditor::Look(bool bOn)
 
 double UKerbsideHomeEditor::CutZ() const { const FFloor* F = Here(); return FloorZ + (F ? F->Z + FMath::Min(F->High - 25.0, CutCm) : CutCm); }
 const UKerbsideHomeEditor::FRoom* UKerbsideHomeEditor::Room() const { const FFloor* F = Here(); return F && !RoomId.IsEmpty() ? F->Rooms.FindByPredicate([this](const FRoom& R) { return R.Id == RoomId; }) : nullptr; }
+const UKerbsideHomeEditor::FRoom* UKerbsideHomeEditor::RoomAt(const FVector2D& At) const
+{
+    // (Of two of which one lies in the other, the inner.)
+    const FRoom* Best = nullptr;
+    if (const FFloor* F = Here()) for (const FRoom& R : F->Rooms) if (InRing(R.Ring, At) && (!Best || IsWithin(R.Ring, Best->Ring))) Best = &R;
+    return Best;
+}
 const UKerbsideHomeEditor::FItem* UKerbsideHomeEditor::Picked() const { return PickedId.IsEmpty() ? nullptr : Items.FindByPredicate([this](const FItem& I) { return I.Id == PickedId; }); }
 
 void UKerbsideHomeEditor::Aim(float Dt, bool bNow)
@@ -269,33 +386,20 @@ void UKerbsideHomeEditor::Aim(float Dt, bool bNow)
     const FFloor* F = Here();
     if (!F || !F->Rooms.Num() || !Camera) return;
     const FVector2D Size = ScreenSize;
-    // As the longest wall of the house lies, east to the right or nearly.
-    FVector2D Long(1.0, 0.0);
-    double Most = 0.0;
-    for (const FRoom& R : F->Rooms) for (int32 I = 0; I < R.Ring.Num(); ++I)
-    {
-        const FVector2D E = R.Ring[(I + 1) % R.Ring.Num()] - R.Ring[I];
-        if (E.SizeSquared() > Most) { Most = E.SizeSquared(); Long = E.GetSafeNormal(); }
-    }
-    if (FMath::Abs(Long.X) < FMath::Abs(Long.Y)) Long = FVector2D(-Long.Y, Long.X);
-    if (Long.X < 0.0) Long *= -1.0;
-    const double U = Size.Y / 900.0;
+    const double U = Size.Y / 900.0, Ground = FloorZ + F->Z, Top = CutZ();
     const FRoom* In = Room();
-    FView To;
-    To.Yaw = FMath::RadiansToDegrees(FMath::Atan2(-Long.X, Long.Y)); To.Focal = Size.X * .5 / FMath::Tan(FMath::DegreesToRadians(HalfFov)); To.Middle = Size * .5;
-    FBox2D Box(ForceInit);
-    const FVector2D Up(Long.Y, -Long.X);
-    for (const FRoom& R : F->Rooms) if (!In || &R == In) for (const FVector2D& P : R.Ring) Box += FVector2D(P | Long, P | Up);
-    const FBox2D Free = In ? FBox2D(FVector2D(60.0 * U, 92.0 * U), FVector2D(Size.X - 60.0 * U, 590.0 * U)) : FBox2D(FVector2D(60.0 * U, 92.0 * U), FVector2D(Size.X - 170.0 * U, 860.0 * U));
-    const FVector2D Wide = Box.GetSize() + FVector2D(30.0, 30.0), Room2 = Free.GetSize();
-    const double Deep = FMath::Max3(250.0, Wide.X * To.Focal / Room2.X, Wide.Y * To.Focal / Room2.Y), Top = CutZ();
-    const FVector2D Off = (Free.GetCenter() - To.Middle) * (Deep / To.Focal), C = Box.GetCenter() - FVector2D(Off.X, -Off.Y);
-    To.Eye = FVector(Long * C.X + Up * C.Y, Top + Deep);
-    const bool bJump = bNow || !View.Middle.Equals(To.Middle, 1.0) || View.Yaw != To.Yaw || (View.Eye - To.Eye).Size() > 20000.0;
-    View = To;
-    if (!bJump) View.Eye = FMath::VInterpTo(Camera->GetComponentLocation(), To.Eye, Dt, 9.f);
+    TArray<FVector> Points;
+    for (const FRoom& R : F->Rooms) if (!In || &R == In) for (const FVector2D& P : R.Ring) { Points.Emplace(P, Ground); Points.Emplace(P, Top); }
+    FBox2D Free = In ? FBox2D(FVector2D(190.0 * U, 84.0 * U), FVector2D(Size.X - 190.0 * U, 596.0 * U)) : FBox2D(FVector2D(60.0 * U, 92.0 * U), FVector2D(Size.X - 170.0 * U, 860.0 * U));
+    // (Room for what is round it, where there is anything.)
+    if (In && F->Rooms.Num() > 1) Free = FBox2D(Free.Min + FVector2D(0.0, 34.0 * U), Free.Max - FVector2D(0.0, 34.0 * U));
+    const FView To = Fit(Points, Along(), Free, Size.X * .5 / FMath::Tan(FMath::DegreesToRadians(HalfFov)), Ground);
+    const bool bJump = bNow || View.Focal != To.Focal || FMath::Abs(FRotator::NormalizeAxis(View.Yaw - To.Yaw)) > .01 || FVector::Distance(View.Eye, To.Eye) > 20000.0;
+    const double Share = bJump ? 1.0 : 1.0 - FMath::Exp(-9.0 * Dt);
+    View = FView{ FMath::Lerp(View.Eye, To.Eye, Share), To.Yaw, To.Focal, FMath::Lerp(View.Middle, To.Middle, Share) };
     Camera->SetWorldLocationAndRotation(View.Eye, FRotator(-90.0, View.Yaw, 0.0));
     Camera->CutCm = static_cast<float>(FMath::Max(10.0, View.Eye.Z - Top));
+    Camera->Shift = FVector2D(1.0 - View.Middle.X * 2.0 / Size.X, View.Middle.Y * 2.0 / Size.Y - 1.0);
     if (Lamp) Lamp->SetWorldRotation(FRotator(-72.0, View.Yaw + 35.0, 0.0));
 }
 
@@ -376,7 +480,8 @@ void UKerbsideHomeEditor::Pressed(const FString& Act, const FString& Id, const F
         if (What == TEXT("back")) Back();
         else if (What == TEXT("done")) Close();
         else if (What == TEXT("undo")) Do(TEXT("undo"), FString());
-        else if (What == TEXT("up") || What == TEXT("down")) { Floor = FMath::Clamp(Floor + (What == TEXT("up") ? 1 : -1), 0, Floors.Num() - 1); RoomId.Reset(); PickedId.Reset(); }
+        else if (What == TEXT("up") || What == TEXT("down")) Step(0, What == TEXT("up") ? 1 : -1);
+        else if (What == TEXT("room")) Step(FCString::Atoi(*Of), 0);
         else if (What == TEXT("kind")) { KindOn = KindOn == Of ? FString() : Of; Typed.Reset(); Offer(KindOn.IsEmpty() ? FString() : FString::Printf(TEXT("\"kind\":%s"), *Quoted(KindOn))); }
         else if (What == TEXT("page")) KindPage += FCString::Atoi(*Of);
         else if (What == TEXT("item")) { Dragging = 7; DragFrom = DragTo = At; bDragged = false; Ghost = FItem(); Ghost.Id = Of; }
@@ -391,33 +496,68 @@ void UKerbsideHomeEditor::Pressed(const FString& Act, const FString& Id, const F
     if (RoomId.IsEmpty())
     {
         if (const FFloor* F = Here())
-            for (const FRoom& R : F->Rooms) if (InRing(R.Ring, ToWorld(View, At, FloorZ + F->Z))) { if (R.bCan) Enter(R.Id); else Tell(TEXT("The stairs stay as they are.")); return; }
+            if (const FRoom* R = RoomAt(ToWorld(View, At, FloorZ + F->Z))) { if (R->bCan) Enter(FString(R->Id)); else Tell(TEXT("The stairs stay as they are.")); }
         return;
     }
-    // The handles of what is picked, else the smallest thing under the pointer, what stands on something before what it stands on.
+    // The handles of what is picked, else what is seen under the pointer.
     if (On)
     {
         const TArray<FVector2D> R = On->Ring();
         const double Z = On->At.Z + On->H;
-        const auto By = [&](const FVector2D& P) { return FVector2D::Distance(ToScreen(View, FVector(P, Z)), At) < 15.0 * View.Middle.Y / 450.0; };
+        const auto By = [&](const FVector2D& P) { return FVector2D::Distance(ToScreen(View, FVector(P, Z)), At) < 15.0 * ScreenSize.Y / 900.0; };
         int32 What = 0;
         if (bEditing && On->Kind == TEXT("rug")) for (int32 I = 0; I < 4; ++I) if (By(R[I])) What = 3 + I;
         if (!What && On->bMove && On->On != TEXT("wall") && By(FVector2D(On->At) + FVector2D(-FMath::Sin(FMath::DegreesToRadians(On->Yaw)), FMath::Cos(FMath::DegreesToRadians(On->Yaw))) * (On->D * -.5 - 28.0))) What = 2;
         if (What) { Dragging = What; DragFrom = DragTo = At; bDragged = false; Ghost = *On; return; }
     }
+    double Met = 0.0;
+    const FItem* Best = Under(At, Met);
+    if (!Best) { PickedId.Reset(); if (bReplacing) Offer(FString()); bReplacing = bEditing = false; return; }
+    Pick(Best->Id);
+    if (Best->bMove) { Dragging = 1; GrabZ = Met; DragFrom = DragTo = At; bDragged = false; Ghost = *Best; }
+}
+
+const UKerbsideHomeEditor::FItem* UKerbsideHomeEditor::Under(const FVector2D& At, double& OutZ) const
+{
+    // What is met first looking down there: the higher of two, and of two as high the smaller.
     const FItem* Best = nullptr;
-    double Least = TNumericLimits<double>::Max();
+    double Least = 0.0;
+    OutZ = -TNumericLimits<double>::Max();
     for (const FItem& I : Items)
     {
         if (I.At.Z > CutZ()) continue;
         FItem Big = I; Big.W = FMath::Max(I.W, 14.0); Big.D = FMath::Max(I.D, 14.0);
-        if (!InRing(Big.Ring(), ToWorld(View, At, I.At.Z + I.H)) && !InRing(Big.Ring(), ToWorld(View, At, I.At.Z))) continue;
-        const double Size = Big.W * Big.D * (I.On == TEXT("floor_cover") ? 100.0 : I.On == TEXT("floor") ? 10.0 : 1.0);
-        if (Size < Least) { Least = Size; Best = &I; }
+        const double Z = Meets(View, At, Big.Ring(), I.At.Z, FMath::Min(I.At.Z + I.H, CutZ())), Size = Big.W * Big.D;
+        if (Z < I.At.Z || Z < OutZ - 1.0 || (Best && Z < OutZ + 1.0 && Size > Least)) continue;
+        Best = &I; OutZ = Z; Least = Size;
     }
-    if (!Best) { PickedId.Reset(); if (bReplacing) Offer(FString()); bReplacing = bEditing = false; return; }
-    Pick(Best->Id);
-    if (Best->bMove) { Dragging = 1; DragFrom = DragTo = At; bDragged = false; Ghost = *Best; }
+    return Best;
+}
+
+void UKerbsideHomeEditor::Step(int32 Rooms, int32 Levels)
+{
+    const FFloor* F = Here();
+    const FRoom* R = Room();
+    const FVector2D Was = R ? MiddleOf(R->Ring) : FVector2D::ZeroVector;
+    if (Levels)
+    {
+        const int32 To = FMath::Clamp(Floor + Levels, 0, Floors.Num() - 1);
+        if (To == Floor) return;
+        Floor = To; RoomId.Reset(); PickedId.Reset(); bReplacing = bEditing = false;
+        if (!R || !(F = Here())) return;
+        // From a room to the one over or under it, or the nearest to that.
+        const FRoom* Next = nullptr;
+        double Least = TNumericLimits<double>::Max();
+        for (const FRoom& N : F->Rooms) if (N.bCan) if (const double Far = InRing(N.Ring, Was) ? 0.0 : FVector2D::Distance(MiddleOf(N.Ring), Was); Far < Least) { Least = Far; Next = &N; }
+        if (Next) Enter(Next->Id);
+        return;
+    }
+    if (!F || !R) return;
+    for (int32 I = static_cast<int32>(R - F->Rooms.GetData()), K = 0; K < F->Rooms.Num(); ++K)
+    {
+        I = (I + Rooms + F->Rooms.Num()) % F->Rooms.Num();
+        if (F->Rooms[I].bCan) { if (F->Rooms[I].Id != RoomId) Enter(F->Rooms[I].Id); return; }
+    }
 }
 
 void UKerbsideHomeEditor::Drag()
@@ -437,8 +577,8 @@ void UKerbsideHomeEditor::Drag()
     }
     else if (On && bDragged)
     {
-        const double Z = On->At.Z + On->H * .5;
-        if (Dragging == 1) Ghost.At = FVector(FVector2D(On->At) + ToWorld(View, DragTo, Z) - ToWorld(View, DragFrom, Z), On->At.Z);
+        // (By the height it was taken at: that point of it stays under the pointer.)
+        if (Dragging == 1) Ghost.At = FVector(FVector2D(On->At) + ToWorld(View, DragTo, GrabZ) - ToWorld(View, DragFrom, GrabZ), On->At.Z);
         else if (Dragging == 2)
         {
             const FVector2D M(On->At), A = ToWorld(View, DragFrom, On->At.Z + On->H) - M, B = ToWorld(View, DragTo, On->At.Z + On->H) - M;
@@ -509,7 +649,7 @@ void UKerbsideHomeEditor::Command(const TArray<FString>& Args)
     else if (What == TEXT("close")) Close();
     else if (What == TEXT("back")) Back();
     else if (!bUp) { StandInside(); Open(); }
-    else if (What == TEXT("floor")) { Floor = FMath::Clamp(N, 0, Floors.Num() - 1); RoomId.Reset(); PickedId.Reset(); }
+    else if (What == TEXT("floor")) Step(0, N - Floor);
     else if (What == TEXT("room")) { if (const FFloor* F = Here(); F && F->Rooms.IsValidIndex(N)) Enter(F->Rooms[N].Id); }
     else if (What == TEXT("pick")) { if (Items.IsValidIndex(N)) Pick(Items[N].Id); }
     else if (What == TEXT("replace") || What == TEXT("edit") || What == TEXT("remove") || What == TEXT("undo")) Pressed(TEXT("home"), What, FVector2D::ZeroVector);
@@ -584,11 +724,11 @@ void UKerbsideHomeEditor::Build(const TSharedPtr<FJsonObject>& Told)
     TSet<FString> Left;
     if (!FPackageName::DoesPackageExist(FString(HomeFolder) + CutMasters[0].Value)) { UE_LOG(LogTemp, Warning, TEXT("Kerbside home: its pieces are not in the game (tools/unreal/home_pieces_setup.py), the map's are kept")); return; }
     for (const TSharedPtr<FJsonValue>& V : *Arr(Told, TEXT("pieces")))
-        if (const TArray<double> N = Numbers(V, 2); N.Num() == 8)
+        if (const TArray<double> N = Numbers(V, 2); N.Num() == 11)
         {
             const FString Id = V->AsArray()[0]->AsString(), Mesh = V->AsArray()[1]->AsString();
             if (N[7] > .5 && !FPackageName::DoesPackageExist(FString(HomeFolder) + TEXT("SM_") + Mesh)) { Left.Add(Id); continue; }
-            Pieces.Add({ Id, Mesh, FVector(N[0], N[1], FloorZ + N[2]), static_cast<float>(N[3]), FVector(N[4], N[5], N[6]) });
+            Pieces.Add({ Id, Mesh, FVector(N[0], N[1], FloorZ + N[2]), static_cast<float>(N[3]), FVector(N[4], N[5], N[6]), V->AsArray()[10]->AsString(), V->AsArray()[11]->AsString(), N[10] });
         }
     for (const TSharedPtr<FJsonValue>& V : *Arr(Told, TEXT("cuts"))) if (const TArray<double> N = Numbers(V, 1); N.Num() == 7 && !Left.Contains(V->AsArray()[0]->AsString())) for (const double One : N) Cuts.Add(static_cast<float>(One));
     for (const TSharedPtr<FJsonValue>& V : *Arr(Told, TEXT("solids")))
@@ -620,7 +760,7 @@ AActor* UKerbsideHomeEditor::Holder()
     return Keeper.Get();
 }
 
-bool UKerbsideHomeEditor::Blocks(TArray<UStaticMeshComponent*>& Out) const
+bool UKerbsideHomeEditor::Blocks(TArray<UStaticMeshComponent*>& Out, bool bWalls) const
 {
     FBox2D Home(ForceInit);
     for (const FVector2D& P : Foot) Home += P;
@@ -629,9 +769,9 @@ bool UKerbsideHomeEditor::Blocks(TArray<UStaticMeshComponent*>& Out) const
         if (It->ActorHasTag(TEXT("kerbside.rooms")))
             It->ForEachComponent<UStaticMeshComponent>(false, [&](UStaticMeshComponent* C)
             {
-                // (Floors and walls hold you up and stop you: nothing is left out of those. What stands in the rooms does not.)
+                // (Floors and walls hold you up and stop you: nothing that was changed is left out of those. What stands in the rooms does not.)
                 const FBox B = C->Bounds.GetBox();
-                if (C->GetStaticMesh() && C->GetCollisionEnabled() == ECollisionEnabled::NoCollision && Home.Intersect(FBox2D(FVector2D(B.Min), FVector2D(B.Max)))) Out.Add(C);
+                if (C->GetStaticMesh() && (C->GetCollisionEnabled() != ECollisionEnabled::NoCollision) == bWalls && Home.Intersect(FBox2D(FVector2D(B.Min), FVector2D(B.Max)))) Out.Add(C);
             });
     return Out.Num() > 0;
 }
@@ -699,10 +839,105 @@ void UKerbsideHomeEditor::Show()
         if (M.Component.IsValid()) for (const TPair<int32, TWeakObjectPtr<UMaterialInterface>>& S : M.Slots)
             if (UMaterialInstanceDynamic* Own = Cast<UMaterialInstanceDynamic>(M.Component->GetMaterial(S.Key)))
             {
+                if (M.bWalls) continue;
                 Own->SetScalarParameterValue(TEXT("HomeCount"), N);
                 if (Boxes) Own->SetTextureParameterValue(TEXT("HomeBoxes"), Boxes);
             }
     Mask();
+    DressedAs.Reset();
+    if (bUp) Dress();
+}
+
+// ---- how it looks in here ------------------------------------------------------------------------
+
+FVector2D UKerbsideHomeEditor::Along() const { const FFloor* F = Here(); const FRoom* R = Room(); return R ? R->From : F ? F->From : FVector2D(0.0, -1.0); }
+
+void UKerbsideHomeEditor::Dressed(UMaterialInstanceDynamic* Own, bool bWalls) const
+{
+    const FFloor* F = Here();
+    const bool bOn = bUp && F && SidesMap;
+    Own->SetVectorParameterValue(TEXT("HomeLook"), FLinearColor(bOn ? static_cast<float>(Seen.Num()) : 0.f, F ? static_cast<float>(F->Z) + 10.f : 0.f, 0.f, 0.f));
+    if (SidesMap) Own->SetTextureParameterValue(TEXT("HomeSides"), SidesMap);
+}
+
+void UKerbsideHomeEditor::Dress()
+{
+    const FFloor* F = Here();
+    const FString As = bUp && F ? FString::Printf(TEXT("%d|%s"), Floor, *RoomId) : FString(TEXT("-"));
+    if (As == DressedAs) return;
+    DressedAs = As;
+    const FRoom* In = Room();
+    const FVector2D Up = Along();
+    Seen.Reset();
+    if (bUp && F)
+    {
+        for (const FRoom& R : F->Rooms)
+        {
+            const bool bOwn = !In || &R == In;
+            Seen.Append(Sides(R.Ring, Up, bOwn, In != nullptr));
+            for (const FRoom& Q : F->Rooms) if (&Q != &R && IsWithin(Q.Ring, R.Ring)) Seen.Append(Sides(Q.Ring, Up, bOwn, In != nullptr, true));
+        }
+        // Two pixels a side: its ends; whether it is of the room in hand, whether its wall stays, and which way is in.
+        SidesMap = UTexture2D::CreateTransient(2, FMath::Max(1, Seen.Num()), PF_A32B32G32R32F);
+        SidesMap->SRGB = false; SidesMap->Filter = TF_Nearest; SidesMap->NeverStream = true; SidesMap->CompressionSettings = TC_HDR;
+        FLinearColor* To = static_cast<FLinearColor*>(SidesMap->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE));
+        for (int32 I = 0; I < Seen.Num(); ++I)
+        {
+            const FSide& S = Seen[I];
+            To[I * 2] = FLinearColor(S.A.X - DoorAt.X, S.A.Y - DoorAt.Y, S.B.X - DoorAt.X, S.B.Y - DoorAt.Y);
+            To[I * 2 + 1] = FLinearColor(S.bOwn ? 1.f : 0.f, static_cast<float>(S.Keep), S.In.X, S.In.Y);
+        }
+        SidesMap->GetPlatformData()->Mips[0].BulkData.Unlock();
+        SidesMap->UpdateResource();
+        Mask();
+        if (Plate) Plate->SetWorldLocation(FVector(DoorAt.X, DoorAt.Y, FloorZ + F->Z - 4.0));
+    }
+    // (The walls are the map's own again once the picture is shut.)
+    if (!bUp) Masked.RemoveAll([](const FMasked& M)
+    {
+        if (!M.bWalls) return false;
+        if (M.Component.IsValid()) for (const TPair<int32, TWeakObjectPtr<UMaterialInterface>>& S : M.Slots) M.Component->SetMaterial(S.Key, S.Value.Get());
+        return true;
+    });
+    for (const FMasked& M : Masked) if (M.Component.IsValid()) for (const TPair<int32, TWeakObjectPtr<UMaterialInterface>>& S : M.Slots) if (UMaterialInstanceDynamic* Own = Cast<UMaterialInstanceDynamic>(M.Component->GetMaterial(S.Key))) Dressed(Own, M.bWalls);
+    for (int32 I = 0; I < Pieces.Num() && I < Parts.Num(); ++I)
+    {
+        const FPiece& P = Pieces[I];
+        UStaticMeshComponent* C = Cast<UStaticMeshComponent>(Parts[I]);
+        if (!C) continue;
+        const bool bOut = bUp && In && P.Room != In->Id;
+        // Not in here: lights on the ceiling; what hangs where its wall is left out, but for the room in hand, where it is to be got at; and
+        // what is high and stands out of reach before the room in hand.
+        bool bGone = bUp && P.On == TEXT("ceiling");
+        if (bUp && !bGone && P.On == TEXT("wall")) bGone = bOut || (!In && IsOpen(Seen, FVector2D(P.At)));
+        if (bOut && !bGone) for (double Z = 40.0; Z <= P.High && !bGone; Z += 20.0) bGone = RoomAt(FVector2D(P.At) + Up * (Z * Slant)) == In;
+        C->SetVisibility(!bGone);
+        C->SetCullDistance(bUp ? 0.f : 6000.f);
+        if (bOut && Gray) for (int32 M = 0; M < C->GetNumMaterials(); ++M) C->SetMaterial(M, Gray);
+        else if (C->GetNumOverrideMaterials()) C->EmptyOverrideMaterials();
+    }
+    SinceHide = 1.f;
+}
+
+void UKerbsideHomeEditor::Hide()
+{
+    // The street, the house's own front and roof and the neighbours' rooms are not drawn: whatever is not one of this home's rooms.
+    APlayerController* PC = GetWorld()->GetFirstPlayerController();
+    FBox2D Home(ForceInit);
+    for (const FVector2D& P : Foot) Home += P;
+    if (!PC || !Home.bIsValid) return;
+    Home = Home.ExpandBy(6000.0);
+    PC->HiddenPrimitiveComponents.Reset();
+    for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+    {
+        if (*It == Keeper.Get() || *It == Eye.Get()) continue;
+        It->ForEachComponent<UPrimitiveComponent>(true, [&](UPrimitiveComponent* C)
+        {
+            const FBox B = C->Bounds.GetBox();
+            if (!C->IsRegistered() || !Home.Intersect(FBox2D(FVector2D(B.Min), FVector2D(B.Max)))) return;
+            if (!Masked.ContainsByPredicate([C](const FMasked& M) { return M.Component.Get() == C && M.Slots.Num() == C->GetNumMaterials(); })) PC->HiddenPrimitiveComponents.Add(C);
+        });
+    }
 }
 
 void UKerbsideHomeEditor::Mask()
@@ -710,12 +945,15 @@ void UKerbsideHomeEditor::Mask()
     const int32 N = Cuts.Num() / 7;
     Masked.RemoveAll([](const FMasked& M) { return !M.Component.IsValid(); });
     TArray<UStaticMeshComponent*> Found;
-    if (!N || !Boxes || !Blocks(Found)) return;
-    for (UStaticMeshComponent* C : Found)
+    if (N && Boxes) Blocks(Found, false);
+    const int32 Stands = Found.Num();
+    if (bUp) Blocks(Found, true);
+    for (int32 K = 0; K < Found.Num(); ++K)
     {
+        UStaticMeshComponent* C = Found[K];
         if (Masked.ContainsByPredicate([C](const FMasked& M) { return M.Component.Get() == C; })) continue;
         FMasked& M = Masked.AddDefaulted_GetRef();
-        M.Component = C;
+        M.Component = C; M.bWalls = K >= Stands;
         for (int32 I = 0; I < C->GetNumMaterials(); ++I)
         {
             UMaterialInterface* Was = C->GetMaterial(I);
@@ -731,16 +969,17 @@ void UKerbsideHomeEditor::Mask()
             }
             UMaterialInstanceDynamic* Own = UMaterialInstanceDynamic::Create(Master, C);
             Own->CopyMaterialUniformParameters(Was);
-            Own->SetScalarParameterValue(TEXT("HomeCount"), N);
+            Own->SetScalarParameterValue(TEXT("HomeCount"), M.bWalls ? 0 : N);
             Own->SetVectorParameterValue(TEXT("HomeOrigin"), FLinearColor(DoorAt.X, DoorAt.Y, FloorZ, 0.f));
-            Own->SetTextureParameterValue(TEXT("HomeBoxes"), Boxes);
+            if (Boxes) Own->SetTextureParameterValue(TEXT("HomeBoxes"), Boxes);
+            Dressed(Own, M.bWalls);
             M.Slots.Emplace(I, C->OverrideMaterials.IsValidIndex(I) ? C->OverrideMaterials[I].Get() : nullptr);
             if (Was) Were.AddUnique(Was);
             C->SetMaterial(I, Own);
         }
     }
     // What stood there stops nobody any more: the boxes of the pieces as they are now do.
-    if (SolidsOff.IsValid()) return;
+    if (!N || SolidsOff.IsValid()) return;
     for (TActorIterator<AKerbsideRoomSolids> It(GetWorld()); It && !SolidsOff.IsValid(); ++It)
         for (const TObjectPtr<UKerbsideSolidsComponent>& B : It->Buildings)
         {
@@ -796,6 +1035,8 @@ void UKerbsideHomeEditor::Tick(float Dt)
     UpFor += Dt; SaidFor -= Dt;
     // (A question answered gives the pointer back to looking round, a moment after this has come up.)
     if (AKerbsideHUD* Hud = AKerbsideHUD::Of(PC); Hud && !Hud->IsMouseFree()) Hud->FreeMouse(false);
+    if ((SinceHide += Dt) > 1.f) { SinceHide = 0.f; Mask(); Hide(); }
+    Dress();
     Aim(Dt, false);
     Drag();
 }
@@ -824,20 +1065,8 @@ void UKerbsideHomeEditor::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
         Canvas->DrawItem(Item);
     };
     const auto Lines = [&](const TArray<FVector2D>& S, float Thick, const FLinearColor& Colour) { for (int32 I = 0; I < S.Num(); ++I) { const FVector2D A = S[I] / U, B = S[(I + 1) % S.Num()] / U; P.Line(A.X, A.Y, B.X, B.Y, Thick, Colour); } };
-    // What is not this floor, or not this room, is dark: row by row, outside the shape.
-    TArray<TArray<FVector2D>> Seen;
-    for (const FRoom& R : F->Rooms) if (!In || &R == In) Seen.Add(Shape(R.Ring, Top));
     constexpr double Row = 3.0;
     TArray<double, TInlineAllocator<16>> Cross;
-    for (double Y = 0.0; Y < Canvas->ClipY; Y += Row)
-    {
-        TArray<FVector2D, TInlineAllocator<16>> Open;
-        for (const TArray<FVector2D>& S : Seen) { Across(S, Y + Row * .5, Cross); for (int32 I = 0; I + 1 < Cross.Num(); I += 2) Open.Emplace(Cross[I] - 3.0 * U, Cross[I + 1] + 3.0 * U); }
-        Open.Sort([](const FVector2D& A, const FVector2D& B) { return A.X < B.X; });
-        double X = 0.0;
-        for (const FVector2D& O : Open) { if (O.X > X) Strip(X, FMath::Min(O.X, static_cast<double>(Canvas->ClipX)), Y, Row, Dark); X = FMath::Max(X, O.Y); }
-        Strip(X, Canvas->ClipX, Y, Row, Dark);
-    }
     const auto Key = [&](const FString& Word, float X, float Y, float W, float H, const FString& Id, bool bOn, const FLinearColor& Tint, float Size = 16.f)
     {
         const FBox2D At = P.Area(X, Y, W, H);
@@ -846,13 +1075,28 @@ void UKerbsideHomeEditor::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
         if (bOn) Hud->AddButton(At, TEXT("home"), Id); else Hud->AddButton(At, TEXT("none"), FString());
     };
     const FVector2D Mouse = Hud->PointerAt();
+    // Up and down: bright only where there is a floor that way.
+    const auto Arrow = [&](float Y, bool bUpwards, bool bCan)
+    {
+        const float X = Wide - 92.f, S = 60.f;
+        const FBox2D At = P.Area(X, Y, S, S);
+        P.Round(X, Y, S, S, 14.f, bCan && Hud->Over(At) ? FLinearColor(1.f, 1.f, 1.f, .22f) : FLinearColor(1.f, 1.f, 1.f, .07f));
+        const FLinearColor C = bCan ? White : FLinearColor(.045f, .047f, .055f, 1.f);      // (a line has no see-through: dark, where there is no floor that way)
+        const float A = bUpwards ? Y + 38.f : Y + 22.f, B = bUpwards ? Y + 21.f : Y + 39.f;
+        P.Line(X + 14.f, A, X + 30.f, B, 5.f, C); P.Line(X + 30.f, B, X + 46.f, A, 5.f, C);
+        if (bCan) Hud->AddButton(At, TEXT("home"), bUpwards ? TEXT("up") : TEXT("down"));
+    };
+    Arrow(In ? 200.f : 380.f, true, Floor + 1 < Floors.Num());
+    P.Middle(FString::Printf(TEXT("%d"), Floor + 1), Wide - 62.f, In ? 267.f : 447.f, 22.f, White, true);
+    Arrow(In ? 300.f : 480.f, false, Floor > 0);
     // ---- the whole floor
     if (!In)
     {
+        const FRoom* Lit = Dragging ? nullptr : RoomAt(ToWorld(View, Mouse, Ground));
         for (const FRoom& R : F->Rooms)
         {
             const TArray<FVector2D> S = Shape(R.Ring, Ground);
-            const bool bOn = R.bCan && !Dragging && InRing(R.Ring, ToWorld(View, Mouse, Ground)) && Mouse.X < (Wide - 120.f) * U;
+            const bool bOn = R.bCan && &R == Lit && Mouse.X < (Wide - 120.f) * U;
             if (bOn)
             {
                 FBox2D B(ForceInit);
@@ -863,20 +1107,6 @@ void UKerbsideHomeEditor::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
             const FVector2D M = ToScreen(View, FVector(MiddleOf(R.Ring), Ground)) / U;
             if (bOn) { const float W = P.Wide(R.Name, 18.f, true); P.Round(M.X - W * .5f - 10.f, M.Y - 15.f, W + 20.f, 30.f, 9.f, FLinearColor(0.f, 0.f, 0.f, .7f)); P.Middle(R.Name, M.X, M.Y - 11.f, 18.f, White, true); }
         }
-        // Up and down: bright only where there is a floor that way.
-        const auto Arrow = [&](float Y, bool bUpwards, bool bCan)
-        {
-            const float X = Wide - 92.f, S = 60.f;
-            const FBox2D At = P.Area(X, Y, S, S);
-            P.Round(X, Y, S, S, 14.f, bCan && Hud->Over(At) ? FLinearColor(1.f, 1.f, 1.f, .22f) : FLinearColor(1.f, 1.f, 1.f, .07f));
-            const FLinearColor C = bCan ? White : FLinearColor(.045f, .047f, .055f, 1.f);      // (a line has no see-through: dark, where there is no floor that way)
-            const float A = bUpwards ? Y + 38.f : Y + 22.f, B = bUpwards ? Y + 21.f : Y + 39.f;
-            P.Line(X + 14.f, A, X + 30.f, B, 5.f, C); P.Line(X + 30.f, B, X + 46.f, A, 5.f, C);
-            if (bCan) Hud->AddButton(At, TEXT("home"), bUpwards ? TEXT("up") : TEXT("down"));
-        };
-        Arrow(380.f, true, Floor + 1 < Floors.Num());
-        P.Middle(FString::Printf(TEXT("%d"), Floor + 1), Wide - 62.f, 447.f, 22.f, White, true);
-        Arrow(480.f, false, Floor > 0);
         P.Say(FString::Printf(TEXT("Your home, floor %d"), Floor + 1), 30.f, 24.f, 24.f, White, true);
         P.Say(TEXT("Choose a room"), 30.f, 54.f, 16.f, Soft);
     }
@@ -885,16 +1115,13 @@ void UKerbsideHomeEditor::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
     {
         P.Say(In->Name, 120.f, 24.f, 24.f, White, true);
         const FItem* On = Picked();
-        const FItem* Under = nullptr;
-        double Least = TNumericLimits<double>::Max();
-        if (!Dragging && Mouse.Y < 600.f * U && Mouse.Y > 80.f * U)
-            for (const FItem& I : Items)
-                if (I.At.Z < Top && InRing(I.Ring(), ToWorld(View, Mouse, I.At.Z + I.H)))
-                    if (const double Size = I.W * I.D * (I.On == TEXT("floor_cover") ? 100.0 : I.On == TEXT("floor") ? 10.0 : 1.0); Size < Least) { Least = Size; Under = &I; }
-        const auto Round2 = [&](const FItem& I, const FLinearColor& Colour, float Thick) { Lines(Shape(I.Ring(), I.At.Z + FMath::Min(I.H, FMath::Max(0.0, Top - I.At.Z))), Thick, Colour); };
-        if (Under && Under != On) { Round2(*Under, White, 2.f); const FVector2D M = Mouse / U; P.Say(Under->Name, M.X + 16.f, M.Y + 12.f, 15.f, White, true); }
-        // (What hangs over the cut is not in the picture: where it hangs is.)
-        for (const FItem& I : Items) if (I.At.Z >= Top) { const FVector2D M = ToScreen(View, FVector(FVector2D(I.At), Top)) / U; P.Disc(M.X, M.Y, 5.f, FLinearColor(1.f, .9f, .6f, .8f)); }
+        double Met = 0.0;
+        const FItem* Over = !Dragging && Mouse.Y < 600.f * U && Mouse.Y > 80.f * U ? Under(Mouse, Met) : nullptr;
+        const auto Block = [&](const FItem& I) { TArray<FVector2D> All = Shape(I.Ring(), I.At.Z); All.Append(Shape(I.Ring(), I.At.Z + FMath::Min(I.H, FMath::Max(0.0, Top - I.At.Z)))); return Round(MoveTemp(All)); };
+        const auto Round2 = [&](const FItem& I, const FLinearColor& Colour, float Thick) { Lines(Block(I), Thick, Colour); };
+        // (To the rooms beside this one.)
+        if (F->Rooms.Num() > 1) { Key(TEXT("<"), 24.f, 300.f, 48.f, 72.f, TEXT("room|-1"), !bBusy, Field, 24.f); Key(TEXT(">"), 80.f, 300.f, 48.f, 72.f, TEXT("room|1"), !bBusy, Field, 24.f); }
+        if (Over && Over != On) { Round2(*Over, White, 2.f); const FVector2D M = Mouse / U; P.Say(Over->Name, M.X + 16.f, M.Y + 12.f, 15.f, White, true); }
         if ((Dragging && bDragged) || (bBusy && Ghost.W > 0.0)) Round2(Ghost, Gold, 3.f);
         if (On && !Dragging)
         {
@@ -918,7 +1145,7 @@ void UKerbsideHomeEditor::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
                 Words.Emplace(TEXT("Remove"), TEXT("remove"));
             }
             FBox2D B(ForceInit);
-            for (const FVector2D& Q : Shape(On->Ring(), Z)) B += Q / U;
+            for (const FVector2D& Q : Block(*On)) B += Q / U;
             const float W = 104.f, H = 34.f, All = Words.Num() * (H + 6.f) + 30.f;
             const float X = B.Max.X + 24.f + W < Wide - 10.f ? B.Max.X + 24.f : FMath::Max(10.f, B.Min.X - 24.f - W), Y = FMath::Clamp(static_cast<float>(B.GetCenter().Y) - All * .5f, 84.f, 596.f - All);
             P.Say(On->Name, X + 4.f, Y, 15.f, White, true);

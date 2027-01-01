@@ -3,7 +3,7 @@
 * each model of ``KERBSIDE_HOME_PIECES`` (tools/unreal/home_pieces.mjs writes that folder) as one static mesh
   ``/Game/KerbsideRuntime/Home/SM_<name>``, drawn with the same masters as the rooms' own furniture (surfaces_setup.py), lit
   indoors, Nanite where it is not see-through, with no collision: who walks is stopped by the boxes the city tells of;
-* the rooms' masters once more, leaving out what was changed (surfaces_setup.py HOME_MASTERS).
+* the rooms' masters once more, leaving out what was changed (surfaces_setup.py HOME_MASTERS), and a plain gray.
 
 One already in is kept, so a run cut short goes on where it stopped; ``KERBSIDE_HOME_SECONDS`` is how long one run may take
 (default 1500). It places nothing and changes no map.
@@ -43,7 +43,7 @@ def marked() -> dict[str, str]:
     from live_city_setup import MATERIALS
     from play_setup import BOX_MATERIAL
     import surfaces_setup
-    return {BOX_MATERIAL: f"{MATERIALS}/{BOX_MATERIAL}", **{name: f"{FOLDER}/{name}" for name in surfaces_setup.HOME_MASTERS}}
+    return {BOX_MATERIAL: f"{MATERIALS}/{BOX_MATERIAL}", **{name: f"{FOLDER}/{name}" for name in [*surfaces_setup.HOME_MASTERS, surfaces_setup.HOME_GRAY]}}
 
 
 def bring_in(entry: dict, surfaces) -> bool:
