@@ -232,6 +232,7 @@ def main() -> dict:
         done.setdefault("barred", []).append([sum(solid_before), sum(met([lib.load_asset(p) for p in work], ways)) if work and not only else None, len(ways)])
         done["triangles"] += sum(sum(had) for _, had in work.values())
         done["houses"] += [houses[h]["house"] for h in good]
+        unreal.SystemLibrary.collect_garbage()                      # (a square at a time in memory, not all of them)
     return done
 
 
