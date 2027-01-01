@@ -71,6 +71,7 @@ import { cityEars } from "./sound-scene.mjs";
 import { createTalkBar } from "./talk-bar.mjs";
 import { CounterTalk } from "./counter-talk.mjs";
 import { standingOf } from "./social.mjs";
+import { dishLine, dishSection } from "./menu-lines.mjs";
 import { clerkSay, scriptReady, serviceSay } from "./npc-script.mjs";
 import { at as spokenAt, createCrewWords, createPoliceWords } from "./police-words.mjs";
 import { HITS, personVolumes, pointDistance, restJoints, sweepFirst } from "./hit-volumes.mjs";
@@ -2647,26 +2648,6 @@ diffuseColor.rgb *= kbCloth;`);
     const id = ctx.insideFitted?.();
     return id ? district.placeById?.get(id) || district.placeById?.get(Number(id)) || null : null;
   }
-  // A dish's line on a menu where the menu has none: what it is made of ("beef patty, lettuce,
-  // tomato and pickles on a toasted bun, with fries").
-  function dishLine(rec) {
-    if (!rec?.build?.length) return null;
-    const I = R.kitchen.ingredients, nm = (c) => (I[c.ing]?.name || c.ing).toLowerCase();
-    const main = rec.build.filter((c) => !c.side && !["salt", "water", "ice"].includes(c.ing)), side = rec.build.filter((c) => c.side && c.ing !== "salt");
-    const names = [...new Set(main.map(nm))];
-    const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0] || "";
-    // (Potatoes fried on the side are fries.)
-    const sides = [...new Set(side.map((c) => (c.ing === "potato" && /fry/.test(c.p) ? "fries" : nm(c))))];
-    return `${list.charAt(0).toUpperCase()}${list.slice(1)}${sides.length ? `, with ${sides.join(" and ")}` : ""}`;
-  }
-  function dishSection(id, rec) {
-    const it = R.items[id];
-    if (!rec) return it?.kind === "drink" ? "Drinks" : "Other";
-    if (rec.vessel === "cup" || rec.vessel === "glass") return /beer|wine/.test(id) ? "Beer and wine" : "Drinks";
-    const I = R.kitchen.ingredients, tags = rec.build.flatMap((c) => I[c.ing]?.tags || []);
-    if (tags.filter((t) => t === "dessert").length * 2 >= rec.build.length) return "Desserts";
-    return (R.items[id]?.price || 0) < R.money(8) ? "Sides" : "Mains";
-  }
   //: What the link opens: the menu (a restaurant's, café's or bar's) or the shop's wares.
   function windowSpec(place, line) {
     const w = view, stores = w?.storesHere ? w.storesHere(place) : storesAt(R, place.keys);
@@ -2679,7 +2660,7 @@ diffuseColor.rgb *= kbCloth;`);
       const k = w?.kitchens?.get?.(String(place.id)), own = new Map((k?.menu || []).map((d) => [d.id, d]));
       const items = ids.map((id) => {
         const d = own.get(id), rec = recipeOf(R, id, k?.menu || []);
-        return { id, name: R.items[id].name, description: d?.description || dishLine(rec), price: priceOf(id), section: d?.section || dishSection(id, rec), photo: d?.photo || R.items[id].photo || null };
+        return { id, name: R.items[id].name, description: d?.description || dishLine(R, rec), price: priceOf(id), section: d?.section || dishSection(R, id, rec), photo: d?.photo || R.items[id].photo || null };
       });
       return { kind: "menu", style: line.link.style, title, subtitle: k?.real ? "The restaurant's own menu" : place.name ? address(place.name) : null, items };
     }

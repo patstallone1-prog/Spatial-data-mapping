@@ -317,7 +317,7 @@ export class ShopRoom {
     if (unpaidWorn(worn).length) out.warn = UNPAID_LINE;
     // (Nobody asks someone with a weapon out to pay: play-robbery.mjs has the till then.)
     const armed = Boolean(this.play.crime?.robbery.armed()); if (armed) S.asked = false;
-    const bill = this.bill(), till = !armed && !this.shutWord(this.place(S.id)) && bill.lines.length > 0 && (S.asked || this.atTill());
+    const bill = this.bill(), till = !armed && !this.shutWord(this.place(S.id)) && bill.lines.length > 0 && !this.play.menus?.open && (S.asked || this.atTill());
     if (S.asked && !bill.lines.length) S.asked = false;
     const c = S.card && this.R.items[S.card.sku];
     out.shop = { id: S.id, n: S.n, name: S.name, gone: [...S.gone.keys()],
