@@ -8,10 +8,8 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
-#include "KerbsideChoices.h"
 #include "KerbsideHomeEditor.h"
 #include "KerbsideJson.h"
-#include "KerbsidePen.h"
 #include "KerbsidePlay.h"
 #include "KerbsideWorldActors.h"
 #include "Misc/PackageName.h"
@@ -91,7 +89,7 @@ void UKerbsideTutorial::Read(const TSharedPtr<FJsonObject>& Told)
     {
         bPutMe = false;
         const APlayerController* PC = GetWorld()->GetFirstPlayerController();
-        if (AKerbsideWalker* Me = PC ? Cast<AKerbsideWalker>(PC->GetPawn()) : nullptr) Me->StandAt(FVector2D(From[0]->AsNumber(), From[1]->AsNumber()), static_cast<float>(From[2]->AsNumber()), true);
+        if (AKerbsideWalker* Me = PC ? Cast<AKerbsideWalker>(PC->GetPawn()) : nullptr) Me->StandAt(FVector2D(From[0]->AsNumber(), From[1]->AsNumber()), static_cast<float>(From[2]->AsNumber()), false);
     }
     const TSharedPtr<FJsonObject> Wood = Obj(Told, TEXT("planks"));
     bPlanks = Wood.IsValid();
@@ -237,7 +235,6 @@ void UKerbsideTutorial::TakePlanks(bool bNow)
 void UKerbsideTutorial::Tick(float Dt)
 {
     Super::Tick(Dt);
-    HintFor = Hint == HintWas ? HintFor + Dt : 0.f; HintWas = Hint;
     if (!bHeard || (Since += Dt) < .2f) return;
     Since = 0.f;
     const APlayerController* PC = GetWorld()->GetFirstPlayerController();
@@ -246,16 +243,4 @@ void UKerbsideTutorial::Tick(float Dt)
     const FVector Feet = Me->GetActorLocation() - FVector(0.0, 0.0, Me->GetSimpleCollisionHalfHeight());
     LayLine(Feet);
     if (bPlanks) PutPlanks(Feet); else if (bPlanksPut) TakePlanks(false);
-}
-
-void UKerbsideTutorial::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
-{
-    AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
-    if (Hint.IsEmpty() || !Hud || !Canvas || !Play || Play->IsPhoneOut() || Play->IsCard() || UKerbsideChoices::Top(GetWorld()) < UE_BIG_NUMBER) return;
-    using namespace KerbsidePen;
-    const float U = Canvas->ClipY / 900.f;
-    const FPen P{ Canvas, FVector2D(Canvas->ClipX * .5, FMath::RoundToDouble(96.0 * U)), U, [Play](const FString& Picture, int32 Pixels) { return Play->Picture(Picture, Pixels); } };
-    const float In = FMath::Clamp(HintFor * 4.f, 0.f, 1.f), Wide = P.Wide(Hint, 24.f, true) + 52.f;
-    P.Round(-Wide * .5f, 0.f, Wide, 54.f, 16.f, FLinearColor(.015f, .017f, .022f, .8f * In));
-    P.Middle(Hint, 0.f, 12.f, 24.f, FLinearColor(1.f, 1.f, 1.f, In), true);
 }

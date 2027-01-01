@@ -1,4 +1,4 @@
-"""Sitting down, sitting and getting up, one take for each kind of seat (docs/211), and a bite and a drink, asked of NVIDIA's
+"""Sitting down, sitting and getting up, one take for each kind of seat (docs/213), and a bite and a drink, asked of NVIDIA's
 Kimodo with the project's own driver (tools/avatars/kimodo_batch.py, docs/85).
 
     python tools/moves/sit_takes.py --out "<library>/src/kimodo" [--workers 2] [--only SeatChair ...]
@@ -66,7 +66,7 @@ TAKES = {
         (P + "sits upright on a chair, feet flat on the floor, hands resting on the thighs.", 1.2),
         (P + "sitting on a chair turns to the right on the seat, stepping both feet round to the right, until the whole body faces right, then stands up.", 4.0)]},
     # A bite and a drink (the coordinator's, under R).
-    # A jump on the spot, and one out of a run off one foot: the knees bent and the arms back first (docs/211).
+    # A jump on the spot, and one out of a run off one foot: the knees bent and the arms back first (docs/213).
     "JumpStand": {**once(4.0, "stands still, bends the knees and swings both arms back, jumps straight up off both feet with the arms swinging up, lands on both feet with bent knees and stands up.",
                          "stands, crouches quickly with the arms back, jumps up in place and lands softly on both feet.",
                          "stands still and makes one vertical jump, both arms swinging back and then up, lands and stands."), "travel": True},

@@ -392,14 +392,15 @@ export function storeFixtures(THREE, plan, { seed = 1, tint = 0xcfc6b8, deskMode
         const h = f.role === "high_table" ? 1.05 : f.role === "produce" ? 0.8 : 0.78;
         box(0, h, 0, along, 0.05, deep, f.role === "folding" ? light : wood);
         for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(sx * (along / 2 - 0.05), h / 2, sz * (deep / 2 - 0.05), 0.05, h, 0.05, dark);
-        if (f.role === "flower_table") for (let k = 0; k < 6; k += 1) { const x = -along / 2 + 0.15 + k * (along - 0.3) / 5; can(x, h + 0.15, 0, 0.18, 0.3, 0.18, 0x5d6f7a); for (let j = 0; j < 4; j += 1) ball(x + (r() - 0.5) * 0.15, h + 0.38 + r() * 0.15, (r() - 0.5) * 0.12, 0.11, 0.11, 0.11, [0xd64570, 0xf2c14e, 0xf5f0e6, 0xe76f51][Math.floor(r() * 4)]); }
+        if (f.role === "flower_table") for (let k = 0; k < 6; k += 1) { const x = -along / 2 + 0.15 + k * (along - 0.3) / 5; can(x, h + 0.15, 0, 0.18, 0.3, 0.18, 0x5d6f7a); }
         else if (f.role === "produce" && !plan.shelves?.length) for (let k = 0; k < 4; k += 1) { const c = [0xd64045, 0xf2a03d, 0x7cb342, 0xffd23f][k]; box(-along / 2 + (k + 0.5) * along / 4, h + 0.08, 0, along / 4 - 0.05, 0.12, deep - 0.1, 0x8a6a45); for (let j = 0; j < 8; j += 1) ball(-along / 2 + (k + 0.5) * along / 4 + (r() - 0.5) * 0.25, h + 0.17, (r() - 0.5) * (deep - 0.2), 0.09, 0.09, 0.09, c); }
         else if (f.role === "high_table") { for (const s of [-1, 1]) { can(s * 0.5, 0.38, 0, 0.32, 0.04, 0.32, dark); can(s * 0.5, 0.2, 0, 0.04, 0.4, 0.04, steel); } }
         // (A display table's goods are the shop's real ones where its shelves get them.)
         // (A display table's goods are the shop's real ones, or it is bare: no coloured boxes.)
         break;
       }
-      case "plant_tiers": for (let i = 0; i < 3; i += 1) { box(0, 0.3 + i * 0.4, -deep / 2 + 0.15 + i * 0.15, along, 0.04, 0.25, wood); for (let k = 0; k < 4; k += 1) { const x = -along / 2 + 0.15 + k * (along - 0.3) / 3; can(x, 0.4 + i * 0.4, -deep / 2 + 0.15 + i * 0.15, 0.14, 0.16, 0.14, 0xb5653a); ball(x, 0.58 + i * 0.4, -deep / 2 + 0.15 + i * 0.15, 0.24, 0.24, 0.24, 0x3f7a4a); } } break;
+      // (Pots with nothing made up in them: a florist's plants are its pieces' own, store-kit.mjs. This is drawn only where those are not in.)
+      case "plant_tiers": for (let i = 0; i < 3; i += 1) { box(0, 0.3 + i * 0.4, -deep / 2 + 0.15 + i * 0.15, along, 0.04, 0.25, wood); for (let k = 0; k < 4; k += 1) { const x = -along / 2 + 0.15 + k * (along - 0.3) / 3; can(x, 0.4 + i * 0.4, -deep / 2 + 0.15 + i * 0.15, 0.14, 0.16, 0.14, 0xb5653a); } } break;
       case "styling": { box(0, 0.45, 0, along, 0.9, deep * 0.6, light); box(0, 1.45, deep * 0.25, along * 0.8, 1.0, 0.03, 0xbfd6dc); box(0, 0.48, -deep - 0.2, 0.55, 0.12, 0.55, dark); box(0, 0.85, -deep - 0.45, 0.5, 0.6, 0.08, dark); can(0, 0.22, -deep - 0.2, 0.08, 0.44, 0.08, steel); break; }
       case "shampoo": box(0, 0.45, 0, along, 0.9, 0.4, light); box(0, 0.95, 0, 0.5, 0.15, 0.35, 0xf4f4f2); box(0, 0.45, -0.6, 0.6, 0.5, 0.7, dark); break;
       case "washer": case "dryer": box(0, f.role === "dryer" ? 0.95 : 0.45, 0, along * 0.95, f.role === "dryer" ? 1.9 : 0.9, deep * 0.95, 0xf4f4f2); can(0, f.role === "dryer" ? 1.3 : 0.5, -deep / 2, 0.42, 0.02, 0.42, 0x8aa1ad); break;

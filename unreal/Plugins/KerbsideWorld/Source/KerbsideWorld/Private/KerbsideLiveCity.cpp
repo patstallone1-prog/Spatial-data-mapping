@@ -13,6 +13,7 @@
 #include "KerbsideKitchen.h"
 #include "KerbsideJson.h"
 #include "KerbsidePlay.h"
+#include "KerbsideWho.h"
 #include "KerbsideWorldActors.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -860,6 +861,7 @@ void AKerbsideLiveCity::Apply(const TSharedPtr<FJsonObject>& Root, double Now)
         bHasHome = true;
         HomeAt = FVector(Num(Home, TEXT("x")), Num(Home, TEXT("y")), 0.0);
         HomeYaw = static_cast<float>(Num(Home, TEXT("yaw")));
+        bHomeAhead = Flag(Home, TEXT("along"));
     }
     if (Play) Play->Read(Obj(Root, TEXT("play")));
     MadeNow = 0;
@@ -1648,6 +1650,8 @@ int32 AKerbsideLiveCity::TakeNpc(const TSharedPtr<FJsonObject>& Look, const FStr
     }
     NpcWear[Slot] = Index;
     Dye(Body, Index, Seed);
+    // (Another player, should the city ever hold one: as they made themselves, KerbsideWho.h.)
+    if (UKerbsideWho* Who = UKerbsideWho::In(GetWorld())) Who->ShowOther(Body, Str(Look, TEXT("player")));
     Npc->SetActorHiddenInGame(false);
     Body->SetComponentTickEnabled(true);
     NpcUsed[Slot] = true;

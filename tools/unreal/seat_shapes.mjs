@@ -1,4 +1,4 @@
-// How high and how deep what is sat on really is, by model (docs/211-body.md): server/live/seat-shapes.json.
+// How high and how deep what is sat on really is, by model (docs/213-body.md): server/live/seat-shapes.json.
 //
 //   node tools/unreal/seat_shapes.mjs <docs folder with interior-assets in it> [out.json]
 //

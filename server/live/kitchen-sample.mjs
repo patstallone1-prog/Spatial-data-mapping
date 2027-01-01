@@ -1,12 +1,12 @@
 // A shift got to a given point, for the picture run (the console's "Kerbside.Kitchen <state>", KerbsideKitchen.cpp; never in the game:
 // play-kitchen.mjs takes it only with KERBSIDE_SENSES_SHOW). The same rules in a city of its own, which nobody is in and nobody pays.
 //
-//   sampleLine(R, state, kind)   a KitchenLine stood still at: first, open, cooking, burning, built, served, end
+//   sampleLine(R, state, kind)   a KitchenLine stood still at: first, open, chopping, cooking, burning, built, served, end
 import { KitchenLine } from "../../docs/city/kitchen-line.mjs";
 import { serviceWindow, targetOf } from "../../docs/city/kitchen.mjs";
 import { CityWorld } from "../../docs/city/world.mjs";
 
-export const STATES = ["first", "open", "cooking", "burning", "built", "served", "end"];
+export const STATES = ["first", "open", "chopping", "cooking", "burning", "built", "served", "end"];
 const T0 = Date.UTC(2027, 0, 4, 20, 30);
 export async function sampleLine(R, state = "open", kind = "american") {
   const w = new CityWorld(R, { now: T0, seed: "sample" }), place = { id: `sample-${kind}`, x: 0, z: 0, name: "Sample", keys: [`shop:${kind}`], area: 140 }, me = { x: 0, z: 0 }; w.authoritativeJobs = true; const real0 = w.clock.real(w.now); let ms = 0;
@@ -17,6 +17,7 @@ export async function sampleLine(R, state = "open", kind = "american") {
   L.tickets = [order("Ann Poe", sold.includes("burger_fries") ? ["burger_fries"] : [pick(0)], 20), order("Leo Diaz", [pick(1)], 70), order("Mia Chen", [pick(2), sold.find((d) => R.kitchen.recipes[d].vessel === "cup") || pick(3)], 4)]; L.next_at = w.now + 1e12; line.gone = new Set(); await line.refresh(); line.choose("t:Ann Poe");
   const t = line.ticket("t:Ann Poe"), S = line.stepsOf(t), hot = (s) => ["cooking", "done", "burning"].includes(line.step(t, s).state);
   const go = async (until, late = 1) => { for (let i = 0; i < 900; i += 1) { if (until()) return; let all = true; for (const s of S) { const q = line.step(t, s); if (q.state === "plate") continue; all = false; if (hot(s) && line.ratio(line.partOf(t.id, s.n)) < late) continue; await line.press(s.n, t.id); await wait(0.15); if (until()) return; } if (all) return; await wait(0.25); } };
+  if (state === "chopping") { const on = () => line.parts.some((q) => q.on?.proc === "chop"); await go(on, 99); if (!on()) { const s = S.find((q) => q.def.chain[0] === "chop"); if (s) await line.press(s.n, t.id); } }
   if (state === "cooking" || state === "burning") { const on = () => line.parts.filter((q) => q.on && q.on.proc !== "chop"); await go(() => on().length >= Math.min(2, S.filter((s) => s.def.chain.some((p) => p !== "chop")).length), 99); for (let i = 0; i < 400 && !on().some((q) => line.ratio(q) > (state === "burning" ? 1.4 : 0.6)); i += 1) await wait(0.25); }
   if (state === "built" || state === "served") await go(() => false);
   if (state === "served") await line.serve(t.id);

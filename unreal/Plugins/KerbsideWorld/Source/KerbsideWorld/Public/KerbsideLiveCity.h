@@ -268,6 +268,8 @@ public:
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") bool bHasHome = false;
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") FVector HomeAt = FVector::ZeroVector;
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") float HomeYaw = 0.f;
+    /** A new player: up the street from the door, and looking along the line to it (tutorial.mjs). */
+    bool bHomeAhead = false;
 
     // ---- for the HUD ---------------------------------------------------------------------------
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") bool bConnected = false;

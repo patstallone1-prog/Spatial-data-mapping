@@ -70,12 +70,12 @@ void FKerbsideLimbs::Apply(FCompactPose& Pose, const FBones& Bones) const
         }
     for (int32 L = 0; L < Count; ++L)
     {
-        if (Share[L] <= .001f) continue;
+        if (!Moves(L)) continue;
         const FCompactPoseBoneIndex U = Index(Bones.Upper[L]), M = Index(Bones.Lower[L]), E = Index(Bones.End[L]);
         if (U.GetInt() == INDEX_NONE || M.GetInt() == INDEX_NONE || E.GetInt() == INDEX_NONE) continue;
         FCSPose<FCompactPose> Whole; Whole.InitPose(Pose);
         FTransform TU = Whole.GetComponentSpaceTransform(U), TM = Whole.GetComponentSpaceTransform(M), TE = Whole.GetComponentSpaceTransform(E);
-        const FVector A = TU.GetLocation(), B = TM.GetLocation(), C = TE.GetLocation(), To = FMath::Lerp(C, At[L], static_cast<double>(Share[L]));
+        const FVector A = TU.GetLocation(), B = TM.GetLocation(), C = TE.GetLocation(), To = FMath::Lerp(C + Shift[L], At[L], static_cast<double>(Share[L]));
         FVector NewB, NewC;
         // (A straight arm bends down and out, a straight leg at the knee, forward: the app's bodies face +Y in their own space.)
         Bend(A, B, C, To, L < LeftFoot ? FVector(0.0, -.4, -1.0) : FVector(0.0, 1.0, .1), NewB, NewC);

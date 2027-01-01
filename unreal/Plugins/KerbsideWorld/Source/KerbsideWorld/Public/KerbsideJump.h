@@ -7,7 +7,7 @@ class UKerbsideGaitAnim;
 struct FKerbsideMove;
 
 /**
- * A jump with its beginning (docs/211-body.md): Space bends the knees in the same frame and slows you, the push comes as they
+ * A jump with its beginning (docs/213-body.md): Space bends the knees in the same frame and slows you, the push comes as they
  * straighten, and the flight and the landing are the rest of the same captured move: JumpStand off both feet, JumpLeft and
  * JumpRight out of a run. The flight's pose goes by how fast you rise or fall, so that it fits a hop and a drop from a roof.
  */

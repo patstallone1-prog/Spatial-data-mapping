@@ -38,6 +38,7 @@ export class LiveEats {
     const best = Object.keys(have).filter((i) => have[i] > 0 && eatable(i, this.R.items[i])).sort((a, b) => this.R.items[b].use.stamina - this.R.items[a].use.stamina || a.localeCompare(b))[0];
     return best ? this.word(best) : null;
   }
+  chewing() { return this.play.now() < this.until; }
   async take(w) {
     const P = this.play; if (P.now() < this.until) return { ok: false, error: "one mouthful at a time" };
     this.until = P.now() + AGAIN_MS; if (w.served) this.asks.meals.splice(this.asks.meals.findIndex((m) => m.item === w.item), 1);

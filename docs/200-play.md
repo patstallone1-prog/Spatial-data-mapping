@@ -33,7 +33,7 @@ in the air):
    one go. The body never passes through it; a test goes along the whole way for six kinds of fence.
 4. The move is a captured one from `tools/moves/INDEX.md`, played as long as this fence takes. `KerbsideLimbs.h` then bends
    the arms and legs so that the hands are on this fence's own top and the feet on its own face (over a thin top: `KerbsideClimbFit.h`,
-   docs/211-body.md).
+   docs/213-body.md).
 
 **Over a thin top** (under 22 cm: boards, wire, pickets) the body goes the captured way, not one of its own. `tools/moves/ways.py`
 writes how the hips went over the edge in the captures to `KerbsideClimbWays.inl`, and the pose is given the same moment. The

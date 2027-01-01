@@ -2,13 +2,11 @@
 
 #include "Camera/CameraComponent.h"
 #include "Components/DirectionalLightComponent.h"
-#include "Components/SceneCaptureComponent2D.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StreamableManager.h"
 #include "Engine/Texture2D.h"
-#include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Framework/Application/IInputProcessor.h"
@@ -16,6 +14,7 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
+#include "ImageUtils.h"
 #include "KerbsideDoors.h"
 #include "KerbsideJson.h"
 #include "KerbsideLiveCity.h"
@@ -25,6 +24,7 @@
 #include "KerbsideWorldActors.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/Base64.h"
 #include "Misc/PackageName.h"
 
 using namespace KerbsideJson;
@@ -39,7 +39,7 @@ namespace
     constexpr double CutCm = 270.0;             // the floors are cut open so far over each: under the lowest ceiling there is (2.95 m)
     constexpr double NearCm = 9000.0;           // your home is put right when you are this near its door
     constexpr int32 CardsMost = 10, KindRows = 2;
-    constexpr float CardPixelsX = 192.f, CardPixelsY = 160.f;
+    constexpr float CardAcross = 288.f / 240.f;     // (a card's picture, as tools/unreal/home_cards.mjs makes them)
     float LampLux = 5.f;
 
     /** The keys are the editor's while it is up: letters search, Escape goes a step back, nobody walks. */
@@ -79,7 +79,7 @@ TStatId UKerbsideHomeEditor::GetStatId() const { RETURN_QUICK_DECLARE_CYCLE_STAT
 void UKerbsideHomeEditor::Deinitialize()
 {
     if (Typist.IsValid() && FSlateApplication::IsInitialized()) FSlateApplication::Get().UnregisterInputPreProcessor(Typist);
-    Typist.Reset(); Coming.Reset(); SittersComing.Reset();
+    Typist.Reset(); Coming.Reset();
     Super::Deinitialize();
 }
 
@@ -306,12 +306,17 @@ void UKerbsideHomeEditor::Tell(const FString& Words) { Said = Words; SaidFor = 4
 void UKerbsideHomeEditor::Enter(const FString& Id)
 {
     const bool bNew = Id != RoomId;
-    if (bNew) { PickedId.Reset(); Typed.Reset(); KindOn.Reset(); bReplacing = bEditing = false; Items.Reset(); }
+    if (bNew) { KindPage = 0; PickedId.Reset(); Typed.Reset(); KindOn.Reset(); bReplacing = bEditing = false; Items.Reset(); }
     RoomId = Id;
     Ask(TEXT("room"), FString::Printf(TEXT("\"room\":%s"), *Quoted(Id)), [this, Id](const TSharedPtr<FJsonObject>& Told)
     {
         if (!Flag(Told, TEXT("ok")) || RoomId != Id) return;
         Items.Reset();
+        // (The kinds as this room has them: its own first.)
+        const TArray<TSharedPtr<FJsonValue>>& Order = *Arr(Told, TEXT("kinds"));
+        TMap<FString, int32> Place;
+        for (int32 I = 0; I < Order.Num(); ++I) Place.Add(Order[I]->AsString(), I);
+        Kinds.StableSort([&Place](const TPair<FString, FString>& A, const TPair<FString, FString>& B) { return Place.FindRef(A.Key, 999) < Place.FindRef(B.Key, 999); });
         for (const TSharedPtr<FJsonObject>& O : Objects(Told, TEXT("items")))
         {
             FItem& I = Items.AddDefaulted_GetRef();
@@ -330,8 +335,8 @@ void UKerbsideHomeEditor::Offer(const FString& Fields)
     {
         if (N != Wanted || !Flag(Told, TEXT("ok"))) return;
         Offers.Reset();
-        for (const TSharedPtr<FJsonObject>& O : Objects(Told, TEXT("items"))) if (Offers.Num() < CardsMost) Offers.Add({ Str(O, TEXT("id")), Str(O, TEXT("name")), Str(O, TEXT("mesh")), Num(O, TEXT("w")), Num(O, TEXT("d")), Num(O, TEXT("h")) });
-        Photograph();
+        if (Cards.Num() > 80) Cards.Reset();      // (here and nowhere else: those on show are held by this alone)
+        for (const TSharedPtr<FJsonObject>& O : Objects(Told, TEXT("items"))) if (Offers.Num() < CardsMost) Offers.Add({ Str(O, TEXT("id")), Str(O, TEXT("name")), CardOf(Str(O, TEXT("mesh")), Str(O, TEXT("picture"))), Num(O, TEXT("w")), Num(O, TEXT("d")), Num(O, TEXT("h")) });
     });
 }
 
@@ -514,6 +519,8 @@ void UKerbsideHomeEditor::Command(const TArray<FString>& Args)
 
 // ---- what was changed, in the world ---------------------------------------------------------------
 
+double UKerbsideHomeEditor::RoomFloor(double Door, double Met, bool bRooms) { return bRooms && FMath::Abs(Met - Door) < 12.0 ? Met : Door + 1.0; }
+
 void UKerbsideHomeEditor::FindFloor()
 {
     const UKerbsideDoorways* Doorways = GetWorld()->GetSubsystem<UKerbsideDoorways>();
@@ -527,7 +534,9 @@ void UKerbsideHomeEditor::FindFloor()
         for (const double In : { 60.0, 250.0, 500.0 })
             if (!bFound && Doorways->HomeRound(FVector(DoorAt.X + DoorIn.X * In, DoorAt.Y + DoorIn.Y * In, Z), D) && D.Building.ToString() == Building) bFound = true;
     if (!bFound) return;
-    // Its rooms' floor, a step in: some lie a little lower than the sill.
+    // Its rooms' floor, a step in. The door has it from the export; the drawn floor is asked only for the last centimetres, and only where it
+    // is the rooms' own: with the rooms still coming in, what is met there is the ground under the house.
+    FloorZ = RoomFloor(D.FloorZ, 0.0, false); bFloorKnown = true; DoorAt = FVector(D.At.X, D.At.Y, D.FloorZ);
     FHitResult Hit;
     FCollisionQueryParams Params(SCENE_QUERY_STAT(KerbsideHome), false);
     Params.AddIgnoredActor(PC->GetPawn());
@@ -535,8 +544,9 @@ void UKerbsideHomeEditor::FindFloor()
     {
         const FVector At(D.At.X + D.Into.X * In, D.At.Y + D.Into.Y * In, D.FloorZ);
         if (!GetWorld()->LineTraceSingleByChannel(Hit, At + FVector(0.0, 0.0, 60.0), At - FVector(0.0, 0.0, 60.0), ECC_Visibility, Params) || Hit.ImpactNormal.Z < .95f) continue;
-        FloorZ = Hit.ImpactPoint.Z; bFloorKnown = true; DoorAt = FVector(D.At.X, D.At.Y, D.FloorZ);
-        break;
+        const bool bRooms = Hit.GetActor() && Hit.GetActor()->ActorHasTag(TEXT("kerbside.rooms"));
+        FloorZ = RoomFloor(D.FloorZ, Hit.ImpactPoint.Z, bRooms);
+        if (bRooms && FloorZ == Hit.ImpactPoint.Z) break;
     }
     if (bFloorKnown && !bDoorTold)
     {
@@ -753,52 +763,14 @@ void UKerbsideHomeEditor::PutBack()
 
 // ---- a picture of each -----------------------------------------------------------------------------
 
-void UKerbsideHomeEditor::Photograph()
+UTexture2D* UKerbsideHomeEditor::CardOf(const FString& Mesh, const FString& Jpeg)
 {
-    TArray<FSoftObjectPath> Want;
-    for (const FOffer& O : Offers) if (const FString Package = FString(HomeFolder) + TEXT("SM_") + O.Mesh; FPackageName::DoesPackageExist(Package)) Want.AddUnique(FSoftObjectPath(Package + TEXT(".SM_") + O.Mesh));
-    bWantPhotograph = false;
-    for (const TObjectPtr<UStaticMeshComponent>& S : Sitters) if (S) S->SetStaticMesh(nullptr);
-    if (Lens) Lens->CaptureScene();
-    const int32 N = Wanted;
-    const auto Sit = [this, N]
-    {
-        AActor* A = Holder();
-        const AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
-        if (N != Wanted || !A) return;
-        const float ImportYaw = Play && Play->City ? Play->City->ImportYaw : 0.f;
-        // (Far under the street, seen by this lens alone.)
-        const FVector Row(DoorAt.X, DoorAt.Y, FloorZ - 20000.0);
-        if (!Lens)
-        {
-            Photo = NewObject<UTextureRenderTarget2D>(this);
-            Photo->RenderTargetFormat = RTF_RGBA8_SRGB; Photo->ClearColor = FLinearColor::Black;
-            Photo->InitAutoFormat(static_cast<uint32>(CardPixelsX) * CardsMost, static_cast<uint32>(CardPixelsY));
-            Lens = NewObject<USceneCaptureComponent2D>(A);
-            Lens->SetupAttachment(A->GetRootComponent());
-            Lens->ProjectionType = ECameraProjectionMode::Orthographic; Lens->OrthoWidth = 120.f * CardsMost;
-            Lens->CaptureSource = SCS_BaseColor; Lens->PrimitiveRenderMode = ESceneCapturePrimitiveRenderMode::PRM_UseShowOnlyList;
-            Lens->bCaptureEveryFrame = false; Lens->bCaptureOnMovement = false; Lens->TextureTarget = Photo;
-            Lens->RegisterComponent();
-        }
-        Lens->SetWorldLocationAndRotation(Row + FVector(0.0, 60.0 * (CardsMost - 1), 800.0), FRotator(-90.f, 0.f, 0.f));
-        for (int32 I = 0; I < Offers.Num(); ++I)
-        {
-            if (!Sitters.IsValidIndex(I))
-            {
-                UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(A);
-                C->SetMobility(EComponentMobility::Movable); C->SetupAttachment(A->GetRootComponent());
-                C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCastShadow(false); C->bVisibleInSceneCaptureOnly = true;
-                C->RegisterComponent(); Sitters.Add(C); Lens->ShowOnlyComponent(C);
-            }
-            const double By = FMath::Min(106.0 / FMath::Max(1.0, Offers[I].W), 88.0 / FMath::Max(1.0, Offers[I].D));
-            Sitters[I]->SetStaticMesh(ModelOf(Offers[I].Mesh));
-            Sitters[I]->SetWorldTransform(Stand(Row + FVector(0.0, 120.0 * I, 0.0), 90.f, FVector(By), ImportYaw));
-        }
-        bWantPhotograph = true; SinceFetch = 0.f;
-    };
-    if (!Want.Num()) return;
-    SittersComing = UAssetManager::GetStreamableManager().RequestAsyncLoad(Want, FStreamableDelegate::CreateWeakLambda(this, Sit));
+    if (const TObjectPtr<UTexture2D>* Had = Cards.Find(Mesh)) return *Had;
+    TArray<uint8> Bytes;
+    if (Jpeg.IsEmpty() || !FBase64::Decode(Jpeg, Bytes)) return nullptr;
+    UTexture2D* Made = FImageUtils::ImportBufferAsTexture2D(Bytes);
+    if (Made) Cards.Add(Mesh, Made);
+    return Made;
 }
 
 // ---- every frame ------------------------------------------------------------------------------------
@@ -826,14 +798,6 @@ void UKerbsideHomeEditor::Tick(float Dt)
     if (AKerbsideHUD* Hud = AKerbsideHUD::Of(PC); Hud && !Hud->IsMouseFree()) Hud->FreeMouse(false);
     Aim(Dt, false);
     Drag();
-    // (A model's picture comes in over some frames: taken again until it is all there.)
-    if (bWantPhotograph && Lens)
-    {
-        const float Was = SinceFetch;
-        SinceFetch += Dt;
-        for (const float At : { .05f, .3f, .8f, 1.6f }) if (Was < At && SinceFetch >= At) Lens->CaptureScene();
-        bWantPhotograph = SinceFetch < 1.7f;
-    }
 }
 
 // ---- drawn --------------------------------------------------------------------------------------------
@@ -905,7 +869,7 @@ void UKerbsideHomeEditor::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
             const float X = Wide - 92.f, S = 60.f;
             const FBox2D At = P.Area(X, Y, S, S);
             P.Round(X, Y, S, S, 14.f, bCan && Hud->Over(At) ? FLinearColor(1.f, 1.f, 1.f, .22f) : FLinearColor(1.f, 1.f, 1.f, .07f));
-            const FLinearColor C = bCan ? White : Faint;
+            const FLinearColor C = bCan ? White : FLinearColor(.045f, .047f, .055f, 1.f);      // (a line has no see-through: dark, where there is no floor that way)
             const float A = bUpwards ? Y + 38.f : Y + 22.f, B = bUpwards ? Y + 21.f : Y + 39.f;
             P.Line(X + 14.f, A, X + 30.f, B, 5.f, C); P.Line(X + 30.f, B, X + 46.f, A, 5.f, C);
             if (bCan) Hud->AddButton(At, TEXT("home"), bUpwards ? TEXT("up") : TEXT("down"));
@@ -976,19 +940,19 @@ void UKerbsideHomeEditor::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
             const TPair<FString, FString>& K = Kinds[KindPage * Page + I];
             Key(K.Value, From + (I % Columns) * (Chip + 6.f), 618.f + (I / Columns) * 35.f, Chip, 31.f, TEXT("kind|") + K.Key, true, KindOn == K.Key ? Blue : Field, 14.f);
         }
-        P.Say(bReplacing && On ? FString::Printf(TEXT("In place of: %s"), *On->Name) : !Typed.IsEmpty() || !KindOn.IsEmpty() ? FString(Offers.Num() ? TEXT("Best matches") : TEXT("Nothing like that")) : FString::Printf(TEXT("For a %s"), *In->Name.ToLower()), 26.f, 692.f, 14.f, Soft);
+        P.Say(bReplacing && On ? Offers.Num() ? FString(TEXT("In place of: ")) + On->Name : FString(TEXT("There is nothing else like it")) : !Typed.IsEmpty() || !KindOn.IsEmpty() ? FString(Offers.Num() ? TEXT("Best matches") : TEXT("Nothing like that")) : FString::Printf(TEXT("For a %s"), *In->Name.ToLower()), 26.f, 692.f, 14.f, Soft);
         const float CardW = (Wide - 48.f - 9.f * 10.f) / CardsMost, CardH = 176.f, PicH = 112.f;
         for (int32 I = 0; I < Offers.Num(); ++I)
         {
             const float X = 24.f + I * (CardW + 10.f), Y = 714.f;
             const FBox2D At = P.Area(X, Y, CardW, CardH);
             P.Round(X, Y, CardW, CardH, 12.f, Hud->Over(At) ? FLinearColor(1.f, 1.f, 1.f, .24f) : Field);
-            P.Box(X + 6.f, Y + 6.f, CardW - 12.f, PicH, FLinearColor(0.f, 0.f, 0.f, 1.f));
-            if (Photo && Photo->GetResource())
+            P.Box(X + 6.f, Y + 6.f, CardW - 12.f, PicH, Hex(0xe6e3dc));
+            if (const UTexture2D* Picture = Offers[I].Picture; Picture && Picture->GetResource())
             {
                 // (As wide as it was taken, in the middle of its frame.)
-                const float W = FMath::Min(CardW - 12.f, PicH * CardPixelsX / CardPixelsY), H = W * CardPixelsY / CardPixelsX;
-                FCanvasTileItem Item(FVector2D(X + CardW * .5f - W * .5f, Y + 6.f + (PicH - H) * .5f) * U, Photo->GetResource(), FVector2D(W, H) * U, FVector2D(static_cast<double>(I) / CardsMost, 0.0), FVector2D(static_cast<double>(I + 1) / CardsMost, 1.0), FLinearColor::White);
+                const float W = FMath::Min(CardW - 12.f, PicH * CardAcross), H = W / CardAcross;
+                FCanvasTileItem Item(FVector2D(X + CardW * .5f - W * .5f, Y + 6.f + (PicH - H) * .5f) * U, Picture->GetResource(), FVector2D(W, H) * U, FLinearColor::White);
                 Item.BlendMode = SE_BLEND_Opaque;
                 Canvas->DrawItem(Item);
             }

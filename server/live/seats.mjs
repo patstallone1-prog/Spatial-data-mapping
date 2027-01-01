@@ -7,7 +7,7 @@
 //   {id, name, kind, x, z, floor, yaw, h, front, bed?, table?}   metres; ``yaw`` the way a sitter looks, as people's yaw is
 //            (forward is -(sin, cos)); ``h`` the height of what is sat on, where the piece drawn there really has it
 //            (seat-shapes.json, tools/unreal/seat_shapes.mjs); x, z where the hips come to be, and ``front`` how far before
-//            them the seat ends; ``kind`` chair, sofa, bench or stool: the captured moves for it (KerbsideSeat.cpp, docs/211);
+//            them the seat ends; ``kind`` chair, sofa, bench or stool: the captured moves for it (KerbsideSeat.cpp, docs/213);
 //            ``table``: a table stands over the knees: one sits down from the side and turns
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";

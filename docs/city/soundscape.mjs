@@ -31,7 +31,7 @@ export const HAPPENINGS = Object.freeze({
   pick_up: [["bag", 58, "you", "you"]], put_down: [["drawer", 54, "you", "you"]], bite: [["bite", 58, "you", "you"]], zip: [["zip", 56, "you", "you"]],
   phone: [["phone_note", 62, "you", "you"]], phone_buzz: [["phone_buzz", 60, "you", "you"]], splash: [["splash", 74, "you", "you"]],
   gavel: [["gavel", 82, "hit", "people"]], chop: [["chop", 66, "you", "you"]], hammer: [["hammer", 84, "hit", "you"]], saw: [["saw", 78, "hit", "you"]], drill: [["drill", 82, "hit", "you"]], ratchet: [["ratchet", 68, "you", "you"]],
-  dishes: [["dishes", 66, "room", "people"]], toilet: [["toilet", 66, "you", "you"]], laugh: [["laugh", 70, "voice", "people"]], cough: [["cough", 66, "voice", "people"]],
+  dishes: [["dishes", 66, "room", "people"]], espresso: [["espresso", 64, "room", "people"]], toilet: [["toilet", 66, "you", "you"]], laugh: [["laugh", 70, "voice", "people"]], cough: [["cough", 66, "voice", "people"]],
 });
 //: The world's commands that are heard, once done (view.mjs send, the sidecar's economy).
 export const COMMAND_SOUND = Object.freeze({
@@ -206,6 +206,8 @@ export class Soundscape {
       for (const [sound, db] of R.steady) steady.push({ key: `room:${sound}`, sound, group: "room", mix: sound === "fridge" ? "street" : "people", db });
       for (const [sound, db, every] of R.often) if (this.due(`room:${sound}`, every, s.t)) play(sound, "room", "people", db + 8, about(2.5, 6));
     }
+    // (``cooking``: how many things are on the heat before you, Unreal's kitchen: server/live/play-kitchen.mjs.)
+    if (s.cooking > 0) steady.push({ key: "room:fry", sound: "fry", group: "room", mix: "you", db: 58 + 2 * Math.min(3, s.cooking - 1) });
     if (you.swim && this.due("swim", 1.6, s.t)) play("splash", "you", "you", 62);
     for (const q of this.queue.splice(0)) play(q.sound, q.group, q.mix, q.db, { x: q.x, z: q.z, follow: q.follow });
     return { steady, once };

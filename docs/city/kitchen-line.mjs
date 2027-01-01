@@ -200,7 +200,7 @@ export class KitchenLine {
   //: One step as it stands: {n, dish, name, state, word (what a press does), ways: [[word, done]], k, rate, ...}.
   //: States: todo, chop, cooking, done, burning, burnt, next (off, and not finished), ready, plate.
   step(t, s) {
-    const R = this.R, P = R.kitchen.processes, q = this.partOf(t.id, s.n), C = s.def.chain, out = { n: s.n, dish: s.dish, name: namesOf(s.def), ways: C.map((p, i) => [P[p].name, Boolean(q && q.at > i)]) };
+    const R = this.R, P = R.kitchen.processes, q = this.partOf(t.id, s.n), C = s.def.chain, out = { n: s.n, dish: s.dish, ...(s.def.side ? { side: true } : {}), name: namesOf(s.def), ways: C.map((p, i) => [P[p].name, Boolean(q && q.at > i)]) };
     const amount = s.def.comps.length === 1 && s.def.comps[0].qty !== 1 ? displayAmount(R, s.def.comps[0].ing, s.def.comps[0].qty) : null; if (amount) out.amount = amount;
     if (!q) return { ...out, state: "todo", word: C.length ? P[C[0]].name : "Put it on" };
     if (q.plate) return { ...out, state: "plate", word: "On the plate", ...(q.word && q.word !== "just right" ? { came: q.word } : {}) };
@@ -219,7 +219,7 @@ export class KitchenLine {
       order: t ? { id: t.id, who: t.who, dishes: t.lines.map((l, i) => ({ id: l.dish, name: dishName(l.dish), asks: askWords(R, l), ordered: Boolean(recipeOf(R, l.dish, k.house_menu)?.ordered), vessel: recipeOf(R, l.dish, k.house_menu)?.vessel || "plate" })), steps: this.stepsOf(t).map((s) => this.step(t, s)), ...this.ready(t) } : null,
       // What is where: on a station ({station, slot}), on the plate of a dish of the chosen ticket ({dish, up}), or lying by.
       things: this.parts.map((q) => { const where = q.on ? { station: q.on.station, slot: q.on.slot, proc: q.on.proc, k: this.ratio(q), rate: rate(q), heat: R.kitchen.heat.includes(q.on.proc), ...(q.on.proc === "chop" ? { taps: q.on.taps } : {}) } : q.plate ? { plate: this.stepsOf(this.ticket(q.for.ticket))[q.for.n - 1].dish, up: q.plate } : { by: true };
-        return { id: q.id, ticket: q.for?.ticket || null, n: q.for?.n || 0, ings: q.comps.map((c) => c.ing), chain: [...q.comps[0].chain], word: q.word || null, ...where }; }),
+        return { id: q.id, ticket: q.for?.ticket || null, n: q.for?.n || 0, ings: q.comps.map((c) => c.ing), chain: [...q.comps[0].chain], word: q.word || null, ...(q.def.side ? { side: true } : {}), ...where }; }),
       result: this.results[0] && now - this.results[0].at < TOLD_MS ? this.results[0] : null, said: this.said && now - this.said.at < 3500 ? { n: this.said.n, text: this.said.text } : null,
     };
   }

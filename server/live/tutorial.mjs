@@ -16,11 +16,13 @@ import { OUTSIDE_M } from "./home.mjs";
 import { money } from "./phone-parts.mjs";
 
 //: How far from the door they begin (m), the longest that is free, and how far out from the wall the way there is.
-const START_M = [15, 13, 11, 9], OUT_M = OUTSIDE_M;
+const START_M = [20, 18, 16, 14, 12, 10, 8], OUT_M = OUTSIDE_M;
 //: So near the planks the jump is asked for; so near the door, the door; so far from home nothing is said.
 const PLANKS_M = 4.5, DOOR_M = 2.6, AWAY_M = 45;
 //: The planks lie this long after you have gone in (ms): Unreal takes them away once nobody looks.
 const PLANKS_MS = 90_000;
+//: How far from the planks' middle nobody walks (m), and how long before them they begin to go round.
+const CLEAR_M = 1.05, ROUND_M = 5;
 const SKIP = { id: "tutorial_skip", word: "Skip this" };
 const cm = (p) => [Math.round(p[0] * 1000) / 10, Math.round(p[1] * 1000) / 10];
 
@@ -42,7 +44,7 @@ export class Tutorial {
     for (const m of START_M) { const good = [m, -m].find((q) => { for (let k = 1; k <= m * 2; k += 1) if (!this.free(...along(Math.sign(q) * k / 2))) return false; return true; }); if (good) { s = good; break; } }
     const start = s ? along(s) : [h.x, h.z], foot = along(0), half = along(s / 2);
     return (this.way = { building: h.building, door: d, start, foot, line: [start, foot, [d.x, d.z]], planks: s ? { x: half[0], z: half[1], yaw: Math.atan2(foot[0] - start[0], foot[1] - start[1]) } : null,
-      spot: s ? { x: start[0], z: start[1], yaw: Math.atan2(-(foot[0] - start[0]), -(foot[1] - start[1])), building: h.building, address: h.address } : h });
+      spot: s ? { x: start[0], z: start[1], yaw: Math.atan2(-(foot[0] - start[0]), -(foot[1] - start[1])), building: h.building, address: h.address, along: true } : h });
   }
   //: Where a new player is put down: up the street, looking along the line. Everybody else: outside their door.
   spot(usual) { return this.stage === "go" ? this.find()?.spot || usual : usual; }
@@ -101,6 +103,18 @@ export class Tutorial {
     const w = this.way, stage = this.stage, gone = this.inAt && this.play.now() - this.inAt > PLANKS_MS; if (!w || (stage === "done" && (!this.inAt || gone))) return null;
     const line = !this.near ? [] : stage === "go" ? w.line : stage === "sit" && this.seat ? this.inside : [], p = w.planks;
     return { stage, hint: this.near, line: line.map(cm), ...(stage === "go" ? { start: [...cm(w.start), Math.round((Math.atan2(w.foot[1] - w.start[1], w.foot[0] - w.start[0]) * 1800) / Math.PI) / 10] } : {}), planks: p && !gone && (stage === "go" || this.inAt) ? { x: cm([p.x, 0])[0], y: cm([p.z, 0])[0], yaw: Math.round((Math.atan2(Math.cos(p.yaw), Math.sin(p.yaw)) * 1800) / Math.PI) / 10 } : null };
+  }
+  //: Passers-by go round the planks, on the street's side of them: each of ``people`` taken out of their way from ROUND_M before
+  //: to ROUND_M after, and turned as they go.
+  keepOff(people) {
+    const w = this.way, p = w?.planks; if (!p || this.stage === "done" && !this.inAt || !this.told()?.planks) return people;
+    const L = Math.hypot(w.foot[0] - w.start[0], w.foot[1] - w.start[1]), u = [(w.foot[0] - w.start[0]) / L, (w.foot[1] - w.start[1]) / L], n = [-w.door.nx, -w.door.nz];
+    for (const q of people) {
+      const dx = q.x - p.x, dz = q.z - p.z, a = dx * u[0] + dz * u[1], b = dx * n[0] + dz * n[1]; if (Math.abs(a) >= ROUND_M || Math.abs(b) >= CLEAR_M || q.lift) continue;
+      const t = 1 - Math.abs(a) / ROUND_M, more = CLEAR_M - b, go = more * t * t * (3 - 2 * t), slope = (-Math.sign(a) * more * 6 * t * (1 - t)) / ROUND_M; q.x += n[0] * go; q.z += n[1] * go;
+      const f = -Math.sin(q.yaw) * u[0] - Math.cos(q.yaw) * u[1]; if ((q.speed || 0) > 0.2 && Math.abs(f) > 0.5) { const s = Math.sign(f); q.yaw = Math.atan2(-(u[0] * s + n[0] * slope * s), -(u[1] * s + n[1] * slope * s)); }
+    }
+    return people;
   }
   //: For a look at any part of it (the console's Kerbside.Tutorial): {stage}.
   act(body) { if (body.op === "skip") return this.skip(); if (["go", "sit", "told", "offer", "done"].includes(body.stage)) { this.over = false; this.inAt = null; this.sat = 0; this.to(body.stage); return { ok: true, stage: this.stage }; } return { ok: false, error: "go, sit, told, offer or done" }; }

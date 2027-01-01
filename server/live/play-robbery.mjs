@@ -109,7 +109,10 @@ export class LiveRobbery {
     }
     const C = R.crime.arms.counter; if (Number.isFinite(at.lon) && P.self() && !P.self().inventory?.pistol && Math.hypot((at.lon - C.lon) * 87_900, (at.lat - C.lat) * 110_574) < C.reach_m) return { id: "pistol", word: `Buy a pistol, registered to you (${R.fmt(R.items.pistol.price)})` };
     // (Food that is ready goes before a shift at its counter; work in front of you before what is in your bag.)
-    const work = this.crime.work.prompt(), eat = P.asks?.eats?.prompt(); return eat && (!work || (eat.served && /^work:(shift|off|needs)$/.test(work.id))) ? eat : work;
+    const work = this.crime.work.prompt(), eat = P.asks?.eats?.prompt();
+    // (With your mouth full the same key does not ask for a job.)
+    if (work && P.asks?.eats?.chewing() && /^work:(shift|off|needs)$/.test(work.id)) return null;
+    return eat && (!work || (eat.served && /^work:(shift|off|needs)$/.test(work.id))) ? eat : work;
   }
 
   async act(body) {

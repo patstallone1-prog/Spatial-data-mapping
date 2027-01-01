@@ -1,5 +1,5 @@
 // Your home in the live city: the first minutes (server/live/tutorial.mjs) and what stands in it (home-editor.mjs), on the
-// home every new player is given, whose plan comes with the game.
+// home every new player was given at first, whose plan comes with the game.
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,7 +9,8 @@ import { gunzipSync } from "node:zlib";
 
 import { loadCity } from "../server/city/load.mjs";
 import { Choices } from "../server/live/choices.mjs";
-import { CATALOGUE, HomeEditor, TEN, changed, differences } from "../server/live/home-editor.mjs";
+import { FIRST_HOMES, LiveEconomy } from "../server/live/economy.mjs";
+import { CATALOGUE, cardOf, HomeEditor, TEN, changed, differences } from "../server/live/home-editor.mjs";
 import { asDrawn, entranceOf, streetDoor, touch, walkWay } from "../server/live/home-plan.mjs";
 import { HomeSave } from "../server/live/home-save.mjs";
 import { HomePlans, homeSeats } from "../server/live/seats.mjs";
@@ -29,7 +30,7 @@ const ask = (e, body) => e.act({ act: "home_edit", ...body });
 
 test("a new player is led home: the line, the planks, the door, a chair, what the house is, and the offer", async () => {
   const c = play(), { P, T } = c; assert.equal(T.stage, "done", "nobody who has played already"); T.begin(); assert.equal(T.stage, "go");
-  const from = T.spot({ x: 1, z: 1 }), w = T.way, far = Math.hypot(from.x - P.door.x, from.z - P.door.z); assert.ok(far > 8 && far < 20, `begins ${far.toFixed(1)} m from the door`);
+  const from = T.spot({ x: 1, z: 1 }), w = T.way, far = Math.hypot(from.x - P.door.x, from.z - P.door.z); assert.ok(far > 8 && far < 21, `begins ${far.toFixed(1)} m from the door`);
   await c.at(from.x, from.z); assert.match(T.told().hint, /\bW\b/); assert.equal(T.told().line.length, 3); assert.ok(T.told().planks);
   const to = (k) => [from.x + (w.foot[0] - from.x) * k, from.z + (w.foot[1] - from.z) * k];
   await c.at(...to(0.35)); assert.match(T.told().hint, /Space/); await c.at(...to(0.6)); assert.match(T.told().hint, /\bW\b/); await c.at(...to(1)); assert.match(T.told().hint, /Enter/);
@@ -76,4 +77,40 @@ test("a rug is stretched, a lamp goes with its table, and one of the same kind t
 test("the plan as it stands: a door on the street and a way through the rooms", () => {
   const h = asDrawn(FILE), e = entranceOf(h); assert.ok(e); const way = walkWay(e.storey, [e.x, e.z], [e.x - 5, e.z - 9]); assert.ok(way && way.length >= 2); assert.ok(Math.hypot(way.at(-1)[0] - e.x + 5, way.at(-1)[1] - e.z + 9) < 2.5);
   assert.equal(changed(h, null), h); assert.ok(h.storeys.flatMap((s) => s.objects).filter((o) => CATALOGUE.pieces[o.asset.id]).length > 240, "nearly all of it can be moved");
+});
+test("a new player's home is a modest one with its door at the walk, and whoever has a home keeps it", async () => {
+  const doors = JSON.parse(readFileSync(new URL("../server/live/home-doors.json", import.meta.url))).homes, { R, canon } = loadCity(), E = () => new LiveEconomy({ R, canon, state: null, now: () => Date.UTC(2027, 0, 1, 20) });
+  for (const id of FIRST_HOMES) {
+    const p = canon.places.get(id), h = asDrawn(JSON.parse(gunzipSync(readFileSync(new URL(`../server/live/homes/${id}.json.gz`, import.meta.url))))), e = entranceOf(h), rooms = e.storey.rooms.map((r) => r.area_m2); assert.equal(p.use, "residential"); const drawn = doors[id][0]; assert.ok(Math.hypot(drawn[0] - p.x, drawn[1] - p.z) < 15, "its door is the one in the map"); assert.ok(p.area > 60 && p.area < 150, `${id}: ${p.area} m2`);
+    assert.ok(Math.max(...rooms) < 40, "no hall"); assert.ok(new Set(e.storey.objects.map((o) => o.room_id)).size >= 5, "furnished"); assert.ok(h.envelope.floor_y_m - h.envelope.shell_base_y_m < 0.5, "no more than a step up");
+    assert.ok(e.storey.rooms.find((r) => r.kind === "living")); const missing = h.storeys.flatMap((s) => s.objects).filter((o) => !CATALOGUE.pieces[o.asset.id] && !/^(kiln|procedural):/.test(o.asset.id)); assert.deepEqual(missing.map((o) => o.asset.id), []);
+  }
+  const e = E(); e.setPosition(-1455, -339); assert.ok((await e.ensureJoined()).ok); assert.equal((await e.wallet()).home, FIRST_HOMES[0]); assert.equal((await e.ensureJoined()).joined, false);
+  // (Where one joins does not matter, as long as it is the city; a home that is theirs is never changed here.)
+  const far = E(); far.setPosition(-2100, -300); await far.ensureJoined(); assert.equal((await far.wallet()).home, FIRST_HOMES[0]);
+});
+test("in your own home a picture hangs on a wall, and is a picture", async () => {
+  for (const b of FIRST_HOMES) {
+    const c = play(), E = c.edit; E.homeAt = () => ({ building: b, x: 0, z: 0 }); c.P.live.roster.places.set(b, { x: 0, z: 0 }); const p = await E.plan(b), hung = p.base.storeys.flatMap((s) => s.objects.filter((o) => o.support?.kind === "wall").map((o) => [s, o])); assert.ok(hung.length >= 8);
+    const d = ([x, z], [a, q]) => { const dx = q[0] - a[0], dz = q[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz); };
+    for (const [s, o] of hung) { assert.ok(!/^spawn_home_picture/.test(o.asset.id)); for (const q of s.openings) if (q.segment?.coordinates?.length > 1) assert.ok(d([o.position_m[0], o.position_m[2]], [q.segment.coordinates[0], q.segment.coordinates.at(-1)]) > 0.2, `${b}: ${o.id} in the air`); }
+    const got = await ask(E, { op: "pieces" }), raw = asDrawn(JSON.parse(gunzipSync(readFileSync(new URL(`../server/live/homes/${b}.json.gz`, import.meta.url))))).storeys.flatMap((s) => s.objects).filter((o) => o.support?.kind === "wall" && CATALOGUE.pieces[o.asset.id]);
+    for (const o of raw) { const cut = got.cuts.find((q) => q[0] === o.id), [x, y] = E.at(p, [o.position_m[0], o.position_m[2]]); assert.ok(cut && Math.hypot(cut[1] - x, cut[2] - y) < 0.2, `${o.id} left out of the map where the map has it`); }
+  }
+});
+test("passers-by go round the planks, and nobody further off is moved", () => {
+  const c = play(), T = c.T; T.begin(); const w = (T.find(), T.way), p = w.planks, L = Math.hypot(w.foot[0] - w.start[0], w.foot[1] - w.start[1]), u = [(w.foot[0] - w.start[0]) / L, (w.foot[1] - w.start[1]) / L], n = [-w.door.nx, -w.door.nz]; let last = null, least = 9;
+  for (let a = -9; a <= 9; a += 0.1) for (const b of [0, 0.3]) {
+    const q = { x: p.x + u[0] * a + n[0] * b, z: p.z + u[1] * a + n[1] * b, yaw: Math.atan2(-u[0], -u[1]), speed: 1.3 }, was = { ...q }; T.keepOff([q]); const off = (q.x - p.x) * n[0] + (q.z - p.z) * n[1];
+    if (Math.abs(a) > 5.01) assert.deepEqual(q, was); if (Math.abs(a) < 0.75) least = Math.min(least, off); if (b === 0) { if (last !== null) assert.ok(Math.abs(off - last) < 0.06, "a step at a time"); last = off; }
+    assert.ok(Math.abs(Math.atan2(Math.sin(q.yaw - was.yaw), Math.cos(q.yaw - was.yaw))) < 0.5);
+  }
+  assert.ok(least > 0.9, `${least.toFixed(2)} m`); const q = { x: p.x, z: p.z, yaw: 0, speed: 0 }; T.skip(); T.keepOff([q]); assert.equal(q.x, p.x);
+});
+test("the room's own kinds come first, what stands alone of its kind has relatives, and every card has its picture and a name that tells", async () => {
+  const c = play(), E = c.edit; c.P.room = B; const o = await ask(E, { op: "open" }), kitchen = o.floors[0].rooms.find((r) => r.name === "Kitchen"), got = await ask(E, { op: "room", room: kitchen.id });
+  assert.deepEqual(got.kinds.slice(0, 4), ["counter", "sink_counter", "cooker", "refrigerator"]); assert.equal(new Set(got.kinds).size, o.kinds.length);
+  const sink = got.items.find((i) => i.kind === "sink_counter"), others = (await ask(E, { op: "offer", room: kitchen.id, for: sink.id })).items; assert.equal(others.length, TEN); assert.ok(others.some((i) => CATALOGUE.pieces[i.id].kind === "counter"));
+  const shown = Object.values(CATALOGUE.pieces).filter((p) => !p.hidden); for (const p of shown) assert.ok(cardOf(p.mesh)?.startsWith("/9j/"), p.mesh); assert.equal(cardOf("home_none"), null);
+  const sofas = (await ask(E, { op: "offer", room: kitchen.id, kind: "sofa" })).items.map((i) => i.name); assert.ok(new Set(sofas).size >= 7, sofas.join()); assert.ok(!sofas.includes("Sofa"));
 });
