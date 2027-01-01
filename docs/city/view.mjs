@@ -9576,6 +9576,7 @@ diffuseColor.rgb *= kbCloth;`);
     words: () => talkBar?.state?.loading, sitting: () => (seated.on ? { x: seated.x, z: seated.z } : null), getUp: () => { seated.from = null; seated.wasFloor = null; standUp(); },
     nameOf: (id) => district?.roster?.people.get(id)?.name || null,
     harmed: (list) => list.flatMap((q) => { const person = district?.roster?.people.get(q.id); return person ? [{ ...q, name: person.name || q.name, person }] : []; }),
+    hush: (id) => talkBar?.hush(id),
     say: (id, person, line, at) => (talkBar?.ready ? talkBar.tell(id, id === "!you" ? { id: "!you", sex: ctx.avatarSex?.() || null, age: 30 } : person || { id }, line, at, { quiet: true, unwritten: true, db: 72 })?.took ?? null : null) });
   // Basketball on the city's courts, and you in it (hoops/street.mjs, docs/180).
   const hoops = createHoops({ THREE, group, asset: ctx.asset, ctx, avatar: ctx.avatar, camera: () => ctx.camera?.(), groundAt, notify, places: () => district?.places || [], skeleton: (female) => figures.skeletonOf(female), ready: () => Boolean(figures.ready || figures.failed), rain: () => Number(globalThis.kerbsideWeather?.rain) || 0,

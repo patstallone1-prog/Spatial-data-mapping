@@ -454,7 +454,7 @@ export function createTalkBar(v) {
   return {
     get ready() { return S.ready; }, loading: S.loading,
     get talkingTo() { return S.call || S.setting ? null : S.who?.id || null; },
-    mouthOf, exclaim, ring, end, speak, state: S,
+    mouthOf, exclaim, ring, end, speak, hush, state: S,
     //: Something you have just done, for whoever is near to remark on (street-manners.mjs ``did``).
     did: (kind, at) => manners.did(kind, at), why: () => Object.fromEntries(manners.why),
     //: They have something against you from now on ("punched": afraid; "shove": sore).
