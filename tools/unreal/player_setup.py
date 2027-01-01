@@ -77,6 +77,8 @@ float On = Hung > 0.02 && Hung + dot(Under, HideA) > HideAt ? 1.0 : 0.0;
 RoughOut = lerp(Rough, 0.9, On);
 return lerp(Base, Worn, On);
 """
+#: And it lies so much deeper there (cm), or hips came through a skirt at every step. (player_fit.py counts with the same: DEEPER)
+DEEPER_HLSL = "return -N * 2.5 * saturate(2.0 * max(More.x * HideB.r, Dress.x * HideB.b));"
 PIECE_HLSL = r"""
 float3 Dye = Whose.r >= Whose.g ? Main : Under;
 float3 C = Base * 1.38;
@@ -152,7 +154,7 @@ def master(kind: str, sample: dict):
     import skins
     path = f"{LOOKS}/M_KerbsidePlayer_{kind}"
     pores_hlsl = people_setup.PORES_HLSL.replace(*PORES_EDGE)
-    code = {"skin": SKIN_HLSL + RELIEF_HLSL + HIDE_HLSL + SHORTS_HLSL + pores_hlsl + SHINE_HLSL, "piece": PIECE_HLSL + SHADE_HLSL, "hair": HAIR_HLSL, "fuzz": HAIR_HLSL + "2", "eyes": "4", "teeth": "1"}[kind] + VERSION
+    code = {"skin": SKIN_HLSL + RELIEF_HLSL + HIDE_HLSL + SHORTS_HLSL + DEEPER_HLSL + pores_hlsl + SHINE_HLSL, "piece": PIECE_HLSL + SHADE_HLSL, "hair": HAIR_HLSL, "fuzz": HAIR_HLSL + "2", "eyes": "4", "teeth": "1"}[kind] + VERSION
     mark, found = hashlib.sha256(code.encode()).hexdigest()[:16], _load(path)
     if found and _lib().get_metadata_tag(found, SOURCE_TAG) == mark:
         return found
@@ -224,6 +226,7 @@ def master(kind: str, sample: dict):
         give(shorts, "RoughOut", prop.MP_ROUGHNESS)
         give(life, "R", prop.MP_AMBIENT_OCCLUSION)
         give(shown, "", prop.MP_OPACITY_MASK)
+        give(custom(DEEPER_HLSL, {"N": (node(unreal.MaterialExpressionVertexNormalWS), ""), "More": (more, ""), "Dress": (dress, ""), "HideB": (hide_b, "")}), "", prop.MP_WORLD_POSITION_OFFSET)
         give(custom(SHINE_HLSL, {"N": (node(unreal.MaterialExpressionVertexNormalWS), ""), "V": (node(unreal.MaterialExpressionCameraVectorWS), "")}, "1"), "", prop.MP_SPECULAR)
     elif kind == "piece":
         life = tex("Life", "life")

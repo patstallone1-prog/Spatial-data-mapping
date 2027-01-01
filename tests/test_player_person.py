@@ -191,7 +191,25 @@ def test_the_game_cuts_skin_and_shades_cloth_as_the_count_has_it(maker, setup):
 
     assert "max(" in told(setup.HIDE_HLSL, "float H", ";") and "dot(" not in setup.HIDE_HLSL and not fit.ADDED
     assert "Side < 0" in setup.PIECE_HLSL and "MaterialExpressionTwoSidedSign" in SETUP
+    assert float(re.search(r"-N \* ([\d.]+)", setup.DEEPER_HLSL)[1]) == fit.DEEPER * 100 and "MP_WORLD_POSITION_OFFSET" in SETUP
     reach = told(HEADER, "static float Reach(", "}")
     assert {k: float(v) for k, v in re.findall(r'TEXT\("(\w+)"\) \? (\.\d+)f', reach)} == {k: v for k, v in fit.LEAN.items() if v < 1}
     assert "FKerbsidePerson::Reach(S.Key, S.Value)" in PERSON
     assert [set(m) for m in fit.MASKS] == [set(maker.HIDES[k]) for k in ("Tee", "Long", "Jeans", "Shorts", "Skirt", "Shoes", "Dress")]
+
+
+def test_a_hem_beside_the_hips_is_told_from_the_leg_it_hangs_at(maker):
+    """Told from the trunk's skin alone, a hand's breadth away there, every hem stood out 5 to 8 cm at the sides."""
+    np = pytest.importorskip("numpy")
+    import player_tailor as tailor
+
+    trunk, n, tri = cylinder(np, 0.10)
+    leg = trunk + np.array([0.17, 0, 0])
+    p, limb = np.concatenate([trunk, leg]), np.repeat([0, 1], len(trunk))
+    body = types.SimpleNamespace(p=p, n=np.concatenate([n, n]), tri=np.concatenate([tri, tri + len(trunk)]), ids=np.c_[limb, limb], weights=np.tile([1.0, 0.0], (len(p), 1)), limb=np.array([0, 3]))
+    at = leg + n * 0.012
+    outer = at[:, 0] > 0.20
+    assert np.allclose(tailor.Skin(body).hips(at)[2][outer], 0.012, atol=0.002)
+    limbs = np.eye(6)[np.zeros(len(at), int)]
+    out = tailor.over(tailor.Skin(body), at, limbs, [leg + n * 0.010], 0.0, 0.6, 0.0035)
+    assert np.linalg.norm(out - at, axis=1)[outer].max() < 0.006
