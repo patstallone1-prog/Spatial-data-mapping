@@ -502,7 +502,6 @@ l: You're on till close. Did they tell you? You're on till close.
 l: Just wipe the fucking tables.
 l: Don't start that bullshit today.
 l: Where the hell's your hairnet?
-l: You smell like cigarettes again.
 l: Hope you brought your apron. We're backed up.
 l: Take the drive-thru. And try not to fuck it up.
 @serv boss late

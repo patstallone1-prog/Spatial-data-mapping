@@ -13,7 +13,6 @@ l: Pay when you're done. They'll bring the bill.
 l: Dessert's extra. You want it, you ask.
 l: Tip's included. In the price.
 l: They'll bring you wine first. It's what they do.
-l: Your coat. Give it here.
 l: No phones at tables. Not allowed.
 l: Sit down. We bring it.
 l: It's a set menu. You don't choose.
@@ -36,7 +35,6 @@ l: Proposal tables take forever anyway.
 l: The kitchen's running slow. I don't blame them.
 l: My shift doesn't end for four hours. Fuck.
 @clerk fine_dining bye
-l: The coat check's by the door. Don't forget it.
 l: You left your credit slip. Take it.
 l: Taxi's waiting outside.
 l: Don't bother with it.
@@ -105,7 +103,6 @@ l: The cook keeps cursing at me.
 l: That family left their receipt. Again.
 l: Cook's burnt the steaks. Says they're medium rare.
 l: Nobody tips anymore. It's all cards. No cash.
-l: Man in the corner's been nursing one coffee for two hours.
 l: The tips are shit today.
 @clerk table bye
 l: Hope that hit the spot.
@@ -705,7 +702,6 @@ l: You walk around more. Let me know.
 l: Nine pairs. She tried on nine damn pairs. In boots.
 l: Nobody buys shoes here. Just try them on.
 l: This street stinks. Always has.
-l: That alarm's been ringing for hours.
 l: Feet like I ran a marathon. On cement.
 l: Knees gone numb. Feet won't move.
 l: This floor's harder than a concert hall.
@@ -988,7 +984,6 @@ l: Can you show me what you're thinking?
 l: You've been staring at that menu for five minutes.
 l: You want a trim or not? Can't do both.
 l: Make a choice already.
-l: So the picture on your phone. That one?
 @clerk beauty chat
 l: Customers don't know shit anymore.
 l: Coffee's cold. Again. Who even cares?
@@ -1107,7 +1102,6 @@ l: No more walk-ins.
 l: Door locks in two minutes.
 l: Doctor's gone. I'm just locking up.
 @clerk liquor greet
-l: Hey. Hey! Leave the damn dog outside.
 l: Evening. You need a bag, or you got one?
 l: Whiskey or vodka?
 l: Back for more already?
@@ -1573,7 +1567,6 @@ l: I'm dealing with someone right now.
 l: What's the problem.
 l: Did you find everything?
 l: We got a line here. Try to keep it moving.
-l: I'm still on the phone.
 @clerk any how
 l: Wait in the damn line.
 l: Get in line. Don't ask questions.
