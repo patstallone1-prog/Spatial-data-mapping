@@ -421,9 +421,14 @@ def hang(tris: np.ndarray, paint: np.ndarray, glass: np.ndarray, floor: float, l
                 lamp = fitting(q[0], to - 0.002, q[2])
                 faces.extend(lamp.tolist())
                 colours.extend([FITTING["colour"]] * len(lamp))
+    if not faces:       # (What was to be hung was all too narrow: the storey stays as it is.)
+        for row, *_ in looks:
+            row["why"] = "nothing of it wide enough to hang"
+        return np.zeros((0, 3, 3)), np.zeros((0, 3)), rows
     # (With every room's ceiling in place: through a doorway one sees the next room's.)
+    walls = np.array(walls, float).reshape(-1, 3, 3)
     for row, stand, over, to, corner in looks:
-        row["looks"], row["gaps"], row["seen"] = looked_over(np.concatenate([tris, np.array(walls), np.array(faces)]), stand, over, floor, to, corner, lid)
+        row["looks"], row["gaps"], row["seen"] = looked_over(np.concatenate([tris, walls, np.array(faces)]), stand, over, floor, to, corner, lid)
     return np.array(faces, float).reshape(-1, 3, 3), np.array(colours, float).reshape(-1, 3), rows
 
 
@@ -640,14 +645,15 @@ def exact(tris: np.ndarray, near: float) -> float:
     return min(broad) if broad else near
 
 
-def without_homes(path: Path, homes: list[str], rings: dict) -> tuple[bytes, dict[str, int]]:
-    """A square's file with some homes' ceilings taken out again (each home was hung by itself), and how many faces of each went."""
+def without_homes(path: Path, homes: list[str] | dict[str, float], rings: dict) -> tuple[bytes, dict[str, int]]:
+    """A square's file with some homes' ceilings taken out again (each home was hung by itself), and how many faces of each went.
+    ``homes`` with a height to each: only these stay, moved up by it (a map whose rooms are the same but stand higher or lower)."""
     cells, gone = {}, dict.fromkeys(homes, 0)
     coloured(path, SURFACE, cells)
     beside = lambda a, b: (a.min(0) < b.max(0) + 1).all() and (a.max(0) > b.min(0) - 1).all()   # noqa: E731
     for parts in cells.values():
         for n, (faces, paints) in enumerate(parts):
-            keep, mid = np.ones(len(faces), bool), faces.mean(1)[:, [0, 2]]
+            keep, mid, faces = np.ones(len(faces), bool), faces.mean(1)[:, [0, 2]], faces.copy()
             for home in homes:
                 ring = rings[home]
                 k = np.flatnonzero((mid > ring.min(0) - 1).all(1) & (mid < ring.max(0) + 1).all(1) & keep)
@@ -660,7 +666,10 @@ def without_homes(path: Path, homes: list[str], rings: dict) -> tuple[bytes, dic
                     if other != home and edge.any() and beside(theirs, ring):
                         edge &= ~check_rooms.inside(theirs, mid[k, 0], mid[k, 1])
                 keep[k[mine | edge]] = False
+                if isinstance(homes, dict):
+                    faces[k[mine | edge], :, 1] += homes[home]
                 gone[home] += int((mine | edge).sum())
+            keep = ~keep if isinstance(homes, dict) else keep
             parts[n] = faces[keep], paints[keep]
     return glb({k: v for k, v in cells.items() if sum(len(f) for f, _ in v)}), gone
 
@@ -668,7 +677,7 @@ def without_homes(path: Path, homes: list[str], rings: dict) -> tuple[bytes, dic
 def joined(folders: list, out: Path, name: str, known: dict[str, int] | None = None, leave_out: dict[str, list[str]] | None = None, rings: dict | None = None) -> list[dict]:
     """Several squares' folders as one to import, under one patch name: only squares in which every hung room was looked
     at and no look got over a ceiling, but for the ``known`` ones ({building: looks}).
-    ``leave_out``: {square: homes} that keep their tall rooms. The rows of its table."""
+    ``leave_out``: {square: homes} that keep their tall rooms, or {square: {home: metres}}: only these get ceilings, that much higher. The rows of its table."""
     if out.exists():
         raise ValueError(f"{out} exists: a new folder gets a new name")
     tiles, rows, files, base = [], [], [], None
@@ -677,7 +686,7 @@ def joined(folders: list, out: Path, name: str, known: dict[str, int] | None = N
         tile = manifest["tiles"][0]
         told = json.loads((folder / f"ceilings_{tile['ix']}_{tile['iz']}.json").read_text())
         out_of = (leave_out or {}).get(f"{tile['ix']}:{tile['iz']}", [])
-        told = {b: h for b, h in told.items() if b not in out_of}
+        told = {b: h for b, h in told.items() if (b in out_of) == isinstance(out_of, dict)}
         rooms = [(b, r) for b, h in told.items() for r in h.get("rows", [])]
         hung_ = [(b, r) for b, r in rooms if r["why"].startswith("hung")]
         through = Counter()
@@ -696,8 +705,10 @@ def joined(folders: list, out: Path, name: str, known: dict[str, int] | None = N
                 raise ValueError(f"{folder.name}: nothing found to take out of {[h for h, n in gone.items() if not n]}")
             size = struct.unpack("<I", body[12:16])[0]
             part = {"file": tile["file"], "bytes": len(body), "sha256": hashlib.sha256(body).hexdigest()}
-            n = tile["triangles"] - sum(gone.values())
-            tile = {**tile, **part, "triangles": n, "surfaces": {SURFACE: n}, "models": len(json.loads(body[20:20 + size])["meshes"]), "rooms": {**part, "triangles": n}, "homes": tile["homes"] - len(out_of)}
+            n = sum(gone.values()) if isinstance(out_of, dict) else tile["triangles"] - sum(gone.values())
+            tile = {**tile, **part, "triangles": n, "surfaces": {SURFACE: n}, "models": len(json.loads(body[20:20 + size])["meshes"]), "rooms": {**part, "triangles": n}, "homes": len(out_of) if isinstance(out_of, dict) else tile["homes"] - len(out_of)}
+        if not tile["triangles"]:           # (its only home is left out: an empty file would stop the import)
+            continue
         files.append((tile["file"], body))
         tiles.append({**tile, "patch": name})
         base = base or manifest
