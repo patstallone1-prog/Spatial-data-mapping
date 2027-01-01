@@ -39,7 +39,7 @@ MODELS = (
 
 def model_file(name: str, into: Path) -> Path:
     """Where the model is on disk: in the tree, or written to ``into`` out of git (a sparse checkout has not got it)."""
-    path = f"{FROM}/{name.replace('_', '-')}.glb"
+    path = f"{FROM}/{name.replace('_', '-', 1)}.glb"
     if (ROOT / path).exists():
         return ROOT / path
     out = into / Path(path).name
