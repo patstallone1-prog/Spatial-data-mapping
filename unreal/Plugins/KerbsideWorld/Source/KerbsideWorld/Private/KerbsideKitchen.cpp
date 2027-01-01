@@ -380,6 +380,8 @@ void UKerbsideKitchen::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
     DrawOver(Hud, Pen);
 }
 
+int32 UKerbsideKitchen::StepRows() const { return Dishes.Num() > 1 ? FMath::Min(Dishes.Num(), 3) : Steps.Num() > 8 ? 2 : 1; }
+
 /** Over each thing on a station: how far it is. */
 void UKerbsideKitchen::DrawHeat(AKerbsideHUD* Hud, const FKitchenPen& Pen) const
 {
@@ -448,23 +450,34 @@ void UKerbsideKitchen::DrawSteps(AKerbsideHUD* Hud, const FKitchenPen& Pen) cons
 {
     const auto& P = Pen.P;
     const float Since = static_cast<float>(GetWorld()->GetRealTimeSeconds() - ReadAt), Side = 176.f, Foot = Pen.High - 16.f;
-    const int32 N = Steps.Num(), Rows = N > 8 ? 2 : 1, InRow = FMath::Max(1, FMath::DivideAndRoundUp(N, Rows));
-    const float Room_ = Pen.Wide - Side - 44.f, Gap = 7.f, W = FMath::Min(168.f, (Room_ - Gap * (InRow - 1)) / InRow), High = Rows > 1 ? 66.f : 84.f;
+    // A dish to a row, its name before it, when somebody wants more than one; a long one alone goes on in a second row.
+    const int32 N = Steps.Num(), Rows = StepRows();
+    const bool bNames = Dishes.Num() > 1;
+    const float Left = bNames ? 142.f : 18.f, Room_ = Pen.Wide - Side - 26.f - Left, Gap = 7.f, High = Rows > 1 ? 66.f : 84.f;
+    TArray<int32> Row, Col, Many;
+    Many.SetNumZeroed(Rows);
+    for (int32 I = 0; I < N; ++I)
+    {
+        const int32 R = FMath::Clamp(bNames ? Steps[I].Dish : I / FMath::DivideAndRoundUp(N, Rows), 0, Rows - 1);
+        Row.Add(R); Col.Add(Many[R]++);
+    }
+    for (int32 R = 0; bNames && R < Rows; ++R)
+    {
+        const float Y = Foot - (Rows - R) * (High + Gap) + Gap;
+        P.Round(18.f, Y, 117.f, High, 10.f, Ground);
+        const TArray<FString> Name = P.Fit(Dishes[R], 14.f, 101.f, 3, true);
+        for (int32 L = 0; L < Name.Num(); ++L) P.Say(Name[L], 26.f, Y + (High - Name.Num() * 17.f) * .5f + L * 17.f, 14.f, Gold, true);
+    }
     for (int32 I = 0; I < N; ++I)
     {
         const FKerbsideKitchenStep& S = Steps[I];
-        const float X = 18.f + (I % InRow) * (W + Gap), Y = Foot - (Rows - I / InRow) * (High + Gap) + Gap;
+        const float W = FMath::Min(168.f, (Room_ - Gap * (Many[Row[I]] - 1)) / FMath::Max(1, Many[Row[I]])), X = Left + Col[I] * (W + Gap), Y = Foot - (Rows - Row[I]) * (High + Gap) + Gap;
         const FBox2D Whole = P.Area(X, Y, W, High);
         const bool bPlate = S.State == TEXT("plate"), bHot = S.State == TEXT("cooking") || S.State == TEXT("done") || S.State == TEXT("burning") || S.State == TEXT("burnt"), bSpoilt = S.State == TEXT("burnt") || S.Came == TEXT("burnt");
         // (What of it cooks now is the same bar as over the stove.)
         const FKerbsideOnHeat* H = Heat.FindByPredicate([&S](const FKerbsideOnHeat& Q) { return Q.N == S.N && !Q.bChop; });
         const float K = H && bHot ? H->K + H->Rate * FMath::Min(Since, 2.f) : S.K;
         const FLinearColor C = bHot ? ColourOf(K, !H || H->bHeat) : bPlate ? Good : bSpoilt ? Bad : Ink;
-        // The dish it is for, over its first card, when there is more than one.
-        if (Dishes.Num() > 1 && Dishes.IsValidIndex(S.Dish) && (I == 0 || Steps[I - 1].Dish != S.Dish) && Rows == 1)
-        {
-            if (const TArray<FString> Name = P.Fit(Dishes[S.Dish], 14.f, W * 1.6f, 1, true); Name.Num()) { P.Round(X, Y - 27.f, P.Wide(Name[0], 14.f, true) + 20.f, 23.f, 7.f, Ground); P.Say(Name[0], X + 10.f, Y - 24.f, 14.f, Ink, true); }
-        }
         P.Round(X, Y, W, High, 10.f, !bPlate && Hud->Over(Whole) ? Lifted : Ground);
         if (bPlate) P.Round(X, Y, W, High, 10.f, Good.CopyWithNewOpacity(.14f));
         const bool bKey = S.N <= 9;
@@ -525,7 +538,7 @@ void UKerbsideKitchen::DrawOver(AKerbsideHUD* Hud, const FKitchenPen& Pen) const
         const TArray<FString> L = P.Fit(Said, 16.f, 620.f, 3, true);
         float W = 0.f;
         for (const FString& Line : L) W = FMath::Max(W, P.Wide(Line, 16.f, true) + 32.f);
-        const float H = 14.f + L.Num() * 20.f, Y = Pen.High - (Steps.Num() > 8 ? 178.f : 134.f) - H;
+        const float H = 14.f + L.Num() * 20.f, Y = Pen.High - (StepRows() > 1 ? 32.f + StepRows() * 73.f : 134.f) - H;
         P.Round(Mid - W * .5f, Y, W, H, 10.f, Ground);
         for (int32 I = 0; I < L.Num(); ++I) P.Middle(L[I], Mid, Y + 7.f + I * 20.f, 16.f, Ink, true);
     }

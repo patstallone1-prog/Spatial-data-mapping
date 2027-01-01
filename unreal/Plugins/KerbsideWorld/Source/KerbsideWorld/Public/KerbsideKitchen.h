@@ -61,6 +61,7 @@ private:
     void Put(UStaticMeshComponent* Piece, const TSharedPtr<FJsonObject>& Where) const;
     AKerbsideWalker* You() const;
     void Say(const FString& Text);
+    int32 StepRows() const;
     void DrawTickets(AKerbsideHUD* Hud, const struct FKitchenPen& Pen) const;
     void DrawSteps(AKerbsideHUD* Hud, const struct FKitchenPen& Pen) const;
     void DrawHeat(AKerbsideHUD* Hud, const struct FKitchenPen& Pen) const;
