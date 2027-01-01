@@ -6,15 +6,15 @@
 // ``who``: {id, name, sex, age, tone, voice, face, met}; ``goods()``: what you have that somebody buys
 // (contacts.mjs tradeables); ``kind``: "cars" | "goods", what is being sold here now; ``paid(r)``: does
 // the deed. No page, no clock. Pure (tests/city_fence_talk.test.mjs).
-import { amountSay, answerChoice, byTone, choicesFor, serviceSay } from "./npc-script.mjs";
-import { Three } from "./three.mjs";
+import { amountSay, answerChoice, byTone, choicesFor, fitting, serviceSay } from "./npc-script.mjs";
+import { Three, isOut } from "./three.mjs";
 
 //: What each command's answer is called when asked for by a pick (talk-bar.mjs ``askFavour``).
 export const DEALS = new Set(["fence_quote", "fence_more", "fence_sell"]);
 
 export class FaceTalk {
   constructor({ who, ctx = {}, goods = () => [], show = String, paid = () => {} }) {
-    Object.assign(this, { who, ctx, goods, show, paid, offer: null, over: false, busy: false, turn: 0, log: [], heat: 0, narrow: new Three(), recent: [...(ctx.recent || [])] });
+    Object.assign(this, { who, ctx, goods, show, paid, offer: null, over: false, busy: false, turn: 0, log: [], heat: 0, used: new Set(), narrow: new Three(), recent: [...(ctx.recent || [])] });
   }
   line(role, moment) {
     const l = serviceSay(role, moment, { person: role === "you" ? { id: "!you" } : this.who, seed: this.ctx.seed ?? 0, turn: this.turn, recent: this.recent, hour: this.ctx.hour });
@@ -33,19 +33,25 @@ export class FaceTalk {
   all() {
     if (this.over || this.busy) return [];
     const you = (id, word, tone, moment) => ({ id, word, tone, say: "", moment });
-    if (this.offer) return [you("deal", "Take deal", 1, "deal"), ...(this.offer.done ? [] : [you("more", "Ask more", 3, "more")]), you("no", "Refuse", 3, "no"), you("go", "Leave", 3, "bye")];
-    return [...(this.goods().length ? [you("sell", this.goods()[0].kind === "cars" ? "Sell car" : "Sell goods", 2, "sell")] : []), you("who", "Ask business", 2, "who"), you("go", "Leave", 3, "bye"), ...this.own(1), ...this.own(4)];
+    if (this.offer) return [you("deal", "Take deal", 1, "deal"), ...(this.offer.done || this.offer.held ? [] : [you("more", "Ask more", 3, "more")]), you("no", "Refuse", 3, "no"), you("go", "Leave", 3, "bye")];
+    return [...(this.goods().length && !this.used.has(`sell:${this.goods()[0].id}`) ? [you("sell", this.goods()[0].kind === "cars" ? "Sell car" : "Sell goods", 2, "sell")] : []), ...(this.used.has("who") ? [] : [you("who", "Ask business", 2, "who")]), you("go", "Leave", 3, "bye"), ...this.own(1), ...this.own(4)];
   }
   //: A kind word or a hard one, whatever the business (choices.txt "face").
   own(tone) {
     const key = `${this.turn}|${this.log.length}`;
     if (this.words?.key !== key) this.words = { key, all: choicesFor("face", this.who, { ...this.ctx, turn: this.turn + this.log.length, recent: this.recent }) };
-    return this.words.all.filter((o) => o.tone === tone);
+    return this.words.all.filter((o) => o.tone === tone && !this.used.has(o.id));
   }
-  pick(id) {
+  //: (Each once, but for a price that goes up; when there is only the way out left they say so, and it is over.)
+  pick(id) { return this.close(this.take(id)); }
+  close(r) {
+    if (!r || r.ends || r.favour || this.over || this.busy || this.all().some((o) => !isOut(o))) return r;
+    this.over = true; return { ...r, ends: true, after: this.hear(fitting("done", this.who, { ...this.ctx, turn: this.turn + this.log.length, recent: this.recent })) };
+  }
+  take(id) {
     const opt = this.all().find((o) => o.id === id);
     if (!opt) return null;
-    this.narrow.picked(id);
+    this.narrow.picked(id); if (id === "sell") this.used.add(`sell:${this.goods()[0]?.id}`); else if (!this.offer) this.used.add(id);
     if (opt.said) {
       this.heat = opt.tone >= 4 ? this.heat + 1 : 0;
       const line = answerChoice("face", id, opt.said, this.who, { ...this.ctx, turn: this.turn + this.log.length, recent: this.recent });
@@ -77,8 +83,8 @@ export class FaceTalk {
     switch (r.does) {
       case "quote": case "quote_damaged": this.offer = { ...r }; return this.hear(this.priced(this.has(r.does) ? r.does : "quote", r));
       case "agreed": this.offer = { ...r, done: true }; return this.hear(this.priced(this.has("agreed") ? "agreed" : "quote", r));
-      case "raise": this.offer = { ...this.offer, ...r }; return this.hear(this.priced("raise", r));
-      case "hold": this.offer = { ...this.offer, ...r }; return this.hear(this.line(this.who.face, "hold"));
+      case "raise": this.offer = { ...this.offer, ...r, held: false }; return this.hear(this.priced("raise", r));
+      case "hold": this.offer = { ...this.offer, ...r, held: true }; return this.hear(this.line(this.who.face, "hold"));
       case "wrong_kind": this.offer = null; return this.hear(this.line(this.who.face, "wrong_kind"));
       default: this.offer = null; this.over = true; return this.hear(this.line(this.who.face, "walk"));
     }

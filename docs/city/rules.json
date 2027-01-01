@@ -1247,8 +1247,8 @@
     },
     "mortgage": {"basis": "a 30-year fixed loan (approx. 6.3%, late 2025), 20% down, closing costs 2% of the price; a payment every 30 days; three missed and the bank forecloses", "rate": 0.063, "years": 30, "down_share": 0.2, "closing_share": 0.02, "missed_to_foreclose": 3},
     "lease": {
-      "basis": "a month's rent ahead and a month's deposit (none for the first home you are given, whose first month is free); the rent billed every 30 days and due in 5, 5% more when late (approx., as San Francisco leases have it); unpaid by then the landlord warns you, and a week later you are out (a real eviction takes months: the owner's rule, 2026-12-22). Away from the game (away_hours of game time since you were last here) no deadline runs, and only the first away_counts_days of an absence count toward the next month: wages come only from playing, and a night's sleep is ten game days",
-      "month_days": 30, "pay_days": 5, "late_share": 0.05, "evict_after_days": 7, "deposit_months": 1, "away_hours": 3, "away_counts_days": 5,
+      "basis": "a month's rent ahead and a month's deposit (none for the first home you are given, whose first two months are free: the owner's rule, 2027-01-01); the rent billed every 30 days and due in 5, 5% more when late (approx., as San Francisco leases have it); unpaid by then the landlord warns you, and a week later you are out (a real eviction takes months: the owner's rule, 2026-12-22). Away from the game (away_hours of game time since you were last here) no deadline runs, and only the first away_counts_days of an absence count toward the next month: wages come only from playing, and a night's sleep is ten game days",
+      "month_days": 30, "first_free_months": 2, "pay_days": 5, "late_share": 0.05, "evict_after_days": 7, "deposit_months": 1, "away_hours": 3, "away_counts_days": 5,
       "says": {
         "due": "Your rent for {home} is due: {amount}, within {days} days.",
         "warning": "Your rent for {home} is late. You owe {amount}. If it is not paid within {days} days you will be evicted, and you will only keep your cars and what you can carry in your inventory.",

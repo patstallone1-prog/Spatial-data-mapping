@@ -1,6 +1,6 @@
 """Brings the library of captured moves into the project: one small asset for every body (docs/199-fight.md).
 
-    KERBSIDE_MOVES="/Volumes/HP P700 1/Kerbside/moves-1230/moves.bin" \\
+    KERBSIDE_MOVES="/Volumes/HP P700 1/Kerbside/moves-0101/moves.bin" \\
     UnrealEditor-Cmd <Kerbside.uproject> -run=pythonscript -script="<repo>/tools/unreal/moves_setup.py" -nullrhi -unattended -nosplash
 
 Needs the plugin built with KerbsideMoves.h in it, and moves.bin (tools/moves/build.py makes it). About a minute, 1.5 MB,
@@ -11,7 +11,7 @@ import os
 
 import unreal
 
-FROM = os.environ.get("KERBSIDE_MOVES", "/Volumes/HP P700 1/Kerbside/moves-1230/moves.bin")
+FROM = os.environ.get("KERBSIDE_MOVES", "/Volumes/HP P700 1/Kerbside/moves-0101/moves.bin")
 FOLDER, NAME = "/Game/KerbsideRuntime/Moves", "Book"
 
 

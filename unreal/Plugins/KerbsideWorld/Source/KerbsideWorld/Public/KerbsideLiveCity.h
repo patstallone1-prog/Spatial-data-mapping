@@ -229,6 +229,8 @@ public:
     bool WhereIs(const FString& Id, FVector& At, FRotator& Facing, float& SpeedCm) const;
     /** Those within ``WithinCm`` of a place, by id, and where their feet are. */
     TArray<TPair<FString, FVector>> PeopleNear(const FVector& From, float WithinCm) const;
+    /** Whether somebody could walk aside if they were asked to: not one who sits, lies, is held or has both hands at something. */
+    bool CanStepAside(const FString& Person) const;
     /** The body one of them is drawn with just now, and whose a body is (KerbsideMoves.h). */
     AActor* BodyOf(const FString& Person) const;
     FString PersonIn(const AActor* Body) const;
@@ -266,6 +268,8 @@ public:
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") bool bHasHome = false;
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") FVector HomeAt = FVector::ZeroVector;
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") float HomeYaw = 0.f;
+    /** A new player: up the street from the door, and looking along the line to it (tutorial.mjs). */
+    bool bHomeAhead = false;
 
     // ---- for the HUD ---------------------------------------------------------------------------
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") bool bConnected = false;
@@ -281,6 +285,9 @@ public:
     /** What is on you: what tips, a sale and a till come to. */
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") int64 CashCents = 0;
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") int64 OwedCents = 0;
+    /** "+ $12.50", just come in: whole for a second, then gone in a little over half of one. Empty with nothing new. */
+    FString EarnedText(float& OutAlpha) const;
+    static constexpr double EarnedS = 1.0;
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") FString Job;
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") TArray<FKerbsideLiveShop> NearbyShops;
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") int32 PeopleShown = 0;
@@ -303,6 +310,9 @@ public:
     virtual void Tick(float DeltaSeconds) override;
 
 private:
+    int64 CountedCents = 0, EarnedCents = 0;
+    double EarnedAt = -100.0;
+    bool bCounted = false;
     /** Where one was at a moment of the sidecar's. */
     struct FSeen
     {
@@ -328,6 +338,9 @@ private:
         /** What they are doing (a clip's name), how open their mouth is, how far off the ground they are (on a stretcher). */
         FName Act;
         float Mouth = 0.f, Lift = 0.f;
+        /** What they sit on: chair or bench, and how high it is (cm); 0 where the city does not say. */
+        FName SeatKind;
+        float SeatCm = 0.f;
         /** On the ground, by the city's count. */
         bool bDown = false;
         /** How full the bag on their arm is; below 0, none. */

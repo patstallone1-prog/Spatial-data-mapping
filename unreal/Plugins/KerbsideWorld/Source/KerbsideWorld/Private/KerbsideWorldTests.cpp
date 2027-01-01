@@ -11,6 +11,8 @@
 #include "KerbsideTrim.h"
 #include "KerbsideFar.h"
 #include "KerbsideWorldActors.h"
+#include "KerbsideMenu.h"
+#include "KerbsidePerson.h"
 #include "KerbsideWho.h"
 #include "KerbsideCelestialSky.h"
 #include "KerbsideDaylight.h"
@@ -28,6 +30,8 @@
 #include "KerbsideLookAhead.h"
 #include "KerbsideGaitAnim.h"
 #include "KerbsideGrass.h"
+#include "KerbsideHomeEditor.h"
+#include "KerbsideTutorial.h"
 #include "KerbsideHoops.h"
 #include "KerbsideIcons.h"
 #include "KerbsideLiveCity.h"
@@ -76,14 +80,14 @@ bool FKerbsideWalkerDefaults::RunTest(const FString& Parameters)
     TestTrue(TEXT("Over the shoulder first, as the app"), Walker->ShoulderCamera->bAutoActivate);
     TestFalse(TEXT("So the body is seen"), Walker->GetMesh()->bOwnerNoSee);
     // The default character: by name, by index, else a roll; never out of the roster.
-    const TArray<FString> Names = {TEXT("Ada"), TEXT("Bo"), TEXT("Celeste")};
+    const TArray<FString> Names = {TEXT("Alma"), TEXT("Bo"), TEXT("Celeste")};
     TestEqual(TEXT("Asked by name"), AKerbsideWalker::PickCharacter(Names, 3, TEXT("bo"), 7), 1);
     TestEqual(TEXT("Asked by index"), AKerbsideWalker::PickCharacter(Names, 3, TEXT("2"), 7), 2);
     TestEqual(TEXT("Random within roster"), AKerbsideWalker::PickCharacter(Names, 3, TEXT(""), 7), 1);
     TestEqual(TEXT("Negative roll still inside"), AKerbsideWalker::PickCharacter(Names, 3, TEXT("zed"), -4), 2);
     TestEqual(TEXT("Empty roster wears nothing"), AKerbsideWalker::PickCharacter(Names, 0, TEXT(""), 7), int32(INDEX_NONE));
     TestTrue(TEXT("The app's own people have the captured moves"), AKerbsideWalker::HasMoves(FSoftObjectPath(TEXT("/Game/KerbsideRuntime/People/female_01/female_01.female_01"))));
-    TestFalse(TEXT("A MetaHuman has none"), AKerbsideWalker::HasMoves(FSoftObjectPath(TEXT("/Game/MetaHumans/Ada/BP_Ada.BP_Ada_C"))));
+    TestFalse(TEXT("A MetaHuman has none"), AKerbsideWalker::HasMoves(FSoftObjectPath(TEXT("/Game/MetaHumans/Alma/BP_Alma.BP_Alma_C"))));
     TestEqual(TEXT("What R does, held"), UKerbsideArms::LineFor(TEXT("Sweep the pavement"), FString(), TEXT("hold"), true, true), FString(TEXT("Hold R: Sweep the pavement")));
     TestEqual(TEXT("What it needs"), UKerbsideArms::LineFor(TEXT("Pick up the litter"), TEXT("needs a trash bag"), TEXT("hold"), false, false), FString(TEXT("Pick up the litter, needs a trash bag")));
     TestEqual(TEXT("The glass before the pistol"), UKerbsideArms::LineFor(FString(), FString(), FString(), true, true), FString(TEXT("R: knock out the glass")));
@@ -858,26 +862,99 @@ bool FKerbsideGrassPlace::RunTest(const FString& Parameters)
 }
 #endif
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideHomeFromAboveTest, "Kerbside.Home.FromAbove", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideHomeFromAboveTest::RunTest(const FString&)
+{
+    UKerbsideHomeEditor::FView V;
+    V.Eye = FVector(1000.0, -400.0, 2300.0); V.Yaw = -97.0; V.Focal = 2460.0; V.Middle = FVector2D(800.0, 450.0);
+    const FVector At(1210.0, -520.0, 80.0);
+    TestTrue(TEXT("Pointed at is where it is"), UKerbsideHomeEditor::ToWorld(V, UKerbsideHomeEditor::ToScreen(V, At), At.Z).Equals(FVector2D(At), .01));
+    V.Yaw = -90.0;
+    TestTrue(TEXT("East is right"), UKerbsideHomeEditor::ToScreen(V, FVector(1100.0, -400.0, 0.0)).X > 800.0);
+    TestTrue(TEXT("North is up"), UKerbsideHomeEditor::ToScreen(V, FVector(1000.0, -500.0, 0.0)).Y < 450.0);
+    const TArray<FVector2D> L = { { 0.0, 0.0 }, { 100.0, 0.0 }, { 100.0, 40.0 }, { 40.0, 40.0 }, { 40.0, 100.0 }, { 0.0, 100.0 } };
+    TestEqual(TEXT("The rooms' own floor is taken"), UKerbsideHomeEditor::RoomFloor(992.5, 993.5, true), 993.5);
+    TestEqual(TEXT("The ground under the house is not"), UKerbsideHomeEditor::RoomFloor(468.9, 440.2, false), 469.9);
+    TestEqual(TEXT("Nor a table in the way"), UKerbsideHomeEditor::RoomFloor(468.9, 510.0, true), 469.9);
+    TestTrue(TEXT("In its foot"), UKerbsideHomeEditor::InRing(L, FVector2D(80.0, 20.0)));
+    TestFalse(TEXT("Not in its corner"), UKerbsideHomeEditor::InRing(L, FVector2D(80.0, 80.0)));
+    TArray<double, TInlineAllocator<16>> X;
+    UKerbsideHomeEditor::Across(L, 60.0, X);
+    TestTrue(TEXT("Its stem is forty wide"), X.Num() == 2 && FMath::IsNearlyEqual(X[1] - X[0], 40.0));
+    // A model the import turned a quarter round stands as one that it did not.
+    const FVector Own(30.0, 10.0, 5.0), Scale(1.5, -.8, 2.0);
+    const FVector Straight = UKerbsideHomeEditor::Stand(At, 33.f, Scale, 0.f).TransformPosition(Own), Turned = UKerbsideHomeEditor::Stand(At, 33.f, Scale, 90.f).TransformPosition(FRotator(0.f, -90.f, 0.f).RotateVector(Own));
+    TestTrue(TEXT("Whichever way it came in"), Straight.Equals(Turned, .01));
+    const TArray<FVector2D> Line = UKerbsideTutorial::Along({ { 0.0, 0.0 }, { 100.0, 0.0 }, { 100.0, 50.0 } }, 25.0);
+    TestEqual(TEXT("A point every quarter metre, a corner once"), Line.Num(), 7);
+    TestEqual(TEXT("What is behind is not drawn"), UKerbsideTutorial::Ahead(Line, FVector2D(52.0, 8.0)), 4);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideWhoTest, "Kerbside.World.WhoYouAre",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FKerbsideWhoTest::RunTest(const FString& Parameters)
 {
+    using EKept = FKerbsidePerson::EKept;
     TestEqual(TEXT("A name without its blanks"), UKerbsideWho::NameFrom(TEXT("  Robin   Lee ")), FString(TEXT("Robin Lee")));
     TestTrue(TEXT("One letter is none"), UKerbsideWho::NameFrom(TEXT(" x ")).IsEmpty());
     TestTrue(TEXT("No longer than it may be"), UKerbsideWho::NameFrom(FString::ChrN(50, TEXT('a'))).Len() == UKerbsideWho::NameMost);
-    const TArray<bool> Can = { true, true, false, true };
-    TestEqual(TEXT("On to the next"), UKerbsideWho::NextLook(Can, 0, 1), 1);
-    TestEqual(TEXT("Past one that cannot be chosen"), UKerbsideWho::NextLook(Can, 1, 1), 3);
-    TestEqual(TEXT("Round at the end"), UKerbsideWho::NextLook(Can, 3, 1), 0);
-    TestEqual(TEXT("And back round"), UKerbsideWho::NextLook(Can, 0, -1), 3);
-    TestEqual(TEXT("The first, with none yet"), UKerbsideWho::NextLook(Can, INDEX_NONE, 1), 0);
-    TestEqual(TEXT("None to choose"), UKerbsideWho::NextLook({ false, false }, 0, 1), static_cast<int32>(INDEX_NONE));
-    FString Look, Name;
-    TestTrue(TEXT("Kept and read again"), UKerbsideWho::Read(UKerbsideWho::Written(TEXT("female_03"), TEXT("Zo\u00eb O'Neil")), Look, Name));
-    TestEqual(TEXT("The same look"), Look, FString(TEXT("female_03")));
-    TestEqual(TEXT("The same name"), Name, FString(TEXT("Zo\u00eb O'Neil")));
-    TestFalse(TEXT("A broken file is asked again"), UKerbsideWho::Read(TEXT("{\"look\":"), Look, Name));
-    TestFalse(TEXT("And one without a name"), UKerbsideWho::Read(TEXT("{\"look\":\"female_03\",\"name\":\" \"}"), Look, Name));
+    // Kept and read again, with what this version does not know.
+    FKerbsidePerson P, Q;
+    TestTrue(TEXT("Read"), FKerbsidePerson::Read(TEXT("{\"v\":2,\"sex\":\"male\",\"name\":\"Zo\u00eb O'Neil\",\"skin\":\"#4a2c1c\",\"age\":61,\"shape\":{\"JawWidth\":0.4,\"Later\":-7},\"tattoo\":{\"arm\":3}}"), P) == EKept::Ours);
+    P.Shape.Add(TEXT("NoseWidth"), -.25f);
+    TestTrue(TEXT("Kept and read again"), FKerbsidePerson::Read(P.Written(), Q) == EKept::Ours);
+    TestTrue(TEXT("the same person"), Q.bMale && Q.Name == P.Name && Q.Skin == TEXT("#4a2c1c") && Q.Age == 61.f && FMath::IsNearlyEqual(Q.Of(TEXT("JawWidth")), .4f, .001f) && FMath::IsNearlyEqual(Q.Of(TEXT("NoseWidth")), -.25f, .001f));
+    TestEqual(TEXT("a slider no further than it goes"), Q.Of(TEXT("Later")), -1.f);
+    TestTrue(TEXT("what is not known stays"), Q.Written().Contains(TEXT("\"tattoo\":{\"arm\":3}")));
+    TestTrue(TEXT("1.2.0 finds a look and a name in it"), Q.Written().Contains(TEXT("\"look\":\"male_0")));
+    // Each of the nine looks of 1.2.0 is somebody now, and nobody is asked again.
+    TestEqual(TEXT("Nine looks"), FKerbsidePerson::Looks().Num(), 9);
+    for (const FString& Look : FKerbsidePerson::Looks())
+    {
+        TestTrue(Look, FKerbsidePerson::Read(FString::Printf(TEXT("{\"v\":1,\"look\":\"%s\",\"name\":\"Robin\"}"), *Look), P) == EKept::Older);
+        TestTrue(Look + TEXT(" keeps the name, the sex and a face"), P.Name == TEXT("Robin") && P.bMale == Look.StartsWith(TEXT("male")) && P.Shape.Num() > 5);
+        TestTrue(Look + TEXT(" still goes by it in 1.2.0"), P.Written().Contains(TEXT("\"look\":\"") + Look));
+    }
+    TestTrue(TEXT("A look nobody knows is still somebody"), FKerbsidePerson::Read(TEXT("{\"v\":1,\"look\":\"male_44\",\"name\":\"Robin\"}"), P) == EKept::Older && P.bMale);
+    TestTrue(TEXT("A later version's is kept"), FKerbsidePerson::Read(TEXT("{\"v\":9,\"sex\":\"female\",\"name\":\"Robin\",\"wings\":true}"), P) == EKept::Newer);
+    TestTrue(TEXT("with its number and its wings"), P.Written().Contains(TEXT("\"v\":9")) && P.Written().Contains(TEXT("\"wings\":true")));
+    for (const TCHAR* Broken : { TEXT(""), TEXT("{\"look\":"), TEXT("[]"), TEXT("{\"v\":1,\"look\":\"female_03\",\"name\":\" \"}"), TEXT("{\"v\":2,\"name\":\"Robin\"}") })
+        TestTrue(FString::Printf(TEXT("Nobody in %s"), Broken), FKerbsidePerson::Read(Broken, P) == EKept::Nothing);
+    // The files: the one beside the life, then the one in Epic's folder, where 1.1 had it.
+    const FString Dir = FPaths::ProjectIntermediateDir() / TEXT("KerbsideWhoTest"), New = Dir / TEXT("new/player.json"), Old = Dir / TEXT("old/player.json");
+    IFileManager& Files = IFileManager::Get();
+    const auto Lay = [&](const TCHAR* InNew, const TCHAR* InOld) { Files.DeleteDirectory(*Dir, false, true); if (InNew) FFileHelper::SaveStringToFile(InNew, *New); if (InOld) FFileHelper::SaveStringToFile(InOld, *Old); };
+    bool bAsk = false, bWrite = false;
+    Lay(nullptr, nullptr);
+    UKerbsideWho::FromFiles({ New, Old }, bAsk, bWrite);
+    TestTrue(TEXT("Nobody anywhere is asked"), bAsk && !bWrite);
+    Lay(nullptr, TEXT("{\"v\":1,\"look\":\"male_03\",\"name\":\"Robin\"}"));
+    P = UKerbsideWho::FromFiles({ New, Old }, bAsk, bWrite);
+    TestTrue(TEXT("In Epic's folder only: not asked, and brought over"), !bAsk && bWrite && P.Name == TEXT("Robin") && P.bMale);
+    TestTrue(TEXT("written"), UKerbsideWho::Keep(New, P));
+    P = UKerbsideWho::FromFiles({ New, Old }, bAsk, bWrite);
+    TestTrue(TEXT("and the next start reads the new one"), !bAsk && !bWrite && P.Name == TEXT("Robin"));
+    AddExpectedError(TEXT("cannot be read"), EAutomationExpectedErrorFlags::Contains, 0);
+    Lay(TEXT("{\"v\":2,\"sex\":"), TEXT("{\"v\":1,\"look\":\"female_01\",\"name\":\"Robin\"}"));
+    P = UKerbsideWho::FromFiles({ New, Old }, bAsk, bWrite);
+    TestTrue(TEXT("The new one damaged, the old one whole: theirs"), !bAsk && bWrite && !P.bMale);
+    Lay(TEXT("{\"v\":2,\"sex\":"), nullptr);
+    UKerbsideWho::FromFiles({ New, Old }, bAsk, bWrite);
+    TestTrue(TEXT("Damaged and nothing else: asked"), bAsk);
+    UKerbsideWho::Keep(New, FKerbsidePerson::Start(true));
+    TestTrue(TEXT("and the damaged one is put by"), Files.FileExists(*(Dir / TEXT("new/player-damaged.json"))));
+    Lay(TEXT("{\"v\":9,\"name\":\"Robin\",\"body\":{}}"), nullptr);
+    P = UKerbsideWho::FromFiles({ New, Old }, bAsk, bWrite);
+    TestTrue(TEXT("A later version's: not asked, not written over"), !bAsk && !bWrite && P.Name == TEXT("Robin"));
+    Files.DeleteDirectory(*Dir, false, true);
+    // From the lightest skin to the deepest, and everything between.
+    float Before = -1.f;
+    for (const TCHAR* Tone : { TEXT("#f3d6c0"), TEXT("#c98e68"), TEXT("#8d5a3b"), TEXT("#331f15") }) { const float D = FKerbsidePerson::DepthOf(FKerbsidePerson::Colour(Tone, FLinearColor::Black)); TestTrue(Tone, D > Before || D == 1.f); Before = D; }
+    // What a shop sells is there for the player's body too.
+    for (const TCHAR* Piece : { TEXT("t_shirt"), TEXT("sweater"), TEXT("jeans"), TEXT("trousers"), TEXT("shorts"), TEXT("skirt"), TEXT("dress"), TEXT("summer_dress"), TEXT("sneakers"), TEXT("boots"), TEXT("plain_shirt"), TEXT("plain_shorts") })
+        { FString Is, Dye; TestTrue(Piece, KerbsideDresser::FromShop(Piece, Is, Dye) && !Is.IsEmpty()); }
+    { FString Is, Dye; TestFalse(TEXT("Your own clothes are no shop's"), KerbsideDresser::FromShop(TEXT("own_top"), Is, Dye)); }
     return true;
 }
 
@@ -1455,11 +1532,28 @@ bool FKerbsideCountTest::RunTest(const FString&)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideMenuTest, "Kerbside.Menu", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FKerbsideMenuTest::RunTest(const FString&)
+{
+    TestEqual(TEXT("One more"), UKerbsideMenu::Count(1, 1, 20), 2);
+    TestEqual(TEXT("None is the least"), UKerbsideMenu::Count(0, -1, 20), 0);
+    TestEqual(TEXT("No more than there may be"), UKerbsideMenu::Count(20, 1, 20), 20);
+    TestEqual(TEXT("Nor any of what cannot be had"), UKerbsideMenu::Count(0, 1, 0), 0);
+    float Long = 0.f;
+    const TArray<float> Y = UKerbsideMenu::Rows({ 0, 0, 1 }, true, 50.f, 40.f, Long);
+    TestTrue(TEXT("A heading over the first of each section"), Y.Num() == 3 && Y[0] == 40.f && Y[1] == 90.f && Y[2] == 180.f && Long == 230.f);
+    TestTrue(TEXT("None where there are no sections"), UKerbsideMenu::Rows({ 0, 0 }, false, 50.f, 40.f, Long)[1] == 50.f && Long == 100.f);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideChoicesTest, "Kerbside.Choices", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 bool FKerbsideChoicesTest::RunTest(const FString&)
 {
     // The arrows: over what can be picked, the way out last, and round again.
     const TArray<bool> Can = { true, false, true };
+    TestEqual(TEXT("A short click shows no ring"), AKerbsideHUD::Held(.1), 0.f);
+    TestTrue(TEXT("Held, it fills"), AKerbsideHUD::Held(.35) > .2f && AKerbsideHUD::Held(.35) < .8f);
+    TestEqual(TEXT("and is whole as the pointer comes"), AKerbsideHUD::Held(AKerbsideHUD::HoldS), 1.f);
     TestEqual(TEXT("Down from none is the first"), UKerbsideChoices::Next(Can, INDEX_NONE, 1), 0);
     TestEqual(TEXT("A greyed one is passed over"), UKerbsideChoices::Next(Can, 0, 1), 2);
     TestEqual(TEXT("The way out is last"), UKerbsideChoices::Next(Can, 2, 1), 3);
@@ -1495,6 +1589,19 @@ bool FKerbsideChoicesTest::RunTest(const FString&)
     TestTrue(TEXT("A bench is sat on"), UKerbsideChoices::BenchSeat(Tops, FVector2D(40.0, 0.0), FVector2D(40.0, -100.0), Seat, Yaw));
     TestTrue(TEXT("where you looked, on the seat"), FMath::Abs(Seat.X - 40.0) < 8.0 && Seat.Y > -20.0 && Seat.Y < 12.0);
     TestTrue(TEXT("its back behind you"), FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw, -90.f)) < 12.f);
+    // The same bench with arms (at 90 to either side, 65 high), however it stands to the net, its middle and both its ends looked at.
+    for (const double Deg : { 0.0, 20.0, 45.0, 59.0, 110.0 }) for (const double Look : { -70.0, -30.0, 0.0, 40.0, 74.0 })
+    {
+        const FVector2D Long(FMath::Cos(FMath::DegreesToRadians(Deg)), FMath::Sin(FMath::DegreesToRadians(Deg))), Wide(-Long.Y, Long.X), Spot = Long * Look; TArray<FVector> Net;
+        for (int32 I = -6; I <= 6; ++I) for (int32 K = -6; K <= 6; ++K)
+        {
+            const FVector2D Q = Spot + FVector2D(I, K) * 10.0; const double U = Q | Long, V = Q | Wide;
+            if (FMath::Abs(U) < 96.0 && V > -25.0 && V < 30.0) Net.Emplace(Q, V > 20.0 ? 90.0 : FMath::Abs(U) > 86.0 ? 65.0 : 46.0);
+        }
+        TestTrue(TEXT("A bench with arms is sat on"), UKerbsideChoices::BenchSeat(Net, Spot, Spot - Wide * 90.0, Seat, Yaw));
+        const float Want = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(-Wide.Y, -Wide.X)));
+        if (FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw, Want)) > 9.f || FMath::Abs(Seat | Long) > 70.0) AddError(FString::Printf(TEXT("A bench at %.0f, looked at %.0f along: %.0f off its way, %.0f along"), Deg, Look, FMath::FindDeltaAngleDegrees(Yaw, Want), Seat | Long));
+    }
     TestFalse(TEXT("A wall is no bench"), UKerbsideChoices::BenchSeat({ FVector(0.0, 0.0, 110.0), FVector(10.0, 0.0, 110.0) }, FVector2D::ZeroVector, FVector2D(0.0, -100.0), Seat, Yaw));
     return true;
 }

@@ -469,7 +469,7 @@ void UKerbsideGlass::Keys(float Dt)
     if (Arms && Arms->IsAiming()) { Charge = -1.f; return; }
     // (Pointing at something on a shop's shelf, the button takes that.)
     const UKerbsideShopFloor* Shop = UKerbsideShopFloor::In(GetWorld());
-    if (PC->WasInputKeyJustPressed(EKeys::LeftMouseButton) && !Who->IsMouseFree() && !(Shop && Shop->IsPointing())) PickUp();
+    if (const AKerbsideHUD* Hud = AKerbsideHUD::Of(PC); Hud && Hud->Tapped() && !(Shop && Shop->IsPointing())) PickUp();
     // R: what is left in the frame knocked out, with a tool.
     // (Not when the key has something else to do here: one press, one thing.)
     if (PC->WasInputKeyJustPressed(EKeys::R) && !Hand.IsEmpty() && !(Arms && Arms->HasPrompt()))

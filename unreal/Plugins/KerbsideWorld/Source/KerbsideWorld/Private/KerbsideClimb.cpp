@@ -18,7 +18,7 @@
 namespace
 {
     //: How long each part takes (s): up to it, up a metre of it, a leg over, down a metre of it; and how near its face the body's middle is (cm), and with its knees bent.
-    constexpr float ReachS = .28f, KneeOff = 40.f, PerMetreS = .52f, OverS = .62f, DownS = .42f, VaultS = 1.1f, Off = 31.f, FallCm = 981.f;
+    constexpr float ReachS = .28f, KneeOff = 46.f, BackOff = 14.f, PerMetreS = .52f, OverS = .62f, DownS = .42f, VaultS = 1.1f, Off = 31.f, FallCm = 981.f;
     //: The capsule looked with: a little less than the walker's own, so that what it stands against does not stop it.
     constexpr float Wide = 21.f, Half = 84.f;
 
@@ -94,13 +94,13 @@ namespace
 
     /** The vault from ``Start`` on: the hands on the edge, the hips low over it, the legs drawn over; let go of, and down. What the
      *  body was off the captured way as this began (``Ahead``, ``Up``) is made up in ``Blend`` seconds. */
-    void OverByVault(const FThin& Thin, float T, float Start, float Ahead, float Up, float Blend, FKerbsideClimbPose& P)
+    void OverByVault(const FThin& Thin, float T, float Start, float Ahead, float Up, float Blend, FKerbsideClimbPose& P, bool bHeld = true)
     {
         P.Phase = 1; P.Move = TEXT("FenceVault"); P.MoveAt = Start + T * VaultRate;
         if (P.MoveAt < VaultLetGo)
         {
             const FClimbWay W = WayAt(FenceVaultWay, P.MoveAt); const float Still = 1.f - Ease(T / Blend);
-            P.Hands = FMath::Clamp(1.f - (P.MoveAt - .6f) * 9.f, 0.f, 1.f);
+            P.Hands = FMath::Clamp(1.f - (P.MoveAt - .6f) * 9.f, 0.f, 1.f) * (bHeld ? 1.f : Ease(T / .12f));
             P.Feet = Thin.At(Thin.Past(W.Ahead + Ahead * Still), W.Feet + Up * Still, Ease((W.Ahead + 40.f) / 80.f));
             return;
         }
@@ -148,7 +148,7 @@ namespace
                 return P;
             }
             if (Thin.From > Room) T -= BackS;
-            OverByVault(Thin, T, Start, FMath::Min(Thin.From, Room) - As, Thin.Ground - WayAt(FenceVaultWay, Start).Feet, .38f, P);
+            OverByVault(Thin, T, Start, FMath::Min(Thin.From, Room) - As, Thin.Ground - WayAt(FenceVaultWay, Start).Feet, .38f, P, false);
             return P;
         }
         // A high one: the hands up on to it, off the ground as far as that takes.
@@ -156,6 +156,8 @@ namespace
         if (T < ReachS)
         {
             const float K = Ease(T / ReachS);
+            // (The captured spring up to it.)
+            P.Move = TEXT("FenceClimb"); P.MoveAt = ClimbPullFrom - (ReachS - T) * .8f;
             P.Hands = K; P.Feet = Thin.At(FMath::Lerp(Thin.From, -KneeOff, K), FMath::Lerp(Thin.Ground, Hung, K), 0.f);
             return P;
         }
@@ -167,7 +169,8 @@ namespace
             const float K = T / Rises;
             P.Phase = 1; P.Move = TEXT("FenceClimb"); P.MoveAt = FMath::Lerp(ClimbPullFrom, ClimbPullTo, K);
             P.Hands = 1.f; P.Soles = FMath::Min(1.f, FMath::Min(K, 1.f - K) * 6.f);
-            P.Feet = Thin.At(-KneeOff - 6.f * FMath::Sin(K * UE_PI), FMath::Lerp(Hung, High, (WayAt(FenceClimbWay, P.MoveAt).Feet - Low) / (High - Low)), 0.f);
+            // (Back from it as the legs come up, for them to be over it before they come to it.)
+            P.Feet = Thin.At(-KneeOff - 6.f * FMath::Sin(K * UE_PI) - BackOff * Ease((K - .5f) / .5f), FMath::Lerp(Hung, High, (WayAt(FenceClimbWay, P.MoveAt).Feet - Low) / (High - Low)), 0.f);
             return P;
         }
         T -= Rises;
@@ -175,10 +178,10 @@ namespace
         // Over it with the hips low and the hands on it.
         constexpr float Swings = .65f, Turns = 20.f / WayFps;
         const float Sits = (Turns - VaultRiseFrom) / VaultRate;
-        if (-Thin.FarGround <= UKerbsideClimb::DropCm || T < Sits) { OverByVault(Thin, T, VaultRiseFrom, -KneeOff - At.Ahead, High - At.Feet, .3f, P); return P; }
+        if (-Thin.FarGround <= UKerbsideClimb::DropCm || T < Sits) { OverByVault(Thin, T, VaultRiseFrom, -KneeOff - BackOff - At.Ahead, High - At.Feet, .3f, P); return P; }
         // From higher than anybody drops: round, to hang by the hands on the other side, and down it.
         T -= Sits;
-        FKerbsideClimbPose Sat; OverByVault(Thin, Sits, VaultRiseFrom, -KneeOff - At.Ahead, High - At.Feet, .3f, Sat);
+        FKerbsideClimbPose Sat; OverByVault(Thin, Sits, VaultRiseFrom, -KneeOff - BackOff - At.Ahead, High - At.Feet, .3f, Sat);
         const FVector Hangs = Thin.At(Thin.Far, FMath::Max(Thin.FarGround, -UKerbsideClimb::HangCm), 1.f);
         P.Phase = 2; P.Hands = 1.f;
         if (T < Swings)
@@ -526,7 +529,7 @@ void UKerbsideClimb::End(bool bLand)
     How = EKerbsideClimb::None; Who.Reset(); Phase = INDEX_NONE;
     if (!Goes) return;
     UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(Goes->GetMesh()->GetAnimInstance());
-    if (Gait && bLeads) Gait->bLed = false;
+    if (Gait && bLeads) { Gait->bLed = false; Gait->Climb = FKerbsideClimbFit(); }
     bLeads = false;
     if (!Goes->IsCarried()) return;
     Goes->Carry(false);
@@ -561,6 +564,15 @@ void UKerbsideClimb::Show(AKerbsideWalker* Goes, const FKerbsideClimbPose& Pose,
         const float Takes = Phase == 1 ? (bLow ? VaultS : UpS(Ledge) + OverS) : Phase == 2 ? LowerS(Ledge) : 0.f;
         if (!Act.IsNone() && Takes > 0.f) Gait->PlayIn(Takes);
     }
+    // Over something thin in a captured move: the whole body made to fit it (KerbsideClimbFit.h).
+    Gait->Climb = Move ? FKerbsideClimbFit::For(Ledge, Pose, 100.0 * Goes->GetMesh()->GetComponentScale().Z) : FKerbsideClimbFit();
+    if (Gait->Climb.IsOn())
+    {
+        // (Seen in the game, 1 January: the hands 8 to 20 cm over the rail. The body stands on its soles, higher than its own floor.)
+        Gait->Climb.Up = static_cast<float>((Goes->GetMesh()->GetComponentLocation().Z - Ledge.Edge.Z) / (100.0 * Goes->GetMesh()->GetComponentScale().Z));
+        Gait->Climb.bOnSoles = true;
+        Gait->Limbs.Clear(); return;
+    }
     // Hands on its own top, a shoulder's width apart; feet on its own face, one after the other up the rungs of it.
     Gait->Limbs.Clear();
     const bool bFar = Pose.Phase >= 2 || (Pose.Phase == 1 && FMath::Abs(FMath::FindDeltaAngleDegrees(Pose.Yaw, static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(-Ledge.Out.Y, -Ledge.Out.X))))) > 90.f);
@@ -582,24 +594,35 @@ void UKerbsideClimb::Show(AKerbsideWalker* Goes, const FKerbsideClimbPose& Pose,
     }
 }
 
+void UKerbsideClimb::Initialize(FSubsystemCollectionBase& Collection)
+{
+    Super::Initialize(Collection);
+    // (After everybody's tick, as it was: the pose of a frame was made for the place of the one before, and the hands rode up with the
+    // body by as much as it rises in a frame, 10 cm at 30 a second. Seen in the game, 1 January.)
+    Each = FWorldDelegates::OnWorldPreActorTick.AddWeakLambda(this, [this](UWorld* W, ELevelTick, float Dt) { if (W == GetWorld() && W->IsGameWorld() && !W->IsPaused()) Step(Dt); });
+}
+
+void UKerbsideClimb::Deinitialize() { FWorldDelegates::OnWorldPreActorTick.Remove(Each); Super::Deinitialize(); }
+
 void UKerbsideClimb::Tick(float Dt)
 {
     Super::Tick(Dt);
     if (!GetWorld()->IsGameWorld()) return;
-    if (How == EKerbsideClimb::None)
-    {
-        if (WantFor <= 0.f) return;
-        // In the air after a jump at it: whatever that brings you to is taken hold of, for as long as you are going at it.
-        WantFor -= Dt;
-        const APlayerController* PC = GetWorld()->GetFirstPlayerController();
-        AKerbsideWalker* By = PC ? Cast<AKerbsideWalker>(PC->GetPawn()) : nullptr;
-        if (!By || By->IsCarried() || By->IsHeldFast() || By->IsSat() || By->IsFlying()) { WantFor = 0.f; return; }
-        if (!By->GetCharacterMovement()->IsFalling()) { if (WantFor < .7f) WantFor = 0.f; return; }
-        FKerbsideLedge Found;
-        if ((By->GetVelocity().Size2D() > 60.f || !By->KeysHeld().IsNearlyZero()) && Look(By, 52.f, Found))
-            if (const EKerbsideClimb What = Decide(Found); What != EKerbsideClimb::None) Begin(By, Found, What);
-        return;
-    }
+    if (How != EKerbsideClimb::None || WantFor <= 0.f) return;
+    // In the air after a jump at it: whatever that brings you to is taken hold of, for as long as you are going at it.
+    WantFor -= Dt;
+    const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+    AKerbsideWalker* By = PC ? Cast<AKerbsideWalker>(PC->GetPawn()) : nullptr;
+    if (!By || By->IsCarried() || By->IsHeldFast() || By->IsSat() || By->IsFlying()) { WantFor = 0.f; return; }
+    if (!By->GetCharacterMovement()->IsFalling()) { if (WantFor < .7f) WantFor = 0.f; return; }
+    FKerbsideLedge Found;
+    if ((By->GetVelocity().Size2D() > 60.f || !By->KeysHeld().IsNearlyZero()) && Look(By, 52.f, Found))
+        if (const EKerbsideClimb What = Decide(Found); What != EKerbsideClimb::None) Begin(By, Found, What);
+}
+
+void UKerbsideClimb::Step(float Dt)
+{
+    if (How == EKerbsideClimb::None) return;
     AKerbsideWalker* Goes = Who.Get();
     // (Taken hold of, or put somewhere else: it is over.)
     if (!Goes || !Goes->IsCarried()) { End(false); return; }

@@ -364,6 +364,10 @@ export function scorePlate(R, target, plate, { elapsed = 0, patience = 120, targ
   } else delete weights.order;
   const total = Object.values(weights).reduce((s, x) => s + x, 0);
   let score = Object.entries(weights).reduce((s, [k, w]) => s + w * (parts[k] ?? 0), 0) / total * 100;
+  // What the dish is made of left out or burnt is not made up for by the rest: a burger without its patty had scored 96.
+  const main = (c) => ["protein", "starch"].includes(ingredient(R, c.ing)?.role), had = new Set(pairs.map(([w]) => w.i));
+  for (const w of want) if (!had.has(w.i)) score = Math.min(score, main(w) ? 50 : ingredient(R, w.ing)?.role === "spice" ? 95 : 80);
+  for (const [w, g] of pairs) if (isHeat(R, w.p) && g.q < 0.3) score = Math.min(score, main(w) ? 55 : 75);
   if (ill) score = Math.min(score, 15);
   if (!pairs.length) score = 0;
   return { score: Math.round(score), stars: Math.round(score / 20 * 2) / 2, parts, notes: [...new Set(notes)].slice(0, 6), unsafe: ill };

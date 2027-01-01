@@ -46,7 +46,7 @@ test("every sound the city can ask for is there, as a file", () => {
   const models = ["sedan", "bus", "truck", "motorcycle", "bike", "patrol"];
   for (let i = 0; i < 24000; i += 1) {
     const t = i * 0.1, phase = i % 4000;
-    const s = S.step({ t, hour: (i / 1000) % 24, shore_m: 60, green: 0.8, unread: Math.floor(i / 5000), weather: { rain: phase > 2000 ? (phase - 2000) / 2000 : 0, wind: 0.5, fog: phase < 1000 ? 0.6 : 0 },
+    const s = S.step({ t, hour: (i / 1000) % 24, shore_m: 60, green: 0.8, unread: Math.floor(i / 5000), cooking: i % 700 < 90 ? 2 : 0, weather: { rain: phase > 2000 ? (phase - 2000) / 2000 : 0, wind: 0.5, fog: phase < 1000 ? 0.6 : 0 },
       you: you({ x: i * 0.14, speed: 1.4, on: ["concrete", "grass", "gravel", "wood", "tile", "metal"][Math.floor(i / 50) % 6], room: [null, null, "cafe", "restaurant", "bar", "home", "shop", "court", "hospital"][Math.floor(i / 300) % 9], swim: i % 900 > 860 }),
       vehicles: models.map((model, k) => ({ id: model, model, x: i * 0.14 + 40 * Math.sin(i / 30 + k), z: 6, speed: i % 200 < 40 ? 0 : 9, siren: model === "patrol", chase: i % 2000 > 1000, blocked: i % 200 < 30 ? 9 : 0 })),
       dogs: [{ id: "d", x: i * 0.14, z: 4 }], people: Array.from({ length: 7 }, (_, k) => ({ id: `p${k}`, x: i * 0.14 + k, z: 3, speed: 1.3, moving: true })) });

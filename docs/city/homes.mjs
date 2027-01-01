@@ -2,7 +2,7 @@
 // play, its rent, what you keep there, moving, and losing it.
 //
 //   - On arriving you say what you want from the city, and a home is found to suit: its
-//     neighbourhood, size and niceness decide the rent (market.mjs). The first month is free.
+//     neighbourhood, size and niceness decide the rent (market.mjs). The first two months are free.
 //   - Rent is billed each month. Unpaid by its deadline, the landlord warns you; a week after the
 //     deadline you are evicted. While you are away from the game no deadline runs.
 //   - What you leave at home (put away in it, put up in it, or set down inside it) is safe there,
@@ -83,7 +83,7 @@ export function yourHomes(R, w, p, now) {
   const about = (x) => (x?.attrs.sqft ? `${x.attrs.beds ? `${x.attrs.beds} bed` : "Studio"}, ${x.attrs.sqft.toLocaleString("en-US")} sq ft · ${homeTraits(R, { id: x.id.slice(5), type: x.attrs.type }).words.join(", ")}` : "");
   if (l) {
     const x = w.registry.assets.get(l.home), bill = l.bill ? w.billing.bills.get(l.bill) : null, owed = bill?.status === "open" ? bill.owed : 0;
-    const state = !owed ? `Next rent in ${days(l.next)}${l.starter && !w.billing.bills.size ? ", your first month is free" : ""}`
+    const state = !owed ? `Next rent in ${days(l.next)}${l.starter && !w.billing.bills.size ? `, your first ${L(w).first_free_months} months are free` : ""}`
       : l.warned ? `Rent is late: ${R.fmt(owed)}. Evicted in ${days(l.evict_at)}` : `Rent is due: ${R.fmt(owed)}, ${days(l.deadline)} left`;
     out.push({ id: l.home, title: name(x), sub: [`Rented at ${R.fmt(l.rent)} a month`, state, about(x)].filter(Boolean).join(" · "), warn: Boolean(l.warned), here: p.home?.room === l.home,
       acts: [...(owed ? [{ label: `Pay ${R.fmt(owed)}`, cmd: "pay_bill", args: { bill: bill.id }, done: "Rent paid.", primary: true }] : []),
@@ -126,7 +126,7 @@ export function installHomes(CityWorld, CityError) {
     this.log("chose_start", { player: pid, goal });
     return { goal, home: p.home, placed: Boolean(home), rent: p.lease?.rent ?? null, next: p.lease?.next ?? null, traits: home?.traits || null, neighbourhood: home?.hood.name || null };
   };
-  //: ``home`` (startHomes) let to a newcomer: the first month free, no deposit.
+  //: ``home`` (startHomes) let to a newcomer: the first months free (rules.json first_free_months), no deposit.
   W.letHome = function (p, { place, unit, hood, traits, rent }) {
     const a = this.homeAsset({ home: unit.id, building: place.id, label: unit.label, address: place.name || null, type: unit.type, beds: unit.beds, sqft: unit.sqft,
       x: place.x, z: place.z, lon: place.lon, lat: place.lat, county: place.county || null, nice: traits.nice, neighbourhood: hood.name }, 0);
@@ -139,9 +139,9 @@ export function installHomes(CityWorld, CityError) {
     if (!this.registry.assets.has(id)) this.registry.register(id, "room", "business:landlords", { building: home.id, address: home.name || null, x: home.x, z: home.z }, this.now);
     this.lease(p, this.registry.get(id), { rent: this.R.start.room_rent_per_day * L(this).month_days, deposit: 0, starter: true });
   };
-  //: ``a`` leased to ``p`` from now: the month paid (or free), and they live there.
+  //: ``a`` leased to ``p`` from now: the month paid (a first home: its free months), and they live there.
   W.lease = function (p, a, { rent, deposit, paid = 0, starter = false }) {
-    const until = this.now + L(this).month_days * DAY;
+    const until = this.now + L(this).month_days * (starter ? L(this).first_free_months : 1) * DAY;
     this.registry.lease(a.id, "business:landlords", p.account, until, paid, this.now);
     p.lease = { home: a.id, rent, deposit, next: until, missed: 0, bill: null, deadline: null, warned: null, evict_at: null, ...(starter ? { starter: true } : {}) };
     return this.moveIn(p, a);
@@ -379,13 +379,13 @@ export function installHomes(CityWorld, CityError) {
   }
 
   // ---- books kept before this ------------------------------------------------------------------------
-  //: A room let by the day becomes a home rented by the month, its first month free from now; and
+  //: A room let by the day becomes a home rented by the month, its first months free from now; and
   //: the day-by-day room rent still owed is forgiven.
   W.homesLoad = function () {
     for (const p of this.players.values()) {
       p.stored ||= {};
       for (const b of this.billing.open(p.account)) if (b.kind === "rent" && b.memo === "room rent") this.billing.dismiss(b.id, this.now, "room rent forgiven");
-      if (p.home?.room?.startsWith("room:") && !p.lease) p.lease = { home: p.home.room, rent: this.R.start.room_rent_per_day * L(this).month_days, deposit: 0, next: this.now + L(this).month_days * DAY, missed: 0, bill: null, starter: true };
+      if (p.home?.room?.startsWith("room:") && !p.lease) p.lease = { home: p.home.room, rent: this.R.start.room_rent_per_day * L(this).month_days, deposit: 0, next: this.now + L(this).month_days * L(this).first_free_months * DAY, missed: 0, bill: null, starter: true };
       else if (p.lease && p.lease.bill === undefined) {
         // (Its rent was billed by the calendar whether you were here or not: one bill is kept, the last.)
         const open = this.billing.open(p.account).filter((b) => b.kind === "rent" && b.memo === `Rent, ${p.lease.home}`), last = open.pop();

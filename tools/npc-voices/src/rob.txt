@@ -392,7 +392,7 @@ l: Shit, okay, *open. The key sticks. There.
 l: *Open. See? It's open. My hands are up.
 l: I'm *opening it. I'm opening it. Don't shoot me.
 l: *There's not much. There's like eighty bucks. Take it.
-l: Whatever you want. *Take it. Take the cigarettes.
+l: Whatever you want. *Take it. Take all of it.
 l: *Opening it. See my hands? I'm opening it.
 l: Key's in it. Turn it. No, *there. There.
 l: *There. Fuck. There. Go.

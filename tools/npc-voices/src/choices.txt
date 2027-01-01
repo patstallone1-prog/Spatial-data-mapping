@@ -87,7 +87,6 @@ r: [cold] Fuck off. Quietly.
 r: [cold] I've already forgotten your face.
 r: [cold] That's your whole damn day, isn't it. This.
 r: [chatty] Excuse me? Excuse me? Everybody, did you hear this?
-r: [chatty] You've got mustard on your chin, and you're giving me shit?
 r: [chatty] My sister's a bigger asshole than that before breakfast.
 r: [chatty] Who hurt you? No, really. I've got ten minutes.
 > 5 Rob !rob
@@ -96,7 +95,6 @@ y: You've got a good face. Honest.
 y: Those are nice shoes. I mean it.
 y: You look like you know where you're going.
 y: Good laugh on you. I heard it from over there.
-y: That coat's doing you a lot of favors.
 y: You're the first person today who isn't yelling.
 r: [hothead] What do you want?
 r: [hothead] Yeah, bullshit. How much is this going to cost me?
@@ -106,7 +104,6 @@ r: [joker] Tell my landlord.
 r: [joker] I know. It's exhausting.
 r: [nervous] Oh. Me? Oh. Shit. That's nice.
 r: [nervous] Me? You're sure you don't mean her?
-r: [nervous] I got it on sale. Don't look at the sleeve.
 r: [cold] Fine.
 r: [cold] I own a goddamn mirror.
 r: [cold] What are you selling?
@@ -260,7 +257,6 @@ r: Then I'd have to stand up, and we'd both be unhappy.
 r: Try it. Break up my day.
 r: Me? Hell no. The guy inside? Oh, yeah.
 r: I write down shoes. Yours are easy.
-r: Don't. I just got my coffee.
 > 3 Leave !go
 > 4 Insult !insult
 y: They give you that badge in a cereal box?
@@ -639,7 +635,6 @@ y: How long am I in for?
 r: Shit, you want it alphabetical?
 r: That's between you and a very tired judge.
 r: Long enough to miss dinner.
-r: You know what it's about. It's still on your shoes.
 > 3 Complain
 y: These are too tight.
 y: Watch the arm!
@@ -672,7 +667,6 @@ y: You're a crook with a doorbell.
 y: You'd rob your own mother.
 y: That's a bad joke, and so are you.
 y: You smell like somebody else's furniture.
-r: And yet here you are. At my door. With your little bag.
 r: I did. She got a fair price.
 r: Funny. Say it again and the number drops.
 r: I've got a long memory and a short temper. Pick your next word.

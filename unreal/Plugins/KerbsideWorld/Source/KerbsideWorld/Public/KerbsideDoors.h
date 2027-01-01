@@ -114,7 +114,7 @@ public:
     /** How far the door nearest you is (cm), or -1 with none in reach that opens. */
     float DoorCm() const { return bAtDoor && NearTile.IsValid() && NearTile->Doors.IsValidIndex(NearDoor) && NearTile->Doors[NearDoor].Opens() ? NearCm : -1.f; }
     /** Enter: the door nearest you opened, or shut, or why not said. False with none in reach. */
-    bool Use();
+    bool Use(bool bAnswered = false);
     /** What there is to say just now, or nothing. */
     FString Line() const { return Said; }
     bool IsIndoors() const { return bIndoors; }
@@ -159,6 +159,7 @@ private:
     FMoving* Find(const AKerbsideDoors* Tile, int32 Door);
     /** From the street: somebody else's lock, or a home's door that never opens. */
     bool AsksFirst(const FKerbsideDoor& Door) const;
+    bool AsksWork(const FKerbsideDoor& Door) const;
     bool RoomIn(const FKerbsideDoor& Door) const;
     void Hang(FMoving& Moving);
     void PutBack(FMoving& Moving);

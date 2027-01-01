@@ -721,6 +721,21 @@
     }
    ]
   },
+  "fry": {
+   "loop": true,
+   "clips": [
+    {
+     "file": "fry-1.ogg",
+     "seconds": 12.1,
+     "from": 417913
+    },
+    {
+     "file": "fry-2.ogg",
+     "seconds": 7.16,
+     "from": 371082
+    }
+   ]
+  },
   "gavel": {
    "loop": false,
    "clips": [

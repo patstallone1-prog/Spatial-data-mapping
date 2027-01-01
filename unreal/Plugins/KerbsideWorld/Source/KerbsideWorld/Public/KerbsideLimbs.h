@@ -16,10 +16,13 @@ struct KERBSIDEWORLD_API FKerbsideLimbs
     /** Where each wrist and ankle is wanted, in the body's own space, and how much of the way there (0: left as captured). */
     FVector At[Count] = { FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector };
     float Share[Count] = { 0.f, 0.f, 0.f, 0.f };
+    /** Where a hand or a foot is carried over from where the move has it (cm, the body's own space): it goes on as captured, over a higher board. */
+    FVector Shift[Count] = { FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector };
     /** The back leant forward from the hips (radians). */
     float Lean = 0.f;
 
-    bool IsAny() const { return Share[0] > .001f || Share[1] > .001f || Share[2] > .001f || Share[3] > .001f || FMath::Abs(Lean) > .001f; }
+    bool Moves(int32 Limb) const { return Share[Limb] > .001f || !Shift[Limb].IsNearlyZero(.05); }
+    bool IsAny() const { return Moves(0) || Moves(1) || Moves(2) || Moves(3) || FMath::Abs(Lean) > .001f; }
     void Clear() { *this = FKerbsideLimbs(); }
     /** A limb wanted at a place in the world, by where the body is now. */
     void Want(const USkeletalMeshComponent* Body, int32 Limb, const FVector& World, float HowMuch);

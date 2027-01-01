@@ -227,6 +227,8 @@ export function installCareers(CityWorld, CityError) {
   // ---- a shift in a game -----------------------------------------------------------------------------
   //: Whether a stretch in a place's game counts as worked: something was done with the hands lately.
   W.handsBusy = function (p) { const c = p.clocked; return Boolean(c?.game && c.worked_at && realS(this, c.worked_at) <= G(this).active_s); };
+  //: How much of the ``span`` since ``from`` is paid: all of it at any other work or with your hands still at it, else up to when they stopped.
+  W.handsSpan = function (p, span, from) { const c = p.clocked; return !c?.game || !c.worked_at || this.handsBusy(p) ? span : Math.max(0, Math.min(span, this.clock.after(c.worked_at, G(this).active_s * 1000) - from)); };
   //: Whether a shift with nothing done is over: as many idle stretches as any job allows and, in a
   //: game, so many real seconds too.
   W.idledOut = function (p) {
@@ -315,7 +317,8 @@ export function installCareers(CityWorld, CityError) {
     } else if (role && !this.bizAt(place.id)) {
       const why = this.workShut(place), g = this.gameAt(place);
       if (why) shut(why);
-      if (g && inGame(g, role)) kind = g.kind;
+      // (``game``: the kitchen's own work, whatever you were taken on as there: Unreal's employees, server/live/play-kitchen.mjs.)
+      if (g && (inGame(g, role) || (game && g.kind === "kitchen"))) kind = g.kind;
       if (!here || here.role !== role) { this.cmd_take_job(pid, { role, place, rank }); hired = true; } else stepped = this.stepUp(p, rank);
     } else {
       const o = this.workOffer(pid, place, { game });

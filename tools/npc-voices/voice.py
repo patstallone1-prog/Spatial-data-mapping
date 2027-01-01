@@ -103,7 +103,7 @@ def jobs_for_script():
         add(0, f"react.{kind}", lines, "core")
     for topic in doc["talk"]:
         tree(4, f"talk.{topic['id']}", topic, "core")
-    add(4, "leave", doc["leave"]["replies"], "core")
+    add(4, "leave", doc["leave"]["replies"] + doc["leave"]["done"], "core")
     mine.extend(("leave", line) for line in doc["leave"]["you"])
     # The player's own at a crime or a sale; a face's lines and the sums they pay, in their voice alone.
     faces = json.loads(RULES.read_text(encoding="utf-8"))["contacts"]["people"]

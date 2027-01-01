@@ -102,9 +102,9 @@ test("the pop-ups of doors, cars, tills, fines: never more than three, the rest 
     got.delete("other"); assert.ok(got.size >= (n > 4 ? n - 1 : n), `${n}: all that can be done in the end (${got.size})`);
   }
   assert.deepEqual(likely([{ id: "a", word: "A" }, null, { id: "b", word: "B", off: "no" }, { id: "c", word: "C" }, { id: "d", word: "D" }]).map((o) => o.id), ["a", "c", "d"]);
-  // (Which are lists is said where they are made, and these are all: the menu and what goes back out of your bag.)
+  // (No pop-up is a list any more: what is sold is on the one menu, shop-menu.mjs.)
   const at = new URL("../server/live/", import.meta.url), menus = readdirSync(at).filter((f) => f.endsWith(".mjs")).flatMap((f) => [...readFileSync(new URL(f, at), "utf8").matchAll(/ask\(\{ id: "(\w+)", menu: true/g)].map((m) => m[1]));
-  assert.deepEqual(menus.sort(), ["back", "menu"]);
+  assert.deepEqual(menus.sort(), []);
   const L = (id, won, off) => ({ id, name: id, what: `won ${won} of 10`, off }), list = [L("free", 3), L("a", 5), L("b", 9), L("c", 6), L("d", 7), L("dear", 10, "Too dear")], picked = threeLawyers(list).map((l) => l.id);
   assert.equal(picked.length, MOST); assert.ok(picked.includes("free") && picked.includes("b") && !picked.includes("dear"), picked.join());
 });

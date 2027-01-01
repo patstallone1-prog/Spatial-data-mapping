@@ -23,6 +23,7 @@ import { batchSeconds, chain, cookedPart, displayAmount, doneness, donenessWord,
 import { appliance, dial, levels, applianceLabel } from "./kitchen-appliances.mjs";
 import { DOUGH_FORMS, doughDimensions, doughMesh, workableDough } from "./dough.mjs";
 import { createKitchenScene } from "./kitchen-3d.mjs";
+import { nextProc, plateParts } from "./kitchen-line.mjs";
 import { cookingSteps } from "./menu-dish.mjs";
 
 const STIRRED = ["saute", "wok", "boil"];
@@ -901,12 +902,7 @@ export function kitchenPanel(api) {
   function suggestProc(g, spec) {
     const t = ticketOf(st.ticket);
     if (!t) return null;
-    for (const it of itemsOf(g)) for (const line of t.lines) for (const c of targetOf(R, line, k().house_menu)?.build || []) {
-      if (c.ing !== it.ing) continue;
-      const next = chain(c.p)[it.chain.length];
-      if (next && spec.does.includes(next)) return next;
-    }
-    return null;
+    return nextProc(t.lines.map((line) => targetOf(R, line, k().house_menu)), itemsOf(g), spec);
   }
   async function beginPrep(g,station,proc) {
     let prep={};
@@ -1007,15 +1003,7 @@ export function kitchenPanel(api) {
   const ticketOf = (id) => st.k.tickets.find((t) => t.id === id);
   const realLeft = (t) => (clock.real(t.due) - clockTime()) / 1000;
   //: A product as the plate the world scores: its items bottom first, like ones next to each other merged.
-  function plateOf(g) {
-    const out = [];
-    for (const it of itemsOf(g)) {
-      const p = it.chain.join(">") || "-", lastC = out.at(-1);
-      if (lastC && lastC.lot === it.lot && lastC.ing === it.ing && lastC.p === p && lastC.shape === it.shape && lastC.ratios.every((r, i) => r === it.ratios[i])) lastC.qty += it.qty;
-      else out.push({ ...(it.lot ? {lot:it.lot} : {}), ing: it.ing, qty: it.qty, p, q: it.q, ...(it.shape ? {shape: it.shape} : {}), ratios: [...it.ratios], ratio: it.ratio });
-    }
-    return out;
-  }
+  const plateOf = (g) => plateParts(itemsOf(g));
   function groupGrams(g) {
     return plateOf(g).reduce((sum, c) => sum + cookedPart(R, c).grams, 0);
   }

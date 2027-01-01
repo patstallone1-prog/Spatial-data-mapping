@@ -16,6 +16,8 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "KerbsideArms.h"
+#include "KerbsideBite.h"
+#include "KerbsideGaitAnim.h"
 #include "KerbsideGlass.h"
 #include "KerbsideJson.h"
 #include "KerbsideLiveCity.h"
@@ -332,6 +334,8 @@ void UKerbsideWork::Read(const TSharedPtr<FJsonObject>& Work)
     const auto S = Obj(Work, TEXT("shift"));
     bShift = !Of(S, TEXT("on"), EJson::Boolean).IsValid() || Flag(S, TEXT("on")); Sign = Str(Work, TEXT("sign"));
     Title = Str(S, TEXT("title")); Task = Str(S, TEXT("task")); bGoal = HasNum(S, TEXT("x")); Goal = Place(S); GoalFace = Float(S, TEXT("face"));
+    Employers.Reset();
+    for (const TSharedPtr<FJsonValue>& V : *Arr(Work, TEXT("at"))) if (V.IsValid() && V->Type == EJson::String) Employers.Add(V->AsString());
     const auto B = Obj(Work, TEXT("boards"));
     BoardsOn = Str(B, TEXT("id")); BoardsUp = static_cast<int32>(Num(B, TEXT("n")));
     for (TPair<FString, FThing>& T : Things) T.Value.bSeen = false;
@@ -364,13 +368,16 @@ void UKerbsideWork::Read(const TSharedPtr<FJsonObject>& Work)
 
 // ---- each frame ---------------------------------------------------------------------------------------
 
+void UKerbsideWork::Hold(const FString& Model, double Seconds) { Bite = Model; BiteTill = GetWorld()->GetTimeSeconds() + Seconds; }
+
 void UKerbsideWork::Carry(AKerbsideWalker* Who)
 {
     USkeletalMeshComponent* Body = Who ? Who->GetMesh() : nullptr;
     const double Now = GetWorld()->GetTimeSeconds();
     const bool bLaid = Load.IsEmpty() && Now < DropAt, bBig = bLaid ? bLaidBig : bLoadBig;
     const float Size = bLaid ? LaidScale : LoadScale;
-    const FString Held = bLaid ? Laid : bBig && Now < PickAt ? FString() : Load, Hand = !Held.IsEmpty() ? Held : On.bOn ? On.Hand : FString();
+    const bool bBite = Now < BiteTill && Load.IsEmpty() && !bLaid && !On.bOn;
+    const FString Held = bLaid ? Laid : bBig && Now < PickAt ? FString() : Load, Hand = !Held.IsEmpty() ? Held : On.bOn ? On.Hand : bBite ? Bite : FString();
     if (HandShown != Hand || (HandPart.IsValid() && HandPart->GetOwner() != Who))
     {
         if (HandPart.IsValid()) HandPart->DestroyComponent();
@@ -407,6 +414,19 @@ void UKerbsideWork::Carry(AKerbsideWalker* Who)
         return;
     }
     FVector Fore, Small;
+    if (bBite && Bone(Body, TEXT("RightHandIndex1"), Fore) && Bone(Body, TEXT("RightHandPinky1"), Small))
+    {
+        // A cup or a sandwich: in the fingers by its middle, its top the thumb's way, so that it tips as the hand does.
+        FVector Up = (Fore - Small).GetSafeNormal(), Out;
+        UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(Body->GetAnimInstance());
+        FQuat Way = FRotationMatrix::MakeFromZX(Up, Along).ToQuat() * FRotator(0.f, Turn, 0.f).Quaternion(); FVector Lie = At + Along * 9.0 + Palm * (2.0 + Box.GetSize().Y * .4);
+        // (What is eaten comes out of the fingers towards the mouth, held by its other end: sitting, the thumb's side is the far one.)
+        if (FKerbsideBite::WayOut(Gait, Body, Out)) { Way = FKerbsideBite::Turned(Box.GetSize(), Out, Up ^ Along); Lie = At + Along * 9.0 + Palm * (2.0 + Box.GetSize().GetMin() * .4) + Out * FKerbsideBite::Long(Box.GetSize()) * .22; }
+        const FTransform Lies(Way, Lie - Way.RotateVector(Box.GetCenter()));
+        C->SetWorldTransform(Lies);
+        FKerbsideBite::Bring(Gait, Body, At, Lies, Box, Up);
+        return;
+    }
     if (Tall > Box.GetSize().X * 1.5 && Bone(Body, TEXT("RightHandIndex1"), Fore) && Bone(Body, TEXT("RightHandPinky1"), Small))
     {
         // A handle in the fist: out of it on the thumb's side, its working face the way the knuckles go.

@@ -76,7 +76,9 @@ const visit = async (S) => { await stand(S.door.x + S.door.nx, S.door.z + S.door
   const k = o.offence && await P.send("police_stop", { offences: [o.offence.id], outcome: "arrest", officer: { name: "Lee" } }); await sidecar.refreshWallet(); await wait(1300);
   done("a crime is written down and brings a summons", o.offence && k?.court, o.error || k?.error || "");
   const [c] = casesOf(P); const went = c && await lawAct(P, "go", c.id); done("court sits", went?.ok && P.courtroom.active, went?.error || "");
-  for (let i = 0; i < 1200 && P.courtroom.active; i += 1) { await act("pick", { id: "next" }); if (!P.caption || !/^We, the jury/.test(P.caption.text)) { await wait(100); continue; } hurried = true; const t0 = Date.now(); while (P.courtroom.active && Date.now() - t0 < 3500) { await act("pick", { id: "next" }); await wait(40); } hurried = !P.courtroom.active && Date.now() - t0; }
+  // (It waits until you sit in your chair.)
+  for (let i = 0; i < 60 && !P.courtroom.started; i += 1) { if ((await act("court_sit")).ok && P.courtroom.started) break; await wait(250); } done("you sit down and it begins", P.courtroom.started);
+  for (let i = 0; i < 1200 && P.courtroom.active; i += 1) { await act("pick", { id: "next" }); if (!P.caption || !/^We(, the jury| say )/.test(P.caption.text)) { await wait(100); continue; } hurried = true; const t0 = Date.now(); while (P.courtroom.active && Date.now() - t0 < 3500) { await act("pick", { id: "next" }); await wait(40); } hurried = !P.courtroom.active && Date.now() - t0; }
   done("and is over", !P.courtroom.active); await wait(4500); done("Next to the end right after the verdict", hurried && !thrown.length, thrown[0] || `over ${hurried} ms after it, and nothing thrown`); }
 
 // Basketball (a thread of its own), a house's chairs (the public store), the street lamps at night, a job.

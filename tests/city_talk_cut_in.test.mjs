@@ -60,8 +60,8 @@ test("a choice by its number: off the screen in the same frame, not back till th
   assert.equal(c.bar.pickNth(6 + 3), false);
 });
 test("Attack is done as you say it, an insult's answer comes with what it costs you", async () => {
-  const a = await street(); a.bar.start(a.people[0], "ticket"); a.run(2.8); a.bar.state.conv.heat = 1; a.run(0.1); const at = a.t; a.bar.pick(a.bar.state.conv.all().find((q) => q.word === "Attack").id); assert.deepEqual(a.done, [["attack", at]]); assert.equal(a.shown.hints.length, 0);
-  const b = await street({ temper: "hothead" }); b.bar.start(b.people[0], "ticket"); b.bar.state.conv.talk = null; b.run(2.8); b.bar.pick(b.bar.state.conv.all().find((q) => q.word === "Insult").id); assert.deepEqual(b.done, []); b.run(4.6);
+  const a = await street(); a.bar.start(a.people[0], "rent"); a.run(2.8); a.bar.state.conv.heat = 1; a.run(0.1); const at = a.t; a.bar.pick(a.bar.state.conv.all().find((q) => q.word === "Attack").id); assert.deepEqual(a.done, [["attack", at]]); assert.equal(a.shown.hints.length, 0);
+  const b = await street({ temper: "hothead" }); b.bar.start(b.people[0], "rent"); b.bar.state.conv.heat = 1; b.run(2.8); b.bar.pick(b.bar.state.conv.all().find((q) => q.word === "Insult").id); assert.deepEqual(b.done, []); b.run(4.6);
   assert.deepEqual(b.done.map((q) => q[0]), ["swing"]); const answer = b.by("lee").at(-1); assert.ok(b.done[0][1] - answer.t <= SOON);
 });
 test("a robbery's words and an officer's cut in on whatever they were saying", async () => {

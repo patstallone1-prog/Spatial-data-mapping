@@ -3,8 +3,10 @@
 #include "CoreMinimal.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimInstanceProxy.h"
+#include "KerbsideClimbFit.h"
 #include "KerbsideLimbs.h"
 #include "KerbsideMoves.h"
+#include "KerbsideSeat.h"
 #include "KerbsideGaitAnim.generated.h"
 
 class UAnimSequence;
@@ -86,6 +88,8 @@ private:
     FKerbsideTurns Pose, Was;
     FKerbsideTouch Touch;
     TArray<FKerbsideTouch, TInlineAllocator<4>> Holds;
+    FKerbsideSeatWarp Seat;
+    FKerbsideClimbFit Climb;
     float MoveTime = 0.f, MoveShare = 0.f, Mix = 1.f, MixFor = .16f, Curl = .3f;
     int32 MoveNumber = 0;
     bool bPosed = false;
@@ -96,6 +100,7 @@ private:
     FQuat Hung[2][3];
     const UAnimSequence* HungOf = nullptr;
     void HangArms(FPoseContext& Output, float Share, float Walking);
+    float Hang = 7.f, HungAt = -1.f;      // (degrees; and what Hung was made for)
     FKerbsideLimbs Limbs;
     FKerbsideLimbs::FBones LimbBones;
 };
@@ -153,6 +158,8 @@ public:
      *  itself so much: clear of the clothes. (Standing, 158 of 208 hands were over 2 cm in their trousers or skirts; docs/199 has the
      *  rest.) */
     static constexpr float HangAt = .6f, HangOut = 7.f, WalkOut = 7.f;
+    /** This body's own HangOut: yours wears closer trousers, and may have its hands nearer. */
+    float Hang = HangOut;
     /** The page plays its step turns this much faster than they were made (module 26 WALK_TURN_MOVE_SPEED). */
     static constexpr float StepTurnRate = 1.5f;
     /** How far a mouth wide open turns the jaw (radians; npc-figures.mjs, the other way round in Unreal's axes). */
@@ -166,6 +173,10 @@ public:
     bool bMoveJoined = false;
     int32 MoveNumber = 0;
     FKerbsideTouch Touch;
+    /** The seat a move of sitting is made to fit (KerbsideSeat.h). */
+    FKerbsideSeatWarp Seat;
+    /** The fence a captured climb is made to fit (KerbsideClimbFit.h). */
+    FKerbsideClimbFit Climb;
     /** What the hands and feet hold on to for as long as it is so (a bicycle's grips and pedals): FKerbsideWear::Hold. */
     TArray<FKerbsideTouch, TInlineAllocator<4>> Holds;
     TSharedPtr<const FKerbsideWear, ESPMode::ThreadSafe> Wear;

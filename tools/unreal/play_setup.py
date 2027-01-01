@@ -32,7 +32,7 @@ COURT_LEAVES = tuple(f"/Game/KerbsideRuntime/Tiles/City_r1223d/Doors/wood_{kind}
 MASTERS = Path(os.environ.get("KERBSIDE_SOUND_MASTERS", ROOT / "build/unreal-sounds"))
 COURT_FILES = Path(os.environ.get("KERBSIDE_COURT", ROOT / "build/unreal-court"))
 #: Asked for by name while the game runs, so no map leads the cook to them.
-COOK = ("/Game/KerbsideRuntime/People", SOUNDS, COURT, "/Game/KerbsideRuntime/Goods", "/Game/KerbsideRuntime/Bags", "/Game/KerbsideRuntime/Garments", "/Game/KerbsideRuntime/Crime", "/Game/KerbsideRuntime/Work", "/Game/KerbsideRuntime/Hoops")
+COOK = ("/Game/KerbsideRuntime/People", SOUNDS, COURT, "/Game/KerbsideRuntime/Goods", "/Game/KerbsideRuntime/Bags", "/Game/KerbsideRuntime/Garments", "/Game/KerbsideRuntime/Crime", "/Game/KerbsideRuntime/Work", "/Game/KerbsideRuntime/Hoops", "/Game/KerbsideRuntime/Home", "/Game/KerbsideRuntime/Kitchen")
 BEGIN = "; BEGIN KERBSIDE COOK"
 END = "; END KERBSIDE COOK"
 

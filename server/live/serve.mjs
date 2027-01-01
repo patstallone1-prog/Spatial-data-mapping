@@ -25,6 +25,7 @@
 // (the Marina's box only, not City mode's four neighbourhoods). Run it with
 // ``node --max-old-space-size=1024`` beside Unreal (the plugin does): the heap settles near 450 MB.
 import { filmInUnreal } from "./work-films.mjs";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 
@@ -35,6 +36,11 @@ import { LocalVoices, atRate } from "./voices.mjs";
 import { GROUND_DIR, readGround } from "./ground.mjs";
 import { inSquares } from "./squares.mjs";
 import { outsideDoor } from "./home.mjs";
+import { HomeEditor } from "./home-editor.mjs";
+import { streetDoor } from "./home-plan.mjs";
+import { HomeSave } from "./home-save.mjs";
+import { HomePlans } from "./seats.mjs";
+import { Tutorial } from "./tutorial.mjs";
 import { LiveHoops } from "./hoops.mjs";
 import { LivePlay } from "./play.mjs";
 import { LiveCity } from "./sim.mjs";
@@ -54,6 +60,9 @@ const HEADERS = Object.freeze({ "Content-Type": "application/json; charset=utf-8
 // Unreal: centimetres, x east, y south, z up (tools/unreal/apply_world_changes.py to_ue); a yaw of
 // psi degrees faces (cos psi, sin psi) in (x, y).
 
+let drawnDoors = null;
+const homeDoors = () => { try { drawnDoors ||= JSON.parse(readFileSync(new URL("./home-doors.json", import.meta.url), "utf8")).homes; } catch { drawnDoors = {}; } return drawnDoors; };
+
 //: A page yaw (radians) as Unreal's (degrees), and back.
 export const yawToUe = (yaw) => (Math.atan2(-Math.cos(yaw), -Math.sin(yaw)) * 180) / Math.PI;
 export const yawFromUe = (deg) => { const r = (deg * Math.PI) / 180; return Math.atan2(-Math.cos(r), -Math.sin(r)); };
@@ -63,7 +72,7 @@ export function inUnreal(snap) {
   const one = (q) => ({ ...q, x: r1(q.x * 100), y: r1(q.z * 100), z: q.y === null || q.y === undefined ? null : r1(q.y * 100), yaw: r1(yawToUe(q.yaw)), speed: r1((q.speed || 0) * 100), ...(q.turn ? { turn: r1((-q.turn * 180) / Math.PI) } : {}) });
   return { ...snap, frame: { ...snap.frame, units: "cm", x: "east", y: "south", z: "up", yaw: "degrees" }, player: { said: snap.player.said, x: r1(snap.player.x * 100), y: r1(snap.player.z * 100) },
     lights: (snap.lights || []).map((q) => ({ x: r1(q.x * 100), y: r1(q.z * 100), ways: q.ways })), home: snap.home ? { ...snap.home, x: r1(snap.home.x * 100), y: r1(snap.home.z * 100), yaw: r1(yawToUe(snap.home.yaw)) } : null,
-    people: snap.people.map((q) => ({ ...one(q), ...(q.lift ? { lift: r1(q.lift * 100) } : {}) })), vehicles: snap.vehicles.map(one), ...(snap.play ? { play: playInUnreal(snap.play) } : {}) };
+    people: snap.people.map((q) => ({ ...one(q), ...(q.lift ? { lift: r1(q.lift * 100) } : {}), ...(q.seat_h ? { seat_h: r1(q.seat_h * 100) } : {}) })), vehicles: snap.vehicles.map(one), ...(snap.play ? { play: playInUnreal(snap.play) } : {}) };
 }
 //: What becomes of the player (play.mjs), in Unreal's frame. A box's sizes: along x (its width), y
 //: (its depth) and z (its height), turned about the upright.
@@ -112,7 +121,7 @@ export const actFrom = (body) => (body.ue && Number.isFinite(body.ue.x) ? { ...b
   : body.doorUe ? { ...body, door: { x: body.doorUe.x / 100, y: body.doorUe.z / 100, z: body.doorUe.y / 100, nx: body.doorUe.nx, nz: body.doorUe.ny, ...(body.lampsUe ? { lamps: body.lampsUe.map(([x, y]) => ({ x: x / 100, z: y / 100 })) } : {}), ...(body.meUe ? { me: { x: body.meUe[0] / 100, z: body.meUe[1] / 100 } } : {}) } } : body);
 //: What a click does something with and where you sit (asks.mjs), in cm; ``z`` the floor there.
 export function asksInUnreal(a) {
-  const cm = (v) => r1(v * 100), one = (q) => ({ ...q, x: cm(q.x), y: cm(q.z), z: Number.isFinite(q.y) ? cm(q.y) : null, ...(Number.isFinite(q.up) ? { up: cm(q.up), r: cm(q.r) } : {}), ...(Number.isFinite(q.yaw) ? { yaw: r1(yawToUe(q.yaw)), h: cm(q.h) } : {}) });
+  const cm = (v) => r1(v * 100), one = (q) => ({ ...q, x: cm(q.x), y: cm(q.z), z: Number.isFinite(q.y) ? cm(q.y) : null, ...(Number.isFinite(q.up) ? { up: cm(q.up), r: cm(q.r) } : {}), ...(Number.isFinite(q.yaw) ? { yaw: r1(yawToUe(q.yaw)), h: cm(q.h) } : {}), ...(Number.isFinite(q.front) ? { front: cm(q.front) } : {}) });
   return { ...a, uses: a.uses.map(one), sit: a.sit ? one(a.sit) : null };
 }
 //: The shop you are in and its goods (shop-room.mjs told), each [product, x, y, z, yaw] in Unreal's frame.
@@ -170,6 +179,10 @@ export class LiveSidecar {
         return { ...r, ok: Boolean(out?.ok) && r.ok !== false, error: r.error || out?.error };
       } });
     this.city.play.fresh = () => this.refreshWallet();
+    //: What stands in your home and how a new player is shown to it (home-editor.mjs, tutorial.mjs), kept beside the save.
+    { const play = this.city.play, save = (this.homeSave = new HomeSave(this.state, this.log)), home = () => this.homeSpot(), city = this.city.city, road = city.kerbside?.onRoad;
+      play.homeEdit = new HomeEditor(play, { save, home, door: (b) => this.homeDoor(b), log: this.log, plans: new HomePlans({ log: this.log, whole: true }), found: (b, door) => { const s = this.homeSave, was = s.all.doors?.[b]; if (was && Math.hypot(was.x - door.x, was.z - door.z) < 0.2) return; (s.all.doors ||= {})[b] = door; s.keep(); this.homeOf = null; } });
+      play.tutorial = new Tutorial(play, { save, home, edit: play.homeEdit, door: (b) => this.homeDoor(b), plan: (b) => play.homeEdit.plan(b), free: (x, z) => !city.footprintAt(x, z) && !(road && road.call(city.kerbside, x, z) === true) }); }
     //: The world's own record of a place, which its rules go by (a job's trade: play-work.mjs).
     this.city.play.record = (id) => canon.place(id);
     this.ready = true;
@@ -180,7 +193,8 @@ export class LiveSidecar {
     if (!this.ready) return null;
     const t0 = performance.now();
     const snap = this.city.step(this.now());
-    snap.home = this.homeSpot(); this.hoops?.keepOff(snap.people);
+    // (While its plan is being read nobody is told where to stand: they would be put at the wrong side of the house.)
+    snap.home = this.homeSpot(); if (snap.home) snap.home = this.doors?.get(String(snap.home.building))?.wait > this.now() ? null : this.city.play.tutorial?.spot(snap.home) ?? snap.home; this.hoops?.keepOff(snap.people); this.city.play.tutorial?.keepOff(snap.people);
     if (this.hoops && this.now() - (this.hoopsAt ?? -Infinity) > 1000) { this.hoopsAt = this.now(); this.hoops.tell(this.hoopsClock(), this.city.play.weather?.rain ? 0.65 : 0); }
     snap.economy = { sign: this.city.play.R.currency.symbol, wallet: this.wallet, shops: this.shops };
     snap.sidecar = { step_ms: Math.round(this.stepMs * 10) / 10, rss_mb: Math.round(process.memoryUsage().rss / 1e6), district: this.district };
@@ -201,8 +215,18 @@ export class LiveSidecar {
     const id = this.wallet?.home;
     if (!id || !this.city) return null;
     if (this.homeOf?.building === id) return this.homeOf;
-    const place = this.city.roster.places.get(id), at = place && outsideDoor(place.door ? this.city.city.doorOf(place) : place.front);
+    const place = this.city.roster.places.get(id), door = place && this.homeDoor(id), at = door && outsideDoor(door);
     return (this.homeOf = at ? { x: at.x, z: at.z, yaw: at.yaw, building: id, address: place.name || null } : null);
+  }
+  //: A home's own front door ({x, z, nx, nz}, n the way in): the one Unreal found there (the game's act home_door), else the
+  //: one its map was made with (home-doors.json, tools/unreal/shop_doors.mjs --homes), else its plan's entrance, else where the city's record has it. (The record's is a guess at the wall nearest the street: of 27 homes of the
+  //: Marina none was within 2.5 m of the door that is drawn, 1 January 2027; its plan's was for 10 and along the same wall for most.)
+  homeDoor(id) {
+    const key = String(id), edit = this.city.play.homeEdit, kept = this.homeSave?.all.doors?.[key]; if (kept) return kept;
+    const drawn = homeDoors()[key]?.[0]; if (drawn) return ((this.drawn ||= new Map()).get(key) || this.drawn.set(key, { x: drawn[0], z: drawn[1], nx: drawn[2], nz: drawn[3] }).get(key));
+    let d = (this.doors ||= new Map()).get(key); if (!d && edit) { this.doors.set(key, (d = { wait: this.now() + 8000 })); edit.plan(id).then((p) => { d.at = p && streetDoor(p.base, p.origin); d.wait = 0; this.homeOf = null; }); }
+    if (d?.at) return d.at;
+    const place = this.city.roster.places.get(id); return place ? (place.door ? this.city.city.doorOf(place) : place.front) : null;
   }
   //: The homes on the market this week that nobody has taken, as the server's own record has them (canon.mjs), in the part of the city that is here (and, beside Unreal, behind no wall: squares.mjs).
   homesListed() {
@@ -214,7 +238,7 @@ export class LiveSidecar {
   async refreshWallet() {
     try {
       // (A home from the first moment, near where the city opens: they start outside its door.)
-      if (!this.joined) { if (!this.economy.at) this.economy.setPosition(this.city.player.x, this.city.player.z); this.joined = (await this.economy.ensureJoined()).ok; }
+      if (!this.joined) { if (!this.economy.at) this.economy.setPosition(this.city.player.x, this.city.player.z); const j = await this.economy.ensureJoined(); this.joined = j.ok; if (j.ok && j.joined) this.city.play.tutorial?.begin(); }
       this.wallet = await this.economy.wallet();
       const { world, player } = await this.economy.read();
       this.record = player; this.world = world;

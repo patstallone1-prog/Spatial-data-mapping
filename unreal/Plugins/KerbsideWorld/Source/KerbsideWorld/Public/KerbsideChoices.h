@@ -28,6 +28,9 @@ struct FKerbsideTarget
 /** One answer of a pop-up. */
 struct FKerbsideAnswer { FString Id, Word, Sub, Off; };
 
+/** One line you can pick, as it is drawn: its number or key, its words, what is said small after them, and the button it is. */
+struct FKerbsideAskLine { FString Key, Word, Small, Act, Id; bool bCan = true, bLit = false; };
+
 /**
  * What you are asked, and what you point at (the play test of 29 December 2026). The city asks
  * (server/live/choices.mjs and asks.mjs: a door, a car, the clerk, the menu, the till): one panel at
@@ -57,6 +60,8 @@ public:
     static float Top(const UWorld* World);
     /** The arrows go through its answers, and do not walk. */
     static bool TakesArrows(const UWorld* World);
+    /** Black words on white, a strip to each line and no wider than it, at the foot in the middle; each line a button. How high up it begins. */
+    static float DrawLines(AKerbsideHUD* Hud, UCanvas* Canvas, const TArray<FString>& Heads, const TArray<FKerbsideAskLine>& Rows, float Alpha);
     void Choose(const FString& Id);
     void Leave();
 
@@ -66,6 +71,12 @@ public:
     bool UseAimed();
     /** Enter with nothing else about: the clerk, else the nearest seat, else whoever you face. */
     bool UseNearest();
+    /** What the city has for you here. */
+    const TArray<FKerbsideTarget>& Offered() const { return Uses; }
+#if !UE_BUILD_SHIPPING
+    /** Sat down on the bench that is seen from ``Eye`` at ``At``, wherever the picture is taken from. */
+    bool SitOnBench(AKerbsideWalker* Me, const FVector& Eye, const FVector& At) { FindBench(Me, Eye, (At - Eye).GetSafeNormal()); return Bench.IsThere() && Do(Bench); }
+#endif
     /** The next click is spoken for: nothing else picks anything up with it. */
     bool TakesClick() const { return IsOpen() || (Aim.IsThere() && Aim.Kind != FName(TEXT("loose"))); }
 
@@ -82,6 +93,9 @@ public:
     static TArray<FBox2D> Layout(const FVector2D& Screen, float Wide, float Head, const TArray<float>& Rows, float Left, float Foot, FBox2D& OutPanel);
     /** The place on a bench that was looked at: ``Tops`` is what lies under a net of points about it (Z over your feet). False where nothing is a seat's height. Pure. */
     static bool BenchSeat(const TArray<FVector>& Tops, const FVector2D& LookedAt, const FVector2D& Me, FVector2D& OutSeat, float& OutYaw);
+    /** And how it is for whoever sits there, looking along ``Yaw``: how high (cm), where the hips come to be (``InOutSeat`` moved there, off its
+     *  back or back from its edge, as server/live/seats.mjs has it for a chair), and how far before them it ends. Pure. */
+    static void BenchShape(const TArray<FVector>& Tops, float Yaw, FVector2D& InOutSeat, float& OutHigh, float& OutFront);
 
 private:
     void Gather(AKerbsideWalker* Me);
@@ -89,6 +103,9 @@ private:
     bool Do(const FKerbsideTarget& On);
     void Keys();
     void SitOrStand(AKerbsideWalker* Me);
+    /** Somebody faced from close by, for a moment: what you could say to them comes up by itself; turned away from, it goes. */
+    void Face(const AKerbsideWalker* Me, float Dt);
+    void LookAway(const class APlayerController* PC, const AKerbsideWalker* Me, float Dt);
     void GiveBackMouse();
     void DrawAsk(AKerbsideHUD* Hud, UCanvas* Canvas);
     void DrawDot(AKerbsideHUD* Hud, UCanvas* Canvas);
@@ -101,11 +118,15 @@ private:
     float PanelTop = UE_BIG_NUMBER;
     double OpenedAt = -100.0, ChosenAt = -100.0, LeftAt = -100.0, GoneAt = -1.0, GuardTill = 0.0;
     bool bLeft = false, bFreed = false;
+    /** What is up is only what you could say to somebody; whom you have faced, whom you are coming to face, and for how long (s). */
+    bool bStreet = false;
+    FString Faced, Facing;
+    double FacedFor = 0.0, Elsewhere = 0.0, AwayFor = 0.0, FadedAt = -100.0, AskedAt = -100.0;
 
     TArray<FKerbsideTarget> Uses, Around;
     FKerbsideTarget Aim, Bench;
     FVector BenchFeet = FVector::ZeroVector;
-    float BenchYaw = 0.f, SinceGather = 1.f, SinceHome = 0.f;
+    float BenchYaw = 0.f, BenchHigh = 45.f, BenchFront = 20.f, SinceGather = 1.f, SinceHome = 0.f;
     bool bDot = false;
     double PressedAt = -100.0;
 
@@ -117,6 +138,8 @@ private:
     int32 SitNumber = 0, SatNumber = 0;
     FString SitId;
     FVector SitFeet = FVector::ZeroVector;
-    float SitYaw = 0.f, SitHigh = 45.f;
+    float SitYaw = 0.f, SitHigh = 45.f, SitFront = 20.f;
+    FName SitKind;
+    bool bSitTable = false;
     bool bSitting = false;
 };

@@ -26,7 +26,7 @@ export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 export const STARTED = ["server/live/packed.mjs", "server/live/serve.mjs", "server/live/hoops-worker.mjs"];
 //: What is read while it runs, and by what. ``{a}``: several files.
 export const DATA = {
-  "docs/city/rules.json": "load.mjs", "docs/city/npc-script.json": "load.mjs, the talk bar", "docs/city/opening-hours.json": "load.mjs", "docs/city/neighbourhoods.json": "load.mjs", "docs/city/blocks.json": "load.mjs", "docs/city/atms.json": "load.mjs",
+  "docs/city/rules.json": "load.mjs", "server/live/seat-shapes.json": "seats.mjs", "server/live/moves.json": "play-court.mjs, kitchen-cook.mjs: how long each captured move is, and what it holds", "docs/city/npc-script.json": "load.mjs, the talk bar", "docs/city/opening-hours.json": "load.mjs", "docs/city/neighbourhoods.json": "load.mjs", "docs/city/blocks.json": "load.mjs", "docs/city/atms.json": "load.mjs",
   "server/city/canon/marina.json": "load.mjs", "server/city/canon/interiors.json": "load.mjs", "docs/city/area-ways.json": "district.mjs",
   "server/live/ground/marina.json.gz": "ground.mjs", "tools/unreal/city-tiles.json": "squares.mjs", "server/live/panes/marina.json.gz": "panes.mjs", "server/live/shop-doors.json": "jobs.mjs, phone-parts.mjs",
   "docs/city/turn-rules.json": "sim.mjs", "docs/city/muni-routes.json": "sim.mjs: the buses", "docs/transit-stops.json": "sim.mjs: the buses", "docs/bike-racks.json": "sim.mjs: the bicycle racks",          // (sim.mjs does without them and says nothing)
@@ -35,6 +35,8 @@ export const DATA = {
   "docs/vendor/polygon-clipping-0.15.7/LICENSE.md": "whoever wants to know",
   "docs/city/models/hoops/motion.json": "hoops-worker.mjs", "docs/city/models/hoops/motion.bin": "hoops-worker.mjs",
   "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Public/KerbsideKeys.h": "keys.mjs",
+  "tools/unreal/home-pieces.json": "home-editor.mjs: what a home can be furnished with", "server/live/homes/263401190.json.gz": "seats.mjs: the home a new player is given (economy.mjs FIRST_HOMES)", "server/live/homes/263401187.json.gz": "seats.mjs: the one after it", "server/live/homes/263347488.json.gz": "seats.mjs: the one they were given before",
+  "server/live/home-doors.json": "serve.mjs: where each home's own door is", "server/live/homes/cards.bin": "home-editor.mjs: the pictures on its cards",
 };
 //: City mode's area, a tile of the tree survey (a hundredth of a degree) more on every side: work-aim.mjs reads the nine round you.
 const TREES = "docs/sf-tree-survey", TREE_BOX = [37.7869, -122.4478, 37.8095, -122.4104];
@@ -42,9 +44,10 @@ const TREES = "docs/sf-tree-survey", TREE_BOX = [37.7869, -122.4478, 37.8095, -1
 // ---- which files ---------------------------------------------------------------------------------
 
 //: The other files a module names in its imports ({still, later}: ``later`` by import("...") while it runs).
+//: (Two on one line are both read: the second was not, and 1.3.0's helper lacked server/city/storage.mjs, 1 January 2027.)
 export function importsOf(text) {
   const still = [], later = [];
-  for (const m of text.matchAll(/^\s*(?:import|export)\s[^;"'`]*?from\s*["']([^"']+)["']|^\s*import\s*["']([^"']+)["']/gm)) still.push(m[1] || m[2]);
+  for (const m of text.matchAll(/(?:^|;)\s*(?:import|export)\s[^;"'`]*?from\s*["']([^"']+)["']|(?:^|;)\s*import\s*["']([^"']+)["']/gm)) still.push(m[1] || m[2]);
   for (const m of text.matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)/g)) later.push(m[1]);
   return { still, later };
 }

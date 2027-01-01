@@ -39,8 +39,8 @@ export async function cafSound(path) {
 const KEPT_BYTES = 24e6;
 //: Who you can be in Unreal, and which of the two voices recorded for you is theirs (npc-voices.json ``player_f``, ``player_m``:
 //: both about thirty; no older or younger one has your lines). The city's own people say it in their name (female_03, male_01);
-//: Epic's do not, and Ada spoke with the man's voice (29 December 2026). A MetaHuman that is not here: add them.
-export const PLAYERS = Object.freeze({ ada: "female", celeste: "female", isaiah: "male", jorge: "male", lani: "female", omari: "male", sunita: "female", trey: "male", vivian: "female", quinn: "female", manny: "male" });
+//: Epic's do not. A MetaHuman that is not here: add them. (A player's own body says its sex itself, KerbsidePlay.cpp TellSelf.)
+export const PLAYERS = Object.freeze({ celeste: "female", isaiah: "male", jorge: "male", lani: "female", omari: "male", sunita: "female", trey: "male", vivian: "female", quinn: "female", manny: "male" });
 export function playerSex({ sex = null, character = null } = {}) {
   const name = String(character || "").toLowerCase(), first = name.split(/[ _]/)[0];
   if (/^(fe)?male$/.test(first)) return first;

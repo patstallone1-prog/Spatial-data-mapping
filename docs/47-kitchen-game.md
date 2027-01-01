@@ -55,7 +55,8 @@ The action bar and the to-do list offer **Work the kitchen**. The owner of a pla
 | Portions | 8 |
 | Speed | 8 |
 
-Raw meat, egg or dough caps the score at 15, because it isn't safe to eat.
+Raw meat, egg or dough caps the score at 15, because it isn't safe to eat. Meat, fish, bread, rice or noodles left out cap it at 50 and burnt at 55;
+anything else left out at 80 (salt and spices at 95), burnt at 75. (Since 1 January 2027: a burger without its patty had scored 96.)
 
 ### Tips (`tipFor`)
 

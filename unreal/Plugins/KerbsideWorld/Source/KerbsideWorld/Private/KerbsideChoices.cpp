@@ -32,7 +32,11 @@ using namespace KerbsideJson;
 namespace KerbsideAsking
 {
     //: So long after an answer the panel waits for what comes of it, and so long after it went before the mouse goes back to looking (s).
-    constexpr double WaitsS = 1.6, GraceS = .35, GuardS = .3;
+    constexpr double WaitsS = 1.6, GraceS = .35, GuardS = .3, FadeS = .35;
+    //: So near somebody you face (cm), slower than this (cm/s), for so long (s), and what you could say to them comes up; turned away from them
+    //: for so long it goes, and does not come again till you have looked elsewhere that long.
+    constexpr float FaceCm = 230.f, FaceSlow = 190.f;
+    constexpr double FaceS = .35, AwayS = .9;
     constexpr float MostUnits = 620.f, Pad = 16.f, KeyWide = 40.f, RowTall = 54.f, RowShort = 38.f, Gap = 5.f, FootUnits = 22.f, SpeakCm = 380.f;
     const FName Good(TEXT("good")), Use(TEXT("use")), Door(TEXT("door")), Car(TEXT("car")), Bike(TEXT("bike")), Person(TEXT("person")), Loose(TEXT("loose")), Bench(TEXT("bench"));
     const FLinearColor Ground(.008f, .016f, .034f, .95f), Row(.045f, .07f, .12f, 1.f), Hot(.03f, .17f, .6f, 1.f), Dim(.02f, .028f, .045f, 1.f), Gold(1.f, .72f, .2f, 1.f), Grey(.5f, .54f, .6f, 1.f), Pale(.72f, .78f, .88f, 1.f);
@@ -155,14 +159,59 @@ bool UKerbsideChoices::BenchSeat(const TArray<FVector>& Tops, const FVector2D& L
     for (const FVector& T : Tops) if (IsSeat(T) && FVector2D::DistSquared(FVector2D(T), FVector2D(*First)) < FMath::Square(32.0)) { Sum += FVector2D(T); ++N; }
     if (N < 3) return false;
     OutSeat = Sum / N;
-    // Its back is behind you: the way to the nearest of it. One with none is sat on as you come to it.
-    const FVector* Back = nullptr;
-    for (const FVector& T : Tops) if (T.Z >= 62.0 && T.Z < 125.0 && (!Back || FVector2D::DistSquared(FVector2D(T), OutSeat) < FVector2D::DistSquared(FVector2D(*Back), OutSeat))) Back = &T;
-    const bool bBack = Back && FVector2D::Distance(FVector2D(*Back), OutSeat) < 60.0;
-    const FVector2D Faces = bBack ? OutSeat - FVector2D(*Back) : Me - OutSeat;
+    // Its back is behind you, across the way the seat goes. (The nearest point that was high was taken for the back: at the end of a bench
+    // that is its arm, and on one that stands askew to the net any of them. You sat down a third of a turn off it, 1 January 2027.)
+    double XX = 0.0, XY = 0.0, YY = 0.0; FVector2D Mid = FVector2D::ZeroVector; N = 0;
+    const auto Near = [&OutSeat](const FVector& T) { return FVector2D::DistSquared(FVector2D(T), OutSeat) < FMath::Square(60.0); };
+    for (const FVector& T : Tops) if (IsSeat(T) && Near(T)) { Mid += FVector2D(T); ++N; }
+    Mid /= FMath::Max(1, N);
+    for (const FVector& T : Tops) if (IsSeat(T) && Near(T)) { const FVector2D D = FVector2D(T) - Mid; XX += D.X * D.X; XY += D.X * D.Y; YY += D.Y * D.Y; }
+    const double Half = (XX + YY) * .5, Off = FMath::Sqrt(FMath::Square((XX - YY) * .5) + XY * XY), Way = .5 * FMath::Atan2(2.0 * XY, XX - YY);
+    const bool bLong = Half + Off > (Half - Off) * 2.2;
+    const FVector2D Along(FMath::Cos(Way), FMath::Sin(Way)), Across(-Along.Y, Along.X);
+    const FVector* Back = nullptr; double Sides = 0.0; int32 High = 0;
+    for (const FVector& T : Tops) if (T.Z >= 62.0 && T.Z < 125.0)
+    {
+        const FVector2D D = FVector2D(T) - Mid;
+        if (!Back || FVector2D::DistSquared(FVector2D(T), OutSeat) < FVector2D::DistSquared(FVector2D(*Back), OutSeat)) Back = &T;
+        // (Within the seat's own depth it is an arm.)
+        if (bLong && FMath::Abs(D | Across) > 14.0 && FMath::Abs(D | Across) < 60.0 && FMath::Abs(D | Along) < 50.0) { Sides += FMath::Sign(D | Across); ++High; }
+    }
+    FVector2D Faces;
+    if (bLong)
+    {
+        Faces = Across * (High >= 3 && FMath::Abs(Sides) > High * .3 ? (Sides > 0.0 ? -1.0 : 1.0) : ((Me - OutSeat) | Across) >= 0.0 ? 1.0 : -1.0);
+        // Off its arm by half your breadth.
+        for (const FVector& T : Tops) if (T.Z >= 62.0 && T.Z < 125.0)
+        {
+            const FVector2D D = FVector2D(T) - OutSeat; const double A = D | Along;
+            if (FMath::Abs((FVector2D(T) - Mid) | Across) < 14.0 && FMath::Abs(A) < 30.0) OutSeat -= Along * (A >= 0.0 ? 30.0 - A : -30.0 - A);
+        }
+    }
+    else Faces = Back && FVector2D::Distance(FVector2D(*Back), OutSeat) < 60.0 ? OutSeat - FVector2D(*Back) : Me - OutSeat;
     if (Faces.IsNearlyZero()) return false;
     OutYaw = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Faces.Y, Faces.X)));
     return true;
+}
+
+void UKerbsideChoices::BenchShape(const TArray<FVector>& Tops, float Yaw, FVector2D& InOutSeat, float& OutHigh, float& OutFront)
+{
+    const FVector2D F(FMath::Cos(FMath::DegreesToRadians(Yaw)), FMath::Sin(FMath::DegreesToRadians(Yaw))), R(-F.Y, F.X);
+    TArray<double> High; double Edge = -1e9, Back = -1e9;
+    for (const FVector& T : Tops)
+    {
+        const FVector2D D = FVector2D(T) - InOutSeat; const double Along = D | F;
+        if (FMath::Abs(D | R) > 22.0 || FMath::Abs(Along) > 60.0) continue;
+        if (T.Z > 30.0 && T.Z < 60.0) { High.Add(T.Z); Edge = FMath::Max(Edge, Along); }
+        else if (T.Z >= 62.0 && T.Z < 125.0 && Along < 0.0) Back = FMath::Max(Back, Along);
+    }
+    OutHigh = 45.f; OutFront = 20.f;
+    if (High.IsEmpty()) return;
+    High.Sort(); OutHigh = static_cast<float>(High[High.Num() / 2]);
+    // (The net is ten centimetres wide: the edge is half a mesh beyond the last of it, and the back as much before its first.)
+    Edge += 5.0;
+    const double Hips = FMath::Min(Edge - 16.0, FMath::Max(Back > -1e8 ? Back + 5.0 + 16.5 : -1e9, Edge - 28.0));
+    InOutSeat += F * Hips; OutFront = static_cast<float>(Edge - Hips);
 }
 
 // ---- what is asked ------------------------------------------------------------------------------------
@@ -172,11 +221,12 @@ void UKerbsideChoices::Read(const TSharedPtr<FJsonObject>& Choice, const TShared
     const double Now = GetWorld()->GetRealTimeSeconds();
     AKerbsideHUD* Hud = AKerbsideHUD::Of(GetWorld()->GetFirstPlayerController());
     const int32 N = static_cast<int32>(Num(Choice, TEXT("n")));
-    if (N <= 0) { if (Number > 0) { Number = 0; bLeft = false; Lit.Reset(); GoneAt = Now; } }
+    if (N <= 0) { if (Number > 0) { if (!bLeft) FadedAt = Now; Number = 0; bLeft = false; Lit.Reset(); GoneAt = Now; } }
     else
     {
         if (N != Number)
         {
+            bStreet = Str(Choice, TEXT("id")) == TEXT("person"); AwayFor = 0.0;
             Number = N; bLeft = false; On = INDEX_NONE; Lit.Reset(); OpenedAt = Now; GoneAt = -1.0;
             // (The click that brought it up is not its answer. The mouse goes on looking round: you can see and walk while it is up.)
             GuardTill = Now + (Hud && Hud->IsMouseFree() ? .1 : KerbsideAsking::GuardS);
@@ -213,7 +263,8 @@ void UKerbsideChoices::Read(const TSharedPtr<FJsonObject>& Choice, const TShared
     {
         SitId = Str(Sit, TEXT("id"));
         SitFeet = FVector(Num(Sit, TEXT("x")), Num(Sit, TEXT("y")), Num(Sit, TEXT("z")));
-        SitYaw = Float(Sit, TEXT("yaw")); SitHigh = Float(Sit, TEXT("h"), 45.f);
+        SitYaw = Float(Sit, TEXT("yaw")); SitHigh = Float(Sit, TEXT("h"), 45.f); SitFront = Float(Sit, TEXT("front"), 20.f);
+        SitKind = FName(*Str(Sit, TEXT("kind"))); bSitTable = Flag(Sit, TEXT("table"));
     }
 }
 
@@ -240,7 +291,7 @@ void UKerbsideChoices::Choose(const FString& Id)
 void UKerbsideChoices::Leave()
 {
     if (!IsOpen()) return;
-    bLeft = true; LeftAt = GetWorld()->GetRealTimeSeconds(); GoneAt = LeftAt - KerbsideAsking::GraceS;
+    bLeft = true; LeftAt = FadedAt = GetWorld()->GetRealTimeSeconds(); GoneAt = LeftAt - KerbsideAsking::GraceS;
     if (AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld())) Play->Act(TEXT("choose"), FString::Printf(TEXT("\"n\":%d,\"id\":\"leave\""), Number));
 }
 
@@ -266,14 +317,10 @@ void UKerbsideChoices::Keys()
     if (PC->WasInputKeyJustPressed(EKeys::Up)) On = Next(Can, On, -1);
     // (With none chosen Enter is nothing: the second of two quick presses at a door does not break into it.)
     if (PC->WasInputKeyJustPressed(EKeys::Enter) && On != INDEX_NONE) { const FString Id = Answers.IsValidIndex(On) ? Answers[On].Id : FString(TEXT("leave")); Choose(Id); return; }
-    // The mouse, while it looks round: a click on what the wheel has come to; with nothing lit it is the pointer you want.
+    // The mouse, while it looks round: a click on what the wheel has come to. (Held, it is the pointer: AKerbsideHUD::HoldPointer.)
     // (Walking is no answer: walked far enough off, the city puts it away, choices.mjs.)
     AKerbsideHUD* Hud = AKerbsideHUD::Of(PC);
-    if (Hud && !Hud->IsMouseFree() && PC->WasInputKeyJustPressed(EKeys::LeftMouseButton) && GetWorld()->GetRealTimeSeconds() >= GuardTill)
-    {
-        if (On != INDEX_NONE) { const FString Id = Answers.IsValidIndex(On) ? Answers[On].Id : FString(TEXT("leave")); Choose(Id); }
-        else if (Lit.IsEmpty()) { Hud->FreeMouse(false); bFreed = true; }
-    }
+    if (Hud && Hud->Tapped() && On != INDEX_NONE && GetWorld()->GetRealTimeSeconds() >= GuardTill) { const FString Id = Answers.IsValidIndex(On) ? Answers[On].Id : FString(TEXT("leave")); Choose(Id); }
 }
 
 bool UKerbsideChoices::Wheel(const UWorld* World, int32 By)
@@ -357,6 +404,7 @@ void UKerbsideChoices::FindBench(AKerbsideWalker* Me, const FVector& Eye, const 
         }
     FVector2D Seat;
     if (!BenchSeat(Tops, FVector2D(Hit.ImpactPoint), FVector2D(Me->GetActorLocation()), Seat, BenchYaw)) return;
+    BenchShape(Tops, BenchYaw, Seat, BenchHigh, BenchFront);
     BenchFeet = FVector(Seat, Foot);
     Bench.Kind = KerbsideAsking::Bench; Bench.Name = TEXT("Bench"); Bench.Does = TEXT("Sit down"); Bench.At = Hit.ImpactPoint;
 }
@@ -370,7 +418,7 @@ bool UKerbsideChoices::Do(const FKerbsideTarget& What)
     if (What.Kind == Good) { UKerbsideShopFloor* Shop = UKerbsideShopFloor::In(GetWorld()); return Shop && Shop->TakePointed(); }
     if (What.Kind == Use) Play->Act(TEXT("use"), FString::Printf(TEXT("\"id\":%s"), *Quoted(What.Id)));
     else if (What.Kind == Person) Play->Act(TEXT("ask_person"), FString::Printf(TEXT("\"id\":%s"), *Quoted(What.Id)));
-    else if (What.Kind == KerbsideAsking::Bench) Play->Act(TEXT("sit_at"), FString::Printf(TEXT("\"name\":\"Bench\",\"ue\":{\"x\":%.1f,\"y\":%.1f}"), BenchFeet.X, BenchFeet.Y));
+    else if (What.Kind == KerbsideAsking::Bench) Play->Act(TEXT("sit_at"), FString::Printf(TEXT("\"name\":\"Bench\",\"h\":%.2f,\"ue\":{\"x\":%.1f,\"y\":%.1f}"), BenchHigh / 100.f, BenchFeet.X, BenchFeet.Y));
     else if (What.Kind == Car) return Play->Use(220.f);
     else if (What.Kind == Bike) { UKerbsideBike* Bikes = GetWorld()->GetSubsystem<UKerbsideBike>(); return Bikes && Bikes->Use(); }
     else if (What.Kind == Door) { UKerbsideDoorways* Doorways = GetWorld()->GetSubsystem<UKerbsideDoorways>(); return Doorways && Doorways->Use(); }
@@ -406,14 +454,24 @@ void UKerbsideChoices::SitOrStand(AKerbsideWalker* Me)
     AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
     if (!Play) return;
     // Up, by a move key: the city is told (it stops your rest, and gives you your food to go).
-    if (bSitting && !Me->IsSat()) { bSitting = false; Play->Act(TEXT("stand")); }
+    if (bSitting && !Me->IsSat()) {
+        bSitting = false;
+        // (Not sat down after all: why is the city's to say.)
+        const FString Why = Me->Seats().TakeWhy();
+        Play->Act(TEXT("stand"), Why.IsEmpty() ? FString() : FString::Printf(TEXT("\"why\":%s"), *Quoted(Why)));
+    }
     if (SitNumber > 0 && SitNumber != SatNumber)
     {
         SatNumber = SitNumber; bSitting = true;
         const bool bBench = SitId == TEXT("bench");
-        Me->SitAt(bBench ? BenchFeet : SitFeet, bBench ? BenchYaw : SitYaw, FMath::Clamp((bBench ? 45.f : SitHigh) - 45.f, -8.f, 40.f));
+        static const FName BenchKind(TEXT("bench"));
+        FKerbsideSeatPlace Where;
+        Where.At = bBench ? BenchFeet : SitFeet; Where.Yaw = bBench ? BenchYaw : SitYaw;
+        Where.HighCm = bBench ? BenchHigh : SitHigh; Where.FrontCm = bBench ? BenchFront : SitFront;
+        Where.Kind = bBench ? BenchKind : SitKind; Where.bTable = !bBench && bSitTable; Where.bMust = SitId == TEXT("court");
+        Me->SitOnSeat(Where);
     }
-    else if (SitNumber <= 0 && bSitting && SatNumber > 0) { bSitting = false; Me->GetUp(); }
+    else if (SitNumber <= 0 && bSitting && SatNumber > 0) { bSitting = false; Me->StandUp(); }
 }
 
 void UKerbsideChoices::Tick(float Dt)
@@ -429,6 +487,7 @@ void UKerbsideChoices::Tick(float Dt)
     GiveBackMouse();
     Aim = FKerbsideTarget(); bDot = false;
     if (!Me || !Play || !Hud) return;
+    LookAway(PC, Me, Dt);
     SitOrStand(Me);
     const UKerbsideDoorways* Doorways = GetWorld()->GetSubsystem<UKerbsideDoorways>();
     const bool bIn = Doorways && Doorways->IsIndoors();
@@ -455,7 +514,7 @@ void UKerbsideChoices::Tick(float Dt)
     FVector Eye, Way; FRotator Seen;
     PC->GetPlayerViewPoint(Eye, Seen);
     Way = Seen.Vector();
-    if (Hud->IsMouseFree()) PC->DeprojectMousePositionToWorld(Eye, Way);
+    if (Hud->IsMouseFree()) Hud->Ray(Eye, Way);
     const FVector Middle = Me->GetActorLocation() + FVector(0.0, 0.0, 20.0);
     // (Seen from behind, the look starts at you: a chair between the view and your back is not what you point at.)
     Eye += Way * FMath::Max(0.0, ((Middle - Eye) | Way) - 30.0);
@@ -469,8 +528,41 @@ void UKerbsideChoices::Tick(float Dt)
     if (const UKerbsideShopFloor* Shop = UKerbsideShopFloor::In(GetWorld()); Shop && Shop->IsPointing()) { Aim = FKerbsideTarget(); Aim.Kind = Good; Aim.Does = TEXT("Take it"); }
     bDot = bIn || Aim.IsThere();
     // (What lies loose is picked up by its own: UKerbsideGlass.)
-    if (Aim.IsThere() && Aim.Kind != Loose && !Hud->IsMouseFree() && PC->WasInputKeyJustPressed(EKeys::LeftMouseButton))
+    Face(Me, Dt);
+    if (Aim.IsThere() && Aim.Kind != Loose && Hud->Tapped())
         if (const UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld()); !Moves || !Moves->IsShot()) Press();
+}
+
+void UKerbsideChoices::Face(const AKerbsideWalker* Me, float Dt)
+{
+    using namespace KerbsideAsking;
+    AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
+    const AKerbsideHUD* Hud = AKerbsideHUD::Of(GetWorld()->GetFirstPlayerController());
+    const double Now = GetWorld()->GetRealTimeSeconds();
+    const FString Who = Aim.Kind == Person ? Aim.Id : FString();
+    if (!Faced.IsEmpty() && Who != Faced) { if ((Elsewhere += Dt) > AwayS) Faced.Reset(); } else Elsewhere = 0.0;
+    const bool bClose = !Who.IsEmpty() && Who != Faced && !Me->IsSat() && Hud && !Hud->IsMouseFree() && !Play->IsTalk() && Me->GetVelocity().Size2D() < FaceSlow
+        && FVector::Dist2D(Aim.At, Me->GetActorLocation()) < FaceCm;
+    FacedFor = bClose && Who == Facing ? FacedFor + Dt : 0.0;
+    Facing = bClose ? Who : FString();
+    if (FacedFor < FaceS) return;
+    // (Once for each time you come to face them. The city shows nothing for somebody who has nothing to say: ``auto``.)
+    Faced = Who; FacedFor = 0.0; AskedAt = Now;
+    Play->Act(TEXT("ask_person"), FString::Printf(TEXT("\"id\":%s,\"auto\":true"), *Quoted(Who)));
+}
+
+void UKerbsideChoices::LookAway(const APlayerController* PC, const AKerbsideWalker* Me, float Dt)
+{
+    using namespace KerbsideAsking;
+    if (!IsOpen() || !bStreet || Faced.IsEmpty()) { AwayFor = 0.0; return; }
+    const AKerbsideHUD* Hud = AKerbsideHUD::Of(PC);
+    FVector At = FVector::ZeroVector;
+    bool bThere = false;
+    if (const TActorIterator<AKerbsideLiveCity> City(GetWorld()); City) for (const TPair<FString, FVector>& P : City->PeopleNear(Me->GetActorLocation(), SpeakCm * 1.4f)) if (P.Key == Faced) { At = P.Value; bThere = true; }
+    const FVector2D To = FVector2D(At - Me->GetActorLocation()).GetSafeNormal(), Look = FVector2D(PC->GetControlRotation().Vector()).GetSafeNormal();
+    const bool bFacing = bThere && ((To | Look) > .5 || (Hud && Hud->IsMouseFree()));
+    AwayFor = bFacing ? 0.0 : AwayFor + Dt;
+    if (AwayFor > AwayS) Leave();
 }
 
 // ---- drawn ----------------------------------------------------------------------------------------------
@@ -489,71 +581,83 @@ void UKerbsideChoices::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
         Say(Canvas, Text, X, Y + 6.f * U, 19.f * U, FLinearColor::White, true);
         Say(Canvas, How, X, Y + 31.f * U, 15.f * U, Gold);
     }
-    if (IsOpen()) DrawAsk(Hud, Canvas); else DrawDot(Hud, Canvas);
+    if (IsOpen() || GetWorld()->GetRealTimeSeconds() - FadedAt < FadeS) DrawAsk(Hud, Canvas);
+    if (!IsOpen() || Hud->IsHeldOut()) DrawDot(Hud, Canvas);
+}
+
+float UKerbsideChoices::DrawLines(AKerbsideHUD* Hud, UCanvas* Canvas, const TArray<FString>& Heads, const TArray<FKerbsideAskLine>& Rows, float Alpha)
+{
+    using namespace KerbsideAsking;
+    // (The owner, 1 January 2027: "black text on white background, free lines of text, no borders or descriptors, just the action
+    // name and before it in a light red and slightly bigger font the associated number".) Each line its own strip of white, no wider than its words.
+    const float Left = AKerbsidePlay::FootLeft(Hud->GetWorld()), Foot = FootUnits;
+    float U = FMath::Clamp(Canvas->ClipY / 900.f, .85f, 2.f);
+    struct FStrip { FString Key, Word, Small; const FKerbsideAskLine* Row; float Size, High, Wide; bool bHead; };
+    TArray<FStrip> Strips;
+    float Room = 0.f, High = 0.f;
+    for (int32 Try = 0; Try < 2; ++Try)
+    {
+        const float Most = FMath::Min(MostUnits * U, Canvas->ClipX - Left - 24.f);
+        Strips.Reset(); Room = High = 0.f;
+        for (int32 I = 0; I < Heads.Num(); ++I) for (const FString& L : Fit(Heads[I], (I ? 18.f : 22.f) * U, Most, I == 0)) Strips.Add({ FString(), L, FString(), nullptr, I ? 18.f : 22.f, I ? 27.f : 32.f, 0.f, I == 0 });
+        for (const FKerbsideAskLine& R : Rows)
+        {
+            FStrip S{ R.Key + TEXT(":"), R.Word, R.Small, &R, 22.f, 34.f, 0.f, false };
+            const float Words = Wide(S.Key, 26.f * U, true) + 8.f * U + Wide(S.Word, 22.f * U);
+            const bool bUnder = !S.Small.IsEmpty() && Words + 16.f * U + Wide(S.Small, 16.f * U) > Most;
+            TArray<FString> Under; if (bUnder) { Under = Fit(S.Small, 16.f * U, Most); S.Small.Reset(); }
+            Strips.Add(S);
+            for (const FString& L : Under) Strips.Add({ FString(), L, FString(), nullptr, 16.f, 25.f, 0.f, false });
+        }
+        for (FStrip& S : Strips)
+        {
+            S.Wide = Wide(S.Word, S.Size * U, S.bHead) + (S.Key.IsEmpty() ? 0.f : Wide(S.Key, 26.f * U, true) + 8.f * U) + (S.Small.IsEmpty() ? 0.f : 16.f * U + Wide(S.Small, 16.f * U)) + 18.f * U;
+            Room = FMath::Max(Room, S.Wide); High += (S.High + 3.f) * U;
+        }
+        if (High <= Canvas->ClipY - 2.f * Foot * U) break;
+        U *= (Canvas->ClipY - 2.f * Foot * U) / High;
+    }
+    TArray<float> Tall; for (const FStrip& S : Strips) Tall.Add((S.High + 3.f) * U);
+    FBox2D Panel;
+    const TArray<FBox2D> Places = Layout(FVector2D(Canvas->ClipX, Canvas->ClipY), Room, 0.f, Tall, Left, Foot * U, Panel);
+    const float X = Panel.Min.X;
+    for (int32 I = 0; I < Strips.Num(); ++I)
+    {
+        const FStrip& S = Strips[I];
+        const float Y = Places[I].Min.Y;
+        const FBox2D At(FVector2D(X, Y), FVector2D(X + S.Wide, Y + S.High * U));
+        const bool bCan = !S.Row || S.Row->bCan, bHot = S.Row && bCan && (S.Row->bLit || Hud->Over(At));
+        if (S.Row && !S.Row->Act.IsEmpty() && Alpha > .5f) Hud->AddButton(At, S.Row->Act, S.Row->Id);
+        Box(Canvas, At, bHot ? FLinearColor(1.f, .76f, .72f, .97f * Alpha) : FLinearColor(1.f, 1.f, 1.f, (bCan ? .93f : .7f) * Alpha));
+        float In = X + 9.f * U;
+        if (!S.Key.IsEmpty()) { Say(Canvas, S.Key, In, Y + 1.f * U, 26.f * U, bCan ? FLinearColor(.88f, .12f, .11f, Alpha) : FLinearColor(.4f, .4f, .4f, Alpha), true); In += Wide(S.Key, 26.f * U, true) + 8.f * U; }
+        Say(Canvas, S.Word, In, Y + (S.High - S.Size * 1.28f) * .5f * U, S.Size * U, bCan ? FLinearColor(0.f, 0.f, 0.f, Alpha) : FLinearColor(.25f, .25f, .25f, Alpha), S.bHead);
+        if (!S.Small.IsEmpty()) Say(Canvas, S.Small, In + Wide(S.Word, S.Size * U, S.bHead) + 16.f * U, Y + 8.f * U, 16.f * U, FLinearColor(.12f, .12f, .12f, Alpha));
+    }
+    return Panel.Min.Y;
 }
 
 void UKerbsideChoices::DrawAsk(AKerbsideHUD* Hud, UCanvas* Canvas)
 {
     using namespace KerbsideAsking;
-    // At the foot of the screen, in the middle (the owner, 30 December 2026): as wide as its longest words and no wider, nothing
-    // of the street darkened, and beside the map in the corner where that reaches so far.
-    const bool bFree = Hud->IsMouseFree();
-    const FString How = bFree ? FString() : FString(TEXT("The number, or click for the mouse"));
-    const float Left = AKerbsidePlay::FootLeft(GetWorld());
-    float U = FMath::Min(FMath::Clamp(Canvas->ClipY / 900.f, .85f, 2.f), Canvas->ClipX * .96f / MostUnits), Room = 0.f, HeadHigh = 0.f;
-    TArray<FString> Head, Told;
-    TArray<TArray<FString>> Under;
-    TArray<float> Rows;
-    FBox2D Panel;
-    TArray<FBox2D> At;
-    for (int32 Try = 0; Try < 2; ++Try)
+    // At the foot of the screen, in the middle, as wide as its longest words and no wider, nothing of the street darkened. What you could
+    // say to somebody is only that, and comes and goes softly; what is asked elsewhere says what it is about and the way out of it.
+    const double Now = GetWorld()->GetRealTimeSeconds();
+    const bool bOpen = IsOpen();
+    const float Alpha = bOpen ? FMath::Clamp(static_cast<float>((Now - OpenedAt) / FadeS), 0.f, 1.f) : 1.f - FMath::Clamp(static_cast<float>((Now - FadedAt) / FadeS), 0.f, 1.f);
+    if (Alpha <= 0.f) return;
+    TArray<FString> Heads;
+    if (!bStreet) { Heads.Add(Title); Heads.Append(Lines); }
+    TArray<FKerbsideAskLine> Rows;
+    for (int32 I = 0; I < Answers.Num(); ++I)
     {
-        const float Most = (MostUnits - 2.f * Pad) * U;
-        Head = Fit(Title, 24.f * U, Most, true); Told.Reset(); Rows.Reset(); Under.Reset(); Room = Wide(WayOut, 20.f * U, true) + KeyWide * U + (How.IsEmpty() ? 0.f : Wide(How, 14.f * U) + 24.f * U);
-        for (const FString& L : Lines) Told.Append(Fit(L, 18.f * U, Most));
-        for (const FString& L : Head) Room = FMath::Max(Room, Wide(L, 24.f * U, true));
-        for (const FString& L : Told) Room = FMath::Max(Room, Wide(L, 18.f * U));
-        for (const FKerbsideAnswer& A : Answers)
-        {
-            const FString& Why = A.Off.IsEmpty() ? A.Sub : A.Off;
-            Under.Add(Why.IsEmpty() ? TArray<FString>() : Fit(Why, 17.f * U, Most - (KeyWide + 12.f) * U));
-            Room = FMath::Max(Room, Wide(A.Word, 22.f * U, true) + (KeyWide + 12.f) * U);
-            for (const FString& L : Under.Last()) Room = FMath::Max(Room, Wide(L, 17.f * U) + (KeyWide + 12.f) * U);
-            Rows.Add((Under.Last().Num() ? RowTall + (Under.Last().Num() - 1) * 21.f : RowShort) * U + Gap * U);
-        }
-        Room = FMath::Min(Room, Most);
-        HeadHigh = (Pad - 4.f + Head.Num() * 30.f + Told.Num() * 23.f + 8.f) * U;
-        Rows.Add((RowShort - 6.f + Pad - 6.f) * U);
-        At = Layout(FVector2D(Canvas->ClipX, Canvas->ClipY), Room + 2.f * Pad * U, HeadHigh, Rows, Left, FootUnits * U, Panel);
-        if (Panel.GetSize().Y <= Canvas->ClipY - 2.f * FootUnits * U) break;
-        U *= (Canvas->ClipY - 2.f * FootUnits * U) / Panel.GetSize().Y;
+        const FKerbsideAnswer& A = Answers[I];
+        if (bStreet && !A.Off.IsEmpty()) continue;   // (its number stays its own)
+        Rows.Add({ FString::FromInt(I + 1), A.Word, bStreet ? FString() : A.Off.IsEmpty() ? A.Sub : A.Off, bOpen ? TEXT("choose") : TEXT(""), A.Id, A.Off.IsEmpty(), Lit == A.Id || (Lit.IsEmpty() && On == I) });
     }
-    PanelTop = Panel.Min.Y;
-    Box(Canvas, Panel, Ground);
-    Box(Canvas, FBox2D(Panel.Min, FVector2D(Panel.Max.X, Panel.Min.Y + 3.f * U)), Gold);
-    // (Its own ground takes the pointer's click between the answers; anywhere else the mouse goes back to looking round.)
-    Hud->AddButton(Panel, FString(), FString());
-    const float X = Panel.Min.X + Pad * U;
-    float Y = Panel.Min.Y + (Pad - 4.f) * U;
-    for (const FString& L : Head) { Say(Canvas, L, X, Y, 24.f * U, FLinearColor::White, true); Y += 30.f * U; }
-    for (const FString& L : Told) { Say(Canvas, L, X, Y, 18.f * U, Pale); Y += 23.f * U; }
-    for (int32 I = 0; I < At.Num(); ++I)
-    {
-        const bool bOut = I == Answers.Num();
-        const FKerbsideAnswer A = bOut ? FKerbsideAnswer{ TEXT("leave"), WayOut, FString(), FString() } : Answers[I];
-        const bool bCan = A.Off.IsEmpty();
-        const FBox2D Bar(FVector2D(X - 6.f * U, At[I].Min.Y), FVector2D(Panel.Max.X - (Pad - 6.f) * U, bOut ? At[I].Min.Y + (RowShort - 6.f) * U : At[I].Max.Y - Gap * U));
-        Hud->AddButton(Bar, TEXT("choose"), A.Id);
-        const bool bHot = bCan && (Lit == A.Id || (Lit.IsEmpty() && (On == I || Hud->Over(Bar))));
-        if (bHot || !bOut) Box(Canvas, Bar, bHot ? Hot : bCan ? Row : Dim);
-        if (Lit == A.Id) Box(Canvas, FBox2D(Bar.Min, FVector2D(Bar.Min.X + 5.f * U, Bar.Max.Y)), Gold);
-        const FString Key = bOut ? FString(TEXT("Esc")) : FString::FromInt(I + 1);
-        const float KeySize = (bOut ? 16.f : 22.f) * U, Word = (bOut ? 20.f : 22.f) * U, Top = Bar.Min.Y + (bOut ? 4.f : 5.f) * U, Words = X + KeyWide * U;
-        Say(Canvas, Key, X + (KeyWide * .5f - 5.f) * U - Wide(Key, KeySize, true) * .5f, Top + (bOut ? 3.f * U : 0.f), KeySize, bCan ? Gold : Grey, true);
-        Say(Canvas, A.Word, Words, Top, Word, bCan ? FLinearColor::White : Grey, true);
-        if (bOut) { if (!How.IsEmpty()) Say(Canvas, How, Panel.Max.X - Pad * U - Wide(How, 14.f * U), Top + 5.f * U, 14.f * U, Grey); continue; }
-        for (int32 K = 0; K < Under[I].Num(); ++K) Say(Canvas, Under[I][K], Words, Top + (26.f + K * 21.f) * U, 17.f * U, bCan ? Pale : FLinearColor(.95f, .55f, .35f, 1.f));
-    }
+    if (!bStreet) Rows.Add({ TEXT("Esc"), WayOut, FString(), bOpen ? TEXT("choose") : TEXT(""), TEXT("leave"), true, On == Answers.Num() });
+    const float Top = DrawLines(Hud, Canvas, Heads, Rows, Alpha);
+    if (bOpen) PanelTop = Top;
 }
 
 void UKerbsideChoices::DrawDot(AKerbsideHUD* Hud, UCanvas* Canvas)
@@ -574,7 +678,9 @@ void UKerbsideChoices::DrawDot(AKerbsideHUD* Hud, UCanvas* Canvas)
     }
     if (Hud->IsMouseFree()) if (const AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld()); Play && Play->IsOnMap(Hud->PointerAt())) return;   // (the map's, not the street behind it)
     if (!Aim.IsThere() || Aim.Kind == Loose) return;   // (what lies about says it itself: UKerbsideGlass)
-    const FString Does = TEXT("Click: ") + Aim.Does;
+    // (Somebody close in front of you: what you could say comes up by itself.)
+    if (const APawn* Me = Hud->GetOwningPawn(); Aim.Kind == Person && !Hud->IsMouseFree() && Aim.Id != Faced && Me && FVector::Dist2D(Aim.At, Me->GetActorLocation()) < FaceCm) return;
+    const FString Does = (Hud->IsHeldOut() ? TEXT("Let go: ") : TEXT("Click: ")) + Aim.Does;
     const float A = Aim.Name.IsEmpty() ? 0.f : Wide(Aim.Name, 18.f * U, true), B = Wide(Does, 17.f * U), W = FMath::Max(A, B), Y = C.Y + 22.f * U, High = (Aim.Name.IsEmpty() ? 32.f : 56.f) * U;
     Box(Canvas, FBox2D(FVector2D(C.X - W * .5f - 12.f * U, Y), FVector2D(C.X + W * .5f + 12.f * U, Y + High)), FLinearColor(0.f, 0.f, 0.f, .6f));
     if (!Aim.Name.IsEmpty()) Say(Canvas, Aim.Name, C.X - A * .5f, Y + 5.f * U, 18.f * U, FLinearColor::White, true);

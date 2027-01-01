@@ -50,6 +50,7 @@ import { CONFRONT_COMMANDS, installConfront } from "./confront.mjs";
 import { HOME_COMMANDS, installHomes } from "./homes.mjs";
 import { WALLET_COMMANDS, installWallet } from "./wallet.mjs";
 import { CAREER_COMMANDS, installCareers } from "./careers.mjs";
+import { HIRING_COMMANDS, installHiring } from "./hiring.mjs";
 import { HOME_INTERIOR_COMMANDS, installHomeInteriors } from "../interior-lab/home-world.mjs";
 import { PHONE_COMMANDS, installPhone } from "./phone-world.mjs";
 import { installCrime } from "./crime.mjs";
@@ -298,18 +299,20 @@ export class CityWorld {
     // Pay is for work done: a stretch with no task done earns nothing, and three in a row send you home.
     // (In a kitchen or a bay it is the hands that count, by the real second: careers.mjs handsBusy.)
     const windows = Math.max(1, Math.floor(span / every));
-    const worked = (p.clocked.done || 0) > 0 || this.handsBusy(p);
+    const worked = (p.clocked.done || 0) > 0 || this.handsBusy(p) || (Boolean(shift.game && shift.worked_at) && this.handsSpan(p, span, shift.paid_to) > 0);
     p.clocked.done = 0;
     p.clocked.idle = worked ? 0 : (p.clocked.idle || 0) + windows;
     let sentHome = false;
     if (!worked && this.idledOut(p)) { final = true; sentHome = true; }
-    let gross = worked ? Math.round(p.job.pay * span / 3_600_000) : 0;
+    // (In a place's game the time your hands were at it and a little after: a shift left open when the game was quit had paid for the days away.)
+    const paidFor = this.handsSpan(p, span, shift.paid_to);
+    let gross = worked ? Math.round(p.job.pay * paidFor / 3_600_000) : 0;
     if (gross > 0 && p.clocked.dock) { const d = Math.min(gross, p.clocked.dock); gross -= d; p.clocked.dock -= d; }
     p.clocked.paid_to = this.now;
     // The hours count towards better jobs and the milestones' bonuses (a long gap between steps as
     // no more than the idle stretches a shift allows).
-    if (worked) shift.worked = (shift.worked || 0) + span;
-    if (worked) this.workedTime(p, Math.min(span, every * this.R.work_tasks.idle_windows_to_dismiss));
+    if (worked) shift.worked = (shift.worked || 0) + paidFor;
+    if (worked) this.workedTime(p, Math.min(paidFor, every * this.R.work_tasks.idle_windows_to_dismiss));
     if (final) { p.clocked = null; if (sentHome) { p.sent_home = this.now; this.log("sent_home", { player: p.id }); } }
     if (gross <= 0) return null;
     const year = this.time.year;
@@ -329,7 +332,7 @@ export class CityWorld {
     const fee = p.job.fee_due?.left > 0 ? Math.min(p.job.fee_due.left, Math.floor(w.net / 2)) : 0;
     this.ledger.post([[employer, -gross], [p.account, w.net - fee], ...(fee ? [[p.job.fee_due.agency, fee]] : []), ["authority:irs", w.federal], ["authority:ftb", w.state],
       ["authority:ssa", w.social + w.medicare], ["authority:edd", w.disability]].filter(([, v]) => v !== 0),
-      { kind: "wage", memo: `${p.job.title}, ${(span / 60_000).toFixed(0)} min`, at: this.now });
+      { kind: "wage", memo: `${p.job.title}, ${(paidFor / 60_000).toFixed(0)} min`, at: this.now });
     if (fee) { p.job.fee_due.left -= fee; if (p.job.fee_due.left <= 0) delete p.job.fee_due; }
     p.ytd.wages += gross; p.ytd.withheld += w.total;
     shift.net = (shift.net || 0) + w.net - fee;
@@ -2142,7 +2145,7 @@ const COMMANDS = new Set(["join", "status", "take_job", "quit_job", "clock_in", 
   "use", "drop", "settle_item", "pick_up", "give_item", "exert", "hurt", "rest", "board", "alight", "take_delivery", "deliver", "cancel_delivery",
   "hold", "stow", "strike", "task", "take_errand", "deliver_errand", "cancel_errand", "buy_home", "rent_home", "end_lease", "sell_home",
   "strike_person", "strike_vehicle", "hit_back", "shove", "labour", "drop_nail", "move_item", "collision", "crash_cleared", "npc_treated", "world_change", "buy_online", "take_task", "cancel_task", "collect_delivery", "task_visit", "throw", "checkout", "take_ground", "book_service", "use_booking",
-  ...WALLET_COMMANDS, ...ENTERPRISE_COMMANDS, ...MESSAGE_COMMANDS, ...COMMERCE_COMMANDS, ...HOME_INTERIOR_COMMANDS, ...CREDIT_COMMANDS, ...SOCIAL_COMMANDS, ...KITCHEN_COMMANDS, ...REFUSE_COMMANDS, ...WORKSHOP_COMMANDS, ...SHOPPING_COMMANDS, ...BREAK_IN_COMMANDS, ...GLASS_COMMANDS, ...ARMS_COMMANDS, ...ROBBERY_COMMANDS, ...CONTACT_COMMANDS, ...CLOTHES_COMMANDS, ...BAG_COMMANDS, ...FAVOUR_COMMANDS, ...CONFRONT_COMMANDS, ...HOME_COMMANDS, ...ANIMAL_COMMANDS, ...LAW_COMMANDS, ...HOSPITAL_COMMANDS, ...INJURY_COMMANDS, ...PHONE_COMMANDS, ...CAREER_COMMANDS, ...WORK_COMMANDS]);
+  ...HIRING_COMMANDS, ...WALLET_COMMANDS, ...ENTERPRISE_COMMANDS, ...MESSAGE_COMMANDS, ...COMMERCE_COMMANDS, ...HOME_INTERIOR_COMMANDS, ...CREDIT_COMMANDS, ...SOCIAL_COMMANDS, ...KITCHEN_COMMANDS, ...REFUSE_COMMANDS, ...WORKSHOP_COMMANDS, ...SHOPPING_COMMANDS, ...BREAK_IN_COMMANDS, ...GLASS_COMMANDS, ...ARMS_COMMANDS, ...ROBBERY_COMMANDS, ...CONTACT_COMMANDS, ...CLOTHES_COMMANDS, ...BAG_COMMANDS, ...FAVOUR_COMMANDS, ...CONFRONT_COMMANDS, ...HOME_COMMANDS, ...ANIMAL_COMMANDS, ...LAW_COMMANDS, ...HOSPITAL_COMMANDS, ...INJURY_COMMANDS, ...PHONE_COMMANDS, ...CAREER_COMMANDS, ...WORK_COMMANDS]);
 export const PLAYER_COMMANDS = [...COMMANDS];
 //: The Kerbcard and the cash on you: what you buy is paid by, what tips and sales pay into (wallet.mjs).
 installWallet(CityWorld, CityError);
@@ -2183,6 +2186,7 @@ function handsCheck(p) { if (p.hands && !(p.inventory[p.hands] > 0)) p.hands = n
 export const CITATIONS = ["speed_camera", "speeding", "hov_violation", "theft", "parking", "toll_evasion"];
 //: Messages last: they wrap the world's and the enterprise's methods that speak (messages.mjs).
 installMessages(CityWorld, CityError, { citations: CITATIONS });
+installHiring(CityWorld, CityError);
 //: Trials by jury, held in the messages (trial.mjs): the verdict is the jurors', the sentence the judge's.
 installTrials(CityWorld, CityError, { chargeClass, applyOutcome: (w, p, c, outcome, absent) => w.decide(p, c, absent, outcome) });
 //: A moving violation's witness: a camera that had the car in view, or a patrol car near.

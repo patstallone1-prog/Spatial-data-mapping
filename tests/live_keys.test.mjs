@@ -9,7 +9,7 @@ const AT = new URL("../unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/", impo
 //: Keys that are read and not said, each with its reason.
 const UNSAID = { LeftControl: "down, while flying (a way about for the makers)", RightControl: "the same" };
 //: The keys a file reads belong to what you are doing there: they are looked for under these headings.
-const WHERE = { "KerbsideBike.cpp": ["On a bicycle"], "KerbsideHoops.cpp": ["Basketball"], "KerbsideTraffic.cpp": ["Driving"], "KerbsideArms.cpp": ["Fighting"], "KerbsideCrime.cpp": ["Fighting"], "KerbsideShopFloor.cpp": ["In a shop"], "KerbsideWork.cpp": ["At work"] };
+const WHERE = { "KerbsideBike.cpp": ["On a bicycle"], "KerbsideHoops.cpp": ["Basketball"], "KerbsideTraffic.cpp": ["Driving"], "KerbsideArms.cpp": ["Fighting"], "KerbsideCrime.cpp": ["Fighting"], "KerbsideShopFloor.cpp": ["In a shop"], "KerbsideWork.cpp": ["At work"], "KerbsideKitchen.cpp": ["At work"] };
 const said = (heads) => new Set(KEYS.filter((k) => !heads || heads.includes(k.when)).flatMap((k) => k.reads));
 //: What is not a key: a type, or the test for one.
 const readIn = (text) => new Set([...text.matchAll(/EKeys::(\w+)/g)].map((m) => m[1]).filter((k) => k !== "Invalid"));

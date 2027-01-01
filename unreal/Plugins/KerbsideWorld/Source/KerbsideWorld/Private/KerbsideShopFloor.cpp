@@ -376,7 +376,7 @@ void UKerbsideShopFloor::Tick(float Dt)
         PC->GetPlayerViewPoint(Eye, Seen);
         Way = Seen.Vector();
         if ((FaceFor -= Dt) > 0.f && Middles.IsValidIndex(FaceGood)) PC->SetControlRotation(PC->GetControlRotation() + ((Middles[FaceGood] - Eye).Rotation() - Seen).GetNormalized() * .3f);
-        if (Hud && Hud->IsMouseFree()) PC->DeprojectMousePositionToWorld(Eye, Way);
+        if (Hud && Hud->IsMouseFree()) Hud->Ray(Eye, Way);
         Looked = Pointed(Middles, Radii, Gone, Eye, Way, Me->GetActorLocation() + FVector(0.0, 0.0, 20.0), ReachCm);
         // (Aiming, the button is the trigger's.)
         if (const UKerbsideArms* Arms = GetWorld()->GetSubsystem<UKerbsideArms>(); Arms && Arms->IsAiming()) Looked = INDEX_NONE;

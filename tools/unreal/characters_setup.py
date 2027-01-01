@@ -1,11 +1,14 @@
-"""The default characters: ten, one given to each player at random. Run inside UE.
+"""Bodies for a tour or a test, and the nine looks a player had until 1.2.0. Run inside UE.
+
+A player is a person of their own since (player_setup.py, docs/219-player.md) and is given none of these. Nobody from
+MetaHuman is among them where the app's own people are: Ada, the tenth, moved with none of the captured moves.
 
 Prebuilt, not made here, in order:
 
 * **The app's own crowd** (people_setup.py): dressed people, each with an idle, a walk and a run
   of their own, so whoever the player is given looks like the people about them and moves as
-  they do. Nine of the ten places, where they are imported.
-* **MetaHumans** -- the presets that ship with the MetaHumanCharacter plugin (Ada, Bo, Celeste,
+  they do. All ten places, where they are imported.
+* **MetaHumans** -- the presets that ship with the MetaHumanCharacter plugin (Bo, Celeste,
   ...), rigged and textured by Epic's cloud service and assembled in the editor (the
   metahuman_presets.py; that step needs the editor with a GPU, not a commandlet). Each built
   one is a Blueprint whose body, face and clothes follow the walker's animated mesh.
@@ -28,7 +31,7 @@ from pathlib import Path
 import unreal
 
 #: The presets wanted first, chosen to be varied in age, build and appearance.
-METAHUMANS = ("Ada", "Bo", "Celeste", "Isaiah", "Jorge", "Lani", "Omari", "Sunita", "Trey", "Vivian")
+METAHUMANS = ("Bo", "Celeste", "Isaiah", "Jorge", "Lani", "Omari", "Sunita", "Trey", "Vivian")
 BUILT = "/Game/Characters/MetaHumans/Built"
 UNPACKED = "/Game/Characters/MetaHumans/Unpacked"
 MANNEQUINS = "/Game/Characters/Mannequins"
@@ -106,16 +109,15 @@ def crowd_people() -> list[tuple[str, str]]:
 
 
 def roster() -> list[tuple[str, str]]:
+    people = crowd_people()
+    if people and os.environ.get("KERBSIDE_REQUIRE_METAHUMANS") != "1":
+        return people[:ROSTER_SIZE]
     chosen = built_metahumans()[:ROSTER_SIZE]
     if os.environ.get("KERBSIDE_REQUIRE_METAHUMANS") == "1":
         if len(chosen) != ROSTER_SIZE:
             missing = sorted(set(METAHUMANS) - {name for name, _ in chosen})
             raise RuntimeError(f"MetaHuman roster incomplete: {missing}")
         return chosen
-    people = crowd_people()
-    if people:
-        chosen = people[:ROSTER_SIZE - min(1, len(chosen))] + chosen
-        return chosen[:ROSTER_SIZE]
     for name, mesh, material, colour in MANNEQUIN_VARIANTS:
         if len(chosen) >= ROSTER_SIZE:
             break

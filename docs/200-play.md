@@ -32,12 +32,13 @@ in the air):
 3. `At` says where the body is each moment: up to it, up its face, over, down the other side; a low one (under 1.18 m) in
    one go. The body never passes through it; a test goes along the whole way for six kinds of fence.
 4. The move is a captured one from `tools/moves/INDEX.md`, played as long as this fence takes. `KerbsideLimbs.h` then bends
-   the arms and legs so that the hands are on this fence's own top and the feet on its own face.
+   the arms and legs so that the hands are on this fence's own top and the feet on its own face (over a thin top: `KerbsideClimbFit.h`,
+   docs/213-body.md).
 
 **Over a thin top** (under 22 cm: boards, wire, pickets) the body goes the captured way, not one of its own. `tools/moves/ways.py`
 writes how the hips went over the edge in the captures to `KerbsideClimbWays.inl`, and the pose is given the same moment. The
 hips stay 15 to 50 cm over the edge with both hands on it. Before, the feet were lifted over the edge and the body stood up on
-4 cm of board. Up to 52 cm: `StepOver`, a leg at a time. Up to 1.18 m: `FenceVault`. Higher: `JumpCatch`, the pull up of
+4 cm of board. Up to 44 cm: `StepOver`, a leg at a time. Up to 1.18 m: `FenceVault`. Higher: the spring and the pull up of
 `FenceClimb`, then over with `FenceVault` and down. More than 2.7 m down (wire only): round, hung by the hands, and climbed down.
 Run `ways.py` again when one of these moves is cut differently.
 
@@ -92,3 +93,17 @@ try begins at once, as before. (Picking pockets is not in the Unreal game; when 
 Only those after you, blinking blue and red, at the map's edge when they are further off. Where they look for you is a shaded
 circle round the last place you were seen; it grows, and is gone while they see you. Not counted in the three places. Both
 glide between two snapshots. Nobody after you: nothing.
+
+## The menu at a counter (`server/live/shop-menu.mjs`, `KerbsideMenu.h`)
+
+One panel for every kind of shop, as the web page has it: everything sold there by section with its price, one or more of each, the sum
+with its tax, paid once. What you took off the shelves stands in it and is paid with the rest. It opens when you stop at the counter, once a
+visit, and by a click on whoever serves; Esc or walking off puts it away. With a weapon out there is none. Arrows choose and count, Enter pays.
+Names, sections and descriptions are the page's (`docs/city/menu-lines.mjs`). `tests/live_shop_menu.test.mjs`.
+
+## Getting a job (`docs/city/hiring.mjs`)
+
+Asked at a counter, they say they will get back to you; 30 to 60 s later a message on your phone says yes, with the pay and tips where the
+trade has them, or no and why. It is kept with your life, so quitting does not lose it. The door of a place that has you then asks:
+Customer, or Employee, which starts the shift. Unreal has no kitchen game, so a restaurant starts the same shift as any other place. Cooks,
+bakers, baristas, servers and bartenders get a tip with each task, by the kitchen's own rule. `tests/city_hiring.test.mjs`.

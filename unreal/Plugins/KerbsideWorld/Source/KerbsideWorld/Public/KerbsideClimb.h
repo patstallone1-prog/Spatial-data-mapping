@@ -57,6 +57,8 @@ class KERBSIDEWORLD_API UKerbsideClimb : public UTickableWorldSubsystem
 {
     GENERATED_BODY()
 public:
+    virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+    virtual void Deinitialize() override;
     virtual void Tick(float DeltaTime) override;
     virtual TStatId GetStatId() const override;
 
@@ -81,8 +83,8 @@ public:
     static constexpr float LeastCm = 32.f, StandCm = 22.f;
     /** One this low is gone over in one go, a hand on it. */
     static constexpr float VaultCm = 118.f;
-    /** One this low is stepped over, a leg at a time: as high as the feet were lifted when that was captured. */
-    static constexpr float StepCm = 52.f;
+    /** One this low is stepped over, a leg at a time: as high as somebody small still lifts a knee over (docs/213-body.md). */
+    static constexpr float StepCm = 44.f;
     /** And from one this high nobody drops: the far side is hung on, and climbed down. */
     static constexpr float DropCm = 270.f;
     /** Hung by the hands, the feet are so far under them. */
@@ -91,6 +93,9 @@ public:
     static constexpr float HandsCm = 24.f, HandCm = 5.f, SideCm = 12.f;
 
 private:
+    /** On with it, before anyone's own tick: the body is moved and its pose made in the same frame. */
+    void Step(float DeltaTime);
+    FDelegateHandle Each;
     void Begin(AKerbsideWalker* Who, const FKerbsideLedge& Ledge, EKerbsideClimb How);
     void End(bool bLand);
     void Show(AKerbsideWalker* Who, const FKerbsideClimbPose& Pose, float DeltaTime);
@@ -99,6 +104,10 @@ private:
     FKerbsideLedge Ledge;
     EKerbsideClimb How = EKerbsideClimb::None;
     float For = 0.f, WantFor = 0.f;
+public:
+    /** Off the ground now: what is there is taken hold of (KerbsideJump.h, whose knees bend between Space and this). */
+    void WantHold() { WantFor = .9f; }
+private:
     int32 Phase = INDEX_NONE;
     /** The move's own time is given it from here (UKerbsideGaitAnim::bLed). */
     bool bLeads = false;

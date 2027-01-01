@@ -547,7 +547,6 @@ l: Don't lean on that. It locks.
 l: I'm hungry too.
 l: No radio. I've got a headache.
 l: You gonna throw up? Tell me if you're gonna throw up.
-l: Shit. You reek of smoke back here.
 l: Goddamn traffic, can't we move?
 l: This light's long as hell. Might be time for a little chat.
 l: Deep breath. We're almost there.

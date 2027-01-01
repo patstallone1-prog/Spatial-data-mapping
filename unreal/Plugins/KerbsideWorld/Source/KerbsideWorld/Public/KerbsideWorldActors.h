@@ -6,6 +6,8 @@
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/HUD.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
+#include "KerbsideJump.h"
+#include "KerbsideSeat.h"
 #include "KerbsideWorldActors.generated.h"
 
 /** One native atmosphere rig. Does not alter city geometry or surveyed elevations. */
@@ -115,6 +117,10 @@ public:
     void SetOnGround(float DeltaSeconds);
     /** Wear roster entry Index; false if it is missing or will not load. */
     UFUNCTION(BlueprintCallable, Category="Kerbside|Character") bool WearCharacter(int32 Index);
+    /** A body with its own clips on a mesh, so many times its size. */
+    static void PutOn(USkeletalMeshComponent* Own, class USkeletalMesh* Body, float Scale);
+    /** The player's own body (KerbsideWho.h): made ``MadeCm`` tall, worn ``TallCm`` tall, on soles ``Sole`` thick. */
+    void WearBody(class USkeletalMesh* Body, float MadeCm, float TallCm, float Sole, const FString& Called);
     /** Stood at ``At`` (its height looked for) facing ``Yaw``, once there is ground there: the walker
      *  waits, out of the fall, while the tile comes in. Outside their home at first, and back on
      *  the last ground they stood on if they ever get off the city. */
@@ -159,7 +165,13 @@ public:
     /** Sat down: your feet at ``Feet`` before the seat, facing ``Yaw``, ``RaiseCm`` up for a stool, in the captured pose. A move key gets
      *  you up again where you stood (the page's sitAt and standUp, view.mjs). */
     void SitAt(const FVector& Feet, float Yaw, float RaiseCm);
+    /** Sat down on a seat as it really is, by your own few steps and a captured way down (KerbsideSeat.h); a body without those, as above. */
+    void SitOnSeat(const FKerbsideSeatPlace& Where);
+    FKerbsideSeating& Seats() { return Seating; }
+    const FKerbsideSeating& Seats() const { return Seating; }
     void GetUp();
+    /** Up by the captured way, on a side that is free; GetUp is at once, for when something else wants you. */
+    void StandUp() { if (Seating.IsOn()) Seating.GetUp(); else GetUp(); }
     bool IsSat() const { return bSat; }
     /** In a game of basketball (KerbsideHoops.h): your body, place and view are the game's till it is over. */
     void PlayBall(bool bOn, TSubclassOf<class UAnimInstance> Moves);
@@ -287,6 +299,8 @@ private:
     FVector SatFrom = FVector::ZeroVector, SatAt = FVector::ZeroVector;
     float SatYaw = 0.f, SatFor = 0.f, EyesWere = 0.f;
     bool bSat = false, bKeysUp = false, bCarried = false;
+    FKerbsideJump Jumping;
+    FKerbsideSeating Seating;
     float BaseGroundFriction = 8.f;
     float BaseBraking = 2048.f;
     float ForwardHeld = 0.f, RightHeld = 0.f;
@@ -356,11 +370,22 @@ public:
     virtual void DrawHUD() override;
     virtual void Tick(float DeltaSeconds) override;
 
-    /** Esc: the pointer out, and in again. A click on a button presses it; a click anywhere else goes
-     *  back to looking round with the mouse. */
+    /** The button held down (the owner, 1 January 2027): the dot in the middle becomes a pointer that goes where you move it
+     *  while you hold, and letting go presses what it is on and gives you back the look. A short click is Tapped. Esc, and
+     *  whatever has a screen of its own (the phone), frees it for good: a click on a button presses it; a click anywhere
+     *  else goes back to looking round with the mouse. */
     void FreeMouse(bool bSay = true);
     void CaptureMouse();
-    bool IsMouseFree() const { return bMouseFree; }
+    bool IsMouseFree() const { return bMouseFree || bHeldOut; }
+    /** Out only for as long as the button is held. */
+    bool IsHeldOut() const { return bHeldOut; }
+    /** The button was pressed and let go of at once, just now, while the mouse looks round: a click of the dot's. */
+    bool Tapped() const;
+    /** Where the pointer points into the street: its eye and its way. */
+    bool Ray(FVector& Eye, FVector& Way) const;
+    /** How long the button is held before the pointer comes (s), and how far round the ring is of it: 0 with nothing held. Pure. */
+    static constexpr double HoldS = .6, TapS = .3;
+    static float Held(double DownFor) { return DownFor <= TapS * .5 ? 0.f : FMath::Clamp(static_cast<float>((DownFor - TapS * .5) / (HoldS - TapS * .5)), 0.f, 1.f); }
     struct FButton { FBox2D At; FString Act, Id; };
     /** Something to click, drawn this frame: AKerbsidePlay::Pressed gets ``Act`` and ``Id``. */
     void AddButton(const FBox2D& At, const FString& Act, const FString& Id);
@@ -371,15 +396,20 @@ public:
     static const FButton* ButtonAt(const TArray<FButton>& Among, const FVector2D& Where);
     /** (For a tour: a click at a share of the screen, or on the button of an id.) */
     void ClickOn(const TArray<FString>& Where);
+    void HoldFor(double Seconds, const FVector2D& Share);
 private:
     /** The help card: KerbsideKeys.h, by what you are doing. */
     void DrawControls();
     void ReadPointer();
     void Click();
+    void HoldPointer(APlayerController* Player);
+    void DrawPointer();
     TArray<FButton> Buttons;
     FVector2D Pointer = FVector2D(-1.0, -1.0), LastSize = FVector2D::ZeroVector;
     double FreedAt = -100.0;
-    bool bMouseFree = false, bPointerSet = false;
+    bool bMouseFree = false, bPointerSet = false, bHeldOut = false;
+    double DownAt = -1.0, TourHoldTill = -1.0;
+    uint64 TapFrame = 0;
 };
 
 /**

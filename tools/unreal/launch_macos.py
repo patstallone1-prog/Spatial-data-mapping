@@ -21,7 +21,7 @@ def launch_command(project: Path, engine: Path, log: Path, extra: list[str]) -> 
     if project.suffix != ".uproject" or not binary.is_file():
         raise ValueError("existing Unreal project and engine installation required")
     # (No Python: the game has no use for the editor's, whose own clearing up stopped it a fifth of a second at a time.)
-    return [str(binary), str(project), "-game", "-windowed", "-NoSplash", "-DisablePython",
+    return [str(binary), str(project), "-game", "-windowed", "-NoSplash", "-DisablePython", "-notraceserver",   # (one left behind held a whole core for eleven hours)
             "-abslog=" + str(log.resolve()), *extra]
 
 

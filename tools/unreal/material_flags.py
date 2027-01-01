@@ -23,6 +23,7 @@ USAGES = ("skeletal_mesh", "morph_targets", "nanite", "instanced_static_meshes",
 #: (a part of the asset's path, the kinds of mesh it is used on); the first that matches is it.
 FLAGS = (
     ("/People/", ("skeletal_mesh", "morph_targets")),
+    ("/Player/", ("skeletal_mesh", "morph_targets")),
     ("/Characters/", ("skeletal_mesh", "morph_targets")),
     ("/Hoops/M_HoopsShoe", ("skeletal_mesh",)),
     ("/Hoops/M_HoopsRing", ()),
@@ -33,6 +34,8 @@ FLAGS = (
     ("/Water/M_KerbsideSeawall", ("nanite", "instanced_static_meshes")),
     ("/Water/", ("instanced_static_meshes",)),
     ("/Live/Materials/M_KerbsideSignal", ("instanced_static_meshes",)),
+    # (The dashes of the line to your home, KerbsideTutorial.cpp, are instances of one square.)
+    ("/Live/Materials/M_KerbsidePlayBox", ("nanite", "instanced_static_meshes")),
     ("/Live/", ("nanite",)),
     # (A tile's shut doors are instances of their leaves, KerbsideDoors.cpp: every shut shop door was grey squares, docs/172.)
     ("/Doors", ("nanite", "instanced_static_meshes")),

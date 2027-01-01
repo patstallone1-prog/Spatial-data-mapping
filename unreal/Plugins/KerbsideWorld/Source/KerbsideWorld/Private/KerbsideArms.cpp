@@ -109,7 +109,7 @@ void UKerbsideArms::Read(const TSharedPtr<FJsonObject>& Crime)
 {
     PromptId.Reset(); PromptWord.Reset(); PromptNeeds.Reset(); PromptHow.Reset(); Rounds = -1; LeftS = -1; Cars = 0; bChased = false;
     if (!Crime.IsValid()) return;
-    if (const auto P = Obj(Crime, TEXT("prompt")); P.IsValid()) { PromptId = Str(P, TEXT("id")); PromptWord = Str(P, TEXT("word")); PromptNeeds = Str(P, TEXT("needs")); PromptHow = Str(P, TEXT("how")); }
+    if (const auto P = Obj(Crime, TEXT("prompt")); P.IsValid()) { PromptId = Str(P, TEXT("id")); PromptWord = Str(P, TEXT("word")); PromptNeeds = Str(P, TEXT("needs")); PromptHow = Str(P, TEXT("how")); PromptModel = Str(P, TEXT("model")); bPromptDrink = Flag(P, TEXT("drink")); }
     if (const auto G = Obj(Crime, TEXT("gun")); G.IsValid()) Rounds = static_cast<int32>(Num(G, TEXT("rounds")));
     if (const auto C = Obj(Crime, TEXT("chase")); C.IsValid()) { bChased = true; LeftS = static_cast<int32>(Num(C, TEXT("left_s"))); Cars = static_cast<int32>(Num(C, TEXT("cars"))); bSeen = Flag(C, TEXT("seen")); }
 }
@@ -140,7 +140,16 @@ void UKerbsideArms::Tick(float Dt)
     // R: what the words on the screen say. (At a broken frame it knocks the glass out: UKerbsideGlass.)
     if (bFree && PC->WasInputKeyJustPressed(EKeys::R) && Now - AskedAt > .6)
     {
-        if (!PromptId.IsEmpty()) { AskedAt = Now; Play->Act(TEXT("r")); }
+        if (!PromptId.IsEmpty())
+        {
+            AskedAt = Now; Play->Act(TEXT("r"));
+            // A mouthful: the captured move at once, with the thing in the hand (server/live/play-eat.mjs).
+            if (Who && PromptId.StartsWith(TEXT("eat:")))
+            {
+                Who->PlayAct(Who->IsSat() ? (bPromptDrink ? TEXT("SitDrink") : TEXT("SitEat")) : (bPromptDrink ? TEXT("DrinkStand") : TEXT("EatStand")));
+                if (UKerbsideWork* Work = GetWorld()->GetSubsystem<UKerbsideWork>()) Work->Hold(PromptModel, 2.7);
+            }
+        }
         else if (Glass && Glass->CanClear(Who)) {}   // (UKerbsideGlass knocks the glass out)
         else if (Who && HasPistol() && Rounds < 15) { if (Now - LoadedAt > LoadS) { LoadedAt = Now; Who->PlayAct(TEXT("Reload")); Play->Act(TEXT("reload")); } }
         // Nothing here for it to do: the city says why, and where there is something.

@@ -16,6 +16,8 @@
 // The page gives it ``h`` (the city's element maker), the money format and what to do on order
 // and checkout; it keeps the basket while it is open.
 
+import { orderOf } from "./menu-lines.mjs";
+
 const CSS = `
 #city-shop-window{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(8,10,14,.48);backdrop-filter:blur(2px)}
 #city-shop-window[hidden]{display:none}
@@ -91,10 +93,6 @@ const CSS = `
 #city-shop-window .sw-shop .sw-x{color:#fff;background:rgba(255,255,255,.15)}
 #city-shop-window .sw-note{font-size:13px;opacity:.8;margin-right:auto}
 `;
-
-//: The sections of a menu in the order a menu runs.
-const SECTION_ORDER = ["Specials", "Starters", "Small plates", "Salads", "Soups", "Mains", "Entrees", "Sandwiches", "Burgers", "Pizza", "Pasta", "Bowls", "Sides", "Desserts", "Coffee", "Tea", "Drinks", "Beer", "Wine"];
-const orderOf = (s) => { const i = SECTION_ORDER.findIndex((x) => x.toLowerCase() === String(s).toLowerCase()); return i < 0 ? 50 : i; };
 
 //: The window, with ``api``: {h, doc, fmt(minor), price(minor) -> a menu's bare number,
 //: order(lines) -> Promise<{ok, error?}>, checkout(lines) -> Promise<{ok, error?, text?}>}.

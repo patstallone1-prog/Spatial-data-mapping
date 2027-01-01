@@ -145,7 +145,7 @@ m: It was a ham bone. We're a deli.
 m: Is there food? Don't say soup.
 m: It's soup.
 m: No, I'll eat it. I'll eat it standing up.
-stare: Hold on a sec. No, I don't have a cigarette.
+stare: Hold on a sec. I'm on the phone here.
 close: Can you move over? I'm losing the signal.
 @phone home_beaten
 m: Who's parked in front? There's a limo in front of our place.
@@ -201,26 +201,6 @@ m: I mean, come on. The guy was like 70.
 m: Just think about it. Okay? Bye.
 stare: You got a problem?
 close: Hey, hey, hey. Arm's length.
-@phone smoke
-m: Are you sitting down? Sit down.
-m: No, I can't say it. I can't. I'm at work.
-m: Okay. You know Denise? With the car?
-m: Well, it's not her car.
-m: No! No, guess whose. Guess. You'll never guess.
-m: It's Phil's! Phil's! Phil from the wedding!
-m: I know! I dropped my cigarette!
-stare: Not you. You don't know Denise.
-close: You know Phil? No? Then back up.
-@phone smoke
-m: I've got four minutes, so say it fast.
-m: All of it? The whole beard?
-m: I said if they lost by ten. They lost by eleven.
-m: One eyebrow. That's my offer. One.
-m: Who's got it on video? I've been out here since the last one, who's got a video?
-m: The back door's opening. No. It's the soup guy.
-m: Fine, Saturday. But I pick the razor.
-stare: It's a tobacco break. Get your own drama.
-close: Hang on, there's a stranger here who thinks it was both eyebrows.
 @phone bus_stop
 m: Hey, I had four numbers.
 m: You know the one.

@@ -8,9 +8,12 @@
 #include "KerbsideDaylight.h"
 #include "KerbsideGlass.h"
 #include "KerbsideMoves.h"
+#include "KerbsideNpcSeat.h"
 #include "KerbsideGaitAnim.h"
+#include "KerbsideKitchen.h"
 #include "KerbsideJson.h"
 #include "KerbsidePlay.h"
+#include "KerbsideWho.h"
 #include "KerbsideWorldActors.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -212,6 +215,13 @@ TArray<TPair<FString, FVector>> AKerbsideLiveCity::PeopleNear(const FVector& Fro
         if (P.Value.bDrawn && FVector::DistSquared2D(P.Value.Drawn.At, From) < WithinCm * WithinCm)
             Out.Emplace(P.Key, FVector(P.Value.Drawn.At.X, P.Value.Drawn.At.Y, P.Value.bGround ? P.Value.GroundZ : From.Z - 87.5));
     return Out;
+}
+
+bool AKerbsideLiveCity::CanStepAside(const FString& Person) const
+{
+    static const TSet<FName> Free = { NAME_None, TEXT("Talk"), TEXT("Call"), TEXT("FoldArms"), TEXT("LeanWall"), TEXT("Browse"), TEXT("Interact"), TEXT("Point") };
+    const FAgent* A = People.Find(Person);
+    return A && A->bDrawn && !A->bDown && A->Lift < 1.f && Free.Contains(A->Act);
 }
 
 AActor* AKerbsideLiveCity::BodyOf(const FString& Person) const
@@ -470,10 +480,13 @@ void AKerbsideLiveCity::SendPlayer(double Now)
     const APawn* Pawn = PC ? PC->GetPawn() : nullptr;
     if (!Pawn) return;
     LastPlayer = Now;
-    const FVector At = Pawn->GetActorLocation(), V = Pawn->GetVelocity();
+    FVector At = Pawn->GetActorLocation(), V = Pawn->GetVelocity();
+    float Yaw = Pawn->GetActorRotation().Yaw;
+    // (At a kitchen's counter you are still in the room you went to work from.)
+    if (const UKerbsideKitchen* Kitchen = UKerbsideKitchen::In(GetWorld()); Kitchen && Kitchen->RoomPlace(At, Yaw)) V = FVector::ZeroVector;
     const bool bDriving = !Pawn->IsA<ACharacter>();
     Post(FString::Printf(TEXT("{\"op\":\"player\",\"ue\":{\"x\":%.1f,\"y\":%.1f,\"z\":%.1f,\"yaw\":%.2f,\"speed\":%.1f,\"vx\":%.1f,\"vy\":%.1f},\"driving\":%s}"),
-                         At.X, At.Y, At.Z, Pawn->GetActorRotation().Yaw, V.Size2D(), V.X, V.Y, bDriving ? TEXT("true") : TEXT("false")), FString());
+                         At.X, At.Y, At.Z, Yaw, V.Size2D(), V.X, V.Y, bDriving ? TEXT("true") : TEXT("false")), FString());
 }
 
 void AKerbsideLiveCity::SendCommand(const FString& Command, const FString& ArgsJson)
@@ -648,6 +661,11 @@ void AKerbsideLiveCity::ReadEconomy(const TSharedPtr<FJsonObject>& Root)
         bJoined = Flag(Wallet, TEXT("joined"));
         WalletCents = static_cast<int64>(Num(Wallet, TEXT("balance")));
         CashCents = static_cast<int64>(Num(Wallet, TEXT("cash")));
+        // What has come in, shown for a moment (the owner, 1 January 2027). Card to cash and back is not earning, nor is the first count of all.
+        const int64 Sum = WalletCents + CashCents;
+        const double Now = GetWorld()->GetRealTimeSeconds();
+        if (bJoined && bCounted && Sum > CountedCents) { EarnedCents = Sum - CountedCents + (Now - EarnedAt < EarnedS ? EarnedCents : 0); EarnedAt = Now; }
+        bCounted = bJoined; CountedCents = Sum;
         OwedCents = static_cast<int64>(Num(Wallet, TEXT("owed")));
         Job = Str(Wallet, TEXT("job"));
     }
@@ -669,6 +687,16 @@ void AKerbsideLiveCity::ReadEconomy(const TSharedPtr<FJsonObject>& Root)
 FString AKerbsideLiveCity::WalletText() const
 {
     return bJoined ? MoneyText(WalletCents, CashCents, MoneySign) : FString(TEXT("--"));
+}
+
+FString AKerbsideLiveCity::EarnedText(float& OutAlpha) const
+{
+    const double For = GetWorld()->GetRealTimeSeconds() - EarnedAt;
+    OutAlpha = FMath::Clamp(static_cast<float>((EarnedS + .6 - For) / .6), 0.f, 1.f);
+    if (OutAlpha <= 0.f || EarnedCents <= 0) return FString();
+    FString Whole = FString::Printf(TEXT("%lld"), EarnedCents / 100);
+    for (int32 I = Whole.Len() - 3; I > 0; I -= 3) Whole.InsertAt(I, TEXT(","));
+    return FString::Printf(TEXT("+ %s%s"), *MoneySign, *Whole) + (EarnedCents % 100 ? FString::Printf(TEXT(".%02lld"), EarnedCents % 100) : FString());
 }
 
 FString AKerbsideLiveCity::MoneyText(int64 Card, int64 Cash, const FString& Sign)
@@ -833,6 +861,7 @@ void AKerbsideLiveCity::Apply(const TSharedPtr<FJsonObject>& Root, double Now)
         bHasHome = true;
         HomeAt = FVector(Num(Home, TEXT("x")), Num(Home, TEXT("y")), 0.0);
         HomeYaw = static_cast<float>(Num(Home, TEXT("yaw")));
+        bHomeAhead = Flag(Home, TEXT("along"));
     }
     if (Play) Play->Read(Obj(Root, TEXT("play")));
     MadeNow = 0;
@@ -926,6 +955,7 @@ void AKerbsideLiveCity::Apply(const TSharedPtr<FJsonObject>& Root, double Now)
         if (A->Slot == INDEX_NONE) { A->bSeen = false; continue; }
         Shown += 1;
         A->Act = FName(*Str(O, TEXT("act"))); A->Mouth = Float(O, TEXT("mouth")); A->Lift = Float(O, TEXT("lift")); A->Bag = Float(O, TEXT("bag"), -1.f);
+        A->SeatKind = FName(*Str(O, TEXT("seat"))); A->SeatCm = Float(O, TEXT("seat_h"));
         // Down since the last we heard: a car, a shot, a blow. They fall from where they are to where they are to lie, facing what struck them there
         // (play.mjs down). They were lying there from one frame to the next, or fell for .9 s, stood up and lay down.
         static const FName Falls(TEXT("Fall")), Lies(TEXT("LieHurt"));
@@ -1094,6 +1124,7 @@ void AKerbsideLiveCity::Draw(double Now)
     }
 #endif
     UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld());
+    const AKerbsideWalker* Sitter = Cast<AKerbsideWalker>(Pawn);
     static const FName Falls(TEXT("Fall")), Lies(TEXT("LieHurt"));
     for (TPair<FString, FAgent>& P : People)
     {
@@ -1113,6 +1144,7 @@ void AKerbsideLiveCity::Draw(double Now)
             Npc->SetActorLocationAndRotation(S.At + FVector(0.f, 0.f, Npc->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()), FRotator(0.f, S.Yaw, 0.f));
             if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(Npc->GetMesh()->GetAnimInstance()))
             {
+                Gait->Seat = FKerbsideSeatWarp();
                 Gait->Mouth = FMath::FInterpTo(Gait->Mouth, A.Mouth, Dt, 24.f);
                 // (Under the move they lie as the city has them lie, for when the crew lifts them out of it; and stand, once they are up.)
                 if (A.Act == Lies) Gait->Do(Lies); else if (Gait->DoingName == Lies || Gait->DoingName == Falls) Gait->Do(NAME_None);
@@ -1124,7 +1156,8 @@ void AKerbsideLiveCity::Draw(double Now)
         // walk, facing the way they step; the rest of the time they are where the city has them.
         // (Two who fight, or one being taken down, are gone round with a step and a half between: they walked through the middle of it.)
         FVector2D Middle; float Room = 0.f;
-        const bool bFight = Moves && A.bDrawn && Dt > 0.f && Far2 < SolidCm * SolidCm && Moves->RoomFor(P.Key, FVector2D(A.Drawn.At), Middle, Room);
+        // (And one who stands where you are about to sit, or get up, steps aside the same way: KerbsideSeat.h.)
+        const bool bFight = A.bDrawn && Dt > 0.f && Far2 < SolidCm * SolidCm && ((Moves && Moves->RoomFor(P.Key, FVector2D(A.Drawn.At), Middle, Room)) || (Sitter && Sitter->Seats().RoomFor(P.Key, Middle, Room)));
         if (bFight || (bAfoot && A.bDrawn && Dt > 0.f && FMath::Abs(Me.Z - 88.0 - S.At.Z) < 180.0 && Far2 < SolidCm * SolidCm))
         {
             const FVector2D From(A.Drawn.At), You(Me);
@@ -1173,7 +1206,9 @@ void AKerbsideLiveCity::Draw(double Now)
             // (A body that cannot wear the library: its own fall held to its end, and its own way up.)
             const bool bLay = Gait->DoingName == Falls || Gait->DoingName == Lies;
             if (bLay && !A.bDown && Gait->Has(TEXT("GetUp"))) Gait->Once(TEXT("GetUp"));
-            else Gait->Do(A.Act == Lies && Gait->DoingName == Falls ? Falls : A.Act);
+            else if (A.Act == Lies && Gait->DoingName == Falls) Gait->Do(Falls);
+            // (Sat the captured way, the body's own place is under its hips, not at its feet.)
+            else if (const float Back = FKerbsideNpcSeat::Show(Gait, Npc->GetMesh(), A.Act, A.SeatKind, Far2 < 2500. * 2500. ? A.SeatCm : 0.f); Back > .01f) Npc->SetActorLocation(Npc->GetActorLocation() - Npc->GetActorForwardVector() * Back);
             Gait->Mouth = FMath::FInterpTo(Gait->Mouth, A.Mouth, Dt, 24.f);
         }
     }
@@ -1615,6 +1650,8 @@ int32 AKerbsideLiveCity::TakeNpc(const TSharedPtr<FJsonObject>& Look, const FStr
     }
     NpcWear[Slot] = Index;
     Dye(Body, Index, Seed);
+    // (Another player, should the city ever hold one: as they made themselves, KerbsideWho.h.)
+    if (UKerbsideWho* Who = UKerbsideWho::In(GetWorld())) Who->ShowOther(Body, Str(Look, TEXT("player")));
     Npc->SetActorHiddenInGame(false);
     Body->SetComponentTickEnabled(true);
     NpcUsed[Slot] = true;

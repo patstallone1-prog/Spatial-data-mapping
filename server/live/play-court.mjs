@@ -4,7 +4,7 @@
 // street is shown: play.mjs shownPeople) and back in their day afterwards; everyone else is a resident with the
 // afternoon off, dressed for the part. Nobody is made up.
 //
-//   courtPeople(play)     the session's ``api``: harmed, resident, say, sitting, askLeave
+//   courtPeople(play)     the session's ``api``: harmed, resident, say, hush, sitting, askLeave
 //   courtAct(q)           the captured move somebody makes now, by its name: moves.json's where the game has it
 //   courtTold(play)       what Unreal is told: the building's place, your chair, its doors and its lamps
 import { existsSync, readFileSync } from "node:fs";
@@ -23,6 +23,11 @@ export function courtAct(q, knows = has) {
   return id || (q.gesture?.kind === "sit" ? "Sit" : null);
 }
 
+//: How high what they sit on in court is (m; courthouse.mjs: a chair's seat is .42 to .52, a pew's .42 to .48), and the moves for it.
+//: The gallery's pews are the public's, the witnesses' who wait, and the harmed's behind the first of them.
+export const COURT_CHAIR_H = 0.52, COURT_PEW_H = 0.48;
+export const courtSeat = (id) => (/^court:(public|witness):|^court:harmed:[1-9]/.test(String(id)) ? { h: COURT_PEW_H, kind: "bench" } : { h: COURT_CHAIR_H, kind: "chair" });
+
 const FOR = { judge: (p) => p.age >= 45, bailiff: (p) => p.age >= 25 && p.age < 60, prosecution: (p) => p.age >= 28 && p.age < 65, defence: (p) => p.age >= 28 && p.age < 70 };
 export function courtPeople(play) {
   let pool = null, of = null;
@@ -37,6 +42,7 @@ export function courtPeople(play) {
       const i = Math.max(0, pool.findIndex(FOR[role] || (() => true))); return pool.splice(i, 1)[0] || null;
     },
     say: (id, person, line, at) => play.bar.tell(id, id === "!you" ? play.you() : person, line, id === "!you" ? play.at : { id, ...at }, { quiet: true, db: 72 })?.took ?? null,
+    hush: (id) => play.bar.hush(id),
     sitting: () => (play.asks.seat?.court ? { x: play.asks.seat.x, z: play.asks.seat.z } : null),
     askLeave: ({ title, lines, leave }) => ask(play, { id: "court_leave", title, lines, options: [{ id: "leave", word: "Leave", run: () => { leave(); return { ok: true }; } }], leave: "Stay" }).ok,
   };

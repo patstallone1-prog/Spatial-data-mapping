@@ -1,6 +1,6 @@
 # Captured moves
 
-140 moves, made by `tools/moves/build.py` from `tools/moves/takes.py` (do not edit). In Unreal a move is asked for by its id: `Walker->PlayAct(TEXT("ClimbUp"))`, once, or `HoldAct` for one that goes round; for two people, `UKerbsideMoves`. Metres are for a body 1.75 m tall; `goes` is how far it takes the body: to its left, up, ahead, and its turn in degrees (left is positive).
+174 moves, made by `tools/moves/build.py` from `tools/moves/takes.py` (do not edit). In Unreal a move is asked for by its id: `Walker->PlayAct(TEXT("ClimbUp"))`, once, or `HoldAct` for one that goes round; for two people, `UKerbsideMoves`. Metres are for a body 1.75 m tall; `goes` is how far it takes the body: to its left, up, ahead, and its turn in degrees (left is positive).
 
 "In Unreal": in the pack `moves.bin`, which `tools/unreal/moves_setup.py` brings in once for every body; `file only`: not in the pack (the basketball court plays its own copies: tools/basketball/clips.py).
 
@@ -122,6 +122,49 @@
 | `Land` | down on both feet, deep in the knees, and up | 1 | 0.93 |  |  | stays | yes | kimodo/Land~1.npz, 0.7-1.65 s |
 | `LadderUp` | up a ladder | 1 | 13.45 |  |  |  | file only | cmu/14_35.bvh, 0-13.45 s |
 
+## On to every kind of seat, on it, and up (KerbsideSeat)
+
+| id | what it shows | people | seconds | moment | reach, or how they stand | goes | in Unreal | file, stretch |
+|---|---|---|---|---|---|---|---|---|
+| `SeatChairDown` | down on to an upright chair, hands on the thighs | 1 | 2.00 |  |  | 0.05 / 0 / -0.3 / 0 | yes | kimodo/SeatChair~3.npz, 1.9-4.3 s |
+| `SeatChairSits` | sat on an upright chair, hands on the thighs | 1 | 5.03 | goes round |  | stays | yes | kimodo/SeatChair~3.npz, 4.5-7.05 s |
+| `SeatChairUp` | up from an upright chair, hands on the thighs | 1 | 1.60 |  |  | -0 / 0 / 0.32 / 0 | yes | kimodo/SeatChair~3.npz, 7.5-9.4 s |
+| `SeatChair2Down` | down on to an upright chair, a second way | 1 | 1.80 |  |  | 0.02 / 0 / -0.34 / 0 | yes | kimodo/SeatChair~2.npz, 2-4.15 s |
+| `SeatChair2Sits` | sat on an upright chair, a second way | 1 | 5.03 | goes round |  | stays | yes | kimodo/SeatChair~2.npz, 4.5-7.05 s |
+| `SeatChair2Up` | up from an upright chair, a second way | 1 | 1.53 |  |  | -0.02 / 0 / 0.32 / 0 | yes | kimodo/SeatChair~2.npz, 7.35-9.2 s |
+| `SeatSofaDown` | down on to a sofa or an armchair, leant back in it | 1 | 2.03 |  |  | -0.04 / 0 / -0.35 / 0 | yes | kimodo/SeatBench~3.npz, 1.85-4.3 s |
+| `SeatSofaSits` | sat on a sofa or an armchair, leant back in it | 1 | 4.97 | goes round |  | stays | yes | kimodo/SeatBench~3.npz, 4.55-7.05 s |
+| `SeatSofaUp` | up from a sofa or an armchair, leant back in it | 1 | 1.30 |  |  | -0 / 0 / 0.32 / 0 | yes | kimodo/SeatBench~3.npz, 8.2-9.75 s |
+| `SeatBenchDown` | down on to a bench, the hands beside on it | 1 | 1.87 |  |  | -0.02 / 0 / -0.35 / 0 | yes | kimodo/SeatBench~1.npz, 2.05-4.3 s |
+| `SeatBenchSits` | sat on a bench, the hands beside on it | 1 | 4.23 | goes round |  | stays | yes | kimodo/SeatBench~1.npz, 4.9-7.05 s |
+| `SeatBenchUp` | up from a bench, the hands beside on it | 1 | 1.50 |  |  | 0.06 / 0 / 0.36 / 0 | yes | kimodo/SeatBench~1.npz, 7.85-9.65 s |
+| `SeatStoolDown` | down on to a high stool, a foot after the other on its rung | 1 | 1.37 |  |  | -0.05 / 0 / -0.22 / 0 | yes | kimodo/SeatStool~2.npz, 4.45-6.1 s |
+| `SeatStoolSits` | sat on a high stool, a foot after the other on its rung | 1 | 1.77 | goes round |  | stays | yes | kimodo/SeatStool~2.npz, 6.15-7.05 s |
+| `SeatStoolUp` | up from a high stool, a foot after the other on its rung | 1 | 1.50 |  |  | 0.06 / 0 / 0.5 / 0 | yes | kimodo/SeatStool~2.npz, 7.5-9.3 s |
+| `SeatRightDown` | on to a chair at a table from its right: sat down facing out, then turned on the seat | 1 | 2.57 |  |  | -0 / 0 / -0.37 / 91.68 | yes | kimodo/SeatTurn~5.npz, 0.35-4.95 s |
+| `SeatRightSits` | sat on a chair at a table | 1 | 3.90 | goes round |  | stays | yes | kimodo/SeatTurn~5.npz, 5.1-7.05 s |
+| `SeatRightUp` | turned on the seat to its right, and up | 1 | 2.30 |  |  | -0.37 / 0 / -0.01 / -91.52 | yes | kimodo/SeatTurn~5.npz, 0.35-4.95 s |
+| `SeatLeftDown` | on to a chair at a table from its left: sat down facing out, then turned on the seat | 1 | 2.57 |  |  | 0 / 0 / -0.37 / -91.68 | yes | kimodo/SeatTurn~5.npz, 0.35-4.95 s |
+| `SeatLeftSits` | sat on a chair at a table | 1 | 3.90 | goes round |  | stays | yes | kimodo/SeatTurn~5.npz, 5.1-7.05 s |
+| `SeatLeftUp` | turned on the seat to its left, and up | 1 | 2.30 |  |  | 0.37 / 0 / -0.01 / 91.52 | yes | kimodo/SeatTurn~5.npz, 0.35-4.95 s |
+
+## Eating and drinking
+
+| id | what it shows | people | seconds | moment | reach, or how they stand | goes | in Unreal | file, stretch |
+|---|---|---|---|---|---|---|---|---|
+| `EatStand` | a bite of what is in the right hand, standing | 1 | 2.87 | at the mouth 2.10-2.43 s |  | stays | yes | kimodo/EatStand~3.npz, 0-4 s |
+| `DrinkStand` | a drink from what is in the right hand, standing | 1 | 2.73 | at the mouth 1.00-1.93 s |  | stays | yes | kimodo/DrinkStand~2.npz, 0.4-3.8 s |
+| `SitEat` | a bite of what is in the right hand, sat on a chair | 1 | 2.73 | at the mouth 1.17-1.73 s |  | stays | yes | kimodo/SitEat~3.npz, 0.1-3.4 s |
+| `SitDrink` | a drink from what is in the right hand, sat on a chair | 1 | 2.93 | at the mouth 0.47-2.03 s |  | stays | yes | kimodo/SitDrink~2.npz, 0.5-4 s |
+
+## A jump, from standing and out of a run (KerbsideJump)
+
+| id | what it shows | people | seconds | moment | reach, or how they stand | goes | in Unreal | file, stretch |
+|---|---|---|---|---|---|---|---|---|
+| `JumpStand` | a jump on the spot off both feet, the arms back and up | 1 | 1.37 |  |  | stays | yes | kimodo/JumpStand~1.npz, 3.13-4.5 s |
+| `JumpLeft` | a leap out of a run off the left foot, down on the right and on | 1 | 1.20 |  |  | stays | yes | kimodo/JumpRun~1.npz, 2.41-3.6 s |
+| `JumpRight` | a leap out of a run off the right foot, down on the left and on | 1 | 1.20 |  |  | stays | yes | kimodo/JumpRun~1.npz, 2.41-3.6 s |
+
 ## Sitting, standing, speaking
 
 | id | what it shows | people | seconds | moment | reach, or how they stand | goes | in Unreal | file, stretch |
@@ -156,6 +199,17 @@
 | `BallRebound` | up with both hands for a rebound, and down with it | 1 | 0.83 |  |  |  | file only | ballplay/rebound/002_025pickle_rebound_9.pt, 0-0.83 s |
 | `BallRebound2` | a second rebound, off a step | 1 | 1.18 |  |  |  | file only | ballplay/rebound/002_015pickle_rebound_007.pt, 0-1.18 s |
 | `BallDefend` | a defender's slide from side to side | 1 | 1.43 |  |  |  | file only | cmu/102_27.bvh, 0-1.43 s |
+
+## At a kitchen's worktop
+
+| id | what it shows | people | seconds | moment | reach, or how they stand | goes | in Unreal | file, stretch |
+|---|---|---|---|---|---|---|---|---|
+| `CookChop` | chopping on a board at the waist, bent over it, the left hand holding what is cut | 1 | 1.67 | goes round |  | stays | yes | kimodo/CookBeat~3.npz, 1.9-4.9 s |
+| `CookStir` | stirring a pan before them with the right hand | 1 | 3.03 | goes round |  | stays | yes | kimodo/CookRound~1.npz, 1-6.2 s |
+| `CookStirLeft` | the same with the left hand | 1 | 3.03 | goes round |  | stays | yes | kimodo/CookRound~1.npz, 1-6.2 s |
+| `CookReady` | both hands on a worktop, putting things straight, looking down | 1 | 2.97 | goes round |  | stays | yes | kimodo/CookLean~1.npz, 2.7-7 s |
+| `CookPut` | a thing put down before them with the right hand | 1 | 1.47 |  |  | stays | yes | kimodo/CookPlate~3.npz, 1.15-3.35 s |
+| `CookServe` | a plate set down before them with both hands | 1 | 1.60 |  |  | stays | yes | kimodo/CookGive~3.npz, 1.2-3.3 s |
 
 ## Police
 

@@ -20,7 +20,7 @@ test("a price, more, the last of it, a deal: each asked of the world, the pay on
   const s = t.pick("sell"); assert.equal(s.favour.kind, "fence_quote"); assert.equal(s.favour.thing.id, "t1"); assert.deepEqual(t.options(), [], "nothing while it is asked");
   const q = t.decided("fence_quote", { ok: true, does: "quote", kind: "goods", id: "t1", units: 60 }); assert.match(q.text, /#60\.$/); assert.ok(q.then.id); assert.deepEqual(words(t), ["Take deal", "Ask more", "Refuse", "Leave"]);
   assert.equal(t.pick("more").favour.kind, "fence_more"); assert.match(t.decided("fence_more", { ok: true, does: "raise", kind: "goods", id: "t1", units: 80 }).text, /#80\.$/);
-  t.pick("more"); assert.ok(t.decided("fence_more", { ok: true, does: "hold", kind: "goods", id: "t1", units: 80 }).text); assert.deepEqual(words(t), ["Take deal", "Ask more", "Refuse", "Leave"]);
+  t.pick("more"); assert.ok(t.decided("fence_more", { ok: true, does: "hold", kind: "goods", id: "t1", units: 80 }).text); assert.deepEqual(words(t), ["Take deal", "Refuse", "Leave"], "no further: not asked again");
   const d = t.pick("deal"); assert.equal(d.favour.kind, "fence_sell"); goods.length = 0; const p = t.decided("fence_sell", { ok: true, cash: 8000, sold: "Watch" }); assert.ok(p.beat !== undefined); assert.equal(paid, null, "not before the word"); p.deed(); assert.equal(paid.cash, 8000); assert.deepEqual(words(t), ["Ask business", "Leave"]);
 });
 test("pushed too far he walks off it; what was agreed by message is only to be taken", () => {
@@ -28,8 +28,8 @@ test("pushed too far he walks off it; what was agreed by message is only to be t
   const a = talk("mateo", [car]); assert.deepEqual(a.begin("sell"), { open: "sell" }); a.pick("sell"); a.decided("fence_quote", { ok: true, does: "agreed", kind: "cars", id: "v1", units: 900 }); assert.deepEqual(words(a), ["Take deal", "Refuse", "Leave"]);
 });
 test("the wrong thing, and a refusal: said, and the talk goes on", () => {
-  const t = talk("jack", [car]); t.begin(); t.pick("sell"); assert.ok(t.decided("fence_quote", { ok: true, does: "wrong_kind", other: "mateo" }).text); assert.deepEqual(words(t), ["Sell car", "Ask business", "Leave"]);
-  t.pick("sell"); assert.equal(t.decided("fence_quote", { ok: false, error: "you have nothing here they want" }).text, "you have nothing here they want"); assert.ok(t.options().length);
+  const t = talk("jack", [car]); t.begin(); t.pick("sell"); assert.ok(t.decided("fence_quote", { ok: true, does: "wrong_kind", other: "mateo" }).text); assert.deepEqual(words(t), ["Ask business", "Leave"], "not his kind of thing: not offered again");
+  const u = talk("jack", [car]); u.begin(); u.pick("sell"); assert.equal(u.decided("fence_quote", { ok: false, error: "you have nothing here they want" }).text, "you have nothing here they want"); assert.ok(u.options().length);
 });
 test("a kind word and an insult are answered, and nothing comes of the business for it", () => {
   const t = talk("jack", [watch]); t.begin(); assert.equal(t.options().length, 4);
