@@ -66,7 +66,7 @@ export class LiveAble {
   told() {
     const { fx, can } = this.able(), B = this.R.abilities.breath, out = this.b.spent;
     return { run: fx.run_pace, sprint: fx.sprint_pace, start: fx.start_pace, turn: fx.turn, jump: fx.jump, keeps: fx.jump_keeps, reach: fx.reach_cm, climb: fx.climb_pace, swim: r3(fx.swim_pace * (out ? B.swim_spent : 1)), dive: r3(fx.dive_pace * (out ? B.swim_spent : 1)),
-      sink: !out, bike: r3(fx.bike_pace * (out ? B.bike_spent : 1)), bike_turn: fx.bike_turn, bike_brake: fx.bike_brake, rough: can.rough_ground ? 1.4 : 1, brake: fx.drive_brake, steer: fx.drive_turn };
+      sink: !out && this.b.breath > B.rise_at, bike: r3(fx.bike_pace * (out ? B.bike_spent : 1)), bike_turn: fx.bike_turn, bike_brake: fx.bike_brake, rough: can.rough_ground ? 1.4 : 1, brake: fx.drive_brake, steer: fx.drive_turn };
   }
   ball() { const { fx, can, form } = this.able(), f = (form.form - 1) * 0.5; return { shoot: r3(fx.ball_shoot), handle: r3(fx.ball_handle), pass: r3(fx.ball_handle * 0.8), defend: r3(fx.ball_handle), speed: r3(fx.ball_pace + f), jump: r3(fx.ball_jump + f), strong: Boolean(can.strong_games) }; }
 

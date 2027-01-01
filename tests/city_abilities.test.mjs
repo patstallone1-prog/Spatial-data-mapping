@@ -55,10 +55,10 @@ test("hurt and tired: less well done, and nothing forgotten", () => {
   const now = ableOf(R, p, T0 + HOUR); assert.ok(now.form.form < 0.9 && now.form.form >= A.form.least); assert.ok(now.fx.sprint_pace < was.fx.sprint_pace); assert.equal(now.fx.ball_shoot, was.fx.ball_shoot); assert.deepEqual(now.levels, was.levels);
   assert.equal(formOf(R, p.vitals, [{ severity: 1 }]).hurt, 0, "a scratch is nothing");
 });
-test("the breath: gone in two to four minutes of sprinting, back in under a minute, shorter when the day is long", () => {
+test("the breath: gone in three and a half minutes of sprinting, back in under a minute, shorter when the day is long", () => {
   const run = (o, s, b = newBreath()) => { let t = 0; while (t < s && !b.spent) { b = { ...b, ...breathStep(R, b, 0.1, { doing: "sprint", ...o }) }; t += 0.1; } return [b, t]; };
   const [out, first] = run({}, 999), best = ableOf(R, { ...person(), vitals: { ...person().vitals, strength: 100 } }, T0), [, last] = run({ fx: effectsOf(R, all), can: unlockedOf(R, all) }, 999);
-  assert.ok(first > 120 && first < 240, `${first}`); assert.ok(last > first * 1.5, `${last}`); assert.ok(best);
+  assert.ok(first >= 210 && first < 240, `as long as before there were three bars: ${first}`); assert.ok(last > first * 1.5, `${last}`); assert.ok(best);
   let b = out, t = 0; while (b.breath < 100 && t < 200) { b = breathStep(R, b, 0.1, { doing: "still" }); t += 0.1; if (b.spent) assert.ok(b.breath < A.breath.again); } assert.ok(t < 60, `${t}`); assert.equal(b.spent, false);
   assert.ok(breathMost(R, 10) < 70 && breathMost(R, 60) === 100); assert.ok(run({ energy: 5 }, 999)[1] < first * 0.7);
   const dive = (can, fx = {}) => { let q = newBreath(), s = 0; while (!q.spent) { q = breathStep(R, q, 0.1, { doing: "dive", can, fx }); s += 0.1; } return s; }; assert.ok(dive({}) > 60 && dive({ long_dive: 1 }) > dive({}) * 1.45);

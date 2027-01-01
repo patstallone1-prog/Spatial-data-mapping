@@ -41,6 +41,14 @@ test("held on the white and let go on the black wins; anything else does not", (
 });
 //: A hand that is late by about 60 ms and out by 70 more, on every stripe (the same ones each time the test runs).
 const shaky = (stripes, cross_s, seed) => { let k = seed * 7919 + 1; const r = () => ((k = (k * 48271) % 2147483647) / 2147483647), n = () => Math.sqrt(-2 * Math.log(r())) * Math.cos(2 * Math.PI * r()); return stripes.map(([a, b]) => [a + (0.06 + 0.07 * n()) / cross_s, b + (0.06 + 0.07 * n()) / cross_s]).filter(([a, b]) => b > a); };
+test("a practiced hand is forgiven more, and blind tapping is still no way in", () => {
+  const A = R.abilities.effects, ease = A.pick_ease.at[1], slow = A.pick_time.at[1];
+  for (const value of [2000, 5000, 14000, 30000, 60000, 150000]) {
+    let tapped = 0, won = 0; const N = 400;
+    for (let i = 0; i < N; i += 1) { const { stripes, cross_s } = barOf(R, `p${value}:${i}`, value), s = cross_s * slow, n = 3 + (i % 4); if (judge(R, stripes, Array.from({ length: n }, (_, q) => [(q + 0.3) / n, (q + 0.75) / n]), s, ease).ok) tapped += 1; if (judge(R, stripes, shaky(stripes, s, i + 1), s, ease).ok) won += 1; }
+    assert.ok(tapped / N < 0.45, `${value}: tapped ${tapped} of ${N}`); assert.ok(won / N > 0.95, `${value}: won ${won}`);
+  }
+});
 test("an ordinary hand gets in, at any price; one that does not look does not", () => {
   for (const value of [5000, 30000, 150000]) {
     let won = 0, held = 0, tapped = 0; const N = 200;

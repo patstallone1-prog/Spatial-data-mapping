@@ -19,7 +19,7 @@ function body(stamina = R.vitals.start.stamina) {
   return { w, p, A, sent, heard, go };
 }
 test("a sprint costs breath, back in under a minute, and little of the day's energy", async () => {
-  const b = body(); await b.go(4.29, 100); assert.ok(b.A.tired().stamina < 45 && !b.A.tired().spent); await b.go(4.29, 75); const out = b.A.tired();
+  const b = body(); await b.go(4.29, 205); assert.ok(b.A.tired().stamina < 10 && !b.A.tired().spent); await b.go(4.29, 15); const out = b.A.tired();
   assert.equal(out.spent, true); assert.equal(out.slow, 1, "out of breath nobody walks slower"); assert.ok(out.energy > R.vitals.start.stamina - 20);
   await b.go(0, 20); assert.equal(b.A.tired().spent, false); await b.go(0, 40); assert.ok(b.A.tired().stamina > 99);
   assert.ok(b.sent.length > 30 && b.sent.every(([k]) => k === "exert")); assert.ok(b.p.abilities.skill.sprinting > 11 && b.p.abilities.attr.agility > 20);
@@ -44,7 +44,7 @@ test("\"+1\": once each, at most two at once, two seconds; not over something im
   const c = new LiveAble({ R, self: () => b.p, send: async () => ({}) }); c.step(0.1, { x: 0, z: 0 }); assert.deepEqual(c.gained(), [], "what was learned yesterday is not said again");
 });
 test("what Unreal goes by: all at one for a beginner, more for the practiced, less out of breath in the water", async () => {
-  const b = body(); await b.go(0, 0.2); const t = b.A.told(); for (const k of ["run", "sprint", "start", "turn", "jump", "climb", "swim", "dive", "bike", "bike_turn", "bike_brake", "rough", "brake", "steer"]) assert.equal(t[k], 1, k); assert.equal(t.keeps, 0.75); assert.equal(t.reach, 0);
+  const b = body(); await b.go(0, 0.2); const t = b.A.told(); assert.equal(t.sink, true); for (const k of ["run", "sprint", "start", "turn", "jump", "climb", "swim", "dive", "bike", "bike_turn", "bike_brake", "rough", "brake", "steer"]) assert.equal(t[k], 1, k); assert.equal(t.keeps, 0.75); assert.equal(t.reach, 0);
   for (const k of Object.keys(b.p.abilities.skill)) b.p.abilities.skill[k] = 100; await b.go(0, 0.2); const m = b.A.told(); assert.ok(m.sprint > 1.15 && m.swim > 1.2 && m.keeps === 1 && m.reach === 22); await b.go(2, 400, { how: "dive" }); assert.ok(b.A.told().swim < m.swim && !b.A.told().sink);
 });
 test("basketball: as good as before at the start, better with practice, and every other game a strong one", () => {
