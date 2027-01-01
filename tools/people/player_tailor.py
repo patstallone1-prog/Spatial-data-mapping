@@ -103,8 +103,8 @@ def lining_out(p: np.ndarray, tri: np.ndarray, out: np.ndarray) -> np.ndarray:
     return mark / np.maximum(np.bincount(tri.ravel(), minlength=len(p)), 1)
 
 
-def splinters(p: np.ndarray, tri: np.ndarray, which: np.ndarray, most: float = 0.05) -> np.ndarray:
-    """Of these triangles, those in patches no longer than ``most``: a larger one is no fold, but the wide underarm of a sweater."""
+def splinters(p: np.ndarray, tri: np.ndarray, which: np.ndarray, most: float = 0.12, wide: float = 0.0008) -> np.ndarray:
+    """Of these triangles, those in patches no longer than ``most`` (m) nor larger than ``wide`` (m2): more is no fold, but the wide underarm of a sweater."""
     one, _ = welded(p, tri)
     t = one[tri[which]]
     n = one.max() + 1
@@ -112,8 +112,10 @@ def splinters(p: np.ndarray, tri: np.ndarray, which: np.ndarray, most: float = 0
     lo, hi = np.full((n, 3), np.inf), np.full((n, 3), -np.inf)
     np.minimum.at(lo, part[one], p)
     np.maximum.at(hi, part[one], p)
+    q = p[tri[which]]
+    area = np.bincount(part[t[:, 0]], np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1) / 2, minlength=n)
     out = which.copy()
-    out[which] = np.linalg.norm(hi - lo, axis=1)[part[t[:, 0]]] < most
+    out[which] = (np.linalg.norm(hi - lo, axis=1)[part[t[:, 0]]] < most) & (area[part[t[:, 0]]] < wide)
     return out
 
 
@@ -254,11 +256,11 @@ def ironed(p: np.ndarray, tri: np.ndarray, limbs: np.ndarray, times: int, wide: 
     return p + (evened(p, one, near, times) - p) * sharp
 
 
-def over(skin: Skin, p: np.ndarray, limbs: np.ndarray, under: list[np.ndarray], low: float, high: float, clear: float) -> np.ndarray:
+def over(skin: Skin, p: np.ndarray, limbs: np.ndarray, under: list[np.ndarray], low: float, high: float, clear: float, behind: float = 0.7) -> np.ndarray:
     """``p`` pushed out to lie ``clear`` m outside other garments between two heights, all its layers alike."""
     _, out, far = skin.under(p, 0)
     push = np.zeros(len(p))
-    clear = clear * (1 + 0.7 * smooth(-out[:, 2] / 0.6))                                   # (more behind: there it is drawn tight when one bends down)
+    clear = clear * (1 + behind * smooth(-out[:, 2] / 0.6))                                   # (more behind: there it is drawn tight when one bends down)
     inner = far - 0.002 < np.sort(far[Together(p, limbs, 0.02).k[:, :16]], 1)[:, 1]        # (its innermost layer)
     for cloth in under:
         cloth = cloth[(cloth[:, 1] > low - 0.05) & (cloth[:, 1] < high + 0.05)]

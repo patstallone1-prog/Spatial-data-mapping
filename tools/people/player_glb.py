@@ -477,7 +477,7 @@ def garment(sex: str, name: str, body: Body, order: tuple[str, ...]) -> list[dic
             p = tailor.ironed(p, tri, limbs, after, wide)
             if name in ("Tee", "Sweater", "Hoodie", "Jacket"):
                 under = [q["p"] for b in ("Jeans", "Shorts", "Skirt") for q in garment(sex, b, body, order)]
-                q = tailor.over(skin, p, limbs, under, p[:, 1].min(), band + 0.02, tailor.OVER * cm)
+                q = tailor.over(skin, p, limbs, under, p[:, 1].min(), band + 0.02, tailor.OVER * cm, 1.8 if name == "Sweater" else 0.7)
                 p = np.where(vest[:, None], p, q)
             if name == "LongSleeve" or vest.any():
                 q = tailor.inside(skin, p, [q["p"] for b in ("Jeans", "Shorts") for q in garment(sex, b, body, order)], band)
