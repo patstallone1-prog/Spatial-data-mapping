@@ -73,6 +73,10 @@ public:
     bool UseNearest();
     /** What the city has for you here. */
     const TArray<FKerbsideTarget>& Offered() const { return Uses; }
+#if !UE_BUILD_SHIPPING
+    /** Sat down on the bench that is seen from ``Eye`` at ``At``, wherever the picture is taken from. */
+    bool SitOnBench(AKerbsideWalker* Me, const FVector& Eye, const FVector& At) { FindBench(Me, Eye, (At - Eye).GetSafeNormal()); return Bench.IsThere() && Do(Bench); }
+#endif
     /** The next click is spoken for: nothing else picks anything up with it. */
     bool TakesClick() const { return IsOpen() || (Aim.IsThere() && Aim.Kind != FName(TEXT("loose"))); }
 
