@@ -5,6 +5,8 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
@@ -87,7 +89,20 @@ void UKerbsideKitchen::Deinitialize()
 {
     if (Typist.IsValid() && FSlateApplication::IsInitialized()) FSlateApplication::Get().UnregisterInputPreProcessor(Typist);
     Typist.Reset(); bIn = false;
+    Fog(true);
     Super::Deinitialize();
+}
+
+/** The street's fog, out while the picture is the kitchen's. The room stands far under the street, where that fog is thick, and it is lit
+ *  by the sky: it laid blue over all that is white or in the shade in here (docs/212). The picture's own switch: it outlives a map, so what
+ *  was put out is always put back. */
+void UKerbsideKitchen::Fog(bool bOn)
+{
+    UGameViewportClient* View = GEngine ? GEngine->GameViewport : nullptr;
+    if (!View || bOn == !bFogOut) return;
+    if (!bOn && !View->EngineShowFlags.Fog) return;   // (Out already, by somebody else: theirs to put back.)
+    View->EngineShowFlags.SetFog(bOn);
+    bFogOut = !bOn;
 }
 
 AKerbsideWalker* UKerbsideKitchen::You() const
@@ -294,6 +309,7 @@ void UKerbsideKitchen::Enter()
     StandsAt = CookAt; Turned = 90.f; Hands = 0.f; Errand = FKerbsideCookAt(); Late = 0; bDoing = false;
     Who->CarryTo(CookAt, Turned);
     PC->SetViewTarget(Eye);
+    Fog(false);
     if (PC->PlayerCameraManager) PC->PlayerCameraManager->StartCameraFade(1.f, 0.f, .45f, FLinearColor::Black, false, false);
     if (FSlateApplication::IsInitialized() && !Typist.IsValid()) { Typist = MakeShared<FKitchenTypist>(this); FSlateApplication::Get().RegisterInputPreProcessor(Typist); }
     if (AKerbsideHUD* Hud = AKerbsideHUD::Of(PC)) Hud->FreeMouse(false);
@@ -303,6 +319,7 @@ void UKerbsideKitchen::Leave()
 {
     if (Typist.IsValid() && FSlateApplication::IsInitialized()) FSlateApplication::Get().UnregisterInputPreProcessor(Typist);
     Typist.Reset(); Pieces.Reset(); Tickets.Reset(); Steps.Reset(); Heat.Reset();
+    Fog(true);
     const bool bWas = bIn;
     bIn = false; Shown.Reset(); Post = Errand = FKerbsideCookAt(); Tool.Reset(); Lying.Reset(); Late = 0;
     APlayerController* PC = GetWorld()->GetFirstPlayerController();
