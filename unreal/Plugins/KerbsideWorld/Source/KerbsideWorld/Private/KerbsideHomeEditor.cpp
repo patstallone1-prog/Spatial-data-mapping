@@ -988,6 +988,7 @@ void UKerbsideHomeEditor::Dress()
 void UKerbsideHomeEditor::Light(bool bOn)
 {
     for (int32 I = 0; I < Lamps.Num(); ++I) if (Lamps[I]) { Lamps[I]->SetIntensity(I ? LampLux * .45f : LampLux); Lamps[I]->SetVisibility(bOn); }
+    if (Camera) Camera->PostProcessSettings.AmbientCubemapIntensity = LampLux * .27f;
     if (!bOn)
     {
         for (const TPair<TWeakObjectPtr<ULightComponent>, uint8>& L : Shone) if (L.Key.IsValid()) L.Key->SetLightingChannels((L.Value & 1) != 0, (L.Value & 2) != 0, (L.Value & 4) != 0);

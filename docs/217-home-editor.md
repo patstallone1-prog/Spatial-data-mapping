@@ -31,7 +31,8 @@ You look down at it from 51 degrees over the floor, along the house's walls, fro
 `server/live/home-editor.mjs`); **Turn view** goes a quarter round. It is a doll's house: the walls behind the room in hand stand whole,
 with what hangs on them, and every other wall ends at 20 cm. A wall that would hide part of the room itself (the side of a stairwell it
 goes round) ends low too. What hangs on a low wall is seen after turning the view. In a room, the rooms round it are plain gray and out of
-reach; the arrows go to the room beside it and to the floors. On a floor as a whole all walls are low.
+reach; the arrows go to the room beside it and to the floors. On a floor as a whole all walls are low. Ceiling
+lights are not drawn in here; they stay in the home.
 
 The camera looks straight down through a shifted lens, so that the cut at 2.7 m stays level and the pointer hits what it is on. What is
 drawn of the walls, and what is gray, the rooms' own masters decide from the sides of the floor's rooms (`HOME_HLSL` in
@@ -41,11 +42,6 @@ each low one and behind each whole one (`Build`), from the plan's walls (`wallsO
 The light is the editor's own, the same at every hour: three lamps without shadows and an even light from all round, which alone is
 darker where things meet; the eye is held still. The city's sun and lamps shine on no channel meanwhile and the sky's light is out
 (`Light`); all are put back on leaving. The street, the house's front and the neighbours' rooms are not drawn.
-
-It is done with a camera that looks straight down through a lens moved to the side, as for photographs of buildings. So the plane the house
-is cut open at stays level, and what is under the pointer can be worked out exactly at any height (`ToWorld`, `Meets`). Which wall goes and
-what is gray the rooms' own masters decide, from the sides of the floor's rooms (`HOME_HLSL` in `surfaces_setup.py`). The street, the
-house's front and the neighbours' rooms are not drawn while it is open.
 
 Only furniture and decoration can be changed; `changeable` in `home-editor.mjs` is the one list. Small things, a mug or a remote, cannot be
 picked and are not offered. They go with the piece they stand on, and are gone with it, or when what takes its place has no top. Small
