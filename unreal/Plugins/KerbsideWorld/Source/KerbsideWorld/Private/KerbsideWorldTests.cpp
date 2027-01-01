@@ -896,6 +896,17 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideWhoTest, "Kerbside.World.WhoYouAre",
 bool FKerbsideWhoTest::RunTest(const FString& Parameters)
 {
     using EKept = FKerbsidePerson::EKept;
+    {
+        const auto Open = [](float) { return false; };
+        const FVector2D Here(100.0, 200.0);
+        TestEqual(TEXT("Nothing in the way: as you stand"), UKerbsideWho::FreeYaw(Here, 30.f, 350.f, 60.f, {}, Open), 30.f);
+        // A tree two metres ahead, its leaves a metre round: turned, and no further than it takes.
+        const TArray<FVector> Tree = { FVector(100.0 + 200.0 * FMath::Cos(FMath::DegreesToRadians(30.0)), 200.0 + 200.0 * FMath::Sin(FMath::DegreesToRadians(30.0)), 100.0) };
+        const float Way = UKerbsideWho::FreeYaw(Here, 30.f, 350.f, 60.f, Tree, Open), Round = FMath::Abs(FRotator::NormalizeAxis(Way - 30.f));
+        TestTrue(TEXT("A tree in the way: turned past it"), Round >= 22.f && Round <= 90.f);
+        TestTrue(TEXT("Not at a wall"), FMath::Abs(FRotator::NormalizeAxis(UKerbsideWho::FreeYaw(Here, 30.f, 350.f, 60.f, {}, [](float W) { return FMath::Abs(FRotator::NormalizeAxis(W - 30.f)) < 50.f; }) - 30.f)) >= 50.f);
+        TestEqual(TEXT("Walls all round: as you stand"), UKerbsideWho::FreeYaw(Here, 30.f, 350.f, 60.f, {}, [](float) { return true; }), 30.f);
+    }
     TestEqual(TEXT("A name without its blanks"), UKerbsideWho::NameFrom(TEXT("  Robin   Lee ")), FString(TEXT("Robin Lee")));
     TestTrue(TEXT("One letter is none"), UKerbsideWho::NameFrom(TEXT(" x ")).IsEmpty());
     TestTrue(TEXT("No longer than it may be"), UKerbsideWho::NameFrom(FString::ChrN(50, TEXT('a'))).Len() == UKerbsideWho::NameMost);
