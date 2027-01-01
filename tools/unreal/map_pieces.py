@@ -30,6 +30,9 @@ def unpacked(data: bytes) -> list[bytes]:
         method, _, _, power = data[i + 8 : i + 12]
         count, = struct.unpack(">I", data[i + 12 : i + 16])
         size, = struct.unpack(">Q", data[i + 16 : i + 24])
+        # (The four letters turn up inside other data too: one of 9,000 models, 1 January 2027. No such head, no block.)
+        if method not in (0, 3) or not (0 < size < 1 << 32) or (method and not (10 <= power <= 30 and count == -(-size >> power) and i + 64 + 4 * count <= len(data))):
+            continue
         if method == 0:
             out.append(data[i + 64 : i + 64 + size])
             continue
