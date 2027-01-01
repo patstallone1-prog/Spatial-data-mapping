@@ -88,7 +88,7 @@ namespace
     const FNames BeardNames = { { TEXT("None"), TEXT("None") }, { TEXT("Stubble"), TEXT("Stubble") }, { TEXT("Moustache"), TEXT("Moustache") }, { TEXT("Goatee"), TEXT("Goatee") }, { TEXT("BeardShort"), TEXT("Short") }, { TEXT("BeardFull"), TEXT("Full") } };
     const FNames BrowNames = { { TEXT("BrowsFine"), TEXT("Fine") }, { TEXT("BrowsNatural"), TEXT("Natural") }, { TEXT("BrowsThick"), TEXT("Thick") } };
     const FNames Tops = { { TEXT("Tee"), TEXT("T-shirt") }, { TEXT("LongSleeve"), TEXT("Long sleeves") }, { TEXT("Sweater"), TEXT("Sweater") }, { TEXT("Hoodie"), TEXT("Hoodie") }, { TEXT("Jacket"), TEXT("Jacket") }, { TEXT("SummerDress"), TEXT("Dress") } };
-    const FNames Bottoms = { { TEXT("Jeans"), TEXT("Trousers") }, { TEXT("Shorts"), TEXT("Shorts") }, { TEXT("Skirt"), TEXT("Skirt") } };
+    const FNames Bottoms = { { TEXT("Jeans"), TEXT("Pants") }, { TEXT("Shorts"), TEXT("Shorts") }, { TEXT("Skirt"), TEXT("Skirt") } };
     const FNames ShoeNames = { { TEXT("HighTops"), TEXT("High-tops") }, { TEXT("Runners"), TEXT("Harness boots") }, { TEXT("Boots"), TEXT("Lace-up boots") } };
     const TArray<FString> Skins = { TEXT("#f3d6c0"), TEXT("#e8b996"), TEXT("#dba580"), TEXT("#c98e68"), TEXT("#b07a55"), TEXT("#8d5a3b"), TEXT("#6b4128"), TEXT("#4a2c1c"), TEXT("#331f15") };
     const TArray<FString> EyeInks = { TEXT("#2b1a10"), TEXT("#4a2f1c"), TEXT("#6f4a24"), TEXT("#7a6a35"), TEXT("#566b3c"), TEXT("#4f6f73"), TEXT("#4c6f93"), TEXT("#6f8fa8"), TEXT("#7d8489") };
@@ -611,7 +611,7 @@ void UKerbsideWho::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
             Key(All[I].Word, L + (I % 4) * (W + 8.f) / 4.f, Y + (I / 4) * 44.f, (W - 24.f) / 4.f, 36.f, FString::Printf(TEXT("part:%d"), I), true, I == Part ? Blue : Field, 15.f);
         Y += 102.f;
         if (Part == 0) Choose(TEXT("Start from"), TEXT("face"), TEXT("Another face"));
-        if (Part == 1) { P.Say(TEXT("Colour"), L, Y, 15.f, Soft); Y += 22.f; Inks(EyeInks, TEXT("eyes"), Me.Eyes); Y += 4.f; }
+        if (Part == 1) { P.Say(TEXT("Color"), L, Y, 15.f, Soft); Y += 22.f; Inks(EyeInks, TEXT("eyes"), Me.Eyes); Y += 4.f; }
         if (Part == 2) Choose(TEXT("Hair"), TEXT("brows"), WordOf(BrowNames, Me.Brows));
         for (const FSlide& S : All[Part].Slides) Slide(S.Word, S.Id, Of(S.Id));
         break;
