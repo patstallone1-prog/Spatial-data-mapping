@@ -457,6 +457,9 @@ def garment(sex: str, name: str, body: Body, order: tuple[str, ...]) -> list[dic
                 least[vest], most[vest] = (v * cm for v in tailor.LIES["Vest"])
             arms = np.clip(limbs[:, 1] + limbs[:, 2], 0, 1)
             most = np.maximum(most * (1 - 0.3 * arms), least)       # (sleeves closer than the rest, or the arm that comes out of one looked thin)
+            if name == "LongSleeve":                # (room in the fold before the arm: with the arm hanging the chest came through it)
+                least = least + 0.5 * cm * tailor.smooth((np.minimum(limbs[:, 0], arms) - 0.01) / 0.12)
+                most = np.maximum(most, least + 0.15 * cm)
             by, layers = np.ones(len(p)), np.full(len(p), tailor.FOLDS.get(name, 1.0))
             if name in ("Hoodie", "Jacket"):        # (a hood and a collar stand as they were made)
                 keep = tailor.smooth((p[:, 1] - (top - 0.34)) / 0.04) * tailor.smooth((0.15 - np.abs(p[:, 0])) / 0.04) * ~vest
