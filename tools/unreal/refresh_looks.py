@@ -13,6 +13,7 @@ In the editor, headless, with KERBSIDE_REFRESH one of:
     wire    the chain link's looks given its own material (surfaces_setup.py WIRE), known by the pictures its tiles' materials hold
     overhead  the wires over the street off Nanite and never thinner than a pixel, with the check (overhead_wire.py, docs/209); KERBSIDE_KEEP: where each file goes as it was
     wirelook  only that material, made again where its shader has changed (WIRE_HLSL), and the fences that wear it off Nanite
+    boards  the looks that hold a floor's wood (surfaces_setup.py WOODS) given the boards' master: no piece of the map changes
     lifts   the ground of KERBSIDE_LEVEL at the heights ground_setup.py LIFTS_CM has now (what lies under the walks down again)
     sward   the grass's look (docs/grass-strands.mjs GRASS_LOOK, through grass_shape.json) in the material already made,
             the flat lawns (ground_setup.py LAWN_GAIN) and the parks of the city beyond the edge
@@ -191,6 +192,31 @@ def wirelook() -> dict:
             raise RuntimeError(f"{a.package_name} was not taken off Nanite")
         plain += 1
     return {"was": was, "now": lib.get_metadata_tag(master, surfaces.WIRE_TAG), "looks": len(looks), "taken_off_nanite": plain}
+
+
+def boards() -> dict:
+    """Every look holding one of the floors' woods moved onto the boards' master; the floors wear them already."""
+    import surfaces_setup as surfaces
+    mel, lib, folder = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary, f"{surfaces.FOLDER}/Looks"
+    solid = lib.load_asset(f"{surfaces.FOLDER}/{surfaces.SOLID}")
+    kept = {key: mel.get_material_default_texture_parameter_value(solid, f"Skin{key}") for key in ("Relief", "Weather")}
+    master = surfaces._master(surfaces.BOARDS, False, flat=kept["Relief"], weather=kept["Weather"], boards=True)
+    named = json.loads(Path(os.environ["KERBSIDE_LOOKS"]).read_text())
+    moved, left = {}, []
+    for name in named:
+        mi = lib.load_asset(f"{folder}/{name}")
+        picture = surfaces._values(mi, "texture_parameter_values").get("Picture") if mi else None
+        row = surfaces.WOODS.get(picture.get_name()) if picture else None
+        if row is None:
+            left.append(name)
+            continue
+        mel.set_material_instance_parent(mi, master)
+        mel.set_material_instance_vector_parameter_value(mi, "Board", unreal.LinearColor(*row))
+        now = surfaces._values(mi, "texture_parameter_values").get("Picture")
+        if now != picture or not lib.save_loaded_asset(mi, only_if_is_dirty=False):
+            raise RuntimeError(f"{name} did not keep its picture or was not saved")
+        moved[picture.get_name()] = moved.get(picture.get_name(), 0) + 1
+    return {"moved": moved, "left": left}
 
 
 def overhead() -> dict:
@@ -373,4 +399,4 @@ def grass() -> dict:
 
 if __name__ == "__main__" and unreal is not None:
     what = os.environ["KERBSIDE_REFRESH"]
-    unreal.log_warning(f"KERBSIDE REFRESHED {what} {json.dumps({'looks': looks, 'grass': grass, 'flags': flags, 'sward': sward, 'lawns': lawns, 'wire': wire, 'wirelook': wirelook, 'lifts': lifts, 'overhead': overhead}[what]())}")
+    unreal.log_warning(f"KERBSIDE REFRESHED {what} {json.dumps({'looks': looks, 'grass': grass, 'flags': flags, 'sward': sward, 'lawns': lawns, 'wire': wire, 'wirelook': wirelook, 'lifts': lifts, 'overhead': overhead, 'boards': boards}[what]())}")

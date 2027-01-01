@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import struct
 
@@ -179,6 +180,49 @@ def sign_master(surface: str, cut: bool, pictured: bool, lit: float = 0.0) -> st
     return BOARD if pictured else SOLID
 
 
+#: The woods of the houses' floors (docs/floor-finish.mjs: oak, walnut, mahogany, beam wood), by the name of the page's
+#: picture: a board's width and middling length in metres, how much wood one picture is, and 1 where its grain runs up it.
+#: The page cuts the picture into boards in its shader, which no export carries: here every floor was one metre of wood
+#: laid again and again (the owner, 2026-12-31). docs/210.
+BOARDS = "M_KerbsideBoards"
+WOODS = {"kx_7ccaab0b2c8fb1e9": (0.14, 1.4, 1.1, 0.0), "kx_e78b126a04d78c9f": (0.12, 1.2, 1.0, 1.0),
+         "kx_0e23a19f904b5c0b": (0.11, 1.1, 1.0, 0.0), "kx_79a57b3e193de611": (0.16, 1.6, 1.2, 0.0)}
+#: P: where the point is (cm); Board: a row of WOODS. Boards lie along the streets' grid (GRID_DEG), so they run square to
+#: the walls. Each row is shifted and its joints are moved each by its own amount; each board reads its own piece of the
+#: picture, turned end for end or over, a little larger or smaller, in its own shade. A joint thinner than a pixel fades.
+GRID_DEG = -9.1
+BOARDS_HLSL = f"""
+struct Boards
+{{
+    float H(float A, float B)
+    {{
+        uint h = uint(int(A)) * 1597334677u ^ uint(int(B)) * 3812015801u;
+        h = (h ^ (h >> 16)) * 73244475u; h = (h ^ (h >> 15)) * 741103597u; h ^= h >> 13;
+        return float(h & 16777215u) / 16777216.0;
+    }}
+    float Joint(float Row, float I) {{ return I + (H(Row * 8.0 + 1.0, I) - 0.5) * 0.6; }}
+}} K;
+const float2 Along = float2({math.cos(math.radians(GRID_DEG)):.5f}, {math.sin(math.radians(GRID_DEG)):.5f}), Over = float2(-Along.y, Along.x);
+float2 m = P.xy * 0.01, uv = float2(dot(m, Along), dot(m, Over));
+float2 dx = ddx(Rel.xy) * 0.01, dy = ddy(Rel.xy) * 0.01;
+dx = float2(dot(dx, Along), dot(dx, Over)); dy = float2(dot(dy, Along), dot(dy, Over));
+float v = uv.y / Board.x, row = floor(v), len = Board.y * (0.8 + 0.4 * K.H(row * 8.0, 7.0));
+float t = uv.x / len + K.H(row * 8.0, 11.0), i = floor(t);
+if (t < K.Joint(row, i)) i -= 1.0; else if (t >= K.Joint(row, i + 1.0)) i += 1.0;
+float from = K.Joint(row, i), upto = K.Joint(row, i + 1.0);
+float2 at = float2((t - from) * len, (v - row) * Board.x), size = float2((upto - from) * len, Board.x);
+#define KB(n) K.H(row * 8.0 + n, i)
+float2 turn = float2(KB(2.0) < 0.5 ? -1.0 : 1.0, KB(3.0) < 0.5 ? -1.0 : 1.0) / (Board.z * (0.85 + 0.35 * KB(4.0)));
+float2 read = at * turn + float2(KB(5.0), KB(6.0)), gx = dx * turn, gy = dy * turn;
+if (Board.w > 0.5) {{ read = read.yx; gx = gx.yx; gy = gy.yx; }}
+float3 wood = Texture2DSampleGrad(Picture, PictureSampler, read, gx, gy).rgb;
+float tone = K.H(row * 8.0 + 7.0, i), warm = K.H(row * 8.0 + 7.0, i + 4096.0);
+wood *= (0.84 + 0.30 * tone) * lerp(float3(1.03, 1.0, 0.95), float3(0.98, 1.0, 1.04), warm);
+#undef KB
+float px = max(max(length(dx), length(dy)), 1e-5), gap = min(min(at.x, size.x - at.x), min(at.y, size.y - at.y));
+float joint = saturate((0.0012 - gap) / px + 0.5) * saturate(0.0024 / px);
+return wood * (1.0 - 0.55 * joint);
+"""
 #: How lit a room is by night (0..1) at P (cm): about four rooms in ten, each a warm pool of light
 #: some metres across that falls off into the next (the page lights four or five windows in ten, by
 #: a hash of where each is: module 02 nightWindows). One text for the rooms and, past where rooms are
@@ -213,7 +257,7 @@ def night_input(material, x: int, y: int):
     return night
 
 
-def _master(name: str, cut: bool, two_sided: bool = True, flat=None, weather=None, white: float = 1.0, mip_bias: float = 0.0):
+def _master(name: str, cut: bool, two_sided: bool = True, flat=None, weather=None, white: float = 1.0, mip_bias: float = 0.0, boards: bool = False):
     """``flat``: any linear texture, the relief's stand-in until an instance gives its own."""
     path = f"{FOLDER}/{name}"
     found = _load(path)
@@ -231,7 +275,7 @@ def _master(name: str, cut: bool, two_sided: bool = True, flat=None, weather=Non
         _set(mat, "opacity_mask_clip_value", 0.5)
     X = lambda cls, x, y: mel.create_material_expression(mat, cls, x, y)  # noqa: E731
     vertex = X(unreal.MaterialExpressionVertexColor, -900, -200)
-    picture = X(unreal.MaterialExpressionTextureSampleParameter2D, -900, 0)
+    picture = X(unreal.MaterialExpressionTextureObjectParameter if boards else unreal.MaterialExpressionTextureSampleParameter2D, -900, 0)
     _set(picture, "parameter_name", "Picture")
     if mip_bias:
         _set(picture, "mip_value_mode", unreal.TextureMipValueMode.TMVM_MIP_BIAS)
@@ -253,11 +297,23 @@ def _master(name: str, cut: bool, two_sided: bool = True, flat=None, weather=Non
     _set(metal, "default_value", 0.0)
     a = X(unreal.MaterialExpressionMultiply, -600, -100)
     mel.connect_material_expressions(vertex, "", a, "A")
-    mel.connect_material_expressions(picture, "RGB", a, "B")
+    world = skins.world_inputs(mat, -900, 560)
+    if boards:
+        _set(picture, "sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
+        board = X(unreal.MaterialExpressionVectorParameter, -1150, 700)
+        _set(board, "parameter_name", "Board")
+        _set(board, "default_value", unreal.LinearColor(0.14, 1.4, 1.1, 0.0))
+        laid = skins.custom(mat, BOARDS_HLSL, ["Picture", "P", "Rel", "Board"], returns="3", at=(-750, 0), description="Kerbside floor boards")
+        for key, source, pin in (("Picture", picture, ""), ("P", world["W"], ""), ("Rel", world["Rel"], ""), ("Board", board, "RGBA")):
+            if not mel.connect_material_expressions(source, pin, laid, key):
+                raise RuntimeError(f"{name}: {key} did not connect")
+        mel.connect_material_expressions(laid, "", a, "B")
+    else:
+        mel.connect_material_expressions(picture, "RGB", a, "B")
     b = X(unreal.MaterialExpressionMultiply, -400, 0)
     mel.connect_material_expressions(a, "", b, "A")
     mel.connect_material_expressions(lit, "", b, "B")
-    ports = {"Base": b, "Rough": rough, **skins.world_inputs(mat, -900, 560)}
+    ports = {"Base": b, "Rough": rough, **world}
     for i, (key, default) in enumerate((("K", (1, 1, 0, 0)), ("Mean", (0.5, 0.5, 0.5, 0.6)), ("S", (1, 1, 0.4, 1)),
                                           ("Fin", (0, 0, 0, 0)), ("Bare", (0.3, 0.3, 0.3, 1)))):
         ports[key] = X(unreal.MaterialExpressionVectorParameter, -1150, 900 + i * 110)
@@ -406,6 +462,7 @@ class Surfaces:
         self.cut = _master(CUT, True, flat=flat, weather=weather)
         self.sign = _master(SIGN, True, two_sided=False, flat=flat, weather=weather, white=SIGN_WHITE, mip_bias=SIGN_MIP_BIAS)
         self.board = _master(BOARD, False, flat=flat, weather=weather, white=SIGN_WHITE, mip_bias=SIGN_MIP_BIAS)
+        self.boards = _master(BOARDS, False, flat=flat, weather=weather, boards=True)
         self.wire = wire_master()
         self.overhead = overhead_wire.master()
         self.looks: dict = {}
@@ -433,6 +490,8 @@ class Surfaces:
         cut = cut or wears == SIGN
         wire = cut and not sign and bool(WIRE_SURFACE.match(surface.lower()))
         master = self.overhead if over else self.wire if wire else {SIGN: self.sign, BOARD: self.board, SOLID: self.solid}[wears] if sign else self.cut if cut else self.solid
+        wood = WOODS.get(picture.get_name()) if picture and master is self.solid else None
+        master = self.boards if wood else master
         made = None if sign or wire or over else self.skin(skin)
         name = look_key(master.get_name(), picture.get_path_name() if picture else None, tint, rough, metal,
                         (repr(sorted(made.items())) if made else "") + ("|indoors" if indoors else "") + (f"|lit{lit}" if lit else "") or None)
@@ -449,6 +508,8 @@ class Surfaces:
             mel.set_material_instance_vector_parameter_value(mi, "Tint", unreal.LinearColor(*tint, 1.0))
             mel.set_material_instance_scalar_parameter_value(mi, "Roughness", rough)
             mel.set_material_instance_scalar_parameter_value(mi, "Metallic", metal)
+            if wood:
+                mel.set_material_instance_vector_parameter_value(mi, "Board", unreal.LinearColor(*wood))
             if lit:
                 mel.set_material_instance_scalar_parameter_value(mi, "LitFace", lit)
             if indoors and not sign:
