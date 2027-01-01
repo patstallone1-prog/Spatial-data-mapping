@@ -81,6 +81,7 @@ bool FKerbsideAbleTest::RunTest(const FString&)
     TestTrue(TEXT("A wall too high for a beginner"), UKerbsideClimb::Decide(Wall) == EKerbsideClimb::None);
     TestTrue(TEXT("is not for one who has learned"), UKerbsideClimb::Decide(Wall, 12.f) == EKerbsideClimb::Over);
     TestTrue(TEXT("A word comes and goes in two seconds"), UKerbsideAble::Seen(0.f, false) == 0.f && UKerbsideAble::Seen(.8f, false) == 1.f && UKerbsideAble::Seen(1.95f, false) == 0.f);
+    TestTrue(TEXT("Each over the one that is there, and under it again once that has gone"), UKerbsideAble::LiftFor(36.f, {}) == 0.f && UKerbsideAble::LiftFor(90.f, { FVector2f(0.f, 36.f) }) == 36.f && UKerbsideAble::LiftFor(36.f, { FVector2f(36.f, 90.f) }) == 0.f && UKerbsideAble::LiftFor(90.f, { FVector2f(36.f, 90.f) }) == 126.f);
     TestTrue(TEXT("An unlock stays twice as long"), UKerbsideAble::Seen(3.f, true) == 1.f && UKerbsideAble::Seen(4.4f, true) == 0.f);
     return true;
 }

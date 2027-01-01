@@ -81,12 +81,32 @@ float UKerbsideAble::Seen(float Age, bool bBig)
     return FMath::SmoothStep(0.f, .18f, Age) * (1.f - FMath::SmoothStep(Up - .5f, Up, Age));
 }
 
+float UKerbsideAble::LiftFor(float Tall, TConstArrayView<FVector2f> Taken)
+{
+    float Lift = 0.f;
+    for (bool bMoved = true; bMoved;)
+    {
+        bMoved = false;
+        for (const FVector2f& T : Taken) if (Lift < T.X + T.Y && T.X < Lift + Tall) { Lift = T.X + T.Y; bMoved = true; }
+    }
+    return Lift;
+}
+
 void UKerbsideAble::DrawOn(UCanvas* Canvas, float Edge, float Foot, TFunctionRef<UTexture2D*(const FString&, int32)> Picture) const
 {
     const double Now = GetWorld()->GetRealTimeSeconds();
     const float U = FMath::Clamp(Canvas->ClipY / 900.f, .8f, 2.4f);
-    float Low = Foot;
-    for (const FGain& G : Gains)
+    const auto Place = [&](FGain& G, float High)
+    {
+        if (G.Lift < 0.f)
+        {
+            TArray<FVector2f, TInlineAllocator<4>> Taken;
+            for (const FGain& O : Gains) if (O.Lift >= 0.f && Seen(static_cast<float>(Now - O.At), O.bBig) > .01f) Taken.Add(FVector2f(O.Lift, O.Tall));
+            G.Lift = LiftFor(High + 8.f, Taken); G.Tall = High + 8.f;
+        }
+        return FMath::RoundToDouble(Foot - (G.Lift + High + 2.f) * U);
+    };
+    for (FGain& G : Gains)
     {
         const float Share = Seen(static_cast<float>(Now - G.At), G.bBig);
         if (Share <= .01f) continue;
@@ -94,14 +114,14 @@ void UKerbsideAble::DrawOn(UCanvas* Canvas, float Edge, float Foot, TFunctionRef
         if (!G.bBig)
         {
             const float Wide = P.Wide(G.Text, 15.f, true) + 42.f;
-            P.At.Y = FMath::RoundToDouble(Low - 30.f * U); Low = static_cast<float>(P.At.Y) - 6.f * U;
+            P.At.Y = Place(G, 28.f);
             P.Round(0.f, 0.f, Wide, 28.f, 14.f, Hex(0x0b0e12, .6f * Share));
             P.Draw(G.Icon, 9.f, 6.f, 16.f, FLinearColor(1.f, 1.f, 1.f, .85f * Share)); P.Say(G.Text, 30.f, 4.5f, 15.f, FLinearColor(1.f, 1.f, 1.f, Share), true);
             continue;
         }
         const TArray<FString> Sub = P.Fit(G.Sub, 15.f, 236.f, 3);
         const float High = 42.f + Sub.Num() * 20.f;
-        P.At.Y = FMath::RoundToDouble(Low - (High + 2.f) * U); Low = static_cast<float>(P.At.Y) - 6.f * U;
+        P.At.Y = Place(G, High);
         P.Round(0.f, 0.f, 312.f, High, 14.f, Hex(0x0b0e12, .8f * Share));
         P.Round(10.f, 10.f, 40.f, 40.f, 11.f, Hex(0x1f8fe5, Share)); P.Draw(G.Icon, 18.f, 18.f, 24.f, FLinearColor(1.f, 1.f, 1.f, Share));
         P.Say(G.Text, 62.f, 9.f, 18.f, FLinearColor(1.f, 1.f, 1.f, Share), true);
