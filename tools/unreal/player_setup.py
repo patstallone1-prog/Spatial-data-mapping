@@ -58,9 +58,16 @@ return normalize(float3(N.xy, max(N.z, 0.05)));
 """
 #: The skin under a garment is let go of (its points say which garments cover it), so that no arm comes through a sleeve.
 HIDE_HLSL = r"""
-float H = max(max(Under.r * HideA.r, Under.g * HideA.g), max(Under.b * HideA.b, Under.a * HideA.a));
-H = max(H, max(max(More.x * HideB.r, More.y * HideB.g), Dress.x * HideB.b));
+// (Added up: where a top's hem lies over a waistband each alone is near its edge, and both together cover.)
+float H = dot(Under, HideA) + More.y * HideB.g;
 return H > HideAt ? 0.0 : 1.0;
+"""
+#: Under a skirt or a dress it stays, for one sees up it when its owner sits; but it is cloth there, close shorts.
+SHORTS_HLSL = r"""
+float Hung = max(More.x * HideB.r, Dress.x * HideB.b);
+float On = Hung > 0.02 && Hung + dot(Under, HideA) > HideAt ? 1.0 : 0.0;
+RoughOut = lerp(Rough, 0.9, On);
+return lerp(Base, Worn, On);
 """
 PIECE_HLSL = r"""
 float3 Dye = Whose.r >= Whose.g ? Main : Under;
@@ -133,7 +140,7 @@ def master(kind: str, sample: dict):
     import people_setup
     import skins
     path = f"{LOOKS}/M_KerbsidePlayer_{kind}"
-    code = {"skin": SKIN_HLSL + RELIEF_HLSL + HIDE_HLSL + people_setup.PORES_HLSL, "piece": PIECE_HLSL, "hair": HAIR_HLSL, "fuzz": HAIR_HLSL, "eyes": "3", "teeth": "1"}[kind] + VERSION
+    code = {"skin": SKIN_HLSL + RELIEF_HLSL + HIDE_HLSL + SHORTS_HLSL + people_setup.PORES_HLSL, "piece": PIECE_HLSL, "hair": HAIR_HLSL, "fuzz": HAIR_HLSL, "eyes": "3", "teeth": "1"}[kind] + VERSION
     mark, found = hashlib.sha256(code.encode()).hexdigest()[:16], _load(path)
     if found and _lib().get_metadata_tag(found, SOURCE_TAG) == mark:
         return found
@@ -196,10 +203,13 @@ def master(kind: str, sample: dict):
         mel.connect_material_expressions(under, "", whole, "A")
         mel.connect_material_expressions(under, "A", whole, "B")
         hide_a = colour("HideA", 0, 0, 0, 0)
-        shown = custom(HIDE_HLSL, {"Under": (whole, ""), "More": (node(unreal.MaterialExpressionTextureCoordinate, coordinate_index=1), ""), "Dress": (node(unreal.MaterialExpressionTextureCoordinate, coordinate_index=2), ""), "HideA": (hide_a, "RGBA"), "HideB": (colour("HideB", 0, 0, 0, 0), ""), "HideAt": (number("HideAt", .5), "")}, "1")
-        give(pores, "", prop.MP_BASE_COLOR)
+        more, dress = (node(unreal.MaterialExpressionTextureCoordinate, coordinate_index=k) for k in (1, 2))
+        hide_b, hide_at = colour("HideB", 0, 0, 0, 0), number("HideAt", .5)
+        shown = custom(HIDE_HLSL, {"Under": (whole, ""), "More": (more, ""), "HideA": (hide_a, "RGBA"), "HideB": (hide_b, ""), "HideAt": (hide_at, "")}, "1")
+        shorts = custom(SHORTS_HLSL, {"Base": (pores, ""), "Rough": (pores, "RoughOut"), "Under": (whole, ""), "HideA": (hide_a, "RGBA"), "More": (more, ""), "Dress": (dress, ""), "HideB": (hide_b, ""), "HideAt": (hide_at, ""), "Worn": (colour("Worn", .03, .03, .035, 1), "")}, outputs={"RoughOut": "1"})
+        give(shorts, "", prop.MP_BASE_COLOR)
         give(pores, "NormalOut", prop.MP_NORMAL)
-        give(pores, "RoughOut", prop.MP_ROUGHNESS)
+        give(shorts, "RoughOut", prop.MP_ROUGHNESS)
         give(life, "R", prop.MP_AMBIENT_OCCLUSION)
         give(shown, "", prop.MP_OPACITY_MASK)
         constant(0.30, prop.MP_SPECULAR)

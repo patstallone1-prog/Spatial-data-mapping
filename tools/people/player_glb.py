@@ -276,9 +276,52 @@ def covered(body: Body, p: np.ndarray, n: np.ndarray, cloth: list[tuple[np.ndarr
     bare_ = np.array([not hit[i] and np.mean(~hit[k]) >= 0.5 for i, k in enumerate(near)])
     if not bare_.any():
         return np.ones(len(p))
+    # (Bare is a head, an arm, what is below a hem; a few points by themselves are an armpit the cloth is folded in.)
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    at = np.flatnonzero(bare_)
+    far, by = cKDTree(p[at]).query(p[at], 12)
+    _, of = connected_components(coo_matrix((np.ones((far < 0.045).sum()), (np.repeat(np.arange(len(at)), 12).reshape(-1, 12)[far < 0.045], by[far < 0.045])), (len(at), len(at))), directed=False)
+    many, high = np.bincount(of), np.bincount(of, p[at][:, 1]) / np.bincount(of)
+    bare_[at[(many[of] < len(p) * 0.02) & (high[of] < body.p[:, 1].max() - 0.36)]] = False
     # (A collar stands off the neck, and one sees down into it: there the skin goes on for longer.)
-    top = np.clip((p[:, 1] - (p[:, 1].max() - 0.36)) / 0.04, 0, 1)
+    top = np.clip((p[:, 1] - (body.p[:, 1].max() - 0.36)) / 0.04, 0, 1)
     return np.clip(cKDTree(p[bare_]).query(p)[0] / (2 * (edge + 0.045 * top)), 0, 1)
+
+
+#: What hangs round both legs: its points go with the leg below them, not with the hips, or it stays behind when one sits down.
+HANGS = ("Skirt", "Dress", "SummerDress")
+
+
+def eased(body: Body, name: str, names: list[str], p: np.ndarray, tri: np.ndarray, ids: np.ndarray, weights: np.ndarray):
+    """(joints, shares) of a garment, evened out over its cloth: a seam under the arm tore where one point went with the arm and the next with the chest."""
+    from scipy.sparse import coo_matrix
+    full = np.zeros((len(p), len(names)))
+    for k in range(ids.shape[1]):
+        np.add.at(full, (np.arange(len(p)), ids[:, k]), weights[:, k])
+    full /= np.maximum(full.sum(1, keepdims=True), 1e-9)
+    if name in HANGS:
+        ease = lambda t: np.clip(t, 0, 1) ** 2 * (3 - 2 * np.clip(t, 0, 1))  # noqa: E731
+        leg = [names.index(f"{s}UpLeg") for s in ("Left", "Right")]
+        hip, sign = body.joints["LeftUpLeg"][1, 3], np.sign(body.joints["LeftUpLeg"][0, 3])
+        down, left = ease((hip + 0.05 - p[:, 1]) / 0.13) * 0.92, ease((p[:, 0] * sign + 0.09) / 0.18)
+        want = np.zeros_like(full)
+        want[:, names.index("Hips")], want[:, leg[0]], want[:, leg[1]] = 1 - down, down * left, down * (1 - left)
+        by = ease((hip + 0.10 - p[:, 1]) / 0.06)[:, None]
+        full = full * (1 - by) + want * by
+    _, one = np.unique(np.round(p / 0.0004).astype(int), axis=0, return_inverse=True)
+    one = one.ravel()
+    n, t = one.max() + 1, one[tri]
+    a, b = np.concatenate([t[:, 0], t[:, 1], t[:, 2]]), np.concatenate([t[:, 1], t[:, 2], t[:, 0]])
+    near = coo_matrix((np.ones(2 * len(a)), (np.r_[a, b], np.r_[b, a])), (n, n)).tocsr()
+    near.data[:] = 1
+    share = np.maximum(np.asarray(near.sum(1)), 1)
+    w = np.zeros((n, len(names)))
+    w[one] = full
+    for _ in range(14):
+        w = 0.4 * w + 0.6 * (near @ w) / share
+    order = np.argsort(-w, axis=1)[:, :4]
+    return order[one], np.take_along_axis(w, order, 1)[one]
 
 
 #: What has a close neck: laid nearer to it, or the street shows between the two.
@@ -499,7 +542,10 @@ def main(sex: str, want: list[str]) -> None:
                     p = collared(body, p)
                 i, w = body.round(p, ids, w0, theirs)
                 c = g.read(a["COLOR_0"]).astype(float) if "COLOR_0" in a else np.tile([1.0, 0, 0, 1], (len(p), 1))
-                m.part("human_piece", p, g.read(a["NORMAL"]).astype(float), g.read(a["TEXCOORD_0"]).astype(float), g.read(q["indices"])[:, 0].astype(int).reshape(-1, 3), on_order(theirs, names)[ids], w0, shapes_at(body, i, w, False), c, two_sided=True)
+                tri, bones = g.read(q["indices"])[:, 0].astype(int).reshape(-1, 3), (on_order(theirs, names)[ids], w0)
+                if name not in HIDES["Shoes"] and name not in ("Glasses", "Beanie"):
+                    bones = eased(body, name, names, p, tri, *bones)
+                m.part("human_piece", p, g.read(a["NORMAL"]).astype(float), g.read(a["TEXCOORD_0"]).astype(float), tri, *bones, shapes_at(body, i, w, False), c, two_sided=True)
                 if name in HIDES["Shoes"]:
                     print(sex, name, "sole cm", round(float(body.p[:, 1].min() - p[:, 1].min()) * 100, 2), flush=True)
             made.append((m, name))

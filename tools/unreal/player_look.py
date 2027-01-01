@@ -117,7 +117,7 @@ class Stage:
             c.override_animation_data(idle, False, False, 0.4, 1.0)
             for i, slot in enumerate(c.get_material_slot_names()):
                 m = c.create_dynamic_material_instance(i)
-                for k, v in {"Tone": tone, "HideA": hide_a, "HideB": hide_b, "EyeColour": linear(p.get("eyes", "#4a2f1c")), "BeardColour": brow, "Main": linear(colour) if colour else tone, "Under": unreal.LinearColor(.72, .70, .66, 1),
+                for k, v in {"Tone": tone, "HideA": hide_a, "HideB": hide_b, "EyeColour": linear(p.get("eyes", "#4a2f1c")), "BeardColour": brow, "Main": linear(colour) if colour else tone, "Worn": linear(p.get("topColour", "#d9d2c3")) * .8 if dress else linear(p.get("bottomColour", "#3b4a63")) * .8, "Under": unreal.LinearColor(.72, .70, .66, 1),
                              "HairColour": brow if name == beard else brow * .7 if name.startswith("Brows") else hair * .25 if "lash" in str(slot) else hair}.items():
                     m.set_vector_parameter_value(k, v)
                 for k, v in {"Depth": depth(tone), "Age": age, "Freckles": p.get("freckles", 0), "Scalp": {"None": 0, "Shaved": .75}.get(p.get("hair"), .9), "Beard": .55 if beard == "Stubble" else .5 * beard.startswith("Beard"),
