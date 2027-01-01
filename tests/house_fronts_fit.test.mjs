@@ -72,6 +72,27 @@ test("nothing is added where the rows do not line up, the row is not even, or a 
   assert.equal(front(flat, [...row(6), ...row(3), w("stair", 1, 0.45, 3, 0.8)]).filter((o) => o.inferredMissed).length, 0, "a stair window");
 });
 
+test("a window missing between one over it and one under it is put back, with no twin needed", () => {
+  const top = [w("t1", 1, 1.2, 6.4), w("t2", 6.5, 1.0, 6.4)], low = [w("b1", 1, 1.2, 0.8), w("b2", 6.55, 1.0, 0.8)];
+  const made = front(flat, [...top, w("m1", 1, 1.2, 3.6), ...low]).filter((o) => o.inferredMissed);
+  assert.equal(made.length, 1);
+  assert.ok(Math.abs(made[0].v - 3.6) < 1e-9 && Math.abs(made[0].h - 1.4) < 1e-9);
+  // On one storey only (a stair's window), or over it alone: not enough.
+  assert.equal(front(flat, [w("t1", 1, 1.2, 6.4), w("m1", 1, 1.2, 3.6), w("stair", 6.5, 0.5, 3.6, 0.8), w("b1", 1, 1.2, 0.8)]).filter((o) => o.inferredMissed).length, 0);
+  assert.equal(front(flat, [w("t0", 3.6, 1, 6.4), ...top, w("m1", 1, 1.2, 3.6), w("b1", 1, 1.2, 0.8)]).filter((o) => o.inferredMissed).length, 0);
+});
+
+test("a photographed window straight over a door stays; a guessed one keeps its distance", () => {
+  const c = vm.createContext({});
+  vm.runInContext([constant(shell, "WINDOW_CLEAR_OF"), fn(shell, "windowTooNear"), "globalThis.near = windowTooNear;"].join("\n"), c);
+  // 1547 Francisco: the door's reserved height ends 3.04 m up, the window's sill is at 3.12.
+  const door = [{ u: 5.4, w: 1.9, v: 0, h: 3.04, kind: "door" }], pane = { u: 5.58, w: 2.17, v: 3.12, h: 2.5 };
+  assert.equal(c.near({ ...pane, grade: "image_on_prior_geometry" }, door), false);
+  assert.equal(c.near(pane, door), true);
+  assert.equal(c.near({ ...pane, v: 2.6, grade: "image_on_prior_geometry" }, door), true, "not in the door itself");
+  assert.equal(c.near({ ...pane, grade: "image_on_prior_geometry" }, [{ ...door[0], kind: "garage" }]), true, "a garage's rule is as it was");
+});
+
 test("every photographed front: no window folded round a corner of its house", () => {
   const data = JSON.parse(readFileSync(new URL("../docs/sf-corridor-3d.json", import.meta.url))), box = data.bbox;
   const lon = (box.west + box.east) / 2, lat = (box.south + box.north) / 2, fits = {};

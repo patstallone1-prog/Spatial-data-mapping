@@ -20,7 +20,8 @@ import { constants, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, wr
 import { createHash } from "node:crypto";
 import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
-import { NET, gapPosts, stations, straightPieces } from "../../docs/fence-net.mjs";
+import { NET, doorWay, gapPosts, gateWay, standsInWay, stations, straightPieces } from "../../docs/fence-net.mjs";
+import { courtGatesIn } from "./court_ways.mjs";
 import { readTile, writeTile } from "./recut_squares.mjs";
 import { closeGaps } from "./walk_gaps.mjs";
 
@@ -58,6 +59,7 @@ export function soupOf({ doc, data }, part) {
   const starts = []; sizes.reduce((s, w, q) => (starts[q] = s, s + w), 0);
   return { names, sizes, V, T, at: starts[nameOf(names)], starts };
 }
+export function storeSoup(file, part, soup) { return store(file, part, soup); }
 function store(file, part, soup) {
   const { doc, data } = file, used = new Map(), rows = [], index = new Uint32Array(soup.T.length * 3);
   soup.T.forEach((t, i) => t.forEach((v, k) => { let u = used.get(v); if (u === undefined) { used.set(v, u = rows.length); rows.push(soup.V[v]); } index[i * 3 + k] = u; }));
@@ -576,7 +578,7 @@ export function housesFrom(file, box) {
 const FLAT = /^(?!.*(fence|_post|_rail|gate_frame|sign|tree(?!_pit)|foliage|building|house|storefront|furniture))(terrain|tile|perimeter|park|yard|front_walk|service_yard|inferred:|plaza|walk|road|kerb|curb|parking|driveway|court|neutral_ground|median|island|beach|sand|tree_pit|public_stairs|footprint|waterworks:gutter|gutter|hero:lawn|lawn)/;
 //: What a colour's full 1 is written as in an accessor.
 const data = (doc, i) => { const a = doc.accessors[i]; return a.componentType === 5126 ? 1 : a.componentType === 5123 ? 65535 : 255; };
-export function mendTile(file, { mouths = [], holes = [], inHouse = () => false, floors = null, only = null, leave = [], doors = [], beside = [], box = null } = {}) {
+export function mendTile(file, { mouths = [], holes = [], inHouse = () => false, floors = null, only = null, leave = [], doors = [], ways = [], beside = [], box = null } = {}) {
   const { doc } = file, does = (k) => (!only || only.has(k)) && !leave.includes(k), stats = {}, parts = [];
   for (const node of doc.nodes) if (node.mesh !== undefined) for (const part of doc.meshes[node.mesh].primitives) { if (part.indices === undefined) continue; const surface = String(node.extras?.surface || ""), key = String(node.extras?.material_key || ""); if (FLAT.test(surface) || /^(fence:|park:(garden|playground)_fence|structure:cabinet)/.test(surface)) parts.push({ surface, key, node, part, soup: soupOf(file, part), was: 0 }); }
   for (const p of parts) p.was = p.soup.T.length;
@@ -620,6 +622,10 @@ export function mendTile(file, { mouths = [], holes = [], inHouse = () => false,
     if (play.length && make) { stats.playgrounds_m = play.reduce((m, p) => { touched.add(p); return m + asNet(p.soup, make.soup); }, 0); touched.add(make); for (const p of parts) if (p.surface === "park:playground_fence_post") { p.soup.T = []; touched.add(p); } }
     for (const p of parts) if (/^fence:(board|board_tall|picket)$/.test(plain(p)) && p.soup.T.length) { const [n, left] = standOn(p.soup, ground); if (n) { stats.stood = (stats.stood || 0) + n; touched.add(p); } if (left) stats.high_up = (stats.high_up || 0) + left; }
     const nets = parts.filter((p) => isNet(p.surface, p.key)); Object.assign(stats, { feet: 0, rails: 0, posts: 0, closed: 0 });
+    // (A hole somebody walks through is no hole: a house's door, a garden's gate or a court's gate behind it. The list of holes comes from a page that
+    // had not hung its doors yet: 13 of 732 were closed in front of one, 31 December.)
+    const through = [...ways, ...courtGatesIn(parts.filter((p) => /^fence:court/.test(p.surface)).flatMap((p) => p.soup.T.map((t) => t.flatMap((i) => place(p.soup, i))))).map((g) => gateWay(g.a, g.b))], asked = holes.length;
+    holes = holes.filter((h) => !through.some((w) => standsInWay(h.a, h.b, w))); if (holes.length < asked) stats.ways_kept = asked - holes.length;
     const runs = [];
     for (const p of nets) {
       if (!p.soup.T.length) continue;
@@ -680,7 +686,7 @@ function main() {
     const box = [tile.x0 - 20, tile.z0 - 20, tile.x1 + 20, tile.z1 + 20], here = (x, z) => x >= box[0] && x <= box[2] && z >= box[1] && z <= box[3], own = (x, z) => x >= tile.x0 && x < tile.x1 && z >= tile.z0 && z < tile.z1, file = readTile(`${from}/${tile.file}`);
     const roomsFile = `${from}/rooms/tile_${tile.ix}_${tile.iz}.glb`, doors = `${from}/doors/tile_${tile.ix}_${tile.iz}.json`, built = existsSync(roomsFile) && existsSync(doors) ? floorsOf(doors) : {}, inHouse = housesFrom(houses, box);
     const field = (!only || /under/.test(only)) && tile.grass?.file && existsSync(`${from}/${tile.grass.file}`) ? readFileSync(`${from}/${tile.grass.file}`) : null, was = field && lawnsOf(file);
-    const { stats, surfaces } = mendTile(file, { box: [tile.x0, tile.z0, tile.x1, tile.z1], beside: beside.filter((f) => !f.endsWith(`/${tile.file}`)).map(readTile), doors: [doors, ...beside.map((f) => f.replace("/tiles/", "/doors/").replace(/\.glb$/, ".json"))].filter((f) => existsSync(f)).flatMap((f) => JSON.parse(readFileSync(f)).doors.map((d) => [d.at[0], d.at[2]])), leave: leaves.filter(([, at]) => at === `${tile.ix}:${tile.iz}`).map(([k]) => k), floors: roomFloors(Object.keys(built).length ? readTile(roomsFile) : null, built, inHouse, reach.filter((t) => t.some((q) => q[0] > tile.x0 - 5 && q[0] < tile.x1 + 5 && q[2] > tile.z0 - 5 && q[2] < tile.z1 + 5))), mouths: all.filter((m) => here(m.x, m.z)), holes: gaps.filter((h) => own((h.a[0] + h.b[0]) / 2, (h.a[1] + h.b[1]) / 2)), inHouse, only: only ? new Set(only.split(",")) : null });
+    const { stats, surfaces } = mendTile(file, { box: [tile.x0, tile.z0, tile.x1, tile.z1], beside: beside.filter((f) => !f.endsWith(`/${tile.file}`)).map(readTile), ways: readdirSync(existsSync(`${from}/doors`) ? `${from}/doors` : from).filter((f) => /^tile_.*\.json$/.test(f)).flatMap((f) => JSON.parse(readFileSync(`${from}/doors/${f}`)).doors).map((d) => (d.kind === "gate" ? gateWay(...[-1, 1].map((q) => [d.at[0] - d.into[1] * q * d.width / 2, d.at[2] + d.into[0] * q * d.width / 2])) : doorWay(d))), doors: [doors, ...beside.map((f) => f.replace("/tiles/", "/doors/").replace(/\.glb$/, ".json"))].filter((f) => existsSync(f)).flatMap((f) => JSON.parse(readFileSync(f)).doors.map((d) => [d.at[0], d.at[2]])), leave: leaves.filter(([, at]) => at === `${tile.ix}:${tile.iz}`).map(([k]) => k), floors: roomFloors(Object.keys(built).length ? readTile(roomsFile) : null, built, inHouse, reach.filter((t) => t.some((q) => q[0] > tile.x0 - 5 && q[0] < tile.x1 + 5 && q[2] > tile.z0 - 5 && q[2] < tile.z1 + 5))), mouths: all.filter((m) => here(m.x, m.z)), holes: gaps.filter((h) => own((h.a[0] + h.b[0]) / 2, (h.a[1] + h.b[1]) / 2)), inHouse, only: only ? new Set(only.split(",")) : null });
     for (const [s, n] of Object.entries(surfaces)) { tile.surfaces[s] = (tile.surfaces[s] || 0) + n; if (!tile.surfaces[s]) delete tile.surfaces[s]; tile.triangles += n; }
     Object.assign(tile, writeTile(file, `${to}/${tile.file}`), { patch: name });
     if (field) { const left = sodsLeft(field, was, lawnsOf(file)); stats.sods_taken = (field.length - left.length) / 16; mkdirSync(dirname(`${to}/${tile.grass.file}`), { recursive: true }); writeFileSync(`${to}/${tile.grass.file}`, left); tile.grass = { ...tile.grass, count: left.length / 16, sha256: createHash("sha256").update(left).digest("hex") }; }

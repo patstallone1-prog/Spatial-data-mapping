@@ -23,6 +23,7 @@
 #include "KerbsideLiveCity.h"
 #include "KerbsideMapPicture.h"
 #include "KerbsidePen.h"
+#include "KerbsideWho.h"
 #include "KerbsideWorldActors.h"
 #include "Components/AudioComponent.h"
 #include "Rendering/SlateRenderer.h"
@@ -120,6 +121,7 @@ void AKerbsideHUD::Click()
     if (!bMouseFree) return;
     AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
     const FButton* On = ButtonAt(Buttons, Pointer);
+    if (UKerbsideWho* Who = UKerbsideWho::In(GetWorld()); Who && Who->IsAsking()) { if (On && On->Act == TEXT("who")) { const FString Id = On->Id; Who->Pressed(Id); } return; }
     UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld());
     if (On && Choices && On->Act == TEXT("choose")) { const FString Id = On->Id; Choices->Choose(Id); return; }
     if (!On)

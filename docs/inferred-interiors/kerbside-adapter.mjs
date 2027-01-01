@@ -4,6 +4,7 @@ import {TourWorld,inPolygon} from './tour-world.mjs';
 import {applyLayoutRules} from './layout-rules.mjs';
 import {withSpawnFurniture} from './home-kit-swap.mjs';
 import {underTheRoof} from './under-the-roof.mjs';
+import {landingGuards} from './stair-guards.mjs';
 import {dressWindows,liningOf} from '../room-trim.mjs';
 export const prepareGeneratedHouse = house => applyLayoutRules(house);
 // Adapter keeps generated geometry local, and leaves other addresses on their existing path.
@@ -69,6 +70,7 @@ export function mountGeneratedInterior(THREE, house, entry, context, buildInferr
       for(const shape of o.collision_polygons||[o.footprint]){const r=shape.coordinates[0];for(let i=0;i<r.length-1;i++)out.push([...world(r[i]),...world(r[i+1])]);}
     }
     for(const s of house.stairs.filter(s=>s.from_level===level||s.to_level===level))if(s.guard_segment)out.push([...world(s.guard_segment.coordinates[0]),...world(s.guard_segment.coordinates[1])]);
+    for(const g of landingGuards(house))if(g.level===level)out.push([...world(g.a),...world(g.b)]);
     return out;
   }});
   return result;

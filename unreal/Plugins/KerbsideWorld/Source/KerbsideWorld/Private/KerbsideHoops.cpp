@@ -785,15 +785,16 @@ void AKerbsideHoops::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas) const
     Said(bBall ? TEXT("WASD move    Q shoot    E pass    X change hands    F fake    SHIFT sprint    ESC leave")
                : TEXT("WASD move    SPACE jump, block, rebound    X steal    E ask for the ball    SHIFT sprint    ESC leave"), W * .5f, H - 56.f * S, .9f, FLinearColor(.9f, .9f, .9f), .5f);
     // What one key would do just now, large (hoops/game.mjs TIPS): the owner played a whole game without finding how to shoot.
-    static const TCHAR* const Tips[] = { TEXT(""), TEXT("Q    hold to shoot, let go in the green"), TEXT("E    ask for the ball"), TEXT("X    steal"), TEXT("SPACE    jump and block"), TEXT("SPACE    jump for the rebound") };
+    static const TCHAR* const Tips[] = { TEXT(""), TEXT("Q    hold to shoot, let go in the green"), TEXT("E    ask for the ball"), TEXT("X    steal"), TEXT("SPACE    jump and block"), TEXT("SPACE    jump for the rebound"), TEXT("    take it back behind the three-point line, then shoot") };
     if (Told.Tip > 0 && Told.Tip < UE_ARRAY_COUNT(Tips))
     {
         // (The key in a yellow box, then what it does: at the size of the row of keys nobody saw it.)
         FString Key, Does; FString(Tips[Told.Tip]).Split(TEXT("    "), &Key, &Does);
         UFont* Big = GEngine ? GEngine->GetLargeFont() : Font;
         float Kw = 0.f, Kh = 0.f, Dw = 0.f, Dh = 0.f; Hud->GetTextSize(Does, Dw, Dh, Big, 1.f); const float Z = 30.f * S / FMath::Max(1.f, Dh);
-        Hud->GetTextSize(Key, Kw, Kh, Big, Z); Hud->GetTextSize(Does, Dw, Dh, Big, Z);
-        const float Pad = 14.f * S, Box = FMath::Max(Kw + 2.f * Pad, Kh + 2.f * Pad), All = Box + Dw + 3.f * Pad, Left = (W - All) * .5f, Top = H - 78.f * S - Kh - 2.f * Pad;
+        Hud->GetTextSize(Key, Kw, Kh, Big, Z); Hud->GetTextSize(Does, Dw, Dh, Big, Z); Kh = FMath::Max(Kh, Dh);
+        const float Pad = 14.f * S, Box = Key.IsEmpty() ? 0.f : FMath::Max(Kw + 2.f * Pad, Kh + 2.f * Pad),   // (no key to press: no box)
+                     All = Box + Dw + 3.f * Pad, Left = (W - All) * .5f, Top = H - 78.f * S - Kh - 2.f * Pad;
         Hud->DrawRect(FLinearColor(.003f, .004f, .007f, .74f), Left, Top, All, Kh + 2.f * Pad);
         Hud->DrawRect(FLinearColor(.93f, .58f, .04f), Left, Top, Box, Kh + 2.f * Pad);
         Hud->DrawText(Key, FLinearColor(.007f, .008f, .012f), Left + (Box - Kw) * .5f, Top + Pad, Big, Z);

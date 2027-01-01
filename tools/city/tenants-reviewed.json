@@ -1,0 +1,942 @@
+{
+ "about": "Businesses looked at one by one in the built squares, 31 December 2026 (src/smc/buildings/tenants.py apply_review): per building, the names that go and why, what a name really is, and what the building is without them. Names are digests (tenants.digest).",
+ "houses": {
+  "103339451": {
+   "archetype": "civic",
+   "out": {
+    "3d4e81529880": "no shop: club house"
+   }
+  },
+  "1163250541": {
+   "archetype": "civic",
+   "name": "Museum of Vision",
+   "out": {
+    "a6a71ddc2334": "no shop: museum"
+   }
+  },
+  "1315380002": {
+   "archetype": "residential"
+  },
+  "1392444713": {
+   "out": {
+    "55b0d85d63fd": "practice or office upstairs without a street front"
+   }
+  },
+  "197423597": {
+   "out": {
+    "b9b994b1d77f": "no shop: theatre"
+   }
+  },
+  "224771150": {
+   "kind": {
+    "2fc2198a4419": "vet"
+   }
+  },
+  "243512313": {
+   "archetype": "civic",
+   "out": {
+    "290a97d5f262": "no shop: museum"
+   }
+  },
+  "243512314": {
+   "out": {
+    "0a65b724fed6": "practice or office upstairs without a street front",
+    "c7382a05c372": "practice or office upstairs without a street front"
+   }
+  },
+  "243512316": {
+   "out": {
+    "77e42309bd75": "no shop: school"
+   }
+  },
+  "252794026": {
+   "kind": {
+    "afc8d8a66a1d": "clinic"
+   }
+  },
+  "252957230": {
+   "out": {
+    "24d54c1ecbbf": "no shop: school"
+   }
+  },
+  "253042204": {
+   "out": {
+    "fb810f181b03": "a parcel point, a locker, a stair, a street, a square or a beach, not a shop"
+   }
+  },
+  "253057908": {
+   "archetype": "school",
+   "out": {
+    "2cbdf25e2b9a": "no shop: school"
+   }
+  },
+  "253360375": {
+   "out": {
+    "fe2c6288308d": "the house's own name, a residents' group or an address as a name"
+   }
+  },
+  "256985508": {
+   "out": {
+    "c43d883124b6": "a home office or a one-person service in a house"
+   }
+  },
+  "256985516": {
+   "out": {
+    "ebd628b7e730": "the house's own name, a residents' group or an address as a name"
+   }
+  },
+  "256987387": {
+   "archetype": "civic",
+   "name": "Academy of Art University Automobile Museum",
+   "out": {
+    "864d52b8ff81": "no shop: museum"
+   }
+  },
+  "256987417": {
+   "kind": {
+    "9925ca4f4be9": "gallery"
+   }
+  },
+  "256987418": {
+   "out": {
+    "56491339bd95": "practice or office upstairs without a street front"
+   }
+  },
+  "256987424": {
+   "out": {
+    "6982bfc4d76f": "a home office or a one-person service in a house",
+    "878ab8db47b3": "the house's own name, a residents' group or an address as a name"
+   }
+  },
+  "256987429": {
+   "archetype": "school",
+   "name": "Academy of Art University",
+   "out": {
+    "2cbdf25e2b9a": "no shop: school"
+   }
+  },
+  "256987436": {
+   "out": {
+    "bc5f9c01d144": "homes, no address in the record (in doubt, zone decides)"
+   }
+  },
+  "256987936": {
+   "out": {
+    "d95afd9628e5": "a home office or a one-person service in a house"
+   }
+  },
+  "256989679": {
+   "out": {
+    "8c906fb3b95d": "a home office or a one-person service in a house"
+   }
+  },
+  "256989703": {
+   "out": {
+    "9e4568c0c60c": "a home office or a one-person service in a house"
+   }
+  },
+  "256992554": {
+   "archetype": "civic",
+   "name": "Jung Institute Of San Francisco",
+   "out": {
+    "598637560ec3": "no shop: institute"
+   }
+  },
+  "256992556": {
+   "out": {
+    "0503a6b0dcdb": "a home office or a one-person service in a house"
+   }
+  },
+  "256992559": {
+   "out": {
+    "421eb2da55c6": "a home office or a one-person service in a house"
+   }
+  },
+  "256993578": {
+   "out": {
+    "8edc05cb50d0": "the house's own name, a residents' group or an address as a name",
+    "b59885ffc1bf": "a home office or a one-person service in a house"
+   }
+  },
+  "256993582": {
+   "out": {
+    "c04fd2266267": "a home office or a one-person service in a house"
+   }
+  },
+  "256993590": {
+   "out": {
+    "1124e862ea6f": "a home office or a one-person service in a house"
+   }
+  },
+  "256993595": {
+   "archetype": "civic",
+   "out": {
+    "34602a63e765": "no shop: museum"
+   }
+  },
+  "256994758": {
+   "out": {
+    "36026e234901": "the house's own name, a residents' group or an address as a name"
+   }
+  },
+  "256997076": {
+   "out": {
+    "7a857c072bbb": "a home office or a one-person service in a house"
+   }
+  },
+  "257004416": {
+   "out": {
+    "61c38f4f4ff9": "a dress maker in a house of flats, not known to be open (in doubt, zone decides)"
+   }
+  },
+  "257168045": {
+   "out": {
+    "9a45cfcfdeb3": "a parcel point, a locker, a stair, a street, a square or a beach, not a shop"
+   }
+  },
+  "257794925": {
+   "out": {
+    "a6d08face107": "a home office or a one-person service in a house"
+   }
+  },
+  "257939512": {
+   "out": {
+    "3e7d0783577b": "a home office or a one-person service in a house"
+   }
+  },
+  "258636630": {
+   "out": {
+    "9a45cfcfdeb3": "a parcel point, a locker, a stair, a street, a square or a beach, not a shop"
+   }
+  },
+  "258818540": {
+   "out": {
+    "f122c5b4d623": "a marketing office filed as a grocery"
+   }
+  },
+  "258818544": {
+   "out": {
+    "b8ebe9234950": "a home office or a one-person service in a house"
+   }
+  },
+  "258818548": {
+   "out": {
+    "1ef577703577": "practice or office upstairs without a street front",
+    "fed98fb736cf": "practice or office upstairs without a street front"
+   }
+  },
+  "258818552": {
+   "out": {
+    "51dbcdba09db": "practice or office upstairs without a street front"
+   }
+  },
+  "258818553": {
+   "out": {
+    "341010dc2486": "practice or office upstairs without a street front",
+    "47ec48c4efcd": "practice or office upstairs without a street front"
+   }
+  },
+  "258818558": {
+   "kind": {
+    "910bc82e97e0": "clinic",
+    "dba636e27a20": "clinic"
+   },
+   "out": {
+    "012da5c76077": "two persons' names filed as a restaurant; the chiropractor has the same address"
+   }
+  },
+  "258818559": {
+   "out": {
+    "61cf39ca44b8": "practice or office upstairs without a street front"
+   }
+  },
+  "258906939": {
+   "kind": {
+    "3b991e54766f": "clinic",
+    "f88cd7d43233": "clinic"
+   }
+  },
+  "258906955": {
+   "out": {
+    "58c1af07d158": "closed for good in the record"
+   }
+  },
+  "259237551": {
+   "out": {
+    "9a0cf36868bf": "the house's own name, a residents' group or an address as a name"
+   }
+  },
+  "259237552": {
+   "name": "Convent Elementary School",
+   "out": {
+    "abd7e903a67a": "no shop: school"
+   }
+  },
+  "259237558": {
+   "name": "Stuart Hall for Boys",
+   "out": {
+    "1344b6471885": "no shop: school"
+   }
+  },
+  "259237566": {
+   "out": {
+    "17855c911ace": "a parcel point, a locker, a stair, a street, a square or a beach, not a shop"
+   }
+  },
+  "259237573": {
+   "name": "Sarah Dix Hamlin School",
+   "out": {
+    "4cbe95425154": "no shop: school"
+   }
+  },
+  "259237587": {
+   "out": {
+    "56351e060ae2": "no shop: school",
+    "aba5b1d3af7a": "no shop: school"
+   }
+  },
+  "259266503": {
+   "archetype": "civic",
+   "out": {
+    "4832426f3663": "no shop: consulate"
+   }
+  },
+  "259745728": {
+   "out": {
+    "e774d4e9454f": "a home office or a one-person service in a house"
+   }
+  },
+  "259857819": {
+   "out": {
+    "ad86268fb5cd": "no shop: sports ground"
+   }
+  },
+  "260197370": {
+   "kind": {
+    "8dffe3a64647": "dentist",
+    "e037972a2ee2": "clinic"
+   },
+   "out": {
+    "4db7352b86d0": "practice or office upstairs without a street front",
+    "63a9e5369409": "its number belongs to 2025 Van Ness beside; a branch name without its bank"
+   }
+  },
+  "261250586": {
+   "out": {
+    "043d3eb6517b": "a home office or a one-person service in a house"
+   }
+  },
+  "262128021": {
+   "out": {
+    "1ffb50341de9": "its number belongs to the house beside, which has it already"
+   }
+  },
+  "262128047": {
+   "out": {
+    "5af725ecb316": "a home office or a one-person service in a house"
+   }
+  },
+  "262128052": {
+   "name": "Vedanta Society of Northern California",
+   "out": {
+    "1ffb50341de9": "no shop: church"
+   }
+  },
+  "262137945": {
+   "out": {
+    "92eae192ca1f": "no shop: church"
+   }
+  },
+  "262137975": {
+   "out": {
+    "2187b8ea10b8": "a home office or a one-person service in a house"
+   }
+  },
+  "262142284": {
+   "out": {
+    "2eae5aa071b1": "a letter box at a mailbox shop (PMB or #)",
+    "b885930d6cc9": "a letter box at a mailbox shop (PMB or #)",
+    "ed3ead2ef87a": "a letter box at a mailbox shop (PMB or #)"
+   }
+  },
+  "262142308": {
+   "out": {
+    "bceb4fcf9ba8": "a home office or a one-person service in a house"
+   }
+  },
+  "262142315": {
+   "out": {
+    "09fbbe25a547": "a letter box at a mailbox shop (PMB or #)",
+    "7b47e785fbf6": "a letter box at a mailbox shop (PMB or #)",
+    "a5aa8bd8108f": "a letter box at a mailbox shop (PMB or #)"
+   }
+  },
+  "262142327": {
+   "out": {
+    "5417f1de940b": "practice or office upstairs without a street front"
+   }
+  },
+  "262418257": {
+   "kind": {
+    "4b7706882968": "clinic",
+    "81b8d7187123": "clinic"
+   }
+  },
+  "262418263": {
+   "archetype": "civic",
+   "name": "Truhlsen-Marmor Museum of the Eye",
+   "out": {
+    "b3e4551c3fc2": "no shop: museum"
+   }
+  },
+  "262418266": {
+   "kind": {
+    "70a990c7340b": "clinic"
+   }
+  },
+  "262424295": {
+   "out": {
+    "1604421e84f1": "a home office or a one-person service in a house"
+   }
+  },
+  "262552557": {
+   "out": {
+    "2becc748ccda": "a parcel point, a locker, a stair, a street, a square or a beach, not a shop"
+   }
+  },
+  "262557729": {
+   "out": {
+    "5c92461d9d7d": "the house's own name, a residents' group or an address as a name"
+   }
+  },
+  "262577259": {
+   "name": "Church of the New Jerusalem",
+   "out": {
+    "58310d12018b": "no shop: church",
+    "f9ae01b9739b": "no shop: church"
+   }
+  },
+  "262577281": {
+   "out": {
+    "cb8fddc3f5e2": "no shop: church"
+   }
+  },
+  "262689162": {
+   "out": {
+    "39637d2188d8": "a home office or a one-person service in a house"
+   }
+  },
+  "262714331": {
+   "out": {
+    "a5e180a99cdd": "a letter box at a mailbox shop (PMB or #)"
+   }
+  },
+  "262716139": {
+   "out": {
+    "2c070e8b6080": "the house's own name, a residents' group or an address as a name"
+   }
+  },
+  "262727268": {
+   "archetype": "civic",
+   "name": "Deutsche Botschaft",
+   "out": {
+    "6d868d11dedf": "no shop: consulate"
+   }
+  },
+  "262727270": {
+   "out": {
+    "e02581565e93": "own address 120 Pacific Ave is 2.5 km away"
+   }
+  },
+  "262749414": {
+   "out": {
+    "400371aa3898": "practice or office upstairs without a street front"
+   }
+  },
+  "262749436": {
+   "archetype": "civic",
+   "name": "Cartoon Art Museum",
+   "out": {
+    "24a7c6da5d07": "no shop: museum"
+   }
+  },
+  "262754633": {
+   "kind": {
+    "787e1f93a1d0": "dentist",
+    "a4b8c780f939": "dentist"
+   },
+   "out": {
+    "e65bdf57bece": "practice or office upstairs without a street front"
+   }
+  },
+  "262754635": {
+   "out": {
+    "8afc39b3d5f3": "closed for good in the record",
+    "fa10e2f2d2e1": "its number 2216 is the next house, which has it already"
+   }
+  },
+  "262754641": {
+   "kind": {
+    "2f55629361bc": "clinic"
+   }
+  },
+  "262766960": {
+   "kind": {
+    "56c0b472b108": "clinic",
+    "a71d653672c5": "clinic",
+    "afad9f54790d": "clinic",
+    "e2a03fb21111": "clinic"
+   }
+  },
+  "263215537": {
+   "out": {
+    "233c0bd5d9a5": "practice or office upstairs without a street front",
+    "5a1c48594e6d": "closed for good in the record",
+    "6e28c3b5229a": "practice or office upstairs without a street front",
+    "ab1491440be4": "practice or office upstairs without a street front"
+   }
+  },
+  "263219734": {
+   "kind": {
+    "1665ef378029": "clinic",
+    "64deb2ee4078": "clinic",
+    "80db7d70d8bc": "clinic",
+    "a99a080d1e39": "clinic"
+   }
+  },
+  "263219738": {
+   "out": {
+    "783e2f809177": "practice or office upstairs without a street front"
+   }
+  },
+  "263219746": {
+   "out": {
+    "15d9ba254bc4": "practice or office upstairs without a street front",
+    "7d58f22d425f": "practice or office upstairs without a street front"
+   }
+  },
+  "263260970": {
+   "out": {
+    "43de1966b500": "a parcel point, a locker, a stair, a street, a square or a beach, not a shop",
+    "8035e8fc73de": "practice or office upstairs without a street front"
+   }
+  },
+  "263260979": {
+   "out": {
+    "10bfd0f90893": "practice or office upstairs without a street front"
+   }
+  },
+  "263264434": {
+   "out": {
+    "60c413b34cda": "practice or office upstairs without a street front"
+   }
+  },
+  "263264436": {
+   "kind": {
+    "663bb3006452": "dentist",
+    "fb6317779f95": "dentist"
+   },
+   "out": {
+    "fa8ec8e8af93": "practice or office upstairs without a street front"
+   }
+  },
+  "263264443": {
+   "kind": {
+    "49a977c399b1": "salon"
+   }
+  },
+  "263267150": {
+   "out": {
+    "1597c9326ff6": "own address is 1429 Stockton St, North Beach; same number, other street"
+   }
+  },
+  "263269846": {
+   "archetype": "school",
+   "out": {
+    "f7d3c7a0707b": "no shop: kindergarten"
+   }
+  },
+  "263277932": {
+   "archetype": "residential",
+   "name": "Heritage On The Marina",
+   "out": {
+    "fce55e66e629": "no shop: home for the elderly"
+   }
+  },
+  "263282483": {
+   "out": {
+    "62ea1b5974a2": "own address is on Chesapeake Dr, another town"
+   }
+  },
+  "263282487": {
+   "out": {
+    "228d00d78a23": "the house's own name, a residents' group or an address as a name"
+   }
+  },
+  "263282496": {
+   "kind": {
+    "b276e67ecf57": "dentist"
+   }
+  },
+  "263282500": {
+   "out": {
+    "6cee7094a462": "the house's own name, a residents' group or an address as a name"
+   }
+  },
+  "263343092": {
+   "out": {
+    "31d4337fc727": "closed for good in the record"
+   }
+  },
+  "263343094": {
+   "out": {
+    "029442d114e4": "its number belongs to the house beside, which has it already"
+   }
+  },
+  "263347487": {
+   "out": {
+    "44a9f4259c84": "an event inside another business, or a yearly fair"
+   }
+  },
+  "263347507": {
+   "kind": {
+    "172b846b7501": "clinic"
+   },
+   "out": {
+    "c73d0eafcffe": "closed for good in the record"
+   }
+  },
+  "263347510": {
+   "out": {
+    "f38c08238171": "its number belongs to the house beside, which has it already"
+   }
+  },
+  "263347511": {
+   "out": {
+    "2fd21286821a": "the licence name of the bar that is named there already"
+   }
+  },
+  "263349263": {
+   "out": {
+    "34c6b41498ad": "practice or office upstairs without a street front"
+   }
+  },
+  "263349274": {
+   "kind": {
+    "366136d7e32b": "clinic"
+   }
+  },
+  "263349282": {
+   "out": {
+    "3309de363e81": "own address 2147 Union St is 760 m away"
+   }
+  },
+  "263351251": {
+   "out": {
+    "5f99b2d62565": "own address 1581 Webster St (Japantown) is 2 km away"
+   }
+  },
+  "263351286": {
+   "out": {
+    "3205102218e4": "own address 1581 Webster St (Japantown) is 2 km away"
+   }
+  },
+  "263352347": {
+   "out": {
+    "120b2bdb2ec6": "no shop: post office"
+   }
+  },
+  "263352348": {
+   "out": {
+    "15970dd32586": "own address 1581 Webster St (Japantown) is 2 km away",
+    "7ba18a448085": "no address in the record; the other four at this spot are all 1581 Webster St, Japantown",
+    "94efdc1531b2": "own address 1581 Webster St (Japantown) is 2 km away",
+    "bfca3d2a0b10": "own address 1581 Webster St (Japantown) is 2 km away"
+   }
+  },
+  "263352351": {
+   "kind": {
+    "c05a199f88c3": "clinic",
+    "d2771c92ed07": "clinic",
+    "d3546a49aa9b": "clinic"
+   }
+  },
+  "263352355": {
+   "out": {
+    "b10f3af59916": "no shop: school"
+   }
+  },
+  "263352817": {
+   "out": {
+    "cb2128d13e19": "a home office or a one-person service in a house (in doubt, zone decides)"
+   }
+  },
+  "263354015": {
+   "out": {
+    "bdfcf231935c": "a home office or a one-person service in a house"
+   }
+  },
+  "263365845": {
+   "out": {
+    "e48ec6ef7280": "a home office or a one-person service in a house"
+   }
+  },
+  "263369363": {
+   "out": {
+    "6097e1e1c146": "a home office or a one-person service in a house"
+   }
+  },
+  "263404723": {
+   "kind": {
+    "79878e5bbcd8": "restaurant"
+   }
+  },
+  "272610343": {
+   "kind": {
+    "d4bd1d1f5ffd": "dentist"
+   }
+  },
+  "272610351": {
+   "kind": {
+    "54d105089f17": "gym"
+   }
+  },
+  "272612615": {
+   "out": {
+    "936c32d9319c": "practice or office upstairs without a street front"
+   }
+  },
+  "272616961": {
+   "out": {
+    "64bc157aa2f8": "closed for good in the record"
+   }
+  },
+  "272632252": {
+   "out": {
+    "9938a13aae57": "practice or office upstairs without a street front"
+   }
+  },
+  "272632260": {
+   "out": {
+    "3b56c3520006": "closed for good in the record"
+   }
+  },
+  "272632283": {
+   "kind": {
+    "b01188644cef": "print_ship"
+   }
+  },
+  "272632284": {
+   "kind": {
+    "1de93fe05da7": "clinic"
+   }
+  },
+  "272632291": {
+   "out": {
+    "d9a01897fe34": "a letter box at a mailbox shop (PMB or #)"
+   }
+  },
+  "272632294": {
+   "kind": {
+    "2884da763e92": "clinic"
+   }
+  },
+  "272632304": {
+   "out": {
+    "f216256720dc": "a company name filed as a restaurant, no address"
+   }
+  },
+  "272678879": {
+   "out": {
+    "a04c18e31ed4": "own address is Fort Mason Center, Building D"
+   }
+  },
+  "272678896": {
+   "out": {
+    "5cb03e5adbc8": "own address 2440 Lombard St is 423 m away"
+   }
+  },
+  "272687478": {
+   "out": {
+    "3a81a680c134": "its number belongs to the house beside, which has it already"
+   }
+  },
+  "272687480": {
+   "kind": {
+    "ea722a4a50d3": "optician"
+   }
+  },
+  "272699017": {
+   "out": {
+    "ccaa4b85d022": "a home office or a one-person service in a house"
+   }
+  },
+  "272700938": {
+   "kind": {
+    "5378f59de0ff": "optician"
+   },
+   "out": {
+    "adfe5f5722ff": "no shop: theatre"
+   }
+  },
+  "272700941": {
+   "out": {
+    "550d3f1236df": "a home office or a one-person service in a house"
+   }
+  },
+  "272800507": {
+   "out": {
+    "413f3b0f0c83": "the house's own name, a residents' group or an address as a name"
+   }
+  },
+  "272807659": {
+   "out": {
+    "8ead2c57c784": "a home office or a one-person service in a house"
+   }
+  },
+  "272925745": {
+   "out": {
+    "310d3204d685": "the house's own name, a residents' group or an address as a name"
+   }
+  },
+  "273065064": {
+   "out": {
+    "b07338baab02": "a home office or a one-person service in a house"
+   }
+  },
+  "273072744": {
+   "out": {
+    "a0e50cb9691b": "a home office or a one-person service in a house"
+   }
+  },
+  "273105130": {
+   "out": {
+    "87c413420a1e": "a home office or a one-person service in a house"
+   }
+  },
+  "273105133": {
+   "out": {
+    "834d0e5a8922": "a home office or a one-person service in a house"
+   }
+  },
+  "288387353": {
+   "out": {
+    "e911d1dca18c": "closed for good in the record"
+   }
+  },
+  "288387752": {
+   "archetype": "civic",
+   "out": {
+    "3467a87d29fb": "no shop: hall"
+   }
+  },
+  "288387753": {
+   "archetype": "civic",
+   "out": {
+    "75894031f977": "no shop: hall",
+    "b42243dc1e41": "an event inside another business, or a yearly fair",
+    "b8dc33870cea": "no shop: hall",
+    "c206043d9c55": "an event inside another business, or a yearly fair"
+   }
+  },
+  "288387755": {
+   "out": {
+    "bd7dcccb116e": "no shop: museum"
+   }
+  },
+  "288387757": {
+   "out": {
+    "2daee9f1689a": "no shop: theatre",
+    "3e739c23bd3c": "no shop: school",
+    "40e52a5168e0": "no shop: school"
+   }
+  },
+  "288391828": {
+   "out": {
+    "f35ff2c4dcd8": "a parcel point, a locker, a stair, a street, a square or a beach, not a shop"
+   }
+  },
+  "288394771": {
+   "out": {
+    "a6aa8f943787": "no shop: library"
+   }
+  },
+  "288519649": {
+   "out": {
+    "1abc454a6d0f": "a letter box at a mailbox shop (PMB or #)",
+    "a3821d83e294": "a letter box at a mailbox shop (PMB or #)",
+    "fff6d703e914": "practice or office upstairs without a street front"
+   }
+  },
+  "32839470": {
+   "out": {
+    "08fdcf2a643f": "practice or office upstairs without a street front"
+   }
+  },
+  "32839686": {
+   "archetype": "civic",
+   "out": {
+    "239af0a219cb": "no shop: community centre"
+   }
+  },
+  "32965008": {
+   "out": {
+    "dd347f278635": "no shop: church"
+   }
+  },
+  "32965093": {
+   "archetype": "civic",
+   "kind": {
+    "8138a54cac5e": "clinic"
+   },
+   "name": "Webster Hall SF",
+   "out": {
+    "674876fd826d": "no shop: hall"
+   }
+  },
+  "32965108": {
+   "out": {
+    "0238148e8784": "dental school at 2155 Webster; the house is 2121 Webster, homes (in doubt, zone decides)",
+    "95f5adff4964": "dental school at 2155 Webster; the house is 2121 Webster, homes (in doubt, zone decides)",
+    "9f783f6d3f2f": "dental school at 2155 Webster; the house is 2121 Webster, homes (in doubt, zone decides)",
+    "e398fa5af2bf": "dental school at 2155 Webster; the house is 2121 Webster, homes (in doubt, zone decides)"
+   }
+  },
+  "398609305": {
+   "out": {
+    "a76184736de5": "no shop: theatre",
+    "caab46720cf4": "no shop: museum",
+    "d5208cb419b9": "no shop: museum"
+   }
+  },
+  "398613751": {
+   "out": {
+    "06fd8ed78be0": "no shop: theatre",
+    "1c4be8773e72": "no shop: theatre"
+   }
+  },
+  "398613752": {
+   "out": {
+    "7a990700e5fe": "no shop: library"
+   }
+  },
+  "69707493": {
+   "archetype": "school",
+   "name": "Destination Science",
+   "out": {
+    "5b193d1b135d": "no shop: school"
+   }
+  },
+  "939539786": {
+   "out": {
+    "5f5c52f523e5": "a parcel point, a locker, a stair, a street, a square or a beach, not a shop"
+   }
+  },
+  "939539792": {
+   "out": {
+    "0104eee8265e": "a parcel point, a locker, a stair, a street, a square or a beach, not a shop"
+   }
+  }
+ },
+ "schema": "kerbside.tenants_reviewed/1"
+}

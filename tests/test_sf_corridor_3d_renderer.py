@@ -393,7 +393,7 @@ def test_place_categories_become_trades_and_non_shops_are_left_out() -> None:
     assert ways[1]["shops"] == [{"n": "Kayo Books", "t": "books"},
                                 {"n": "Other", "t": "cafe", "s": "overture_places"}], "OSM's names remain first without dropping other tenants"
     assert ways[2]["shops"] == [{"n": "Near Cafe", "t": "cafe", "s": "google_places"}]
-    assert counts == {"overture_places": 2, "google_places": 1, "buildings_named": 3}
+    assert counts == {"overture_places": 2, "google_places": 1, "buildings_named": 3, "not_shown": 0}
 
 
 def _crossing(lon: float, lat: float, **fields: object) -> dict:

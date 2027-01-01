@@ -22,6 +22,9 @@ class USoundWaveProcedural;
 class UStaticMesh;
 class UStaticMeshComponent;
 
+/** The player's feet in a car: how far each pedal is down (0..1), and how long it has stood (s). */
+struct FKerbsidePedals { float Gas = 0.f, Brake = 0.f, Stood = 0.f; };
+
 /** One of the city's own cars, taken by the player (docs/167-unreal-systems.md): its body as the
  *  traffic wears it, driven as a car steers -- about its back axle, less at speed -- stood on the
  *  street under its four wheels, and stopped by whatever is solid. */
@@ -43,8 +46,11 @@ public:
      *  (always nothing here): the city took the driven car for a standing one. */
     virtual FVector GetVelocity() const override;
 
-    /** What a pedal, a brake or neither does to the speed in ``Dt`` (cm/s). Pure. */
-    static float NextSpeed(float Speed, float Throttle, float Brake, bool bHandbrake, float Dt);
+    /** What holding forward, back, both or neither, or the hand brake, does to the pedals and the speed (cm/s) in ``Dt``. ``Side``:
+     *  how hard it is going round a bend (cm/s2). Pure. */
+    static void Pedals(FKerbsidePedals& P, float& Speed, float Forward, float Back, bool bHandbrake, float Side, float Dt);
+    /** The wheel (-1..1) a moment later, turned towards ``Steer`` by the hands, or back to the middle by itself. Pure. */
+    static float NextWheel(float Wheel, float Steer, float Speed, float Dt);
     /** How fast it turns (rad/s) with the wheel over by ``Steer`` (-1..1) at a speed. Pure. */
     static float TurnRate(float Speed, float Steer, float WheelbaseCm);
 
@@ -53,13 +59,16 @@ public:
      *  a moment ago. False when there is nothing under any of them. Pure. */
     static bool StandOn(const TOptional<float>& F, const TOptional<float>& B, const TOptional<float>& R, const TOptional<float>& L, float Rise, float Tilt, float (&Out)[4]);
 
-    static constexpr float TopCm = 3100.f, ReverseCm = 700.f;
+    /** 72 km/h (45 mph): over the 40 to 56 km/h the city's streets are signed for, and it still stops within a third of a
+     *  block (it was 112). Backwards 15. The tyres hold 0.56 g round a bend, as on the page. */
+    static constexpr float TopCm = 2000.f, ReverseCm = 420.f, GripCm = 550.f;
 private:
     UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Parts;
     UPROPERTY() TArray<TObjectPtr<USceneComponent>> Letters;
     UPROPERTY() TArray<FKerbsideWheel> Wheels;
     /** Where the model's frame is in the car's, and how far it has gone (cm). */
     FTransform Stands;
+    FKerbsidePedals Foot;
     float Rolled = 0.f;
     float HalfLong = 220.f, HalfWide = 90.f, Pitch = 0.f, Roll = 0.f, SinceLook = 0.f;
     bool bStood = false;
@@ -205,6 +214,7 @@ private:
 
     /** The map in the corner, with the two bars under it. */
     friend class FKerbsideCornerMap;
+    friend class UKerbsideWho;      // (its panel is drawn with the same pictures)
     TSharedPtr<class FKerbsideCornerMap> Corner;
     //: How far down what is on the screen may stand in its middle (pixels): under that is the map.
     float FootTop = 1.0e6f;

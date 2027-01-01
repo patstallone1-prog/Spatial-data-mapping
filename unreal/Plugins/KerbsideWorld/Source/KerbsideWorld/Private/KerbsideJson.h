@@ -36,5 +36,9 @@ namespace KerbsideJson
         Out = FLinearColor(FColor::FromHex(Hex));
         return true;
     }
-    inline FString Quoted(const FString& Text) { return TEXT("\"") + Text.ReplaceCharWithEscapedChar() + TEXT("\""); }
+    // (Only what JSON escapes: the engine's own list has the apostrophe in it too, and then nobody could be called O'Neil.)
+    inline FString Quoted(const FString& Text)
+    {
+        return TEXT("\"") + Text.Replace(TEXT("\\"), TEXT("\\\\")).Replace(TEXT("\""), TEXT("\\\"")).Replace(TEXT("\n"), TEXT("\\n")).Replace(TEXT("\r"), TEXT("\\r")).Replace(TEXT("\t"), TEXT("\\t")) + TEXT("\"");
+    }
 }

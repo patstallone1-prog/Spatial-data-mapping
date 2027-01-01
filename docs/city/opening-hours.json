@@ -2071,15 +2071,6 @@
     "m": 5
    }
   ],
-  "260197370": [
-   {
-    "n": "San Francisco Van Ness",
-    "t": "bank",
-    "oh": "Mo-Fr 10:00-17:00",
-    "src": "atp:citi:395",
-    "m": 19
-   }
-  ],
   "260197371": [
    {
     "n": "Sterling Bank",
@@ -2480,15 +2471,6 @@
     "oh": "Mo-Fr 08:00-17:00; Sa-Su 08:00-15:00",
     "src": "n11423890625",
     "m": 7
-   }
-  ],
-  "262418263": [
-   {
-    "n": "Truhlsen-Marmor Museum of the Eye",
-    "t": "shop",
-    "oh": "We-Su 11:00-16:30",
-    "src": "n368173972",
-    "m": 13
    }
   ],
   "262418274": [
@@ -2915,13 +2897,6 @@
     "oh": "Mo-Fr 07:00-18:00; Sa 08:00-17:00",
     "src": "n2340009917",
     "m": 12
-   },
-   {
-    "n": "Stock in Trade",
-    "t": "bar",
-    "oh": "14:00-02:00",
-    "src": "n3960697185",
-    "m": 11
    }
   ],
   "263347511": [
@@ -2931,15 +2906,6 @@
     "oh": "14:00-02:00",
     "src": "n3960697185",
     "m": 16
-   }
-  ],
-  "263352347": [
-   {
-    "n": "US Post Office",
-    "t": "bank",
-    "oh": "Mo-Fr 09:30-17:00; Sa 10:00-15:00",
-    "src": "atp:usps:1371852",
-    "m": 5
    }
   ],
   "263352355": [
@@ -3912,15 +3878,6 @@
     "m": 2
    }
   ],
-  "32839470": [
-   {
-    "n": "WSI Corporate Office",
-    "t": "shop",
-    "oh": "Mo-Fr 09:00-17:00",
-    "src": "google:ChIJy6D1Lt6AhYAREoZ_Wu3qJJU",
-    "m": 50
-   }
-  ],
   "32857648": [
    {
     "n": "Tony's Coal Fired Pizza & Slice House",
@@ -3928,31 +3885,6 @@
     "oh": "Mo-Tu 12:00-20:00; We-Sa 11:30-23:30",
     "src": "n331675911",
     "m": 7
-   }
-  ],
-  "32965008": [
-   {
-    "n": "Temple Sherith Israel",
-    "t": "shop",
-    "oh": "Mo-Fr 10:00-18:00",
-    "src": "google:ChIJAzWlHMeAhYARo8eNlbYvgWU",
-    "m": 11
-   }
-  ],
-  "32965108": [
-   {
-    "n": "Richard Whit,dds",
-    "t": "pharmacy",
-    "oh": "We 08:00-17:00",
-    "src": "google:ChIJsZMMWMaAhYARNKIEQQeOLBg",
-    "m": 35
-   },
-   {
-    "n": "Lundergan William, Dds",
-    "t": "pharmacy",
-    "oh": "Mo-Fr 08:00-17:00",
-    "src": "google:ChIJd_edWMaAhYARsezDOikNfl4",
-    "m": 4
    }
   ],
   "32966576": [
@@ -4195,15 +4127,6 @@
     "m": 25
    }
   ],
-  "398609305": [
-   {
-    "n": "Museo Italo Americano",
-    "t": "shop",
-    "oh": "Tu-Sa 12:00-16:00; Su 10:00-14:00",
-    "src": "n4022645781",
-    "m": 24
-   }
-  ],
   "398613751": [
    {
     "n": "Flax Art & Design",
@@ -4211,15 +4134,6 @@
     "oh": "Mo-Sa 09:30-18:00; Su 10:00-18:00",
     "src": "n4022613413",
     "m": 20
-   }
-  ],
-  "398613752": [
-   {
-    "n": "Maritime Research Center",
-    "t": "shop",
-    "oh": "\"by appointment\", 13:00-16:30",
-    "src": "n5902652921",
-    "m": 5
    }
   ],
   "436474723": [
@@ -4604,13 +4518,6 @@
     "t": "cafe",
     "oh": "Mo-Su 08:00-18:00",
     "src": "n9875708655",
-    "m": 3
-   },
-   {
-    "n": "Ghirardelli Square",
-    "t": "shop",
-    "oh": "11:00-21:00",
-    "src": "w27104863",
     "m": 3
    }
   ],

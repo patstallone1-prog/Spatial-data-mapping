@@ -63,6 +63,19 @@ The table is the moment it lands. For four tenths of a second after it the fist 
 While two fight, and while you are taken down, nobody else comes nearer than 1.5 m (`RoomFor`, `KeepOff`): people go round
 at a walk, and whoever stands inside walks out. Two seconds after a blow it is over, so that help gets to who lies there.
 
+## Knocked down
+
+Whoever is run into, shot, struck by a throw or felled by a blow falls by `Knock`: from the front `FallBack`, from a side `FallBackTurn`,
+from behind `FallDown`, out of the pose they are in (.16 s) and carried to where the city has them lie. `play.mjs down` gives a heading that
+faces what struck them. They lie till the city has them up, then `Rise`. A car that hits you is `play.fight.knocked` (`way` in Unreal's
+degrees, `speed` in m/s): from 2.5 m/s you fall and get up, slower you stumble. For pictures: `Kerbside.Blow knock|knocked hit|side|behind`.
+
+## Standing still
+
+The standing clips are generated and tremble: a head back on itself 11 to 18 times a second. `FKerbsideSteady` follows them through two
+easings; the breath and the shift of weight stay. The arms hang as at .6 of the walk, 7 degrees further out, whatever somebody wears.
+`-KerbsideFeet` in a tour logs head, chest and hands; `tools/unreal/shiver.py` reads it.
+
 ## Climbs
 
 `FenceClimb`, `FenceUp`, `WallPullUp`, `FenceVault`, `JumpCatch` and `Land` have their own travel taken out

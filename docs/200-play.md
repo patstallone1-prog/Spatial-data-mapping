@@ -44,6 +44,11 @@ Run `ways.py` again when one of these moves is cut differently.
 **On to a thick top** (bin, car): `ClimbUp`, `WallPullUp` over 1.7 m, and stood on. A car stops you by its outline with the corners
 cut (Unreal's "18 DOP"): upright to 1.08 m, then slanting to the roof. The roof is looked for further in, up to 68 cm (`Back`).
 
+**Both hands need hold** (31 December). At 24 cm to either side of the middle, over the breadth of a hand each, the top must be there
+(from 11 cm under to 14 cm over its height) and the face under it, with at least half of the way down solid. If one hand lacks it, up to
+12 cm aside are tried. Posts, pipes, trim, strips under about half a metre, wall ends and outer corners are "too narrow for both hands".
+The body is square to the two holds before the hands are on them. Tests: `Kerbside.ClimbHands`.
+
 "Kerbside climb: not this, ..." in the log says why something was not climbed. For pictures: `Kerbside.ClimbAt <s>` holds a climb
 at that moment, `Kerbside.Turn` turns the walker round.
 

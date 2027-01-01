@@ -328,6 +328,8 @@ private:
         /** What they are doing (a clip's name), how open their mouth is, how far off the ground they are (on a stretcher). */
         FName Act;
         float Mouth = 0.f, Lift = 0.f;
+        /** On the ground, by the city's count. */
+        bool bDown = false;
         /** How full the bag on their arm is; below 0, none. */
         float Bag = -1.f;
         /** A vehicle's kind, whether it stands parked, and its paint. */

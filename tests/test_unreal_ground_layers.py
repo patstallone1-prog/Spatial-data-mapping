@@ -236,6 +236,9 @@ def test_nanite_is_off_for_paint_on_for_ground_and_solids_else_as_imported(monke
     assert g.nanite_policy("building", None, True, "building.exterior") is True
     assert g.nanite_policy("foliage:broadleaf", None, False, "vegetation.foliage") is True   # Nanite foliage
     assert g.nanite_policy("bench", None, False, "furniture.bench") is None
+    # The wires over the street are thinner than what Nanite may leave out (docs/209).
+    assert g.nanite_policy("furniture:trolley_wire", None, False, "furniture.overhead_wire") is False
+    assert g.nanite_policy("furniture_overhead_wire", None, False, "furniture.overhead_wire") is False
     source = (ROOT / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideWorldActors.cpp").read_text()
     body = source.split("bool UKerbsideWorldLibrary::ConfigureSurfaceNanite")[1].split("\n}\n")[0]
     assert "Settings.PositionPrecision" in body and "FallbackPercentTriangles = 1.f" in body
@@ -340,3 +343,54 @@ def test_a_kerb_is_the_walks_pour_and_only_a_walk_has_squares(monkeypatch):
     canvas = [(c / 255) ** 2.2 for c in (100, 103, 96)]
     pour = [(0.665 * c) ** 2.2 * 0.74 * 0.93 for c in (1.075, 0.995, 0.85)]   # SQUARES_HLSL's upright faces
     assert [round(c * g, 2) for c, g in zip(canvas, ground.POUR_GAIN, strict=True)] == pytest.approx([round(p, 2) for p in pour], abs=0.02)
+
+
+def test_a_street_wire_is_a_line_in_every_frame_and_not_a_row_of_dots(tmp_path):
+    # (The shader's own text on the processor, beside the solid tube it was. docs/209.)
+    if not shutil.which("clang++"):
+        pytest.skip("no C++ compiler here")
+    import wire_paper
+    got = wire_paper.run(tmp_path)
+    assert got["was"]["over"][1] > 0.3 and got["was"]["street"][0] > 0.1      # solid: half of the wire over the street is not there
+    assert max(got["now"]["over"][1], got["now"]["street"][1]) < 0.005           # (where a line comes into the part looked at)
+    assert got["now"]["over"][0] < 0.05 and got["now"]["street"][0] < 0.02
+    assert abs(got["now"]["ink"].mean() / got["was"]["ink"].mean() - 1) < 0.03   # as faint as it is thin: no fatter, no paler
+    assert got["motion"][0] < 0.02 and got["motion"][1] < 0.3                    # it moves as its wire does
+
+
+def test_wires_get_their_material_from_an_import_and_from_the_refresh(tmp_path):
+    import overhead_wire as o
+    for name in ("furniture:trolley_wire", "furniture_overhead_wire_-10_4", "furniture:overhead_wire"):
+        assert o.OVERHEAD.match(name), name
+    for name in ("furniture:trolley_pole", "fence:chainlink", "furniture:wire"):
+        assert not o.OVERHEAD.match(name), name
+    surfaces, refresh = ((ROOT / f"tools/unreal/{n}.py").read_text() for n in ("surfaces_setup", "refresh_looks"))
+    assert "master = self.overhead if over else" in surfaces and "overhead_wire.dress(mesh)" in surfaces
+    assert "return overhead_wire.refresh()" in refresh and '"overhead_wire.py"' in (ROOT / "tools/unreal/package_plugin.py").read_text()
+    # The steel frames where wires cross have the wires' name (module 21) and are not wires: told by shape, left as they are, and all are looked at first.
+    page = next((ROOT / "src/smc/renderer/page/module").glob("21-*.js")).read_text()
+    assert 'color: 0x141617' in page and 'surface: "furniture:trolley_wire", source: "openstreetmap", part: "crossing_frame"' in page
+    assert all(abs(((c / 255 + 0.055) / 1.055) ** 2.4 - f) < 0.0005 for c, f in zip((0x14, 0x16, 0x17), o.FRAME, strict=True))
+    black, grey = (0.007, 0.008, 0.0086), (0.0252, 0.0296, 0.0284)
+    assert o.sorted_out([("a", True, "L1", grey), ("b", False, "L2", black), ("c", True, "L3", grey)]) == (["L1", "L3"], [])
+    assert len(o.sorted_out([("a", True, "L1", grey), ("b", False, "L1", black)])[1]) == 1      # one look for both
+    assert len(o.sorted_out([("a", True, "L1", grey), ("b", False, "L2", grey)])[1]) == 1       # not known
+    source = (ROOT / "tools/unreal/overhead_wire.py").read_text()
+    step = source[source.index("def refresh("):]
+    assert step.index("raise RuntimeError(f\"nothing was written") < step.index("keep([") < step.index("master()") < step.index("dress(mesh)")
+    assert "over = bool(mesh) and overhead_wire.is_wire(mesh)" in surfaces
+    # The furthest a corner is moved is what the bounds are let out by, and the wire is gone before it would need more.
+    assert f"{o.WIDEST})" in o.CORNER_HLSL and f"({o.WIDEST} * 0.5 - {o.HALF}) / {o.REACH}" in o.SHARE_HLSL and o.REACH > 0.5 ** 0.5
+    # The way back: the oldest copy is kept, and nothing is put back from a folder that is not whole.
+    content, folder = tmp_path / "Content", tmp_path / "kept"
+    (content / "Tiles").mkdir(parents=True)
+    wire = content / "Tiles/wire.uasset"
+    wire.write_bytes(b"as it was")
+    assert o.keep([wire], content, folder) == 1
+    wire.write_bytes(b"new")
+    assert o.keep([wire], content, folder) == 0 and o.back(folder, content) == 1 and wire.read_bytes() == b"as it was"
+    wire.write_bytes(b"new")
+    (folder / "Tiles/wire.uasset").write_bytes(b"broken")
+    with pytest.raises(RuntimeError):
+        o.back(folder, content)
+    assert wire.read_bytes() == b"new"

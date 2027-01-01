@@ -50,7 +50,7 @@ struct FKerbsideClimbPose
  * feet on its own face, the body never through it. The web game's rules (docs/131-jump-stand-climb-stack.md, docs/city/
  * climb-route.mjs, stand-on.mjs): a top as thick as a foot is stood on, a thinner one gone over; what is higher than you can
  * catch is not begun, but for wire, which is held anywhere; and nowhere is landed where there is no room or no ground, or
- * whence it could not be climbed again. A running jump that comes to a fence takes hold of it then.
+ * whence it could not be climbed again. Both hands need hold of it at a shoulder's width: no post, pipe, strip or corner. A running jump that comes to a fence takes hold of it then.
  */
 UCLASS()
 class KERBSIDEWORLD_API UKerbsideClimb : public UTickableWorldSubsystem
@@ -87,6 +87,8 @@ public:
     static constexpr float DropCm = 270.f;
     /** Hung by the hands, the feet are so far under them. */
     static constexpr float HangCm = 205.f;
+    /** Either hand holds so far from the middle, and is so broad to either side of that; and so far you step aside for both to have hold. */
+    static constexpr float HandsCm = 24.f, HandCm = 5.f, SideCm = 12.f;
 
 private:
     void Begin(AKerbsideWalker* Who, const FKerbsideLedge& Ledge, EKerbsideClimb How);

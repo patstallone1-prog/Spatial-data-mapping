@@ -157,7 +157,8 @@ export class LiveSidecar {
     const more = canon.extend(district.places); if (more) this.log(`the city's record: ${more} places more than the Marina's`);
     this.district = { from: district.from, ms: district.ms, places: district.places.length, ways: district.ways.length, area: this.area || "city" };
     this.city = new LiveCity({ R, district, now: this.now, sliced: true, planMs: this.planMs, ground, log: this.log });
-    // (Basketball on the courts, in a thread of its own. KERBSIDE_HOOPS_CROWD: so many on each, for pictures.)
+    // (Basketball on the courts, in a thread of its own. KERBSIDE_HOOPS_CROWD: so many on each, for pictures; "3,5": three on the first, five on the next, and so on round.
+    // KERBSIDE_HOOPS_TAKEN=1: whoever Kerbside.HoopsScene gives the ball has just taken it from the others: on half a court it is to be carried out first.)
     this.hoops = new LiveHoops({ places: district.places, frame: frameOf(canon.projection), log: this.log });
     if (this.wantEconomy) this.economy = new LiveEconomy({ R, canon, state: this.state, now: this.now });
     this.voices = new LocalVoices(undefined, this.log);
@@ -192,7 +193,7 @@ export class LiveSidecar {
   //: The game's hour and day as the courts keep them (view.mjs createHoops clock).
   hoopsClock() {
     const t = this.city.fleetAt(this.now()), day = new Date(t.gameMs).getUTCDay(), crowd = process.env.KERBSIDE_HOOPS_CROWD;
-    return { hour: (t.gameMinute / 60) % 24, day: t.day ?? day, weekend: [0, 6].includes(t.weekday ?? day), date: t.gameMs, ...(crowd ? { crowd: Math.max(0, Math.min(10, Number(crowd) || 0)) } : {}) };
+    return { hour: (t.gameMinute / 60) % 24, day: t.day ?? day, weekend: [0, 6].includes(t.weekday ?? day), date: t.gameMs, ...(crowd ? { crowd: crowd.split(",").map((n) => Math.max(0, Math.min(10, Number(n) || 0))) } : {}), ...(process.env.KERBSIDE_HOOPS_TAKEN ? { taken: true } : {}) };
   }
   //: Right outside the player's home, facing the street ({x, z, yaw, building}: homes.mjs outsideDoor),
   //: where they start and are put back; null until they have one (or with the economy off).
@@ -240,6 +241,7 @@ export class LiveSidecar {
       try { const out = await this.city.play.act(actFrom(body)); return { status: 200, body: out?.phone ? { ...out, phone: phoneInUnreal(out.phone) } : out?.map ? { ...out, map: mapInUnreal(out.map) } : out }; } catch (error) { return { status: 500, body: { ok: false, error: error.message } }; }
     }
     if (!this.economy) return { status: 404, body: { ok: false, error: "the economy is off (KERBSIDE_LIVE_ECONOMY=off)" } };
+    if (body.op === "who") { const out = await this.economy.setName(body.name); this.walletAt = -Infinity; return { status: out.ok ? 200 : 400, body: out }; }
     if (body.op === "wallet") { await this.refreshWallet(); return { status: 200, body: { ok: true, wallet: this.wallet } }; }
     if (body.op === "shops") return { status: 200, body: { ok: true, shops: this.economy.shopsNear(this.city.player.x, this.city.player.z, Number(body.reach) || 40) } };
     if (typeof body.command !== "string") return { status: 400, body: { ok: false, error: "no command" } };

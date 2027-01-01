@@ -1,5 +1,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include "HAL/IConsoleManager.h"
+#include "KerbsideSteady.h"
 #include "KerbsideJoin.h"
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonReader.h"
@@ -9,6 +11,7 @@
 #include "KerbsideTrim.h"
 #include "KerbsideFar.h"
 #include "KerbsideWorldActors.h"
+#include "KerbsideWho.h"
 #include "KerbsideCelestialSky.h"
 #include "KerbsideDaylight.h"
 #include "KerbsideArms.h"
@@ -41,10 +44,12 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SkyLightComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/SplineComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/WindDirectionalSourceComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -280,6 +285,24 @@ bool FKerbsideCollisionAcceptance::RunTest(const FString& Parameters)
     TestFalse(TEXT("Nor on the floor above"), Stops(0.0, 0.0, 400.0, ECC_Pawn));
     TestFalse(TEXT("It is not seen or aimed at"), Stops(0.0, 0.0, 90.0, ECC_Visibility) || Stops(0.0, 0.0, 90.0, ECC_Camera));
     TestTrue(TEXT("The street at your chest is"), AKerbsideWalker::StreetOver(World, Feet, Z) && FMath::IsNearlyEqual(Z, 140.f, 1.f));
+    // Off the end of a lawn onto the bare terrain under it: up again, as nowhere else. A wall of that height is a wall, and so is higher ground.
+    const auto WalksOnto = [&](double Y, double Top, bool bGround, bool bPlanter)
+    {
+        Ground(FVector(20000.0, Y, -10.0), FVector(400, 90, 10));
+        UBoxComponent* Lawn = Box(FVector(20200.0, Y, Top - 2.0), FVector(100, 90, 2));
+        if (bGround) Lawn->GetOwner()->Tags.Add(Walked);
+        if (bPlanter) Box(FVector(20130.0, Y, Top + 30.0), FVector(30, 90, 30));
+        Walker->SetActorLocation(FVector(20060.0, Y, 90.0), false, nullptr, ETeleportType::TeleportPhysics);
+        Movement->StopMovementImmediately(); Movement->SetMovementMode(MOVE_Walking);
+        for (int32 Step = 0; Step < 420; ++Step) { Walker->AddMovementInput(FVector::ForwardVector, 1.f, true); Tick(); }
+        AddInfo(FString::Printf(TEXT("Ledge of %.0f cm: at %s"), Top, *Walker->GetActorLocation().ToString()));
+        return Walker->GetActorLocation().Z > 87.0 + Top - 2.0;
+    };
+    TestTrue(TEXT("Up from the terrain onto a lawn 38 cm over it"), WalksOnto(0.0, 38.0, true, false));
+    TestTrue(TEXT("Up a kerb"), WalksOnto(400.0, 15.0, false, false));
+    TestFalse(TEXT("Not up a low wall"), WalksOnto(800.0, 38.0, false, false));
+    TestFalse(TEXT("Nor onto ground half a metre up"), WalksOnto(1200.0, 55.0, true, false));
+    TestFalse(TEXT("Nor onto a planter on the lawn's edge"), WalksOnto(1600.0, 38.0, true, true));
     World->EndPlay(EEndPlayReason::Quit);
     GEngine->DestroyWorldContext(World);
     World->DestroyWorld(false);
@@ -313,6 +336,85 @@ bool FKerbsideGaitTest::RunTest(const FString& Parameters)
     {
         const FKerbsideGaitWeights W = UKerbsideGaitAnim::WeightsFor(Speed);
         TestTrue(TEXT("Shares add up to one body"), FMath::IsNearlyEqual(W.Idle + W.Walk + W.Run, 1.f, .001f));
+    }
+    return true;
+}
+
+// Standing still, letting go of the key, and against a wall (the owner, 31 December 2026: "slight character shivering in the upper body",
+// "hands sinking into their bodies", "an in-place walk after you let go of the control", "invisble walls that you wlak in place into").
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideStandingTest, "Kerbside.World.Standing", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideStandingTest::RunTest(const FString& Parameters)
+{
+    constexpr float Dt = 1.f / 60.f;
+    // Let go at a walk: stood in a tenth of a second, and the legs with it soon after (it was .27 s more).
+    float Speed = AKerbsideWalker::WalkCmPerSecond, Shown = Speed; int32 Stood = -1, Quiet = -1;
+    for (int32 F = 0; F < 120 && Quiet < 0; ++F)
+    {
+        Speed = FMath::Max(0.f, Speed - (1716.f + 16.f * Speed) * Dt); Shown = UKerbsideGaitAnim::PaceAfter(Shown, Speed, Dt);
+        if (Speed <= 0.f && Stood < 0) Stood = F;
+        // (Walk and run together: at 3.2 m/s the body is in its jog, and the walk's share alone is nought from the first frame.)
+        if (const FKerbsideGaitWeights W = UKerbsideGaitAnim::WeightsFor(Shown); W.Walk + W.Run < .05f) Quiet = F;
+    }
+    TestTrue(TEXT("The legs stop when you do"), Stood >= 0 && Quiet >= 0 && (Quiet - Stood) * Dt < .14f);
+    TestTrue(TEXT("A start is still a step taken"), UKerbsideGaitAnim::PaceAfter(0.f, 322.f, Dt) < 60.f);
+
+    // How fast you really get on: as asked in the open; nought against a wall, whatever the movement says; nought where it only trembles.
+    FVector2D At = FVector2D::ZeroVector, Way = FVector2D::ZeroVector, Me = FVector2D::ZeroVector; float Gets = 0.f;
+    for (int32 F = 0; F < 60; ++F) { Me.X += 322.0 * Dt; Gets = AKerbsideWalker::GroundSpeed(At, Way, Me, 322.f, Dt); }
+    TestTrue(TEXT("In the open, the pace asked for"), FMath::IsNearlyEqual(Gets, 322.f, 1.f));
+    for (int32 F = 0; F < 24; ++F) Gets = AKerbsideWalker::GroundSpeed(At, Way, Me, 322.f, Dt);
+    TestTrue(TEXT("Stopped by a wall, no walk"), UKerbsideGaitAnim::WeightsFor(Gets).Walk < .01f);
+    for (int32 F = 0; F < 60; ++F) { Me.X += F % 2 ? 2.0 : -2.0; Gets = AKerbsideWalker::GroundSpeed(At, Way, Me, 177.f, Dt); }
+    TestTrue(TEXT("Pushed to and fro in it, no walk either"), UKerbsideGaitAnim::WeightsFor(Gets).Walk < .01f);
+
+    // A head that shakes eight times a second and leans over once in five: the shake is gone, the lean is not.
+    FKerbsideQuietPose S; FTransform Near, Steady; double Shake = 0.0, Lean = 0.0, Was = 0.0; int32 Back = 0; double Went = 0.0;
+    for (int32 F = 0; F < 1200; ++F)
+    {
+        const double T = F * Dt;
+        FTransform Now(FRotator(0.0, 0.0, 0.0), FVector(3.0 * FMath::Sin(T * UE_TWO_PI * .2) + .3 * FMath::Sin(T * UE_TWO_PI * 8.0), 0.0, 0.0));
+        if (!F) Near = Steady = Now;
+        FKerbsideQuietPose::Step(Near, Steady, Now, 1.f - FMath::Exp(-FKerbsideQuietPose::Standing * Dt));
+        const double X = Steady.GetTranslation().X, By = X - Was; Was = X;
+        if (F > 300) { Lean = FMath::Max(Lean, FMath::Abs(X)); Back += By * Went < 0.0; Shake = FMath::Max(Shake, FMath::Abs(By)); }
+        Went = By;
+    }
+    TestTrue(TEXT("It leans"), Lean > 2.0);
+    TestTrue(TEXT("and does not shake"), Back <= 7 && Shake < .1);
+    TestTrue(TEXT("Talking trembled; walking somebody off in cuffs does not stand still"), UKerbsideGaitAnim::Trembles(TEXT("Talk")) && !UKerbsideGaitAnim::Trembles(TEXT("CuffedWalk")) && !UKerbsideGaitAnim::Trembles(TEXT("PunchCross")));
+
+    // And on one of the people themselves, where the project has them.
+    for (const TCHAR* Who : { TEXT("male_03"), TEXT("female_05") })
+    {
+        USkeletalMesh* Mesh = LoadObject<USkeletalMesh>(nullptr, *FString::Printf(TEXT("/Game/KerbsideRuntime/People/%s/%s/SkeletalMeshes/%s.%s"), Who, Who, Who, Who), nullptr, LOAD_NoWarn | LOAD_Quiet);
+        if (!Mesh) { AddInfo(FString::Printf(TEXT("%s is not in this project"), Who)); continue; }
+        UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+        GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+        AActor* Actor = World->SpawnActor<AActor>(); USkeletalMeshComponent* Body = NewObject<USkeletalMeshComponent>(Actor);
+        Actor->SetRootComponent(Body); Body->SetSkeletalMeshAsset(Mesh); Body->SetAnimInstanceClass(UKerbsideGaitAnim::StaticClass()); Body->RegisterComponent();
+        if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(Body->GetAnimInstance()))
+        {
+            Gait->Clips = FKerbsideGaitClips::Beside(Mesh);
+            FName Head, Hand[2], Hips;
+            for (int32 B = 0; B < Body->GetNumBones(); ++B)
+            {
+                const FName N = Body->GetBoneName(B); const FString Said = N.ToString();
+                if (Said.EndsWith(TEXT("Head"))) Head = N; else if (Said.EndsWith(TEXT("LeftHand"))) Hand[0] = N; else if (Said.EndsWith(TEXT("RightHand"))) Hand[1] = N; else if (Said.EndsWith(TEXT("Hips"))) Hips = N;
+            }
+            const auto Where = [&](FName Bone) { return Body->GetSocketTransform(Bone, RTS_Component).GetLocation(); };
+            FVector HeadWas = FVector::ZeroVector, By = FVector::ZeroVector; double Path = 0.0, Least = 1000.0; int32 Turns = 0, Frames = 0;
+            for (int32 F = 0; F < 480; ++F)
+            {
+                Body->TickAnimation(Dt, false); Body->RefreshBoneTransforms();
+                const FVector Is = Where(Head), Now = Is - HeadWas; HeadWas = Is;
+                if (F > 180) { ++Frames; Path += Now.Size(); Turns += (Now | By) < 0.0; for (const FName& H : Hand) Least = FMath::Min(Least, FMath::Abs(Where(H).X - Where(Hips).X)); }
+                By = Now;
+            }
+            AddInfo(FString::Printf(TEXT("%s: head %.2f mm a frame, back on itself %.1f times a second; hands no nearer the middle than %.1f cm"), Who, Path / Frames * 10.0, Turns / (Frames * Dt), Least));
+            TestTrue(TEXT("Stood still, the head is still"), Path / Frames < .08 && Turns / (Frames * Dt) < 2.5f);
+            TestTrue(TEXT("and the hands hang by the sides"), Least > 21.0);
+        }
+        GEngine->DestroyWorldContext(World); World->DestroyWorld(false);
     }
     return true;
 }
@@ -617,20 +719,42 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideTakenCar, "Kerbside.World.TakenCar",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FKerbsideTakenCar::RunTest(const FString& Parameters)
 {
-    const auto After = [](float Speed, float Throttle, float Brake, bool bHand, float Seconds)
+    // Forward is the gas pedal, back the brake (the owner, 31 December 2026). What is held for so long, and what comes of it.
+    struct FDrive
     {
-        for (float T = 0.f; T < Seconds; T += .02f) Speed = AKerbsideCar::NextSpeed(Speed, Throttle, Brake, bHand, .02f);
-        return Speed;
+        float Speed = 0.f, Wheel = 0.f, Yaw = 0.f, Gone = 0.f; FKerbsidePedals P;
+        void Hold(float W, float S, float Steer, bool bHand, float Seconds)
+        {
+            for (float T = 0.f; T < Seconds - .001f; T += .02f)
+            {
+                Wheel = AKerbsideCar::NextWheel(Wheel, Steer, Speed, .02f);
+                const float Rate = AKerbsideCar::TurnRate(Speed, Wheel, 276.f);
+                AKerbsideCar::Pedals(P, Speed, W, S, bHand, Rate * Speed, .02f);
+                Yaw += FMath::RadiansToDegrees(Rate) * .02f; Gone += Speed * .02f;
+            }
+        }
     };
-    TestEqual(TEXT("Left alone it stands"), After(0.f, 0.f, 0.f, false, 2.f), 0.f);
-    TestTrue(TEXT("Sixty miles an hour in eight to twelve seconds"), After(0.f, 1.f, 0.f, false, 8.f) < 2682.f && After(0.f, 1.f, 0.f, false, 12.f) > 2682.f);
-    TestTrue(TEXT("Never past its top"), After(0.f, 1.f, 0.f, false, 120.f) <= AKerbsideCar::TopCm);
-    TestEqual(TEXT("The brake stops it, and does not throw it into reverse"), After(1300.f, 0.f, 1.f, false, 1.6f) > 0.f, false);
-    TestTrue(TEXT("Held, it backs away"), After(0.f, 0.f, 1.f, false, 2.f) < -100.f);
-    TestEqual(TEXT("The hand brake holds it"), After(600.f, 0.f, 0.f, true, 2.f), 0.f);
-    TestEqual(TEXT("It does not turn where it stands"), AKerbsideCar::TurnRate(0.f, 1.f, 270.f), 0.f);
-    TestTrue(TEXT("Backing, it turns the other way"), AKerbsideCar::TurnRate(300.f, 1.f, 270.f) > 0.f && AKerbsideCar::TurnRate(-300.f, 1.f, 270.f) < 0.f);
-    TestTrue(TEXT("At speed no more than its tyres hold"), AKerbsideCar::TurnRate(2600.f, 1.f, 270.f) * 2600.f < 700.f);
+    constexpr float Fifty = 1389.f;
+    { FDrive C; C.Hold(0.f, 0.f, 0.f, false, 2.f); TestEqual(TEXT("Left alone it stands"), C.Speed, 0.f); }
+    { FDrive C; C.Hold(1.f, 0.f, 0.f, false, 4.f); TestTrue(TEXT("Forward held: not at fifty km/h after four seconds"), C.Speed < Fifty);
+      C.Hold(1.f, 0.f, 0.f, false, 2.f); TestTrue(TEXT("but after six"), C.Speed > Fifty);
+      C.Hold(1.f, 0.f, 0.f, false, 60.f); TestTrue(TEXT("and no further than its top, a street's"), C.Speed > 1900.f && C.Speed <= AKerbsideCar::TopCm); }
+    { FDrive C; C.Speed = Fifty; C.Hold(0.f, 0.f, 0.f, false, 5.f); TestTrue(TEXT("Let go, it rolls on, slower and slower"), C.Speed > 900.f && C.Speed < 1200.f);
+      C.Hold(0.f, 0.f, 0.f, false, 30.f); TestEqual(TEXT("to a stand"), C.Speed, 0.f); }
+    { FDrive C; C.Speed = Fifty; C.Hold(0.f, 1.f, 0.f, false, 2.f); TestEqual(TEXT("Back brakes it from fifty to a stand"), C.Speed, 0.f);
+      TestTrue(TEXT("within sixteen metres"), C.Gone < 1600.f); C.Hold(0.f, 1.f, 0.f, false, 2.f); TestTrue(TEXT("and held on after that, it backs away"), C.Speed < -100.f);
+      C.Hold(0.f, 1.f, 0.f, false, 20.f); TestTrue(TEXT("no faster than one backs"), C.Speed >= -AKerbsideCar::ReverseCm);
+      C.Hold(1.f, 0.f, 0.f, false, 3.f); TestTrue(TEXT("Forward brakes that, and goes on"), C.Speed > 200.f); }
+    { FDrive C; C.Speed = 833.f; C.Hold(1.f, 1.f, 0.f, false, 6.f); TestEqual(TEXT("Both at once: the brake has it, and it does not creep"), C.Speed, 0.f); }
+    { FDrive C; C.Speed = Fifty; C.Hold(1.f, 0.f, 0.f, true, 1.7f); TestEqual(TEXT("The hand brake holds it, whatever the pedal says"), C.Speed, 0.f); }
+    TestEqual(TEXT("It does not turn where it stands"), AKerbsideCar::TurnRate(0.f, 1.f, 276.f), 0.f);
+    TestTrue(TEXT("Backing, it turns the other way"), AKerbsideCar::TurnRate(300.f, 1.f, 276.f) > 0.f && AKerbsideCar::TurnRate(-300.f, 1.f, 276.f) < 0.f);
+    TestTrue(TEXT("At speed no more than its tyres hold"), AKerbsideCar::TurnRate(AKerbsideCar::TopCm, 1.f, 276.f) * AKerbsideCar::TopCm < 551.f);
+    // (Half the wheel was the whole of the bend already, from 30 km/h up: every tap was a swing.)
+    TestTrue(TEXT("Half the wheel is half the bend at any speed"), FMath::IsNearlyEqual(AKerbsideCar::TurnRate(Fifty, .5f, 276.f) * 2.f, AKerbsideCar::TurnRate(Fifty, 1.f, 276.f), .001f));
+    { FDrive C; C.Speed = Fifty; C.Hold(0.f, 0.f, 1.f, false, .1f); C.Hold(0.f, 0.f, 0.f, false, 1.5f); TestTrue(TEXT("A tap at fifty is a touch, not a swing"), C.Yaw > .1f && C.Yaw < 2.f); TestEqual(TEXT("and the wheel comes back to the middle"), C.Wheel, 0.f); }
+    { FDrive C; C.Speed = 280.f; C.Hold(0.f, 0.f, 1.f, false, .4f); TestTrue(TEXT("At a crawl the wheel is quick"), C.Wheel > .9f); }
+    { FDrive C; C.Hold(1.f, 0.f, 0.f, false, 1.f); C.Hold(1.f, 0.f, 1.f, false, 4.f); TestTrue(TEXT("Round a corner on the gas it keeps to a speed the bend can take"), C.Yaw > 90.f && C.Speed < 600.f); }
     // In the street (the owner, 31 December 2026): up and down the steepest hill at full speed, over a kerb, and with wheels over nothing.
     for (const float Slope : { .31f, -.31f })
         for (const float Dt : { .016f, .05f })
@@ -651,6 +775,31 @@ bool FKerbsideTakenCar::RunTest(const FString& Parameters)
     TestEqual(TEXT("Standing, it says so"), Car->GetVelocity(), FVector::ZeroVector);
     Car->Body->ComponentVelocity = FVector(1200.f, -300.f, 0.f);
     TestEqual(TEXT("Going, it says how fast"), Car->GetVelocity(), FVector(1200.f, -300.f, 0.f));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideSteadyPicture, "Kerbside.World.SteadyPicture",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideSteadyPicture::RunTest(const FString& Parameters)
+{
+    const auto Is = [](const TCHAR* Name) { const IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(Name); return V ? V->GetFloat() : -99.f; };
+    const TCHAR* Clouds = TEXT("r.VolumetricRenderTarget.Mode"); const TCHAR* InTime = TEXT("r.TSR.ShadingRejection.Flickering.AdjustToFrameRate");
+    const int32 Before = FKerbsideSteady::Now();
+    FKerbsideSteady::Apply(0);
+    const float Own = Is(Clouds), OwnTime = Is(InTime);
+    FKerbsideSteady::Apply(FKerbsideSteady::Usual);
+    TestEqual(TEXT("The clouds fill in every pixel of the sky"), Is(Clouds), 2.f);
+    TestEqual(TEXT("A flicker is counted in frames"), Is(InTime), 0.f);
+    TestTrue(TEXT("Thin things by depth only when asked for"), Is(TEXT("r.TSR.ThinGeometryDetection")) <= 0.f);
+    FKerbsideSteady::Apply(0);
+    TestEqual(TEXT("Switched off, the engine has its own back"), Is(Clouds), Own);
+    TestEqual(TEXT("both of them"), Is(InTime), OwnTime);
+    FKerbsideSteady::Apply(Before);
+    // A wire that comes and goes in six frames of ten: held at sixty, let go at thirty and under, as the engine has it.
+    TestTrue(TEXT("At sixty it was held"), FKerbsideSteady::HoldOn(.6f, 60.f, false) > .6f);
+    TestTrue(TEXT("at thirty hardly"), FKerbsideSteady::HoldOn(.6f, 30.f, false) < .15f);
+    TestTrue(TEXT("at twenty-five not at all"), FKerbsideSteady::HoldOn(.6f, 25.f, false) < .01f);
+    TestTrue(TEXT("Now at any of them"), FKerbsideSteady::HoldOn(.6f, 25.f, true) > .6f);
     return true;
 }
 
@@ -708,6 +857,29 @@ bool FKerbsideGrassPlace::RunTest(const FString& Parameters)
     return true;
 }
 #endif
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideWhoTest, "Kerbside.World.WhoYouAre",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideWhoTest::RunTest(const FString& Parameters)
+{
+    TestEqual(TEXT("A name without its blanks"), UKerbsideWho::NameFrom(TEXT("  Robin   Lee ")), FString(TEXT("Robin Lee")));
+    TestTrue(TEXT("One letter is none"), UKerbsideWho::NameFrom(TEXT(" x ")).IsEmpty());
+    TestTrue(TEXT("No longer than it may be"), UKerbsideWho::NameFrom(FString::ChrN(50, TEXT('a'))).Len() == UKerbsideWho::NameMost);
+    const TArray<bool> Can = { true, true, false, true };
+    TestEqual(TEXT("On to the next"), UKerbsideWho::NextLook(Can, 0, 1), 1);
+    TestEqual(TEXT("Past one that cannot be chosen"), UKerbsideWho::NextLook(Can, 1, 1), 3);
+    TestEqual(TEXT("Round at the end"), UKerbsideWho::NextLook(Can, 3, 1), 0);
+    TestEqual(TEXT("And back round"), UKerbsideWho::NextLook(Can, 0, -1), 3);
+    TestEqual(TEXT("The first, with none yet"), UKerbsideWho::NextLook(Can, INDEX_NONE, 1), 0);
+    TestEqual(TEXT("None to choose"), UKerbsideWho::NextLook({ false, false }, 0, 1), static_cast<int32>(INDEX_NONE));
+    FString Look, Name;
+    TestTrue(TEXT("Kept and read again"), UKerbsideWho::Read(UKerbsideWho::Written(TEXT("female_03"), TEXT("Zo\u00eb O'Neil")), Look, Name));
+    TestEqual(TEXT("The same look"), Look, FString(TEXT("female_03")));
+    TestEqual(TEXT("The same name"), Name, FString(TEXT("Zo\u00eb O'Neil")));
+    TestFalse(TEXT("A broken file is asked again"), UKerbsideWho::Read(TEXT("{\"look\":"), Look, Name));
+    TestFalse(TEXT("And one without a name"), UKerbsideWho::Read(TEXT("{\"look\":\"female_03\",\"name\":\" \"}"), Look, Name));
+    return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsidePointer, "Kerbside.World.PointerAndWalk",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -914,6 +1086,42 @@ bool FKerbsideShopPointing::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideWireSpokes, "Kerbside.World.WireSpokes",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideWireSpokes::RunTest(const FString& Parameters)
+{
+    // A wire between two poles as the export makes it: three sides, each of two triangles, 1.3 cm from the middle to a corner.
+    const FVector3f A(2000.f, -300.f, 640.f), B(2310.f, -180.f, 610.f), Way = (B - A).GetSafeNormal(), Side = (FVector3f::UpVector ^ Way).GetSafeNormal(), Over = Way ^ Side;
+    FVector3f Ring[3];
+    for (int32 K = 0; K < 3; ++K) Ring[K] = Side * FMath::Cos(K * UE_TWO_PI / 3.f) + Over * FMath::Sin(K * UE_TWO_PI / 3.f);
+    float Off = 0.f, Fold = 0.f; int32 Known = 0;
+    for (int32 K = 0; K < 3; ++K) for (int32 Half = 0; Half < 2; ++Half) for (int32 Turned = 0; Turned < 2; ++Turned)
+    {
+        const FVector3f P = Ring[K], Q = Ring[(K + 1) % 3];
+        FVector3f Ends[3] = {A, Half ? A : B, B}, Ways[3] = {P, Q, Half ? Q : P};
+        if (Turned) { Swap(Ends[0], Ends[1]); Swap(Ways[0], Ways[1]); }
+        const FVector3f Corner[3] = {Ends[0] + Ways[0] * 1.3f, Ends[1] + Ways[1] * 1.3f, Ends[2] + Ways[2] * 1.3f};
+        const float Out = (((Corner[1] - Corner[0]) ^ (Corner[2] - Corner[0])) | (P + Q)) > 0.f ? 1.f : -1.f;
+        FVector3f Told[3], Middle, Face;
+        if (!UKerbsideMeshCuts::Spokes(Corner, 1.3f, Out, Told, Middle, Face)) continue;
+        ++Known;
+        for (int32 I = 0; I < 3; ++I)
+        {
+            Off = FMath::Max(Off, (Told[I] - Ways[I]).Size());
+            Fold = FMath::Max(Fold, (UKerbsideMeshCuts::Unfolded(UKerbsideMeshCuts::Folded(Ways[I])) - Ways[I]).Size());
+        }
+        if (!UKerbsideMeshCuts::Spokes(Corner, 1.3f, -Out, Told, Middle, Face)) continue;
+        TestTrue(TEXT("From its wrong side the middle is another place"), FMath::Min(FVector3f::Dist(Middle, A), FVector3f::Dist(Middle, B)) > 1.f);
+    }
+    TestEqual(TEXT("Every half of a side is known by itself, wound either way"), Known, 12);
+    TestTrue(TEXT("Each corner is told its way from the wire's middle"), Off < .01f);
+    TestTrue(TEXT("and it is the same read back from two numbers"), Fold < .001f);
+    const FVector3f Post[3] = {FVector3f(0.f, 0.f, 0.f), FVector3f(12.f, 0.f, 0.f), FVector3f(0.f, 0.f, 600.f)};
+    FVector3f Told[3], Middle, Face;
+    TestFalse(TEXT("A post's side is no wire's"), UKerbsideMeshCuts::Spokes(Post, 1.3f, 1.f, Told, Middle, Face));
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideWornPieces, "Kerbside.World.WornPieces",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FKerbsideWornPieces::RunTest(const FString& Parameters)
@@ -1091,6 +1299,81 @@ bool FKerbsideClimbTest::RunTest(const FString&)
     TestTrue(TEXT("its elbow where it bent"), B.Y > 5.0);
     FKerbsideLimbs::Bend(FVector::ZeroVector, FVector(0.0, 5.0, -29.6), FVector(0.0, 0.0, -59.0), FVector(200.0, 0.0, 0.0), FVector::RightVector, B, C);
     TestTrue(TEXT("Too far: as far as it goes"), C.X > 58.0 && C.X < 60.5);
+    return true;
+}
+
+// Both hands need hold (the owner, 31 December 2026: "dont allow climbing on corners or strips too narrow for both hands").
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideClimbHandsTest, "Kerbside.ClimbHands", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FKerbsideClimbHandsTest::RunTest(const FString&)
+{
+    const UWorld::InitializationValues Init = UWorld::InitializationValues().AllowAudioPlayback(false).CreateNavigation(false).CreateAISystem(false).RequiresHitProxies(false).CreatePhysicsScene(true).ShouldSimulatePhysics(true);
+    UWorld* World = UWorld::CreateWorld(EWorldType::Game, false, NAME_None, nullptr, true, ERHIFeatureLevel::Num, &Init);
+    if (!TestNotNull(TEXT("A world"), World)) return false;
+    GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+    const auto Box = [World](FVector At, FVector Extent, float Yaw = 0.f)
+    {
+        AActor* A = World->SpawnActor<AActor>(); UBoxComponent* B = NewObject<UBoxComponent>(A);
+        A->SetRootComponent(B); B->SetBoxExtent(Extent); B->SetCollisionProfileName(TEXT("BlockAll")); B->RegisterComponent();
+        A->SetActorLocationAndRotation(At, FRotator(0.f, Yaw, 0.f));
+    };
+    Box(FVector(0, 0, -10), FVector(60000, 1000, 10));
+    AKerbsideWalker* Walker = World->SpawnActor<AKerbsideWalker>(FVector(-2000, 0, 300), FRotator::ZeroRotator);
+    // Each its own place along x; you stand at 0 of it, its face 60 ahead, and look along ``Way``.
+    int32 Places = 0; FKerbsideLedge L;
+    const auto Climbs = [&](TFunctionRef<void(double)> Build, double Aside = 0.0)
+    {
+        const double X = ++Places * 1000.0; Build(X); L = FKerbsideLedge();
+        return UKerbsideClimb::LookFrom(Walker, FVector(X, Aside, 0.0), FVector2D(1.0, 0.0), 78.f, L) && UKerbsideClimb::Decide(L) != EKerbsideClimb::None;
+    };
+    const auto Strip = [&](double Wide, double High, double Thick) { return [&Box, Wide, High, Thick](double X) { Box(FVector(X + 60.0 + Thick * .5, 0.0, High * .5), FVector(Thick * .5, Wide * .5, High * .5)); }; };
+    if (Walker)
+    {
+        TestTrue(TEXT("A wall is climbed"), Climbs(Strip(400.0, 180.0, 20.0)));
+        TestTrue(TEXT("and a thin fence"), Climbs(Strip(400.0, 180.0, 4.0)));
+        TestTrue(TEXT("and one low enough to vault"), Climbs(Strip(400.0, 100.0, 4.0)));
+        TestTrue(TEXT("A bin has room for both hands"), Climbs(Strip(60.0, 105.0, 70.0)));
+        for (const double Wide : { 5.0, 10.0, 20.0, 30.0, 40.0 }) for (const double High : { 60.0, 105.0, 180.0, 240.0 }) for (const double Thick : { 4.0, 30.0 })
+            TestFalse(FString::Printf(TEXT("A strip %.0f wide, %.0f high and %.0f thick is not"), Wide, High, Thick), Climbs(Strip(Wide, High, Thick)));
+        TestTrue(TEXT("and that is why"), L.Not && FString(L.Not).Contains(TEXT("both hands")));
+        // The corner of a house's wall, come at from its corner; and the end of a wall, with one hand past it.
+        TestFalse(TEXT("Not an outer corner"), Climbs([&](double X) { Box(FVector(X + 60.0 + 141.4, 0.0, 90.0), FVector(100, 100, 90), 45.f); }));
+        TestFalse(TEXT("Not the end of a wall, half of you past it"), Climbs([&](double X) { Box(FVector(X + 70.0, 200.0, 90.0), FVector(10, 200, 90)); }, 2.0));
+        TestTrue(TEXT("A step along it, it is"), Climbs([&](double X) { Box(FVector(X + 70.0, 200.0, 90.0), FVector(10, 200, 90)); }, 40.0));
+        TestTrue(TEXT("Nearly there: half a step aside"), Climbs([&](double X) { Box(FVector(X + 70.0, 200.0, 90.0), FVector(10, 200, 90)); }, 20.0) && L.Edge.Y > 23.0 && L.Edge.Y < 33.0);
+        // A cap broad enough for both, on a post that is not; and a gatepost that stands up beside the fence.
+        TestFalse(TEXT("Not a post with a broad cap"), Climbs([&](double X) { Box(FVector(X + 80.0, 0.0, 170.0), FVector(20, 40, 10)); Box(FVector(X + 80.0, 0.0, 80.0), FVector(20, 8, 80)); }));
+        TestFalse(TEXT("Nor with a gatepost where a hand would be"), Climbs([&](double X) { Box(FVector(X + 62.0, 0.0, 90.0), FVector(2, 200, 90)); Box(FVector(X + 62.0, 24.0, 120.0), FVector(8, 8, 120)); Box(FVector(X + 62.0, -24.0, 120.0), FVector(8, 8, 120)); }));
+        // The body is square to its two holds before they are taken, and stays so.
+        L = FKerbsideLedge(); L.Edge = FVector(60.0, 30.0, 180.0); L.Rise = 180.f; L.Thick = 4.f; L.bBeyond = true; L.Beyond = FVector(95.0, 30.0, 0.0);
+        for (float T = .28f; T < 6.f; T += .05f)
+        {
+            const FKerbsideClimbPose P = UKerbsideClimb::At(L, EKerbsideClimb::Over, T);
+            if (FMath::Abs(P.Feet.Y - 30.0) > 1.0) { AddError(FString::Printf(TEXT("%.0f cm beside its holds at %.2f s"), P.Feet.Y - 30.0, T)); break; }
+        }
+    }
+    GEngine->DestroyWorldContext(World); World->DestroyWorld(false);
+    return true;
+}
+
+// Knocked down (the owner, 31 December 2026: "need a falling animation when someone gets knocked down").
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideKnockTest, "Kerbside.Knocked", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FKerbsideKnockTest::RunTest(const FString&)
+{
+    float Yaw = 0.f;
+    TestEqual(TEXT("Struck from the front, on to the back"), UKerbsideMoves::FallFor(0.f, 180.f, Yaw), FName(TEXT("FallBack")));
+    TestEqual(TEXT("from behind, on to the face"), UKerbsideMoves::FallFor(0.f, 20.f, Yaw), FName(TEXT("FallDown")));
+    TestEqual(TEXT("from a side, turned round and down"), UKerbsideMoves::FallFor(0.f, -90.f, Yaw), FName(TEXT("FallBackTurn")));
+    const FKerbsideMoves* Book = FKerbsideMoves::Get();
+    if (!Book) { AddInfo(TEXT("No library of moves in this project")); return true; }
+    // Whichever way they face, the captured body goes the way of what struck it, and lies there as somebody can get up from.
+    for (int32 Facing = -180; Facing < 180; Facing += 30) for (int32 Way = -180; Way < 180; Way += 45)
+    {
+        const FKerbsideMove* Fall = Book->Find(UKerbsideMoves::FallFor(Facing, Way, Yaw));
+        if (!TestTrue(TEXT("The fall is in the library"), Fall && Fall->bHold && Fall->Group == FName(TEXT("fall")))) return false;
+        const float Goes = Yaw - static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Fall->Goes.X, Fall->Goes.Z)));
+        if (FMath::Abs(FMath::FindDeltaAngleDegrees(Goes, static_cast<float>(Way))) > 30.f) AddError(FString::Printf(TEXT("Facing %d and struck the way %d, %s goes the way %.0f"), Facing, Way, *Fall->Id.ToString(), Goes));
+        TestTrue(TEXT("There is a way up from it"), Book->Moves.ContainsByPredicate([Fall](const FKerbsideMove& M) { return M.Group == FName(TEXT("up")) && M.On == Fall->On; }));
+    }
     return true;
 }
 

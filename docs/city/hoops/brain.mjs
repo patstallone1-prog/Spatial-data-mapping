@@ -52,10 +52,14 @@ function withBall(p, g, h) {
   if (given(p, g)) return;
   const w = p.want, others = g.against(p).map((o) => o.seen(g)), s = p.seen(g), P = pressureOn(s, others, h), d = rimDist(h, p.x, p.z), held = g.t - (p.caught || 0), M = p.plan2 ||= { t: g.t, what: null };
   if (p.shot || p.act?.kind === "shot") return; if (p.pend) { if (p.pend.kind === "shot" && !p.pend.stop) drive(p, h, others); return; }
-  // Won off the other side: out past the arc with it first.
-  if (g.clear) { if (d > g.court.arc + 0.15) { g.clear = false; p.mind = 0.5 + g.rng() * 0.8; M.what = "wait"; } else if (p.mode === 3 && p.used) { const m = outlet(p, g, true); if (m) p.pass(g, m); else if (held > 2.5) g.clear = false; return; } else {
-      // (Round the court side of the hoop, never along the fence behind it.)
-      const off = clamp(Math.atan2(p.z - h.z, -h.dir * (p.x - h.x)), -1.1, 1.1), r = g.court.arc + 0.6; run(p, h.x - h.dir * Math.cos(off) * r, clamp(h.z + Math.sin(off) * r, -g.court.w / 2 + 0.7, g.court.w / 2 - 0.7), 4); if (held > 5) g.clear = false; return; } }
+  // Won off the other side: out behind the line with it first (game.mjs clearing says when it is), or to somebody who stands there.
+  if (g.mustClear(p)) {
+    M.out = true; if (p.mode === 3 && p.used) { w.x = w.z = 0; const m = held > 0.4 && outlet(p, g, true); if (m) { p.pass(g, m); return; } }
+    else if (p.mind <= 0) { p.mind = 0.4; const m = held > 0.5 && outlet(p, g, false); if (m && g.behind(m) && g.rng() < 0.3 + 0.4 * p.skill.pass) { p.pass(g, m); return; } }
+    // (Round the court side of the hoop, never along the fence behind it.)
+    const off = clamp(Math.atan2(p.z - h.z, -h.dir * (p.x - h.x)), -1.1, 1.1), r = g.court.arc + 0.6; run(p, h.x - h.dir * Math.cos(off) * r, clamp(h.z + Math.sin(off) * r, -g.court.w / 2 + 0.7, g.court.w / 2 - 0.7), 4); return;
+  }
+  if (M.out) { M.out = false; p.mind = 0.5 + g.rng() * 0.8; M.what = "wait"; }
   if (g.alone) return shootAround(p, g, h, d);
   if (p.mind <= 0) {
     p.mind = 0.22 + g.rng() * 0.2; const late = clamp((held - 5) / 7, 0, 1), here = worth(p, g, h, others);
@@ -128,9 +132,10 @@ function forIt(p, g, h) {
 
 // ---- off the ball ------------------------------------------------------------------------------------------
 function without(p, g, h) {
-  if (p.busy) return; const o = g.ball.by || g.ball.from; if (p.mind <= 0 || p.spot === undefined) {
-    p.mind = 1.4 + g.rng() * 2.4; const mates = g.mates(p), free = SPOTS.map((_, k) => { const s = spotAt(g, h, k); let c = hyp(s[0] - p.x, s[1] - p.z) * 0.12 + g.rng() * 0.6 + (k > 4 ? 0.5 : 0); for (const m of mates) { const d = hyp(m.x - s[0], m.z - s[1]); if (d < 3) c += (3 - d) * 0.6; if (m.spot === k) c += 1; } return [c, k]; }).sort((a, b) => a[0] - b[0]);
-    p.spot = free[0][1]; p.cut = g.rng() < 0.16 && p.x !== o?.x; if (p.cut) p.mind = 1.3;
+  // (While it is being taken back they wait for it behind the line too, and nobody cuts.)
+  const out = g.clear && !g.full; if (p.busy) return; const o = g.ball.by || g.ball.from; if (p.mind <= 0 || p.spot === undefined || (out && (p.cut || p.spot > 4))) {
+    p.mind = 1.4 + g.rng() * 2.4; const mates = g.mates(p), free = SPOTS.map((_, k) => { const s = spotAt(g, h, k); let c = hyp(s[0] - p.x, s[1] - p.z) * 0.12 + g.rng() * 0.6 + (k > 4 ? (out ? 9 : 0.5) : 0); for (const m of mates) { const d = hyp(m.x - s[0], m.z - s[1]); if (d < 3) c += (3 - d) * 0.6; if (m.spot === k) c += 1; } return [c, k]; }).sort((a, b) => a[0] - b[0]);
+    p.spot = free[0][1]; p.cut = !out && g.rng() < 0.16 && p.x !== o?.x; if (p.cut) p.mind = 1.3;
   }
   const s = p.cut ? [h.x - h.dir * 0.9, h.z + (p.z > h.z ? 0.7 : -0.7)] : spotAt(g, h, p.spot); run(p, s[0], s[1], p.cut ? 5 : 3, o ? to(p, o.x, o.z) : null, 0.35);
 }

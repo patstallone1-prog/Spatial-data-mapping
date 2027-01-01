@@ -40,7 +40,9 @@ int main(int n, char** v) {
   return bad;
 }
 """
-PRE = "#define Texture2DSampleGrad(t, s, u, x, y) t.SampleGrad(s, u, x, y)\n#define Texture2DSample(t, s, u) t.Sample(s, u)\nstruct Seen { float4 SvPosition; float3 WorldPosition_CamRelative; };\n"
+PRE = "#define Texture2DSampleGrad(t, s, u, x, y) t.SampleGrad(s, u, x, y)\n#define Texture2DSample(t, s, u) t.Sample(s, u)\nstruct Seen { float4 SvPosition; float3 WorldPosition_CamRelative; };\n" \
+      "struct Looks { row_major float4x4 TranslatedWorldToClip; row_major float4x4 ViewToClip; float4 ViewSizeAndInvSize; };\nStructuredBuffer<Looks> LooksAt;\n#define ResolvedView LooksAt[0]\n" \
+      "float3 TransformLocalVectorToWorld(Seen Parameters, float3 Way) { return Way; }\n"
 
 
 def shaders() -> dict[str, str]:
@@ -48,6 +50,7 @@ def shaders() -> dict[str, str]:
     sys.path.insert(0, str(HERE))
     import grass_setup as grass
     import ground_setup as ground
+    import overhead_wire as overhead
     import quixel_trees as quixel
     import skins
     import surfaces_setup as surfaces
@@ -88,6 +91,8 @@ def shaders() -> dict[str, str]:
         "tree_bark": whole(quixel.BARK_HLSL, {**tree, "Side": ""}, {"NormalOut": 3}),
         "tree_sway": whole(quixel.WPO_HLSL, {"Sway": 2, "Wind": 4, "Leaf": "", "Own": "", "Time": "", "WorldPos": 3}, {}),
         "skin": whole(skins.SKIN_HLSL, look, {"NormalOut": 3, "RoughOut": ""}),
+        "overhead_corner": whole(overhead.CORNER_HLSL, {"UV": 2, "P": 3}, {"Mid": 3}, uses_parameters=True),
+        "overhead_share": whole(overhead.SHARE_HLSL, {"Mid": 3, "P": 3, "Weight": ""}, {}),
         "wire": whole(surfaces.WIRE_HLSL, {"UV": 2, "W": 3, "Eye": 3, "Nrm": 3}, {}),
         "grass_tuft": whole(grass.GRASS_WPO, tuft, {"Face": 3, "Sheet": 3, "Look": 4}),
         "grass_colour": whole(grass.GRASS_COLOUR, {"Sheet": 3, "Look": 4, "Ink": "texture"}, {"Through": 3, "Seen": ""}, uses_parameters=True),

@@ -269,7 +269,7 @@ def import_rooms(tile: dict, export: Path, folder: str, manifest: dict, actors, 
     task.automated = True
     task.replace_existing = False
     task.save = True
-    import doors_setup
+    import patch_tiles
     import settle_looks
     import streaming_setup
     import surfaces_setup
@@ -288,7 +288,7 @@ def import_rooms(tile: dict, export: Path, folder: str, manifest: dict, actors, 
         # (Glass and other see-through things are not Nanite's to draw.)
         solid = not any(surfaces_setup.kept(name) or surfaces_setup.see_through(slot.material_interface, name)
                         for name, slot in zip(surfaces, slots, strict=True))
-        holds = doors_setup.STRUCTURE in surfaces
+        holds = bool(patch_tiles.HOLDS_YOU & set(surfaces))
         if not unreal.KerbsideWorldLibrary.configure_surface_nanite(mesh, solid, 5, False, holds):
             raise RuntimeError(f"Nanite setup failed for {mesh.get_name()}")
         if not unreal.KerbsideWorldLibrary.configure_world_mesh(mesh, holds):
@@ -534,6 +534,10 @@ def main() -> None:
         folder = f"{base}/tile_{tile['ix']}_{tile['iz']}{patch_tiles.folder_suffix(tile)}"
         if tile.get("patch"):  # (some of its surfaces made over since: patch_tiles.py)
             taken_up += patch_tiles.take_up(actors, tile)
+        if tile.get("rooms_only"):  # (something added to its rooms, and nothing else: stair_rails.mjs)
+            room_meshes += import_rooms(tile, path.parent, folder, manifest, actors, yaw, streaming, dresser)
+            unreal.SystemLibrary.collect_garbage()
+            continue
         source = (path.parent / tile["file"]).resolve()
         surfaces_setup.learn(source)
         if not reuse:

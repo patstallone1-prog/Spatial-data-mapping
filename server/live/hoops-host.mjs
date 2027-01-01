@@ -77,7 +77,7 @@ export class HoopsHost {
     // (Nobody comes or goes while you are on it. Whoever was on the way off turns back.)
     if (!first && this.yours(site)) { for (const p of site.who.values()) p.leaving = null; return; }
     if (site.day !== t.day || !site.list) { site.day = t.day; site.list = comers({ id: site.c.id, s: site.c.s }, { key: `${t.day}`, weekend: t.weekend }, site.c.homes || 0); }
-    const want = t.crowd != null ? Array.from({ length: t.crowd }, (_, n) => ({ id: `hoops:${site.c.id}:shown:${n}` })) : present(site.list, t.hour, { rain: this.rain, light: daylight(new Date(t.date)) }), now = want.slice(0, this.on === site ? 9 : 10), ids = new Set(now.map((w) => w.id)), g = site.g, X = g.env.box;
+    const many = Array.isArray(t.crowd) ? t.crowd[site.i % t.crowd.length] : t.crowd, want = many != null ? Array.from({ length: many }, (_, n) => ({ id: `hoops:${site.c.id}:shown:${n}` })) : present(site.list, t.hour, { rain: this.rain, light: daylight(new Date(t.date)) }), now = want.slice(0, this.on === site ? 9 : 10), ids = new Set(now.map((w) => w.id)), g = site.g, X = g.env.box;
     for (const [id, p] of site.who) if (!ids.has(id) && !p.leaving) p.leaving = this.side(site, id);
     for (const w of now) {
       const was = site.who.get(w.id); if (was) { if (was.leaving && first) was.leaving = null; continue; } if (!first && g.players.length >= 10) break;
@@ -142,7 +142,7 @@ export class HoopsHost {
     const mate = g.mates(me)[0], foe = g.against(me)[0], h = g.hoopOf(foe || me), at = h.x - h.dir * 4.6, who = n === 1 ? mate : n === 2 ? me : foe; if (!who) return false;
     let k = 0; for (const p of g.players) if (p !== me && p !== who) put(p, at - h.dir * 4, -3 + 2 * k++, 0); this.jumpAt = n === 4 ? who : null; const a = Math.atan2(h.x - at, h.z);
     if (n === 1) { put(me, at, 2.4, Math.PI / 2 * h.dir); put(who, at - h.dir * 2, -2, 0); } else { put(who, at, 0, a); if (n > 2) put(me, at + h.dir * 1.1, 0, a + Math.PI); }
-    if (g.ball.by) g.ball.by = null; g.ball.b.p = [who.x + Math.sin(who.yaw) * 0.3, 1, who.z + Math.cos(who.yaw) * 0.3]; who.own(g, 3); g.poss = who.team; who.used = n > 2; if (n > 2) who.shoot(g, { slip: 0 }); return true;
+    if (g.ball.by) g.ball.by = null; g.ball.b.p = [who.x + Math.sin(who.yaw) * 0.3, 1, who.z + Math.cos(who.yaw) * 0.3]; who.own(g, 3); g.poss = who.team; g.clear = Boolean(this.clock?.taken) && !g.full && !g.alone; who.used = n > 2; if (n > 2) who.shoot(g, { slip: 0 }); return true;
   }
   //: How things stand, and what is on your screen while you play.
   hello(A, near) {

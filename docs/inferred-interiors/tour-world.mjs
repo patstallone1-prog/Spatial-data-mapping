@@ -1,3 +1,4 @@
+import {landingGuards} from './stair-guards.mjs';
 // Pure geometry used by keyboard walking and by the regression probes.
 export function inRing(x,z,ring){let inside=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){
  const a=ring[i],b=ring[j];if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])inside=!inside;}return inside;}
@@ -27,6 +28,7 @@ export class TourWorld {
   for(const shape of o.collision_polygons||[o.footprint]){if(inPolygon(x,z,shape))return false;const ring=shape.coordinates[0];for(let i=0;i<ring.length-1;i++)if(segmentDistance(x,z,ring[i],ring[i+1])<r)return false;}
  }
  for(const stair of this.house.stairs)if(stair.guard_segment&&(stair.from_level===f.level||stair.to_level===f.level))if(segmentDistance(x,z,...stair.guard_segment.coordinates)<r+.03)return false;
+ for(const g of landingGuards(this.house))if(g.level===f.level&&segmentDistance(x,z,g.a,g.b)<r+.03)return false;
  for(const door of this.doors)if(door.level===f.level&&!door.open&&door.segment&&segmentDistance(x,z,...door.segment)<r+.025)return false;
  return true;
  }

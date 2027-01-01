@@ -12,6 +12,7 @@
 #include "KerbsidePlay.h"
 #include "KerbsideTraffic.h"
 #include "KerbsideWater.h"
+#include "KerbsideWho.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
@@ -285,6 +286,9 @@ void AKerbsideWalker::BeginPlay()
     CaptureMouse();
     FString Asked;
     FParse::Value(FCommandLine::Get(), TEXT("KerbsideCharacter="), Asked);
+    // Yours, kept with your life; the first time you are asked (KerbsideWho.h). By chance only for a tour, with nobody to ask.
+    if (UKerbsideWho* Who = Asked.IsEmpty() ? UKerbsideWho::In(GetWorld()) : nullptr)
+        if (Who->Begin(this, !Tour.Num() && ShotsDir.IsEmpty() && NextDir.IsEmpty() && !FApp::IsUnattended())) return;
     const int32 Pick = PickCharacter(RosterNames, Roster.Num(), Asked, FMath::Rand());
     // A roster entry that will not load is passed over for the next one. By chance only somebody who can punch, throw and
     // work: the captured moves are the app's own people's, and on a MetaHuman not one of them showed (29 December 2026).
@@ -293,6 +297,17 @@ void AKerbsideWalker::BeginPlay()
     for (int32 Any = Asked.IsEmpty() ? 0 : 1; Any < 2 && !bWorn; ++Any)
         for (int32 Tries = 0; Pick != INDEX_NONE && Tries < Roster.Num() && !bWorn; ++Tries)
             if (const int32 Next = (Pick + Tries) % Roster.Num(); Any || HasMoves(Roster[Next])) bWorn = WearCharacter(Next);
+}
+
+float AKerbsideWalker::GroundSpeed(FVector2D& At, FVector2D& Way, const FVector2D& Now, float Asked, float Dt)
+{
+    const FVector2D By = Dt > 0.f ? (Now - At) / Dt : FVector2D::ZeroVector;
+    At = Now;
+    // (Put somewhere else: that was no walk.)
+    if (By.Size() > 2500.0) { Way = FVector2D::ZeroVector; return Asked; }
+    Way += (By - Way) * (1.0 - FMath::Exp(-Dt / .07));
+    const float Gets = static_cast<float>(Way.Size());
+    return FMath::Min(Asked, Gets * 1.5f * FMath::SmoothStep(12.f, 40.f, Gets));
 }
 
 void AKerbsideWalker::Tick(float DeltaSeconds)
@@ -314,10 +329,12 @@ void AKerbsideWalker::Tick(float DeltaSeconds)
     // (In a move of the library, or being taken down: body and feet are its own, KerbsideMoves.h.)
     UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld());
     const bool bLed = Moves && Moves->IsActing(this);
+    // (What the walk's legs go by is what the ground does under them, not what was asked of them.)
+    const float Gets = GroundSpeed(WentFrom, Went, FVector2D(GetActorLocation()), GetVelocity().Size2D(), DeltaSeconds);
     if (bLed) IsBusy();
     if (UKerbsideGaitAnim* Gait = bLed ? nullptr : Cast<UKerbsideGaitAnim>(GetMesh()->GetAnimInstance()))
     {
-        Gait->Speed = GetVelocity().Size2D();
+        Gait->Speed = Move->IsMovingOnGround() && !bCarried ? Gets : GetVelocity().Size2D();
         Gait->BodyScale = GetMesh()->GetRelativeScale3D().Z;
         Gait->Turning = Move->IsMovingOnGround() ? TurningNow : 0.f;
     }
@@ -663,6 +680,20 @@ void AKerbsideWalker::SetOnGround(float Dt)
     if (bTell && Tour.IsValidIndex(ShotsTaken) && TourFrames > 0)
         UE_LOG(LogTemp, Display, TEXT("Kerbside feet %s %.4f: actor %.3f %.3f %.3f yaw %.3f, ground %.3f, down %.3f, speed %.2f, way %.3f, floor %.3f, eye %.3f %.3f %.3f"), *Tour[ShotsTaken].Name, Dt, Here.X, Here.Y, Here.Z, GetActorRotation().Yaw, Ground, SetDown,
                GetVelocity().Size2D(), TurningNow, Move->CurrentFloor.FloorDist, ShoulderCamera->GetComponentLocation().X, ShoulderCamera->GetComponentLocation().Y, ShoulderCamera->GetComponentLocation().Z);
+    // And head, chest and hands in the body's own space (tools/unreal/shiver.py reads them), with the pace the legs go by.
+    if (const UKerbsideGaitAnim* Gait = bTell && Tour.IsValidIndex(ShotsTaken) && TourFrames > 0 ? Cast<UKerbsideGaitAnim>(GetMesh()->GetAnimInstance()) : nullptr)
+    {
+        static const TCHAR* Parts[4] = { TEXT("Head"), TEXT("Spine2"), TEXT("LeftHand"), TEXT("RightHand") };
+        FString Said;
+        for (const TCHAR* Part : Parts)
+            for (int32 B = 0; B < GetMesh()->GetNumBones(); ++B)
+                if (const FName Bone = GetMesh()->GetBoneName(B); Bone.ToString().EndsWith(Part))
+                {
+                    const FVector P = GetMesh()->GetSocketTransform(Bone, RTS_Component).GetLocation();
+                    Said += FString::Printf(TEXT(" %s %.4f %.4f %.4f,"), Part, P.X, P.Y, P.Z); break;
+                }
+        UE_LOG(LogTemp, Display, TEXT("Kerbside body %s %.4f:%s gait %.2f"), *Tour[ShotsTaken].Name, Dt, *Said, Gait->Speed);
+    }
 #endif
 }
 
@@ -1468,6 +1499,8 @@ void AKerbsideHUD::DrawHUD()
     Buttons.Reset();
     // (You are being taken down, seen by a camera: nothing is written over it. It all comes back after.)
     if (const UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld()); Moves && Moves->IsShot()) if (const AKerbsidePlay* Card = AKerbsidePlay::In(GetWorld()); !Card || !Card->IsCard()) return;
+    // (While you are asked who you are, nothing else is on the screen.)
+    if (UKerbsideWho* Who = UKerbsideWho::In(GetWorld()); Who && Who->IsAsking()) { Who->DrawOn(this, Canvas); return; }
     const AKerbsideWalker* Walker = Cast<AKerbsideWalker>(GetOwningPawn());
     UFont* Font = GEngine ? GEngine->GetMediumFont() : nullptr;
     const float X = 28.f;

@@ -201,6 +201,107 @@ int32 UKerbsideMeshCuts::LetDown(UStaticMesh* Mesh, float LeastM2, const TArray<
 #endif
 }
 
+FVector2f UKerbsideMeshCuts::Folded(const FVector3f& Way)
+{
+    const FVector3f N = Way / FMath::Max(FMath::Abs(Way.X) + FMath::Abs(Way.Y) + FMath::Abs(Way.Z), UE_SMALL_NUMBER);
+    FVector2f F(N.X, N.Y);
+    if (N.Z < 0.f) F = FVector2f((1.f - FMath::Abs(N.Y)) * (N.X < 0.f ? -1.f : 1.f), (1.f - FMath::Abs(N.X)) * (N.Y < 0.f ? -1.f : 1.f));
+    return F * .5f + FVector2f(.5f, .5f);
+}
+
+FVector3f UKerbsideMeshCuts::Unfolded(const FVector2f& Flat)
+{
+    const FVector2f F = Flat * 2.f - FVector2f(1.f, 1.f);
+    FVector3f D(F.X, F.Y, 1.f - FMath::Abs(F.X) - FMath::Abs(F.Y));
+    if (D.Z < 0.f) { D.X = (1.f - FMath::Abs(F.Y)) * (F.X < 0.f ? -1.f : 1.f); D.Y = (1.f - FMath::Abs(F.X)) * (F.Y < 0.f ? -1.f : 1.f); }
+    return D.GetSafeNormal();
+}
+
+bool UKerbsideMeshCuts::Spokes(const FVector3f (&Corner)[3], float RadiusCm, float Side, FVector3f (&OutWay)[3], FVector3f& OutMiddle, FVector3f& OutFace)
+{
+    // Half of an upright side: at its square corner an edge across the tube meets an edge along it.
+    int32 At = 0; float Square = 2.f;
+    for (int32 I = 0; I < 3; ++I)
+    {
+        const float Lean = FMath::Abs((Corner[(I + 1) % 3] - Corner[I]).GetSafeNormal() | (Corner[(I + 2) % 3] - Corner[I]).GetSafeNormal());
+        if (Lean < Square) { Square = Lean; At = I; }
+    }
+    const int32 Next = (At + 1) % 3, Last = (At + 2) % 3;
+    const FVector3f U = Corner[Next] - Corner[At], V = Corner[Last] - Corner[At];
+    const float Wide = FMath::Sqrt(3.f) * RadiusCm;
+    const bool bNext = FMath::Abs(U.Size() - Wide) <= FMath::Abs(V.Size() - Wide);
+    const FVector3f Across = bNext ? U : V;
+    if (Square > .1f || FMath::Abs(Across.Size() - Wide) > .1f * Wide) return false;
+    OutFace = (U ^ V).GetSafeNormal() * Side;
+    OutMiddle = Corner[At] + Across * .5f - OutFace * (RadiusCm * .5f);
+    OutWay[At] = OutWay[bNext ? Last : Next] = (Corner[At] - OutMiddle).GetSafeNormal();
+    OutWay[bNext ? Next : Last] = (Corner[At] + Across - OutMiddle).GetSafeNormal();
+    return true;
+}
+
+int32 UKerbsideMeshCuts::WireSpokes(UStaticMesh* Mesh, float RadiusCm, float WidestCm, bool bWrite, float& OutOffCm)
+{
+    OutOffCm = 0.f;
+#if WITH_EDITOR
+    FMeshDescription* Of = Mesh ? Mesh->GetMeshDescription(0) : nullptr;
+    if (!Of || Of->Triangles().Num() == 0) return -1;
+    FStaticMeshAttributes Has(*Of);
+    const TVertexAttributesRef<FVector3f> Points = Has.GetVertexPositions();
+    struct FSide { FVector3f Way[3], Middle, Face; };
+    // Which side of a triangle is out: the one on which the three faces of a tube have their middle in common.
+    TArray<FSide> Sides[2]; int32 Agree[2] = {0, 0};
+    for (int32 S = 0; S < 2; ++S)
+    {
+        for (const FTriangleID T : Of->Triangles().GetElementIDs())
+        {
+            const TArrayView<const FVertexID> V = Of->GetTriangleVertices(T);
+            const FVector3f Corner[3] = {Points[V[0]], Points[V[1]], Points[V[2]]};
+            FSide& One = Sides[S].AddDefaulted_GetRef();
+            if (!Spokes(Corner, RadiusCm, S ? 1.f : -1.f, One.Way, One.Middle, One.Face)) return -1;
+        }
+        for (int32 I = 0; I < Sides[S].Num(); ++I) for (int32 J = I + 1; J < Sides[S].Num(); ++J)
+            if (FVector3f::DistSquared(Sides[S][I].Middle, Sides[S][J].Middle) < .04f && (Sides[S][I].Face | Sides[S][J].Face) < 0.f) ++Agree[S];
+    }
+    const TArray<FSide>& Out = Sides[Agree[1] > Agree[0] ? 1 : 0];   // (-1 is the engine's own winding, where nothing tells)
+    TVertexInstanceAttributesRef<FVector2f> Flat = Has.GetVertexInstanceUVs();
+    if (bWrite)
+    {
+        Mesh->Modify();
+        if (Flat.GetNumChannels() < 1) Flat.SetNumChannels(1);
+        int32 N = 0;
+        for (const FTriangleID T : Of->Triangles().GetElementIDs())
+        {
+            const TArrayView<const FVertexInstanceID> At = Of->GetTriangleVertexInstances(T);
+            for (int32 I = 0; I < 3; ++I) Flat.Set(At[I], 0, Folded(Out[N].Way[I]));
+            ++N;
+        }
+        const FVector More(FMath::Max(0.f, WidestCm - RadiusCm));
+        Mesh->SetPositiveBoundsExtension(More); Mesh->SetNegativeBoundsExtension(More);
+        Mesh->CommitMeshDescription(0);
+        Mesh->Build(true);
+        Mesh->CalculateExtendedBounds();
+        Mesh->PostEditChange();
+        Mesh->MarkPackageDirty();
+        return N;
+    }
+    if (Flat.GetNumChannels() < 1 || Mesh->GetPositiveBoundsExtension().GetMin() < WidestCm - RadiusCm - .1f || Mesh->GetNegativeBoundsExtension().GetMin() < WidestCm - RadiusCm - .1f)
+    {
+        OutOffCm = WidestCm;
+        return Out.Num();
+    }
+    int32 N = 0;
+    for (const FTriangleID T : Of->Triangles().GetElementIDs())
+    {
+        const TArrayView<const FVertexInstanceID> At = Of->GetTriangleVertexInstances(T);
+        for (int32 I = 0; I < 3; ++I) OutOffCm = FMath::Max(OutOffCm, float((Unfolded(Flat.Get(At[I], 0)) - Out[N].Way[I]).Size() * RadiusCm));
+        ++N;
+    }
+    return N;
+#else
+    return -1;
+#endif
+}
+
 FString UKerbsideMeshCuts::MadeOf(const UStaticMesh* Mesh)
 {
     FString Said;

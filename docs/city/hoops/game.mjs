@@ -11,6 +11,7 @@ import { Player, Track } from "./player.mjs";
 import { arcLine, barAt, barColour, throwPass, zoneOf } from "./shot.mjs";
 
 const hyp = Math.hypot;
+export const FULL_FROM = 6;                 // (3 on 3 and more use both baskets, where there are two; fewer, one)
 export const TO = 11;                       // (ones and twos, to eleven, win by any)
 export function seeded(n) { let s = (Math.imul(n ^ 0x9e3779b9, 2654435761) >>> 0) || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
 
@@ -21,14 +22,26 @@ export class Game {
     this.score = [0, 0]; this.poss = -1; this.clear = false; this.last = null; this.shooter = null; this.note = null; this.meter = null; this.line = null; this.over = 0; this.touch = null; this.lie();
   }
   // ---- who is here -------------------------------------------------------------------------------------
-  get full() { return this.court.full && this.players.length >= 7; }
+  get full() { return this.court.full && this.players.length >= FULL_FROM; }
+  //: Half a court: everybody at one basket. By yourself it is the one you are nearer to; a game that is being played keeps its own.
+  //: (It was always the first: from under the other one a shot flew the whole court.)
+  halfAt() {
+    const H = this.court.hoops, full = this.full, was = this.wasFull; this.wasFull = full; if (H.length < 2 || full) return; const p = this.players.length === 1 ? this.me : null, b = this.ball;
+    if (was) { this.side = nearer(H, b.b.p[0], b.b.p[2]); return; }
+    if (!p || p.shot || p.intent || b.how === "shot") return; const k = nearer(H, p.x, p.z), s = this.side ?? 0; if (k !== s && rimDist(H[k], p.x, p.z) < rimDist(H[s], p.x, p.z) - 1) this.side = k;
+  }
+  //: Does ``p`` have to take the ball back behind the line before anybody of theirs may shoot? After every change of sides at one basket.
+  mustClear(p) { return this.clear && !this.full && this.ball.by === p; }
+  behind(p) { return isThree(this.court, this.hoopOf(p), p.x, p.z); }
+  //: Cleared: somebody of theirs has it behind the line, carried there or passed there.
+  clearing() { const p = this.ball.by; if (!this.clear) return; if (this.full || this.alone || (p && p.team === this.poss && this.behind(p))) this.clear = false; }
   hoopOf(p) { const H = this.court.hoops; return this.full ? H[p.team === 0 ? 1 : 0] : H[this.side ?? 0]; }
   against(p) { return this.players.filter((o) => o.team !== p.team); }
   mates(p) { return this.players.filter((o) => o !== p && o.team === p.team); }
   get alone() { return this.players.every((p) => p.team === this.players[0].team); }
   add(o) {
     const n = [0, 1].map((t) => this.players.filter((p) => p.team === t).length), p = new Player(this.M, { ...o, team: o.team ?? (n[0] <= n[1] ? 0 : 1), id: o.id ?? this.players.length });
-    this.players.push(p); if (o.human) this.me = p; if (!this.ball.by && this.players.length === 1) this.poss = p.team; return p;
+    this.players.push(p); if (o.human) this.me = p; this.halfAt(); if (!this.ball.by && this.players.length === 1) this.poss = p.team; return p;
   }
   remove(p) {
     if (this.ball.by === p) this.drop(p);
@@ -144,7 +157,7 @@ export class Game {
   }
   //: What the player at the keys could do with one key just now (TIPS), for the line over the keys: said by the page and by Unreal alike.
   tip() {
-    const p = this.me, by = this.ball.by, q = this.ball.b.p; if (!p) return 0; if (by === p) return p.shot?.gone ? 0 : 1;
+    const p = this.me, by = this.ball.by, q = this.ball.b.p; if (!p) return 0; if (by === p) return this.mustClear(p) ? 6 : p.shot?.gone ? 0 : 1;
     if (by && by.team === p.team) return 2; const d = by ? hyp(by.x - p.x, by.z - p.z) : hyp(q[0] - p.x, q[2] - p.z);
     if (by) return by.shot && !by.shot.gone ? (d < 2.8 ? 4 : 0) : d < 2 ? 3 : 0;
     return this.ball.how !== "pass" && d < 4.5 && q[1] > 1.3 ? 5 : 0;
@@ -156,6 +169,7 @@ export class Game {
     if (!p.has(this) || p.shot?.gone) return null; const h = this.hoopOf(p), a = wrap(aim - Math.atan2(h.x - p.x, h.z - p.z)), m = this.target(p, aim), am = m ? Math.abs(wrap(Math.atan2(m.x - p.x, m.z - p.z) - aim)) : 9;
     const shooting = p.shot || p.pend?.kind === "shot", hand = [p.B.wp[60] ?? p.x, 0, 0]; void hand;
     if (!shooting && m && am < 0.35 && (am < Math.abs(a) || Math.abs(a) > 0.6)) { const D = { kind: "pass" }, from = [...this.ball.b.p]; from[1] = 1.25 * p.k; return { kind: "pass", to: m, pts: throwPass(from, [m.x, 1.3 * m.k, m.z], D.kind).line, good: true }; }
+    if (this.mustClear(p)) return null;   // (no shot from here yet: no line to the rim)
     const L = shooting && p.intent ? p.intent.D : chooseShot(p.seen(this), h, this.against(p).map((o) => o.seen(this))), side = p.intent ? p.intent.side : assist(a, rimDist(h, p.x, p.z)), y = (L.act === "layup" ? 2.45 : 2.25) * p.k, f = Math.atan2(h.x - p.x, h.z - p.z) + side;
     return { kind: "shot", act: L.act, pts: arcLine([p.x + Math.sin(f) * 0.3, y, p.z + Math.cos(f) * 0.3], h, side, L.act || "jumper"), good: Math.abs(side) < 0.03 };
   }
@@ -201,6 +215,7 @@ export class Game {
     if (b.how !== "hand") {
       const hit = b.b.v[1]; void hit; runBall(b.b, env, dt, (k, s, q, h) => this.met(k, s, q, h)); if (b.by) { b.tl -= dt; b.by.steer(this); } else this.touching(dt);
     }
+    this.halfAt(); this.clearing();
     if (this.players.length > 1) this.apart(dt);
     for (const p of this.players) p.hands(dt, this);
     if (this.players.length > 1) for (const p of this.players) keepHands(p, this.players, dt, p.grasp(this));
@@ -212,7 +227,8 @@ export class Game {
     if (!p.has(this)) { p.risk = 0; return; }
     const s = hyp(p.want.x, p.want.z), b = this.ball;
     if (p.mode === 3 && !p.act && !p.pend && s > 0.4) {
-      if (p.used && this.alone && this.t - (p.caught || 0) > 0.6) p.used = false;
+      // (With the ball to be taken back and nobody to give it to, they may start again: it could neither be shot nor moved.)
+      if (p.used && this.t - (p.caught || 0) > (this.alone ? 0.6 : this.mustClear(p) ? (this.mates(p).length ? 2.5 : 1) : 1e9)) p.used = false;
       if (!p.used) { const o = pressureOn(p.seen(this), this.against(p).map((q) => q.seen(this)), this.hoopOf(p)); let m = p.hand; if (o.near && o.gap < 1.8 && p.skill.handle > 0.35) m = p.localOf(o.near.x, o.near.z)[0] > 0 ? 1 : 2; p.grip(m, b); p.clock = 0; const f = p.find(this, true); if (f >= 0) p.B.jump(f, 0.12); p.began = this.t; }
     }
     if (p.dribbling && !p.act) {
@@ -256,5 +272,6 @@ export function assist(a, d = 9) {
   return m <= cone ? 0 : m < cone + 0.36 ? Math.sign(a) * (m - cone) * 0.55 : a;
 }
 //: What tip() says: [the key, what it does].
-export const TIPS = [null, ["Q", "hold to shoot, let go in the green"], ["E", "ask for the ball"], ["X", "steal"], ["Space", "jump and block"], ["Space", "jump for the rebound"]];
+export const TIPS = [null, ["Q", "hold to shoot, let go in the green"], ["E", "ask for the ball"], ["X", "steal"], ["Space", "jump and block"], ["Space", "jump for the rebound"], ["", "take it back behind the three-point line, then shoot"]];
+const nearer = (H, x, z) => (rimDist(H[0], x, z) <= rimDist(H[1], x, z) ? 0 : 1);
 export { TAG, barAt, inBounds };

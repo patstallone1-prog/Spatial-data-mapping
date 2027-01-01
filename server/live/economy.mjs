@@ -57,6 +57,25 @@ export class LiveEconomy {
     this.token = s.token; this.pid = s.pid; this.exp = s.exp;
     return this.token;
   }
+  //: Who the player says they are (KerbsideWho.h asks once): the name they join under, and theirs from now on if they are here
+  //: already. Letters, digits and what stands in names; anything else is left out.
+  static nameFrom(text) { const n = String(text ?? "").normalize("NFC").replace(/[^\p{L}\p{M}\p{N} '.\-]/gu, "").replace(/\s+/g, " ").trim(); return [...n].slice(0, 20).join("").trim(); }
+  async setName(text) {
+    const name = LiveEconomy.nameFrom(text);
+    if ([...name].length < 2) return { ok: false, error: "a name has two letters at least" };
+    this.name = name;
+    await this.session();
+    const L = await this.authority.liveWorld(), p = L.world.players.get(this.pid);
+    if (!p || p.name === name) return { ok: true, name };
+    return this.authority.inTurn(async () => {
+      const now = await this.authority.liveWorld(), me = now.world.players.get(this.pid);
+      if (me) me.name = name;
+      if (!now.version) return { ok: true, name };
+      const done = await this.authority.commit(now.version, now.world, now.srv, null);
+      if (done.ok) { now.version = done.version; now.text = null; now.views.clear(); }
+      return done.ok ? { ok: true, name } : { ok: false, error: "not kept" };
+    });
+  }
   //: Where the player is: a command without an ``at`` of its own is made from here.
   setPosition(x, z) { if (Number.isFinite(x) && Number.isFinite(z)) this.at = { x, z }; }
   //: The kept world brought up to now, read only: {world, player} (player null until joined).

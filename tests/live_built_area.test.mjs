@@ -57,7 +57,7 @@ test("in each new part people walk and cars drive, on the ground as it is drawn"
   try { for (const [name, [x, z]] of Object.entries(PARTS)) {
     const who = new Set();
     let people = 0, cars = 0, inWall = 0, offRoad = 0, parked = 0, onWalk = 0, known = 0, most = 0;
-    for (let i = 0; i < 300; i += 1) {
+    for (let i = 0; i < 300 || (cars <= 5 && i < 1200); i += 1) {   // (A quiet street may see no car for a quarter of a minute: watched up to two minutes before it is called empty.)
       ms += 100; C.setPlayer({ x, z, y: null, yaw: 0, speed: 0, driving: false }); const s = side.step(); if (i < 150 || i % 10) continue;
       most = Math.max(most, s.people.length);
       for (const p of s.people) { if (p.indoors || p.inside) continue; people += 1; if (C.city.footprintAt(p.x, p.z)) { inWall += 1; who.add(p.id); } }

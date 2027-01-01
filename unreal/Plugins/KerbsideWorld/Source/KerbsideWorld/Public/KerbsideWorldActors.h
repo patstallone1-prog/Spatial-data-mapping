@@ -104,6 +104,9 @@ public:
 
     /** How far under its zero a body's shoes reach (cm): it is stood that much higher. */
     static float SoleCm(const class USkeletalMesh* Body);
+    /** How fast somebody really gets on (cm/s), whose movement says ``Asked``: against a thing they cannot pass that goes on saying the pace that
+     *  was wanted, or jumps to and fro, and they walked where they stood. ``At`` and ``Way`` are kept from call to call. Pure. */
+    static float GroundSpeed(FVector2D& At, FVector2D& Way, const FVector2D& Now, float Asked, float Dt);
     /** The height a body stands at, from the ground under its middle and its two feet (cm). Pure. */
     static float StandsAt(float Middle, float Left, float Right);
     /** How far behind a view that follows at ``Rate`` (a second) still is, after ``Moved`` in ``Dt``: the same whatever the frames' lengths. Pure. */
@@ -246,6 +249,8 @@ private:
         step up or down it is still going through, and where it last stood. */
     float SetDown = 0.f, WornZ = -87.5f, StepLeft = 0.f, StoodZ = 0.f;
     FVector2D StoodAt = FVector2D::ZeroVector;
+    /** GroundSpeed's: where you were, and how you have been getting on. */
+    FVector2D WentFrom = FVector2D::ZeroVector, Went = FVector2D::ZeroVector;
     bool bStood = false;
     /** The view, a little behind (Behind). */
     void FollowView(float DeltaSeconds);

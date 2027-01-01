@@ -25,6 +25,7 @@ import json
 import re
 import struct
 
+import overhead_wire
 import skins
 
 try:
@@ -406,6 +407,7 @@ class Surfaces:
         self.sign = _master(SIGN, True, two_sided=False, flat=flat, weather=weather, white=SIGN_WHITE, mip_bias=SIGN_MIP_BIAS)
         self.board = _master(BOARD, False, flat=flat, weather=weather, white=SIGN_WHITE, mip_bias=SIGN_MIP_BIAS)
         self.wire = wire_master()
+        self.overhead = overhead_wire.master()
         self.looks: dict = {}
         self.counts = {"slots": 0, "kept": 0, "cut": 0, "skinned": 0}
 
@@ -414,7 +416,7 @@ class Surfaces:
         made = self.skins.get(skin) if skin else None
         return made if made and made["colour"] in self.photos and made["relief"] in self.reliefs else None
 
-    def look(self, material, surface: str = "", skin: str | None = None, indoors: bool = False, lit: float = 0.0):
+    def look(self, material, surface: str = "", skin: str | None = None, indoors: bool = False, lit: float = 0.0, over: bool = False):
         from ground_setup import picture_of
         picture = picture_of(material)
         lit = lit if picture else 0.0
@@ -430,8 +432,8 @@ class Surfaces:
         sign = wears is not None
         cut = cut or wears == SIGN
         wire = cut and not sign and bool(WIRE_SURFACE.match(surface.lower()))
-        master = self.wire if wire else {SIGN: self.sign, BOARD: self.board, SOLID: self.solid}[wears] if sign else self.cut if cut else self.solid
-        made = None if sign or wire else self.skin(skin)
+        master = self.overhead if over else self.wire if wire else {SIGN: self.sign, BOARD: self.board, SOLID: self.solid}[wears] if sign else self.cut if cut else self.solid
+        made = None if sign or wire or over else self.skin(skin)
         name = look_key(master.get_name(), picture.get_path_name() if picture else None, tint, rough, metal,
                         (repr(sorted(made.items())) if made else "") + ("|indoors" if indoors else "") + (f"|lit{lit}" if lit else "") or None)
         if name in self.looks:
@@ -469,8 +471,12 @@ class Surfaces:
             if material is None or kept(surface) or see_through(material, surface) or not own_tile_material(material.get_path_name()):
                 self.counts["kept"] += 1
                 continue
+            mesh = component.get_editor_property("static_mesh") if overhead_wire.OVERHEAD.match(surface.lower()) else None
+            over = bool(mesh) and overhead_wire.is_wire(mesh)   # (not the steel frames where wires cross, which have the same name)
+            if over:                                            # (its material needs to know where each wire's middle is)
+                overhead_wire.dress(mesh)
             skin = skins.split(slots[i])[1] if slots else None
-            mi, cut = self.look(material, surface, skin=skin, indoors=indoors, lit=lit_face(surface))
+            mi, cut = self.look(material, surface, skin=skin, indoors=indoors, lit=lit_face(surface), over=over)
             self.counts["skinned"] += int(self.skin(skin) is not None)
             component.set_material(i, mi)
             self.counts["cut"] += int(cut)

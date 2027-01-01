@@ -119,7 +119,7 @@ export class LiveGlass {
     const r = await landed; await new Promise((done) => setTimeout(done, P.random === Math.random ? f.s * 1000 : 0)); this.busy = false;
     if (!r.ok) { P.notify(r.error); this.holding = undefined; return r; }
     if (f.kind === "glass") await this.struck(f.pane, { item, joules: E, u: f.u, v: f.v, left: true });
-    else if (f.who) { P.sounds.hear("punch", f.who); if (r.hit?.down) P.down(f.who.id, f.who.x, f.who.z, f.who.yaw, {}); if (r.hit?.offence) P.police.crime(r.hit.offence, f.who, { victim: { id: f.who.id, name: f.who.person?.name } }); }
+    else if (f.who) { P.sounds.hear("punch", f.who); if (r.hit?.down) P.down(f.who.id, f.who.x, f.who.z, way + Math.PI, {}); if (r.hit?.offence) P.police.crime(r.hit.offence, f.who, { victim: { id: f.who.id, name: f.who.person?.name } }); }
     else P.sounds.hear("crash_small", f.at, { db: -16 });
     if (P.fresh) await P.fresh(); this.holding = undefined;
     return { ok: true, hit: f.kind, pane: f.pane?.id || null, joules: Math.round(E), lands: r.lands };

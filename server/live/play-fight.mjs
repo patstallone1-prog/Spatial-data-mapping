@@ -13,15 +13,18 @@ const NEAR_M = 9, KEEP_MS = 9000, LOST_M = 9, LOST_MS = 3500, FIGHT_MOST_MS = 45
 const ENDS = new Set(["hit", "hard", "fall", "block", "dodge", "miss"]), ZONES = { head: "head", side: "head", chin: "head", chest: "chest", belly: "belly", ribs: "chest" };
 
 export class LiveFight {
-  constructor(play) { this.play = play; this.foes = new Map(); this.struckBy = new Map(); this.n = 0; this.asked = null; this.down = null; this.sceneOn = false; this.shows = false; }
+  constructor(play) { this.play = play; this.foes = new Map(); this.struckBy = new Map(); this.n = 0; this.asked = null; this.down = null; this.sceneOn = false; this.shows = false; this.knocked = null; }
   one(id) { return this.play.people.find((q) => q.id === id) || null; }
 
   // ---- what Unreal is told -------------------------------------------------------------------------
   snapshot() {
     const P = this.play, at = P.at, near = [];
     for (const q of P.people) if (q.person && !q.down && !q.extra && Math.hypot(q.x - at.x, q.z - at.z) < NEAR_M) { const f = fighterOf(q.person); near.push({ id: q.id, block: f.child ? 0 : f.block, dodge: f.child ? 0 : f.dodge, strength: f.strength, ...(f.child ? { child: true } : {}) }); }
-    return { near, foes: [...this.foes.values()].map(({ id, does }) => ({ id, does })), strike: this.asked && P.now() - this.asked.t < SHOWN_MS ? { n: this.asked.n, id: this.asked.id } : null, takedown: this.down };
+    return { near, foes: [...this.foes.values()].map(({ id, does }) => ({ id, does })), strike: this.asked && P.now() - this.asked.t < SHOWN_MS ? { n: this.asked.n, id: this.asked.id } : null, takedown: this.down, knocked: this.knocked && P.now() - this.knocked.t < SHOWN_MS ? { n: this.knocked.n, way: this.knocked.way, speed: this.knocked.speed } : null };
   }
+
+  //: A car of the city's has run into you: which way it was going (Unreal's degrees) and how fast (m/s). Unreal has you fall.
+  knock({ yaw, speed }) { this.knocked = { n: (this.n += 1), way: Math.atan2(-Math.cos(yaw), -Math.sin(yaw)) * 180 / Math.PI, speed, t: this.play.now() }; }
 
   // ---- a blow of yours ------------------------------------------------------------------------------
   //: "Attack", picked in a talk: Unreal strikes it. One that never does (a body with no moves) has it struck here.
