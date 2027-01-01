@@ -103,6 +103,20 @@ def lining_out(p: np.ndarray, tri: np.ndarray, out: np.ndarray) -> np.ndarray:
     return mark / np.maximum(np.bincount(tri.ravel(), minlength=len(p)), 1)
 
 
+def splinters(p: np.ndarray, tri: np.ndarray, which: np.ndarray, most: float = 0.05) -> np.ndarray:
+    """Of these triangles, those in patches no longer than ``most``: a larger one is no fold, but the wide underarm of a sweater."""
+    one, _ = welded(p, tri)
+    t = one[tri[which]]
+    n = one.max() + 1
+    part = connected_components(coo_matrix((np.ones(2 * len(t)), (np.r_[t[:, 0], t[:, 1]], np.r_[t[:, 1], t[:, 2]])), (n, n)), directed=False)[1]
+    lo, hi = np.full((n, 3), np.inf), np.full((n, 3), -np.inf)
+    np.minimum.at(lo, part[one], p)
+    np.maximum.at(hi, part[one], p)
+    out = which.copy()
+    out[which] = np.linalg.norm(hi - lo, axis=1)[part[t[:, 0]]] < most
+    return out
+
+
 def mended(p: np.ndarray, tri: np.ndarray, across: float = 0.03):
     """(where, from which point the rest, triangles) of a garment with its slits closed: where a rib had come loose from the cloth it was sewn
     to one saw into the shirt. Its openings (neck, waist, sleeves) are round, and stay."""
@@ -223,12 +237,21 @@ def laid(skin: Skin, p: np.ndarray, limbs: np.ndarray, least: np.ndarray, most: 
     return p + out * (np.maximum(least * 0.5 - far, 0) * by)[:, None]
 
 
-def ironed(p: np.ndarray, tri: np.ndarray, limbs: np.ndarray) -> np.ndarray:
+#: How often the cloth under the arms is evened out: before it is laid on the body, after it, and how far round. (A man's sweater's wide underarm
+#: crossed itself as the arm moved, and one saw in: 32,000 pixels in 288 views, with this 1,700.)
+IRONED = {"Tee": (60, 12, 3), "LongSleeve": (0, 12, 3), "Hoodie": (0, 12, 3), "Jacket": (60, 12, 3), "Sweater": (0, 12, 3), "male Sweater": (100, 40, 12)}
+
+
+def ironed(p: np.ndarray, tri: np.ndarray, limbs: np.ndarray, times: int, wide: int) -> np.ndarray:
     """The armpits evened out: crumpled there with the arms held out, cloth turned inside out as they came down."""
+    if not times:
+        return p
     one, near = welded(p, tri)
     by = smooth((np.minimum(limbs[:, 0], limbs[:, 1] + limbs[:, 2]) - 0.03) / 0.15)
+    if wide > 3:
+        by = np.clip(evened(by[:, None], one, near, wide)[:, 0] * 1.5, 0, 1)
     sharp = evened((by * smooth((np.median(p[by > 0.5][:, 1]) + 0.02 - p[:, 1]) / 0.05))[:, None], one, near, 3)      # (below the shoulder only)
-    return p + (evened(p, one, near, 12) - p) * sharp
+    return p + (evened(p, one, near, times) - p) * sharp
 
 
 def over(skin: Skin, p: np.ndarray, limbs: np.ndarray, under: list[np.ndarray], low: float, high: float, clear: float) -> np.ndarray:
@@ -285,7 +308,7 @@ def as_the_skin(body, names: list[str], order: list[str], p: np.ndarray, tri: np
         np.add.at(mine, (np.arange(len(p)), own[ids[:, k]]), weights[:, k])
     mine /= np.maximum(mine.sum(1, keepdims=True), 1e-9)
     one, near = welded(p, tri)
-    full = full * (1 - keep)[:, None] + evened(mine, one, near, 12) * keep[:, None]
+    full = full * (1 - keep)[:, None] + evened(mine, one, near, 24) * keep[:, None]
     full = evened(full, one, near, times)
     best = np.argsort(-full, axis=1)[:, :4]
     return best, np.take_along_axis(full, best, 1)
