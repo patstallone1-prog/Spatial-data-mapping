@@ -52,7 +52,7 @@ test("the picture run's states are what they are called, in every kind of kitche
   for (const kind of Object.keys(R.kitchen.kitchens)) for (const state of STATES) {
     const line = await sampleLine(L, state, kind), T = line.told(), is = T.order?.steps.map((s) => s.state) || []; assert.ok(T.tickets.length >= 1, `${kind} ${state}`);
     if (state === "built") assert.ok(T.order.all, `${kind} ${is}`); if (state === "served") assert.ok(T.result?.score > 80, `${kind} ${JSON.stringify(T.result)}`);
-    if (kind === "american" && state === "cooking") assert.ok(is.includes("cooking"), is.join()); if (kind === "american" && state === "burning") assert.ok(is.includes("burning") || is.includes("burnt"), is.join());
+    if (kind === "american" && state === "chopping") assert.ok(is.includes("chop"), is.join()); if (kind === "american" && state === "cooking") assert.ok(is.includes("cooking"), is.join()); if (kind === "american" && state === "burning") assert.ok(is.includes("burning") || is.includes("burnt"), is.join());
   }
 });
 test("Unreal calls a thing done, too long and burnt where the rules do", () => {

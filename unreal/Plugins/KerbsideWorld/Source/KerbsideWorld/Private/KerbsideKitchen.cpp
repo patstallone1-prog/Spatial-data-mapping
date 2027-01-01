@@ -66,8 +66,8 @@ namespace KerbsideKitchenLook
 using namespace KerbsideKitchenLook;
 
 #if !UE_BUILD_SHIPPING
-// "Kerbside.Kitchen cooking [american]": a shift got so far, for the picture run (first, open, cooking, burning, built, served, end; off).
-static FAutoConsoleCommandWithWorldAndArgs KitchenCommand(TEXT("Kerbside.Kitchen"), TEXT("Show the kitchen at: first, open, cooking, burning, built, served, end; or off. [kind of place]"),
+// "Kerbside.Kitchen cooking [american]": a shift got so far, for the picture run (first, open, chopping, cooking, burning, built, served, end; off).
+static FAutoConsoleCommandWithWorldAndArgs KitchenCommand(TEXT("Kerbside.Kitchen"), TEXT("Show the kitchen at: first, open, chopping, cooking, burning, built, served, end; or off. [kind of place]"),
     FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
     {
         const TActorIterator<AKerbsideLiveCity> City(World);
