@@ -84,22 +84,24 @@ namespace KerbsideBodyLook
                     FHitResult On; const FVector2D Seat(X, Y); float Floor = 0.f;
                     if (Seen.ContainsByPredicate([&Seat](const FVector2D& S) { return FVector2D::Distance(S, Seat) < 220.0; }) || !Top(Seat, In.Max.Z + 2.0, In.Min.Z - 2.0, On) || On.GetActor() != A || On.ImpactNormal.Z < .8) continue;
                     ++Hits;
-                    for (double Deg = 0.0; Deg < 360.0; Deg += 22.5)
-                    {
-                        const FVector2D Out(FMath::Cos(FMath::DegreesToRadians(Deg)), FMath::Sin(FMath::DegreesToRadians(Deg))), At = Seat + Out * 85.0; FHitResult Back, Fore;
-                        if (!AKerbsideLiveCity::FindGround(World, FVector(At, On.ImpactPoint.Z + 40.0), 200.f, Floor) || On.ImpactPoint.Z - Floor < 32.0 || On.ImpactPoint.Z - Floor > 62.0) continue;
-                        // (Its back behind it, as high as a back is; nothing of it before; and room to stand there.)
-                        bool bBack = false; for (double D = 15.0; D < 50.0 && !bBack; D += 5.0) bBack = Top(Seat - Out * D, On.ImpactPoint.Z + 90.0, On.ImpactPoint.Z + 15.0, Back) && Back.GetActor() == A;
-                        if (!bBack || (Top(Seat + Out * 45.0, On.ImpactPoint.Z + 90.0, Floor + 15.0, Fore) && Fore.GetActor() == A) || World->OverlapBlockingTestByChannel(FVector(At, Floor + 98.0), FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(26.f, 86.f), Params)) continue;
-                        ++Seats; Seen.Add(Seat);
-                        if (Skip-- > 0) break;
-                        const float Yaw = static_cast<float>(FRotator::NormalizeAxis(Deg + 180.0));
-                        UE_LOG(LogTemp, Display, TEXT("Kerbside near bench: %s, %.0f m off, its seat %.0f high, at %.0f %.0f, you look %.0f"), *A->GetName(), FVector2D::Distance(Seat, FVector2D(Here)) / 100.0, On.ImpactPoint.Z - Floor, X, Y, Yaw);
-                        BenchSeen = On.ImpactPoint;
-                        Who->StandIn(FVector(At, Floor + 2.0), Yaw);
-                        if (AController* C = Who->GetController()) C->SetControlRotation(FRotator(-45.f, Yaw, 0.f));
-                        return;
-                    }
+                    for (const double Deg : { 0.0, 90.0, 180.0, 270.0 }) if (AKerbsideLiveCity::FindGround(World, FVector(Seat + FVector2D(FRotator(0.0, Deg, 0.0).Vector()) * 95.0, On.ImpactPoint.Z + 40.0), 200.f, Floor)) break;
+                    if (On.ImpactPoint.Z - Floor < 32.0 || On.ImpactPoint.Z - Floor > 60.0) continue;
+                    // (Which way it is sat on: as the game finds it. Before it, and with room to stand there.)
+                    TArray<FVector> Tops;
+                    for (int32 I = -6; I <= 6; ++I) for (int32 K = -6; K <= 6; ++K)
+                        if (FHitResult T; Top(Seat + FVector2D(I, K) * 10.0, Floor + 130.0, Floor + 20.0, T) && T.GetActor() == A) Tops.Emplace(Seat + FVector2D(I, K) * 10.0, T.ImpactPoint.Z - Floor);
+                    FVector2D Mid; float Faces = 0.f;
+                    if (Tops.FilterByPredicate([](const FVector& T) { return T.Z > 75.0; }).Num() < 4 || !UKerbsideChoices::BenchSeat(Tops, Seat, Seat, Mid, Faces)) continue;
+                    const FVector2D At = Mid + FVector2D(FRotator(0.f, Faces, 0.f).Vector()) * 90.0;
+                    if (World->OverlapBlockingTestByChannel(FVector(At, Floor + 98.0), FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(26.f, 86.f), Params)) continue;
+                    ++Seats; Seen.Add(Seat);
+                    if (Skip-- > 0) continue;
+                    const float Yaw = static_cast<float>(FRotator::NormalizeAxis(Faces + 180.f));
+                    UE_LOG(LogTemp, Display, TEXT("Kerbside near bench: %s, %.0f m off, its seat %.0f high, at %.0f %.0f, looks %.0f"), *A->GetName(), FVector2D::Distance(Seat, FVector2D(Here)) / 100.0, On.ImpactPoint.Z - Floor, Mid.X, Mid.Y, Faces);
+                    BenchSeen = FVector(Mid, On.ImpactPoint.Z);
+                    Who->StandIn(FVector(At, Floor + 2.0), Yaw);
+                    if (AController* C = Who->GetController()) C->SetControlRotation(FRotator(-45.f, Yaw, 0.f));
+                    return;
                 }
                 UE_LOG(LogTemp, Display, TEXT("Kerbside near bench: nothing at %s, %.0f m off, %.0f by %.0f m, %d places hit, %d seats"), *A->GetName(), FMath::Sqrt(In.ComputeSquaredDistanceToPoint(Here)) / 100.0, In.GetSize().X / 100.0, In.GetSize().Y / 100.0, Hits, Seats);
             }

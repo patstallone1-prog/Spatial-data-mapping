@@ -1541,6 +1541,19 @@ bool FKerbsideChoicesTest::RunTest(const FString&)
     TestTrue(TEXT("A bench is sat on"), UKerbsideChoices::BenchSeat(Tops, FVector2D(40.0, 0.0), FVector2D(40.0, -100.0), Seat, Yaw));
     TestTrue(TEXT("where you looked, on the seat"), FMath::Abs(Seat.X - 40.0) < 8.0 && Seat.Y > -20.0 && Seat.Y < 12.0);
     TestTrue(TEXT("its back behind you"), FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw, -90.f)) < 12.f);
+    // The same bench with arms (at 90 to either side, 65 high), however it stands to the net, its middle and both its ends looked at.
+    for (const double Deg : { 0.0, 20.0, 45.0, 59.0, 110.0 }) for (const double Look : { -70.0, -30.0, 0.0, 40.0, 74.0 })
+    {
+        const FVector2D Long(FMath::Cos(FMath::DegreesToRadians(Deg)), FMath::Sin(FMath::DegreesToRadians(Deg))), Wide(-Long.Y, Long.X), Spot = Long * Look; TArray<FVector> Net;
+        for (int32 I = -6; I <= 6; ++I) for (int32 K = -6; K <= 6; ++K)
+        {
+            const FVector2D Q = Spot + FVector2D(I, K) * 10.0; const double U = Q | Long, V = Q | Wide;
+            if (FMath::Abs(U) < 96.0 && V > -25.0 && V < 30.0) Net.Emplace(Q, V > 20.0 ? 90.0 : FMath::Abs(U) > 86.0 ? 65.0 : 46.0);
+        }
+        TestTrue(TEXT("A bench with arms is sat on"), UKerbsideChoices::BenchSeat(Net, Spot, Spot - Wide * 90.0, Seat, Yaw));
+        const float Want = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(-Wide.Y, -Wide.X)));
+        if (FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw, Want)) > 9.f || FMath::Abs(Seat | Long) > 70.0) AddError(FString::Printf(TEXT("A bench at %.0f, looked at %.0f along: %.0f off its way, %.0f along"), Deg, Look, FMath::FindDeltaAngleDegrees(Yaw, Want), Seat | Long));
+    }
     TestFalse(TEXT("A wall is no bench"), UKerbsideChoices::BenchSeat({ FVector(0.0, 0.0, 110.0), FVector(10.0, 0.0, 110.0) }, FVector2D::ZeroVector, FVector2D(0.0, -100.0), Seat, Yaw));
     return true;
 }

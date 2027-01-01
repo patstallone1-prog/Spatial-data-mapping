@@ -159,11 +159,36 @@ bool UKerbsideChoices::BenchSeat(const TArray<FVector>& Tops, const FVector2D& L
     for (const FVector& T : Tops) if (IsSeat(T) && FVector2D::DistSquared(FVector2D(T), FVector2D(*First)) < FMath::Square(32.0)) { Sum += FVector2D(T); ++N; }
     if (N < 3) return false;
     OutSeat = Sum / N;
-    // Its back is behind you: the way to the nearest of it. One with none is sat on as you come to it.
-    const FVector* Back = nullptr;
-    for (const FVector& T : Tops) if (T.Z >= 62.0 && T.Z < 125.0 && (!Back || FVector2D::DistSquared(FVector2D(T), OutSeat) < FVector2D::DistSquared(FVector2D(*Back), OutSeat))) Back = &T;
-    const bool bBack = Back && FVector2D::Distance(FVector2D(*Back), OutSeat) < 60.0;
-    const FVector2D Faces = bBack ? OutSeat - FVector2D(*Back) : Me - OutSeat;
+    // Its back is behind you, across the way the seat goes. (The nearest point that was high was taken for the back: at the end of a bench
+    // that is its arm, and on one that stands askew to the net any of them. You sat down a third of a turn off it, 1 January 2027.)
+    double XX = 0.0, XY = 0.0, YY = 0.0; FVector2D Mid = FVector2D::ZeroVector; N = 0;
+    const auto Near = [&OutSeat](const FVector& T) { return FVector2D::DistSquared(FVector2D(T), OutSeat) < FMath::Square(60.0); };
+    for (const FVector& T : Tops) if (IsSeat(T) && Near(T)) { Mid += FVector2D(T); ++N; }
+    Mid /= FMath::Max(1, N);
+    for (const FVector& T : Tops) if (IsSeat(T) && Near(T)) { const FVector2D D = FVector2D(T) - Mid; XX += D.X * D.X; XY += D.X * D.Y; YY += D.Y * D.Y; }
+    const double Half = (XX + YY) * .5, Off = FMath::Sqrt(FMath::Square((XX - YY) * .5) + XY * XY), Way = .5 * FMath::Atan2(2.0 * XY, XX - YY);
+    const bool bLong = Half + Off > (Half - Off) * 2.2;
+    const FVector2D Along(FMath::Cos(Way), FMath::Sin(Way)), Across(-Along.Y, Along.X);
+    const FVector* Back = nullptr; double Sides = 0.0; int32 High = 0;
+    for (const FVector& T : Tops) if (T.Z >= 62.0 && T.Z < 125.0)
+    {
+        const FVector2D D = FVector2D(T) - Mid;
+        if (!Back || FVector2D::DistSquared(FVector2D(T), OutSeat) < FVector2D::DistSquared(FVector2D(*Back), OutSeat)) Back = &T;
+        // (Within the seat's own depth it is an arm.)
+        if (bLong && FMath::Abs(D | Across) > 14.0 && FMath::Abs(D | Across) < 60.0 && FMath::Abs(D | Along) < 50.0) { Sides += FMath::Sign(D | Across); ++High; }
+    }
+    FVector2D Faces;
+    if (bLong)
+    {
+        Faces = Across * (High >= 3 && FMath::Abs(Sides) > High * .3 ? (Sides > 0.0 ? -1.0 : 1.0) : ((Me - OutSeat) | Across) >= 0.0 ? 1.0 : -1.0);
+        // Off its arm by half your breadth.
+        for (const FVector& T : Tops) if (T.Z >= 62.0 && T.Z < 125.0)
+        {
+            const FVector2D D = FVector2D(T) - OutSeat; const double A = D | Along;
+            if (FMath::Abs((FVector2D(T) - Mid) | Across) < 14.0 && FMath::Abs(A) < 30.0) OutSeat -= Along * (A >= 0.0 ? 30.0 - A : -30.0 - A);
+        }
+    }
+    else Faces = Back && FVector2D::Distance(FVector2D(*Back), OutSeat) < 60.0 ? OutSeat - FVector2D(*Back) : Me - OutSeat;
     if (Faces.IsNearlyZero()) return false;
     OutYaw = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Faces.Y, Faces.X)));
     return true;
