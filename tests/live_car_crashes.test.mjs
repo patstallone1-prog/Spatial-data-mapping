@@ -9,6 +9,7 @@ import { loadCity } from "../server/city/http.mjs";
 import { loadDistrict } from "../server/live/district.mjs";
 import { HOMES_WITH_VALUABLES, shutHomes } from "../server/live/home.mjs";
 import { LiveEconomy } from "../server/live/economy.mjs";
+import { OwnCars } from "../server/live/own-cars.mjs";
 import { LivePlay } from "../server/live/play.mjs";
 import { asksInUnreal } from "../server/live/serve.mjs";
 import { HomePlans, homeSeats, slim } from "../server/live/seats.mjs";
@@ -83,4 +84,12 @@ test("at a repair shop it stands on the menu with its price, and is brand new wh
   const set = await P.act({ act: "menu_set", id: q.id, n: 1 }); assert.equal(set.sum.count, 1); const had = await money(c), paid = await P.act({ act: "menu_pay" }); assert.ok(paid.ok, paid.error); { const gone = had - await money(c); assert.ok(gone >= q.price && gone <= q.price * 1.03, `${gone} of ${q.price}: no more than the card's fee on top`); } await P.fresh();
   const a = W().registry.get(id).attrs; assert.equal(a.damage, null); assert.equal(a.condition, 100); assert.equal(damageLevel(a.damage), "new"); assert.equal(P.crashes.dmg(id), 0); assert.deepEqual(P.crashes.repairs(shop), []);
   assert.deepEqual(stood(), { id, dmg: 0, pace: 1, pull: 0, smoke: 0 }, "and as new where it stands outside");
+});
+test("a car of yours stands along its kerb, whichever way the street runs", () => {
+  for (const turn of [0.16, 0.6, 1.2, -2.98]) {
+    const dx = -Math.sin(turn), dz = -Math.cos(turn), onRoad = (x, z) => { const across = x * -dz + z * dx, along = x * dx + z * dz; return across < 2 && across > -10 && along > -60 && along < 60; };   // (the kerb two meters to the right of the way ``turn`` looks)
+    const P = { live: { city: { kerbside: { onRoad } } } }; P.kerbNear = (x, z, r) => LivePlay.prototype.kerbNear.call(P, x, z, r);
+    const q = new OwnCars(P).alongKerb(0, 0), off = Math.abs(Math.atan2(Math.sin(q.yaw - turn), Math.cos(q.yaw - turn))); assert.ok(off < 0.05, `${off} askew at ${turn}`);
+    const across = q.x * -dz + q.z * dx; assert.ok(Math.abs(across - 0.85) < 0.15, `${across}: its middle 1.15 m out from the kerb`);
+  }
 });
