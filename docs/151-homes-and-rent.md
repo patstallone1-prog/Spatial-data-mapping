@@ -1,7 +1,7 @@
 # 151 — Your home: how you want to play, the rent, and what you keep there
 
 The owner, 2026-12-22: ask someone new what they want from the game and give them a home to suit it,
-the first month free; then rent every month, a warning when it is late, and out a week after the
+the first two months free; then rent every month, a warning when it is late, and out a week after the
 deadline; what is left at home is safe, whatever happens to the player.
 
 The rules are in `docs/city/homes.mjs`, the screens in `docs/city/homes-panels.mjs`, every number in
@@ -36,7 +36,7 @@ where a plain random spread did before. Both marketplaces show them.
 
 | When | What happens |
 | --- | --- |
-| Moving into the first home | The first 30 game days are free, no deposit |
+| Moving into the first home | The first two months (60 game days) are free, no deposit |
 | Each 30 days after | The landlord writes, with a Pay button; it is in To do, the Shop and Bills too |
 | 5 days later, unpaid | 5% more, and a warning: a week left |
 | 7 days after that | Evicted |

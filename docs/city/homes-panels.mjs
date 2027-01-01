@@ -68,7 +68,7 @@ export function homesPanels(api) {
     draw();
     const settled = Boolean(self()?.home && !self()?.lease?.starter);
     await storyCard("start", [el("div", "kick", "Welcome to the city"), el("h2", "", "How do you want to play?"),
-      el("p", "sub", settled ? "This shapes what the city suggests to you. You keep the home you have." : "This picks your first home. The first month's rent is free."), goals, wants], [{ label: settled ? "Done" : "Find my home" }]);
+      el("p", "sub", settled ? "This shapes what the city suggests to you. You keep the home you have." : "This picks your first home. The first two months' rent is free."), goals, wants], [{ label: settled ? "Done" : "Find my home" }]);
     const r = await send("choose_start", { ...choice, places: settled ? [] : startPlaces(Boolean(G.kinds[choice.goal].near_work)) });
     if (!r.ok) { notify(r.error); return; }
     if (!r.placed) return;

@@ -29,6 +29,8 @@
 #include "KerbsideLookAhead.h"
 #include "KerbsideGaitAnim.h"
 #include "KerbsideGrass.h"
+#include "KerbsideHomeEditor.h"
+#include "KerbsideTutorial.h"
 #include "KerbsideHoops.h"
 #include "KerbsideIcons.h"
 #include "KerbsideLiveCity.h"
@@ -858,6 +860,32 @@ bool FKerbsideGrassPlace::RunTest(const FString& Parameters)
     return true;
 }
 #endif
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideHomeFromAboveTest, "Kerbside.Home.FromAbove", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideHomeFromAboveTest::RunTest(const FString&)
+{
+    UKerbsideHomeEditor::FView V;
+    V.Eye = FVector(1000.0, -400.0, 2300.0); V.Yaw = -97.0; V.Focal = 2460.0; V.Middle = FVector2D(800.0, 450.0);
+    const FVector At(1210.0, -520.0, 80.0);
+    TestTrue(TEXT("Pointed at is where it is"), UKerbsideHomeEditor::ToWorld(V, UKerbsideHomeEditor::ToScreen(V, At), At.Z).Equals(FVector2D(At), .01));
+    V.Yaw = -90.0;
+    TestTrue(TEXT("East is right"), UKerbsideHomeEditor::ToScreen(V, FVector(1100.0, -400.0, 0.0)).X > 800.0);
+    TestTrue(TEXT("North is up"), UKerbsideHomeEditor::ToScreen(V, FVector(1000.0, -500.0, 0.0)).Y < 450.0);
+    const TArray<FVector2D> L = { { 0.0, 0.0 }, { 100.0, 0.0 }, { 100.0, 40.0 }, { 40.0, 40.0 }, { 40.0, 100.0 }, { 0.0, 100.0 } };
+    TestTrue(TEXT("In its foot"), UKerbsideHomeEditor::InRing(L, FVector2D(80.0, 20.0)));
+    TestFalse(TEXT("Not in its corner"), UKerbsideHomeEditor::InRing(L, FVector2D(80.0, 80.0)));
+    TArray<double, TInlineAllocator<16>> X;
+    UKerbsideHomeEditor::Across(L, 60.0, X);
+    TestTrue(TEXT("Its stem is forty wide"), X.Num() == 2 && FMath::IsNearlyEqual(X[1] - X[0], 40.0));
+    // A model the import turned a quarter round stands as one that it did not.
+    const FVector Own(30.0, 10.0, 5.0), Scale(1.5, -.8, 2.0);
+    const FVector Straight = UKerbsideHomeEditor::Stand(At, 33.f, Scale, 0.f).TransformPosition(Own), Turned = UKerbsideHomeEditor::Stand(At, 33.f, Scale, 90.f).TransformPosition(FRotator(0.f, -90.f, 0.f).RotateVector(Own));
+    TestTrue(TEXT("Whichever way it came in"), Straight.Equals(Turned, .01));
+    const TArray<FVector2D> Line = UKerbsideTutorial::Along({ { 0.0, 0.0 }, { 100.0, 0.0 }, { 100.0, 50.0 } }, 25.0);
+    TestEqual(TEXT("A point every quarter metre, a corner once"), Line.Num(), 7);
+    TestEqual(TEXT("What is behind is not drawn"), UKerbsideTutorial::Ahead(Line, FVector2D(52.0, 8.0)), 4);
+    return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideWhoTest, "Kerbside.World.WhoYouAre",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)

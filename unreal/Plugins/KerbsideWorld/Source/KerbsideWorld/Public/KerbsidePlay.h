@@ -218,6 +218,8 @@ private:
     friend class FKerbsideCornerMap;
     friend class UKerbsideWho;      // (its panel is drawn with the same pictures)
     friend class UKerbsideMenu;     // (and this one's)
+    friend class UKerbsideTutorial;
+    friend class UKerbsideHomeEditor;
     TSharedPtr<class FKerbsideCornerMap> Corner;
     //: How far down what is on the screen may stand in its middle (pixels): under that is the map.
     float FootTop = 1.0e6f;

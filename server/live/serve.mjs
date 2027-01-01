@@ -35,6 +35,11 @@ import { LocalVoices, atRate } from "./voices.mjs";
 import { GROUND_DIR, readGround } from "./ground.mjs";
 import { inSquares } from "./squares.mjs";
 import { outsideDoor } from "./home.mjs";
+import { HomeEditor } from "./home-editor.mjs";
+import { streetDoor } from "./home-plan.mjs";
+import { HomeSave } from "./home-save.mjs";
+import { HomePlans } from "./seats.mjs";
+import { Tutorial } from "./tutorial.mjs";
 import { LiveHoops } from "./hoops.mjs";
 import { LivePlay } from "./play.mjs";
 import { LiveCity } from "./sim.mjs";
@@ -170,6 +175,10 @@ export class LiveSidecar {
         return { ...r, ok: Boolean(out?.ok) && r.ok !== false, error: r.error || out?.error };
       } });
     this.city.play.fresh = () => this.refreshWallet();
+    //: What stands in your home and how a new player is shown to it (home-editor.mjs, tutorial.mjs), kept beside the save.
+    { const play = this.city.play, save = (this.homeSave = new HomeSave(this.state, this.log)), home = () => this.homeSpot(), city = this.city.city, road = city.kerbside?.onRoad;
+      play.homeEdit = new HomeEditor(play, { save, home, door: (b) => this.homeDoor(b), log: this.log, plans: new HomePlans({ log: this.log, whole: true }), found: (b, door) => { const s = this.homeSave, was = s.all.doors?.[b]; if (was && Math.hypot(was.x - door.x, was.z - door.z) < 0.2) return; (s.all.doors ||= {})[b] = door; s.keep(); this.homeOf = null; } });
+      play.tutorial = new Tutorial(play, { save, home, edit: play.homeEdit, door: (b) => this.homeDoor(b), plan: (b) => play.homeEdit.plan(b), free: (x, z) => !city.footprintAt(x, z) && !(road && road.call(city.kerbside, x, z) === true) }); }
     //: The world's own record of a place, which its rules go by (a job's trade: play-work.mjs).
     this.city.play.record = (id) => canon.place(id);
     this.ready = true;
@@ -180,7 +189,8 @@ export class LiveSidecar {
     if (!this.ready) return null;
     const t0 = performance.now();
     const snap = this.city.step(this.now());
-    snap.home = this.homeSpot(); this.hoops?.keepOff(snap.people);
+    // (While its plan is being read nobody is told where to stand: they would be put at the wrong side of the house.)
+    snap.home = this.homeSpot(); if (snap.home) snap.home = this.doors?.get(String(snap.home.building))?.wait > this.now() ? null : this.city.play.tutorial?.spot(snap.home) ?? snap.home; this.hoops?.keepOff(snap.people);
     if (this.hoops && this.now() - (this.hoopsAt ?? -Infinity) > 1000) { this.hoopsAt = this.now(); this.hoops.tell(this.hoopsClock(), this.city.play.weather?.rain ? 0.65 : 0); }
     snap.economy = { sign: this.city.play.R.currency.symbol, wallet: this.wallet, shops: this.shops };
     snap.sidecar = { step_ms: Math.round(this.stepMs * 10) / 10, rss_mb: Math.round(process.memoryUsage().rss / 1e6), district: this.district };
@@ -201,8 +211,17 @@ export class LiveSidecar {
     const id = this.wallet?.home;
     if (!id || !this.city) return null;
     if (this.homeOf?.building === id) return this.homeOf;
-    const place = this.city.roster.places.get(id), at = place && outsideDoor(place.door ? this.city.city.doorOf(place) : place.front);
+    const place = this.city.roster.places.get(id), door = place && this.homeDoor(id), at = door && outsideDoor(door);
     return (this.homeOf = at ? { x: at.x, z: at.z, yaw: at.yaw, building: id, address: place.name || null } : null);
+  }
+  //: A home's own front door ({x, z, nx, nz}, n the way in): the one Unreal found there (the game's act home_door), else its plan's
+  //: entrance, else where the city's record has it. (The record's is a guess at the wall nearest the street: of 27 homes of the
+  //: Marina none was within 2.5 m of the door that is drawn, 1 January 2027; its plan's was for 10 and along the same wall for most.)
+  homeDoor(id) {
+    const key = String(id), edit = this.city.play.homeEdit, kept = this.homeSave?.all.doors?.[key]; if (kept) return kept;
+    let d = (this.doors ||= new Map()).get(key); if (!d && edit) { this.doors.set(key, (d = { wait: this.now() + 8000 })); edit.plan(id).then((p) => { d.at = p && streetDoor(p.base, p.origin); d.wait = 0; this.homeOf = null; }); }
+    if (d?.at) return d.at;
+    const place = this.city.roster.places.get(id); return place ? (place.door ? this.city.city.doorOf(place) : place.front) : null;
   }
   //: The homes on the market this week that nobody has taken, as the server's own record has them (canon.mjs), in the part of the city that is here (and, beside Unreal, behind no wall: squares.mjs).
   homesListed() {
@@ -214,7 +233,7 @@ export class LiveSidecar {
   async refreshWallet() {
     try {
       // (A home from the first moment, near where the city opens: they start outside its door.)
-      if (!this.joined) { if (!this.economy.at) this.economy.setPosition(this.city.player.x, this.city.player.z); this.joined = (await this.economy.ensureJoined()).ok; }
+      if (!this.joined) { if (!this.economy.at) this.economy.setPosition(this.city.player.x, this.city.player.z); const j = await this.economy.ensureJoined(); this.joined = j.ok; if (j.ok && j.joined) this.city.play.tutorial?.begin(); }
       this.wallet = await this.economy.wallet();
       const { world, player } = await this.economy.read();
       this.record = player; this.world = world;

@@ -31,6 +31,8 @@
 #include "KerbsideLiveCity.h"
 #include "KerbsideShopFloor.h"
 #include "KerbsideWork.h"
+#include "KerbsideHomeEditor.h"
+#include "KerbsideTutorial.h"
 #include "KerbsideWorldActors.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
@@ -364,6 +366,8 @@ void AKerbsidePlay::Read(const TSharedPtr<FJsonObject>& Play)
     }
     if (UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld())) Choices->Read(Obj(Play, TEXT("choice")), Obj(Play, TEXT("asks")));
     if (UKerbsideMenu* Menu = UKerbsideMenu::In(GetWorld())) Menu->Read(Obj(Play, TEXT("menu")));
+    if (UKerbsideTutorial* First = UKerbsideTutorial::In(GetWorld())) First->Read(Obj(Play, TEXT("tutorial")));
+    if (UKerbsideHomeEditor* Home = UKerbsideHomeEditor::In(GetWorld())) Home->Read(Obj(Play, TEXT("rooms")));
     ReadPhone(Obj(Play, TEXT("phone")), false, Obj(Play, TEXT("choice")).IsValid());
     ReadWay(Obj(Play, TEXT("way")));
     if (!Corner) Corner = MakeShared<FKerbsideCornerMap>(*this);

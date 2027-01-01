@@ -26,6 +26,8 @@
 #include "KerbsideMapPicture.h"
 #include "KerbsideMenu.h"
 #include "KerbsidePen.h"
+#include "KerbsideHomeEditor.h"
+#include "KerbsideTutorial.h"
 #include "KerbsideWho.h"
 #include "KerbsideWorldActors.h"
 #include "Components/AudioComponent.h"
@@ -195,6 +197,7 @@ void AKerbsideHUD::Click()
     const FButton* On = ButtonAt(Buttons, Pointer);
     if (UKerbsideWho* Who = UKerbsideWho::In(GetWorld()); Who && Who->IsAsking()) { if (On && On->Act == TEXT("who")) { const FString Id = On->Id; Who->Pressed(Id); } return; }
     if (UKerbsideMenu* Menu = UKerbsideMenu::In(GetWorld()); Menu && Menu->IsOpen()) { if (On && On->Act == TEXT("menu")) { const FString Id = On->Id; Menu->Pressed(Id); } return; }
+    if (UKerbsideHomeEditor* Home = UKerbsideHomeEditor::In(GetWorld()); Home && Home->IsUp()) { const FString Act = On ? On->Act : FString(), Id = On ? On->Id : FString(); Home->Pressed(Act, Id, Pointer); return; }
     UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld());
     if (On && Choices && On->Act == TEXT("choose")) { const FString Id = On->Id; Choices->Choose(Id); return; }
     if (!On)

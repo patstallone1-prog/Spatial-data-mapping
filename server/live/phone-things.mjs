@@ -44,6 +44,7 @@ function homePage(s, o) {
   if (!h.here || !o.home) rows.shift();
   for (const line of h.sub.split(" · ")) rows.push({ ...pic(/rent|month|mortgage/i.test(line) ? "money" : "home"), text: line, ...(h.warn && /late|due/i.test(line) ? { tone: "bad" } : {}) });
   if (o.resting && h.here) rows.push({ id: "rest", ...pic("rest"), text: "Lie down and rest", sub: "Walk on to get up" });
+  if (h.here && o.play?.homeEdit?.near()) rows.push({ id: "furnish", ...pic("home"), text: "Change the furniture", sub: "Move it, take it out, choose other pieces" });
   if (h.here) rows.push({ head: true, text: "Kept at home" }, ...(stored.length ? stored.slice(0, 20).map(([id, n]) => ({ ...pic(iconFor(o.R.items[id])), text: `${n > 1 ? `${n} x ` : ""}${o.R.items[id].name}` })) : [{ text: "Nothing yet", sub: "What you leave at home is safe there." }]));
   return { title: h.title, rows, buttons: h.acts.map((a) => ({ id: `${a.confirm ? "sure|" : ""}act|${encodeURIComponent(h.id)}|${a.cmd}`, word: a.label, primary: Boolean(a.primary) })) };
 }
