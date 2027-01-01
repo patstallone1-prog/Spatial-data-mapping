@@ -116,8 +116,11 @@ def decide(houses: list[dict], counted: dict[tuple[int, int], dict[str, int]]) -
 
 
 def lost(before: dict, after: dict, taken: int) -> list[str]:
-    """What is wrong with a model after the cut, by KerbsideJoin Describe: only the triangles taken out may be missing."""
+    """What is wrong with a model after the cut, by KerbsideJoin Describe: only the triangles taken out may be missing.
+
+    Where all of it was to go (a model of nothing but two balls, 1 January), TakeOut leaves one triangle of .2 mm: no model may be empty."""
     wrong, gone = [], 0
+    speck = taken > 0 and taken == sum(n for n, _ in before["materials"].values())
     if new := set(after["materials"]) - set(before["materials"]):
         wrong.append(f"new materials {sorted(new)}")
     for name, (n, area) in before["materials"].items():
@@ -125,9 +128,12 @@ def lost(before: dict, after: dict, taken: int) -> list[str]:
         gone += n - m
         if m > n or now > area + max(1.0, area * 1e-5) or (m == n and abs(now - area) > max(1.0, area * 1e-5)):
             wrong.append(f"{name}: {n} triangles, {area:.0f} cm2 -> {m}, {now:.0f}")
-    if gone != taken:
+    if speck and (gone != taken - 1 or sum(area for _, area in after["materials"].values()) > 0.01):
+        wrong.append(f"all {taken} were taken, and more than a speck is left")
+    elif not speck and gone != taken:
         wrong.append(f"{gone} triangles fewer, {taken} were taken")
-    if any(b < a - 0.01 for a, b in zip(before["box"][:3], after["box"][:3], strict=True)) or any(b > a + 0.01 for a, b in zip(before["box"][3:], after["box"][3:], strict=True)):
+    far = 0.03 if speck else 0.01
+    if any(b < a - far for a, b in zip(before["box"][:3], after["box"][:3], strict=True)) or any(b > a + far for a, b in zip(before["box"][3:], after["box"][3:], strict=True)):
         wrong.append("it reaches further than before")
     return wrong
 
