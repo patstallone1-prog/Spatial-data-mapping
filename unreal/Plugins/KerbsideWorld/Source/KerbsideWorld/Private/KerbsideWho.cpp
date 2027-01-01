@@ -73,7 +73,8 @@ FString UKerbsideWho::KeptFile()
     FString Asked;
     if (FParse::Value(FCommandLine::Get(), TEXT("KerbsideWho="), Asked) && !Asked.IsEmpty()) return Asked;
     // (Beside the life it belongs to, the helper's own folder: server/live/packed.mjs keptIn.)
-    return FPlatformProperties::RequiresCookedData() ? FPaths::Combine(FPlatformProcess::UserSettingsDir(), TEXT("Kerbside"), TEXT("player.json"))
+    // (Not UserSettingsDir: in the packed game that is Application Support/Epic.)
+    return FPlatformProperties::RequiresCookedData() ? FPaths::Combine(FPlatformProcess::UserHomeDir(), TEXT("Library/Application Support/Kerbside/player.json"))
         : FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("player.json"));
 }
 
