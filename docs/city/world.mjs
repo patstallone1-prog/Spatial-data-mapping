@@ -12,6 +12,7 @@
 // strength, what you carry, the shops' wares and services, things on the pavement to pick up, bus
 // and taxi rides and delivery gigs.
 
+import { installAbilities } from "./abilities.mjs";
 import {
   Billing, Ledger, LedgerError, PropertyError, Registry, applyExertion, applyUse, carriedKg, carryCapacity, cityTime, expressPrice,
   fuelPrice, incomeTax, itemTax, jurisdictionAt, newVitals, payrollTax, propertyTax, salesRate, salesTax, storesAt, strikeEnergy,
@@ -2218,3 +2219,5 @@ installCrime(CityWorld);
 //: What you have on, and the bag you shop with (clothes.mjs, bags.mjs): last, they read what every command left.
 installClothes(CityWorld, CityError);
 installBags(CityWorld, CityError);
+//: Attributes, skills and what they change (abilities.mjs): last, they read what every command came to.
+installAbilities(CityWorld);

@@ -31,12 +31,12 @@ export function sumNear(R, kind, value, least = 0, most = Infinity) {
 }
 //: What something in this condition (0-100) is worth to them, of what it was new.
 export const worthNow = (R, worth, condition = 100) => worth * (R.contacts.offer.wreck + (1 - R.contacts.offer.wreck) * Math.max(0, Math.min(100, condition)) / 100);
-export function offerOf(R, { kind, face, id, worth, condition = 100, wanted = false, trust = 0 }) {
+export function offerOf(R, { kind, face, id, worth, condition = 100, wanted = false, trust = 0, talk = 0, again = 0, longer = 0 }) {
   const O = R.contacts.offer, [lo, hi] = R.crime.fences[kind], v = worthNow(R, worth, condition);
-  let share = Math.min(hi, fencePay(R, `${face}:${id}`, kind) + trust * O.trust * (hi - lo));
+  let share = Math.min(hi, fencePay(R, `${face}:${id}`, kind) + (trust * O.trust + talk) * (hi - lo));
   if (wanted) share = Math.max(share, lo + (hi - lo) * O.wanted);
   const top = sumNear(R, kind, v * share, v * lo, v * hi), units = wanted ? top : Math.min(top, sumNear(R, kind, v * (lo + (share - lo) * O.opens), v * lo, v * hi));
-  return { units, top, raises: O.raises, holds: O.holds, condition };
+  return { units, top, raises: O.raises + again, holds: O.holds + longer, condition };   // (``talk``, ``again``, ``longer``: how well you can, abilities.mjs)
 }
 //: Asked for more: up towards the most they would pay, then no further, then they walk away from it.
 export function askMore(R, offer, kind) {
@@ -83,10 +83,10 @@ export function installContacts(CityWorld, CityError) {
   };
   const wants = (T, face, q) => Boolean(T.want[face] && T.want[face].what === q.what);
   const makeOffer = (w, p, face, q) => {
-    const T = tradeOf(p), had = T.offers[q.id];
+    const T = tradeOf(p), had = T.offers[q.id], A = w.able?.(p);
     // (An offer stands while the thing is as it was, and until it is old.)
     if (had && had.face === face && w.now < had.until && q.condition >= had.condition - 6) return had;
-    const o = { face, kind: q.kind, id: q.id, ...offerOf(w.R, { kind: q.kind, face, id: q.id, worth: q.worth, condition: q.condition, wanted: wants(T, face, q), trust: trustOf(p, face) }), until: w.now + C(w).writing.offer_min * MIN };
+    const o = { face, kind: q.kind, id: q.id, ...offerOf(w.R, { kind: q.kind, face, id: q.id, worth: q.worth, condition: q.condition, wanted: wants(T, face, q), trust: trustOf(p, face), ...(A ? { talk: A.fx.haggle, again: A.can.ask_again ? 1 : 0, longer: A.can.hold_out ? 1 : 0 } : {}) }), until: w.now + C(w).writing.offer_min * MIN };
     return (T.offers[q.id] = o);
   };
   const the = (w, p, { thing = null, car = null }) => w.tradeables(p).find((q) => (car ? q.kind === "cars" && q.id === car : q.kind === "goods" && (!thing || q.id === thing))) || fail("you have nothing here they want");
