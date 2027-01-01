@@ -54,6 +54,8 @@ The first players found the person fat about the arms and the belly, and could l
 `tools/people/player_tailor.py` mends them: the build everybody starts from (`BUILD`), how far off the skin each garment lies (`LIES`), a waistband
 and what goes over and into it, slits closed, and the joints of the skin it lies on, so that it stays as far off in every move. The far
 ends of Weight and Muscle on the thin side are milder (`FKerbsidePerson::Reach`). The inside of cloth is drawn in its own colour, darker.
+Hems beside the hips are told from the leg, not from the trunk a hand's breadth away (they stood out 5 to 8 cm there). Under a skirt or a dress
+the skin, drawn as close shorts, lies 2.5 cm deeper (`DEEPER_HLSL` in `player_setup.py`, `DEEPER` in `player_fit.py`: keep them alike).
 
 `tools/people/player_fit.py` tells whether it is right, without the engine:
 
@@ -63,3 +65,7 @@ ends of Weight and Muscle on the thin side are milder (`FKerbsidePerson::Reach`)
     python tools/people/player_fit.py open      # writes down where that was; the next build of the body leaves the skin there
 
 After a change to a garment: `player_glb.py <sex>`, then `open` and `player_glb.py <sex> body` until `open` finds next to nothing, then `holes`.
+
+Counted over all outfits, 1.3.0 and then now: pixels that look into something empty, woman 2,756,508 and 52,752, man 3,120,814 and 31,102 (about one
+in a view). What is left is at a kneeling knee, an armpit and the waist above a skirt. Skin that comes through cloth: woman 3.6 and 1.6 million, man 0.9
+and 1.2 million (mostly shorts, at the knee of somebody kneeling).
