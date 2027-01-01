@@ -168,3 +168,14 @@ def test_a_square_with_nothing_left_in_it_is_not_in_the_folder(tmp_path):
     low.joined([a, b], tmp_path / "all", "ceilings9", None, {"1:0": ["7"]}, {"7": RING})
     assert [t["ix"] for t in json.loads((tmp_path / "all/manifest.json").read_text())["tiles"]] == [2]
     assert not (tmp_path / "all/rooms/tile_1_0.glb").exists()
+
+
+def test_only_the_homes_named_stay_moved_to_the_height_of_the_map_s_rooms(tmp_path):
+    faces, colours, _ = hung(storey())
+    path = tmp_path / "tile_0_0.glb"
+    path.write_bytes(low.glb({"0_0": [(faces, colours), (faces + [8.0, 0, 0], colours)]}))
+    body, kept = low.without_homes(path, {"b": -0.2}, {"a": RING, "b": RING + [8.0, 0]})
+    path.write_bytes(body)
+    left = check_rooms.triangles(path, low.SURFACE)
+    assert kept == {"b": len(faces)} and len(left) == len(faces) and left[:, :, 0].min() >= 8 - 1e-3
+    assert abs(left[:, :, 1].max() - (faces[:, :, 1].max() - 0.2)) < 1e-3
