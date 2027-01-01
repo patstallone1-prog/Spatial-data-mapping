@@ -698,6 +698,8 @@ def joined(folders: list, out: Path, name: str, known: dict[str, int] | None = N
             part = {"file": tile["file"], "bytes": len(body), "sha256": hashlib.sha256(body).hexdigest()}
             n = tile["triangles"] - sum(gone.values())
             tile = {**tile, **part, "triangles": n, "surfaces": {SURFACE: n}, "models": len(json.loads(body[20:20 + size])["meshes"]), "rooms": {**part, "triangles": n}, "homes": tile["homes"] - len(out_of)}
+        if not tile["triangles"]:           # (its only home is left out: an empty file would stop the import)
+            continue
         files.append((tile["file"], body))
         tiles.append({**tile, "patch": name})
         base = base or manifest
