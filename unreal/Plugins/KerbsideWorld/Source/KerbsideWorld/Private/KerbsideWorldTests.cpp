@@ -290,6 +290,7 @@ bool FKerbsideCollisionAcceptance::RunTest(const FString& Parameters)
     TestTrue(TEXT("A walker is stopped by a counter"), Stops(0.0, 0.0, 90.0, ECC_Pawn) && Stops(110.0, 64.0, 90.0, ECC_Pawn));
     TestFalse(TEXT("But not beside it"), Stops(110.0, -64.0, 90.0, ECC_Pawn));
     TestFalse(TEXT("Nor on the floor above"), Stops(0.0, 0.0, 400.0, ECC_Pawn));
+    TestTrue(TEXT("Who stands against furniture is indoors, as on the floor"), UKerbsideDoorways::IsOfRooms(Rooms) && !UKerbsideDoorways::IsOfRooms(nullptr) && !UKerbsideDoorways::IsOfRooms(High->GetOwner()));
     TestFalse(TEXT("It is not seen or aimed at"), Stops(0.0, 0.0, 90.0, ECC_Visibility) || Stops(0.0, 0.0, 90.0, ECC_Camera));
     TestTrue(TEXT("The street at your chest is"), AKerbsideWalker::StreetOver(World, Feet, Z) && FMath::IsNearlyEqual(Z, 140.f, 1.f));
     // Off the end of a lawn onto the bare terrain under it: up again, as nowhere else. A wall of that height is a wall, and so is higher ground.

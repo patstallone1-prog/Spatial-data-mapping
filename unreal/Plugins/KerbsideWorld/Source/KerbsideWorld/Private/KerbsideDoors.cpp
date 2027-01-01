@@ -1,4 +1,5 @@
 #include "KerbsideDoors.h"
+#include "KerbsideRoomSolids.h"
 #include "KerbsideChoices.h"
 #include "KerbsideCrime.h"
 #include "KerbsideWork.h"
@@ -316,6 +317,12 @@ bool UKerbsideDoorways::Use(bool bAnswered)
     return true;
 }
 
+bool UKerbsideDoorways::IsOfRooms(const AActor* Under)
+{
+    static const FName SolidsTag(TEXT("kerbside.room_solids"));
+    return Under && (Under->ActorHasTag(RoomsTag) || Under->ActorHasTag(SolidsTag) || Under->IsA<AKerbsideRoomSolids>());
+}
+
 void UKerbsideDoorways::Tick(float Dt)
 {
     Super::Tick(Dt);
@@ -376,7 +383,7 @@ void UKerbsideDoorways::Tick(float Dt)
             if (At != INDEX_NONE) { Best = NearCm = Cm; NearTile = Tile; NearDoor = At; bAtDoor = true; }
         }
     const FHitResult& Floor = Walker->GetCharacterMovement()->CurrentFloor.HitResult;
-    if (Floor.GetActor()) bIndoors = Floor.GetActor()->ActorHasTag(RoomsTag);
+    if (Floor.GetActor()) bIndoors = IsOfRooms(Floor.GetActor());
     Said.Reset();
     if (bAtDoor)
     {
