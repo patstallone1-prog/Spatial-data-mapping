@@ -1,6 +1,6 @@
 # Captured moves
 
-168 moves, made by `tools/moves/build.py` from `tools/moves/takes.py` (do not edit). In Unreal a move is asked for by its id: `Walker->PlayAct(TEXT("ClimbUp"))`, once, or `HoldAct` for one that goes round; for two people, `UKerbsideMoves`. Metres are for a body 1.75 m tall; `goes` is how far it takes the body: to its left, up, ahead, and its turn in degrees (left is positive).
+174 moves, made by `tools/moves/build.py` from `tools/moves/takes.py` (do not edit). In Unreal a move is asked for by its id: `Walker->PlayAct(TEXT("ClimbUp"))`, once, or `HoldAct` for one that goes round; for two people, `UKerbsideMoves`. Metres are for a body 1.75 m tall; `goes` is how far it takes the body: to its left, up, ahead, and its turn in degrees (left is positive).
 
 "In Unreal": in the pack `moves.bin`, which `tools/unreal/moves_setup.py` brings in once for every body; `file only`: not in the pack (the basketball court plays its own copies: tools/basketball/clips.py).
 
@@ -199,6 +199,17 @@
 | `BallRebound` | up with both hands for a rebound, and down with it | 1 | 0.83 |  |  |  | file only | ballplay/rebound/002_025pickle_rebound_9.pt, 0-0.83 s |
 | `BallRebound2` | a second rebound, off a step | 1 | 1.18 |  |  |  | file only | ballplay/rebound/002_015pickle_rebound_007.pt, 0-1.18 s |
 | `BallDefend` | a defender's slide from side to side | 1 | 1.43 |  |  |  | file only | cmu/102_27.bvh, 0-1.43 s |
+
+## At a kitchen's worktop
+
+| id | what it shows | people | seconds | moment | reach, or how they stand | goes | in Unreal | file, stretch |
+|---|---|---|---|---|---|---|---|---|
+| `CookChop` | chopping on a board at the waist, bent over it, the left hand holding what is cut | 1 | 1.67 | goes round |  | stays | yes | kimodo/CookBeat~3.npz, 1.9-4.9 s |
+| `CookStir` | stirring a pan before them with the right hand | 1 | 3.03 | goes round |  | stays | yes | kimodo/CookRound~1.npz, 1-6.2 s |
+| `CookStirLeft` | the same with the left hand | 1 | 3.03 | goes round |  | stays | yes | kimodo/CookRound~1.npz, 1-6.2 s |
+| `CookReady` | both hands on a worktop, putting things straight, looking down | 1 | 2.97 | goes round |  | stays | yes | kimodo/CookLean~1.npz, 2.7-7 s |
+| `CookPut` | a thing put down before them with the right hand | 1 | 1.47 |  |  | stays | yes | kimodo/CookPlate~3.npz, 1.15-3.35 s |
+| `CookServe` | a plate set down before them with both hands | 1 | 1.60 |  |  | stays | yes | kimodo/CookGive~3.npz, 1.2-3.3 s |
 
 ## Police
 

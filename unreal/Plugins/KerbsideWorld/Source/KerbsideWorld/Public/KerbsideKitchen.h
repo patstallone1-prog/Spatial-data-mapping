@@ -20,6 +20,18 @@ struct FKerbsideTicket { FString Id, Who; TArray<FString> Dishes, Asks; float Se
 /** Something in hand that cooks: where it is, how far it is (1 is done) and how fast it goes. */
 struct FKerbsideOnHeat { int32 Id = 0, N = 0; FVector At = FVector::ZeroVector; float K = 0.f, Rate = 0.f; bool bHeat = false, bChop = false; };
 
+/** Where you stand in the kitchen and what your hands do there (server/live/kitchen-cook.mjs): one of the captured moves, and what of it is brought to the thing. */
+struct FKerbsideCookAt
+{
+    FVector At = FVector::ZeroVector, Shift = FVector::ZeroVector, Hold = FVector::ZeroVector;
+    float Yaw = 90.f;
+    FName Act;
+    FString Tool;
+    /** What was pressed (0: nobody asked), and the thing that is shown there as the hand comes down. */
+    int32 N = 0, Thing = 0, HoldBy = INDEX_NONE;
+    bool IsSet() const { return !Act.IsNone(); }
+};
+
 /**
  * The restaurant game (docs/212-kitchen-in-unreal.md): your shift where there is a kitchen. What is ordered, how things cook, what a
  * plate scores and what you are paid is the city's (server/live/play-kitchen.mjs, the web page's own rules); this stands the kitchen up
@@ -60,6 +72,10 @@ private:
     UStaticMeshComponent* Stand(const FString& Mesh);
     void Put(UStaticMeshComponent* Piece, const TSharedPtr<FJsonObject>& Where) const;
     AKerbsideWalker* You() const;
+    FKerbsideCookAt CookFrom(const TSharedPtr<FJsonObject>& Told) const;
+    /** You at work: walked to where the hands are wanted, turned to it, and the move played there. */
+    void Work(float Dt);
+    void HoldTool(const FString& Tool);
     void Say(const FString& Text);
     int32 StepRows() const;
     void DrawTickets(AKerbsideHUD* Hud, const struct FKitchenPen& Pen) const;
@@ -77,10 +93,17 @@ private:
     TArray<FKerbsideKitchenStep> Steps;
     TArray<FKerbsideOnHeat> Heat;
     TArray<FString> Dishes, First, Notes;
-    FVector From = FVector::ZeroVector, CookAt = FVector::ZeroVector;
+    FKerbsideCookAt Post, Errand;
+    TSharedPtr<FJsonObject> Shown;
+    TWeakObjectPtr<UStaticMeshComponent> Tool, Lying;
+    FVector From = FVector::ZeroVector, CookAt = FVector::ZeroVector, StandsAt = FVector::ZeroVector;
+    float Turned = 90.f, Hands = 0.f;
+    int32 ErrandN = 0, Late = 0;
+    double ErrandAt = -100.0, DoneAt = -100.0;
+    bool bDoing = false;
     FString AskWord, Said, Scored;
     float FromYaw = 0.f;
-    int32 Number = 0, SaidN = 0, ResultN = 0, DidN = 0, Score = 0, Sending = 0;
+    int32 Number = 0, SaidN = 0, ResultN = 0, Score = 0, Sending = 0;
     double At = 0.0, ReadAt = -100.0, SaidAt = -100.0, ScoredAt = -100.0, AskedAt = -100.0;
     bool bIn = false, bCanServe = false, bAll = false, bShut = false, bBusy = false;
 };

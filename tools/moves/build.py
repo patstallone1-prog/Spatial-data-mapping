@@ -375,6 +375,9 @@ def one(name: str, m: dict, src: Path, body: Body) -> tuple[dict, dict | None]:
         d = np.linalg.norm(held - lips, axis=1)
         near = np.flatnonzero(d < d.min() + 0.03)
         said["mouth"] = {"t": round(float(d.argmin()) / FPS, 2), "from": round(float(near[0]) / FPS, 2), "to": round(float(near[-1]) / FPS, 2), "off_m": round(float(d.min()), 3)}
+    if m["group"] == "cook":
+        # Where the wrists are while it lasts (to their left, up, ahead): what a cook is stood by, so that the hands are over the board or the pan.
+        said["hands"] = {h: {"mid": rounded(np.median(P[:, I[h]], 0)), "low": round(float(P[:, I[h], 1].min()), 3), "far": round(float(P[:, I[h], 2].max()), 3)} for h in ("LeftHand", "RightHand")}
     if m["group"] in ("hit", "fall"):
         v = speed(P[:, 13], FPS)
         said["starts"] = round(next((i for i in range(n) if v[i] > 0.4), 0) / FPS, 3)
@@ -504,7 +507,7 @@ def index_md(said: list[dict], pairs: list[dict]) -> str:
          "to its left, up, ahead, and its turn in degrees (left is positive).", "",
          "\"In Unreal\": in the pack `moves.bin`, which `tools/unreal/moves_setup.py` brings in once for every body; `file only`: not in the pack (the basketball court plays its own copies: tools/basketball/clips.py).", ""]
     names = {"blow": "Blows", "guard": "Guard and small steps", "block": "Blocks", "dodge": "Dodges", "hit": "Being hit", "fall": "Going down", "up": "Getting up", "climb": "Climbing, over and down", "seat": "On to every kind of seat, on it, and up (KerbsideSeat)", "eat": "Eating and drinking", "jump": "A jump, from standing and out of a run (KerbsideJump)", "sit": "Sitting, standing, speaking", "ball": "Basketball",
-             "police": "Police", "grab": "Two: grabbing and pulling", "takedown": "Two: held and brought under", "help": "Two: helping", "bump": "Two: bumping into", "stepin": "Two: stepping between", "quarrel": "Two: quarrelling", "meet": "Two: meeting"}
+             "cook": "At a kitchen's worktop", "police": "Police", "grab": "Two: grabbing and pulling", "takedown": "Two: held and brought under", "help": "Two: helping", "bump": "Two: bumping into", "stepin": "Two: stepping between", "quarrel": "Two: quarrelling", "meet": "Two: meeting"}
     for g, title in names.items():
         rows = [m for m in said if m["group"] == g and not m["id"].endswith(".B")]
         if not rows:
@@ -560,7 +563,7 @@ def main() -> None:
     text = index_md(said, pairs)
     (lib / "INDEX.md").write_text(text)
     (Path(__file__).parent / "INDEX.md").write_text(text)
-    few = {"tall": TALL, "moves": {s["id"]: {k: s[k] for k in ("group", "seconds", "hit", "goes", "with", "meet", "early", "loop", "hold") if k in s} for s in said if s.get("packed")}, "pairs": pairs}
+    few = {"tall": TALL, "moves": {s["id"]: {k: s[k] for k in ("group", "seconds", "hit", "goes", "with", "meet", "early", "loop", "hold", "hands") if k in s} for s in said if s.get("packed")}, "pairs": pairs}
     (ROOT / "server/live/moves.json").write_text(json.dumps(few, separators=(",", ":")) + "\n")
     print(len(said), "moves,", len(motion), "packed,", len(pairs), "pairs,", (lib / "moves.bin").stat().st_size // 1024, "KB")
 

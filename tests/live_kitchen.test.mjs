@@ -76,6 +76,27 @@ test("who sells clothes in a house with a restaurant in it is not sent to the st
   const c = await city(null), all = jobsNear(c.play, 300).map((q) => ({ q, pl: c.live.roster.places.get(q.id) })), both = all.filter((o) => c.K.has(o.pl) && o.q.role === "clerk"); assert.ok(both.length, "there is such a house"); for (const o of both) assert.equal(c.K.cooks(o.q.role, o.pl), false, o.q.place);
   const deli = all.filter((o) => o.pl.shops[0] === "deli" && c.K.has(o.pl)); for (const o of deli) assert.equal(o.q.role, "cook", o.q.place); c.to(both[0].q); await c.step(8, 10_000); const r = await c.play.crime.work.clockIn({ role: "clerk", place: both[0].pl }); assert.ok(r.ok, r.error); assert.equal(c.snap(), null); assert.equal(c.me().clocked.floor, true);
 });
+test("a restaurant of your own: its door and its counter ask you in to cook; no shift, no wage, the tips are yours; out again when you like", async () => {
+  const c = await city(null), j = jobsNear(c.play, 300).find((q) => q.role === "cook"), pl = c.live.roster.places.get(j.id), w = c.w(), me = c.me(), rec = c.play.record(j.id); c.to(j);
+  //: (Changed in the kept world itself, as a lease signed before would be.)
+  const keep = async (fn) => { const L = await c.eco.authority.liveWorld(); fn(L.world, L.world.players.get(me.id)); const r = await c.eco.authority.commit(L.version, L.world, L.srv, null); assert.ok(r.ok); L.version = r.version; L.text = null; L.views.clear(); await c.play.fresh(); };
+  assert.equal(c.K.owns(pl), false); await keep((W, p) => { W.ledger.mint(p.account, R.money(50_000), "external_trade", { at: W.now, memo: "test" }); W.storefronts.set(String(j.id), { place: { ...rec, id: String(j.id) }, holder: p.account, pid: p.id, paid_to: W.now + 1e9, deposit: 0, missed: 0, since: W.now }); });
+  const made = await c.eco.command("register_business", { place: { ...rec, id: String(j.id), keys: [...(rec.keys || [])], x: j.x, z: j.z }, kind: w.kitchenKind(rec), name: "Salt and Smoke" }); assert.ok(made.result?.business, JSON.stringify(made)); await c.step(2); assert.equal(c.K.owns(pl), true);
+  const q = await c.act("ask_door", { id: "d", building: j.id, kind: "shop", state: "opens", x: j.x, z: j.z }); assert.ok(q.ok, q.error); const way = c.play.snapshot().choice.options; assert.deepEqual(way.map((o) => o.word), ["Customer", "Work in your kitchen"]); assert.ok(!/hour/.test(way[1].sub));
+  assert.ok((await c.act("choose", { id: "employee" })).ok, c.said()); assert.ok(c.snap()?.own); assert.equal(c.me().clocked ?? null, null, "off the clock"); assert.match(c.said(), /no food in your kitchen/);
+  await keep((W) => { const k = W.kitchens.get(String(j.id)); for (const i of Object.keys(R.kitchen.ingredients)) k.pantry[i] = 200; }); for (let i = 0; i < 600 && !c.snap().order; i += 1) await c.step(1, 500); assert.ok(c.snap().order, "somebody has ordered");
+  const had = c.worth(); await cook(c); const r = await c.act("kitchen_serve"); assert.ok(r.ok, r.error); assert.ok(r.kitchen.result.tip > 0); await c.step(2); assert.ok(c.snap(), "still at it, without a shift"); assert.ok(Math.abs(c.worth() - had - r.kitchen.result.tip) < 2, "the tip and no wage");
+  await c.act("kitchen_end"); assert.equal(c.snap().ask, "Leave the kitchen?"); await c.act("kitchen_end", { sure: true }); assert.equal(c.snap(), null); assert.match(c.said(), /You leave the kitchen\. .* in tips/); await c.step(3); assert.equal(c.snap(), null);
+});
+test("what you do is shown where it is done: to the stove with it, off it, on to the plate; what sizzles is heard", async () => {
+  const c = await city(null), j = await hired(c); assert.ok((await c.play.crime.work.clockIn({ role: j.role, place: c.live.roster.places.get(j.id) })).ok); await c.step(4); let n = 0, seen = new Set(), loud = 0;
+  for (let i = 0; i < 500 && c.snap().order; i += 1) {
+    const S = c.snap(), s = S.order.steps.find((q) => ["done", "burning"].includes(q.state)) || S.order.steps.find((q) => !["cooking", "done", "burning", "plate"].includes(q.state)); if (!s && S.order.all) break; if (s) await c.act("kitchen_press", { n: s.n }); await c.step(1, 200);
+    const K = c.snap().cook; assert.ok(K.post.act.startsWith("Cook")); seen.add(K.post.act.replace("Left", "")); if (K.errand) { assert.ok(K.errand.n >= n); n = K.errand.n; seen.add(K.errand.act); } if (c.K.sizzling) loud += c.play.heard.steady.some((q) => q.key === "room:fry" && /^fry-/.test(q.file) && q.loop) ? 1 : 0;
+  }
+  assert.ok(n > 0 && seen.has("CookPut"), [...seen].join()); if (seen.has("CookStir")) assert.ok(loud > 0, "frying is heard");
+  const r = await c.act("kitchen_serve"); assert.ok(r.ok, r.error); assert.equal(r.kitchen.cook.errand.act, "CookServe");
+});
 test("taken by the police at the stove: the shift ends and is paid, and you are theirs", async () => {
   const c = await city(null), j = await hired(c); assert.ok((await c.play.crime.work.clockIn({ role: j.role, place: c.live.roster.places.get(j.id) })).ok); await c.step(2); await cook(c); await c.act("kitchen_serve");
   c.play.hold = "arrest"; c.K.step(); await c.K.ending; await c.step(1); assert.equal(c.snap(), null); assert.equal(c.me().clocked, null);

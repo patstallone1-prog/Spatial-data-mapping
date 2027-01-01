@@ -5,6 +5,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
@@ -12,8 +13,10 @@
 #include "Framework/Application/IInputProcessor.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
+#include "KerbsideGaitAnim.h"
 #include "KerbsideJson.h"
 #include "KerbsideLiveCity.h"
+#include "KerbsideMoves.h"
 #include "KerbsidePen.h"
 #include "KerbsidePlay.h"
 #include "KerbsideWorldActors.h"
@@ -63,8 +66,8 @@ namespace KerbsideKitchenLook
 using namespace KerbsideKitchenLook;
 
 #if !UE_BUILD_SHIPPING
-// "Kerbside.Kitchen cooking [american]": a shift got so far, for the picture run (first, open, cooking, burning, built, served, end; off).
-static FAutoConsoleCommandWithWorldAndArgs KitchenCommand(TEXT("Kerbside.Kitchen"), TEXT("Show the kitchen at: first, open, cooking, burning, built, served, end; or off. [kind of place]"),
+// "Kerbside.Kitchen cooking [american]": a shift got so far, for the picture run (first, open, chopping, cooking, burning, built, served, end; off).
+static FAutoConsoleCommandWithWorldAndArgs KitchenCommand(TEXT("Kerbside.Kitchen"), TEXT("Show the kitchen at: first, open, chopping, cooking, burning, built, served, end; or off. [kind of place]"),
     FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
     {
         const TActorIterator<AKerbsideLiveCity> City(World);
@@ -134,7 +137,7 @@ void UKerbsideKitchen::Read(const TSharedPtr<FJsonObject>& Kitchen)
     if (N != Number)
     {
         if (bIn) Leave();
-        Number = N; SaidN = ResultN = DidN = 0; Said.Reset(); ScoredAt = -100.0; AskedAt = GetWorld()->GetRealTimeSeconds();
+        Number = N; SaidN = ResultN = ErrandN = 0; Said.Reset(); ScoredAt = -100.0; AskedAt = GetWorld()->GetRealTimeSeconds();
         Ask(TEXT("kitchen_stage"));
     }
     At = When; ReadAt = GetWorld()->GetRealTimeSeconds();
@@ -149,6 +152,13 @@ void UKerbsideKitchen::Read(const TSharedPtr<FJsonObject>& Kitchen)
     for (const auto& D : Objects(Order, TEXT("dishes"))) Dishes.Add(Str(D, TEXT("name")));
     for (const auto& O : Objects(Order, TEXT("steps")))
         Steps.Add({ static_cast<int32>(Num(O, TEXT("n"))), static_cast<int32>(Num(O, TEXT("dish"))), Str(O, TEXT("name")), Str(O, TEXT("amount")), Str(O, TEXT("state")), Str(O, TEXT("word")), Str(O, TEXT("came")), Float(O, TEXT("k"), 0.f) });
+    const TSharedPtr<FJsonObject> Told = Obj(Kitchen, TEXT("cook"));
+    Post = CookFrom(Obj(Told, TEXT("post")));
+    if (const FKerbsideCookAt E = CookFrom(Obj(Told, TEXT("errand"))); E.IsSet() && E.N > ErrandN)
+    {
+        ErrandN = E.N;
+        if (bIn) { Errand = E; ErrandAt = ReadAt; DoneAt = -100.0; bDoing = false; Late = E.Thing; }
+    }
     bCanServe = Flag(Order, TEXT("can")); bAll = Flag(Order, TEXT("all")); bShut = Flag(Kitchen, TEXT("shut"));
     First = Words(Kitchen, TEXT("first")); AskWord = Str(Kitchen, TEXT("ask"));
     if (const TSharedPtr<FJsonObject> S = Obj(Kitchen, TEXT("said")); static_cast<int32>(Num(S, TEXT("n"))) > SaidN) { SaidN = static_cast<int32>(Num(S, TEXT("n"))); Say(Str(S, TEXT("text"))); }
@@ -157,12 +167,6 @@ void UKerbsideKitchen::Read(const TSharedPtr<FJsonObject>& Kitchen)
         ResultN = static_cast<int32>(Num(R, TEXT("n"))); Score = static_cast<int32>(Num(R, TEXT("score"))); Notes = Words(R, TEXT("notes")); Scored = Str(R, TEXT("tip_word")); ScoredAt = ReadAt;
     }
     if (bIn) Show(Kitchen);
-    // The captured move that goes with what was done.
-    if (const TSharedPtr<FJsonObject> D = Obj(Kitchen, TEXT("did")); static_cast<int32>(Num(D, TEXT("n"))) > DidN)
-    {
-        DidN = static_cast<int32>(Num(D, TEXT("n")));
-        if (bIn && Cook.IsValid()) Cook->PlayAct(TEXT("Interact"));
-    }
 }
 
 // ---- the kitchen itself --------------------------------------------------------------------------------
@@ -184,7 +188,8 @@ void UKerbsideKitchen::Put(UStaticMeshComponent* Piece, const TSharedPtr<FJsonOb
 {
     if (!Piece) return;
     const TArray<TSharedPtr<FJsonValue>>& S = *Arr(Where, TEXT("s"));
-    Piece->SetRelativeLocationAndRotation(Place(Num(Where, TEXT("x")), Num(Where, TEXT("y")), Num(Where, TEXT("z"))), FRotator(0.f, -Float(Where, TEXT("yaw"), 0.f), 0.f));
+    Piece->SetRelativeLocationAndRotation(Place(Num(Where, TEXT("x")), Num(Where, TEXT("y")), Num(Where, TEXT("z"))), 
+        (FQuat(FVector::ZAxisVector, -FMath::DegreesToRadians(Num(Where, TEXT("yaw")))) * FQuat(FVector::XAxisVector, -FMath::DegreesToRadians(Num(Where, TEXT("tilt"))))).GetNormalized());
     Piece->SetRelativeScale3D(FVector(Nth(S, 0, 1.0), Nth(S, 2, 1.0), Nth(S, 1, 1.0)));
 }
 
@@ -200,33 +205,54 @@ void UKerbsideKitchen::Build(const TSharedPtr<FJsonObject>& Stage)
     USceneComponent* Root = NewObject<USceneComponent>(Room, TEXT("Root"), RF_Transient);
     Room->SetRootComponent(Root); Root->SetMobility(EComponentMobility::Movable); Root->RegisterComponent();
     Room->SetActorLocation(Feet - FVector(0.0, 0.0, DownCm));
-    for (const auto& O : Objects(Stage, TEXT("set"))) Put(Stand(Str(O, TEXT("m"))), O);
-    // Two lamps over the counter that throw shadows, and a soft one for what the walls would give back (docs/201-court.md).
-    for (const TSharedPtr<FJsonValue>& V : *Arr(Stage, TEXT("lamps")))
+    for (const auto& O : Objects(Stage, TEXT("set")))
     {
-        const TArray<TSharedPtr<FJsonValue>>* L = nullptr;
-        if (!V.IsValid() || !V->TryGetArray(L) || !L) continue;
-        UPointLightComponent* Lamp = NewObject<UPointLightComponent>(Room, NAME_None, RF_Transient);
-        Lamp->SetMobility(EComponentMobility::Movable);
-        Lamp->SetupAttachment(Root);
-        Lamp->SetRelativeLocation(Place(Nth(*L, 0), Nth(*L, 1), Nth(*L, 2)));
-        Lamp->SetIntensityUnits(ELightUnits::Lumens);
-        Lamp->SetIntensity(2400.f);
-        Lamp->SetLightColor(FLinearColor(1.f, .93f, .82f));
-        Lamp->SetAttenuationRadius(900.f);
-        Lamp->SetSourceRadius(16.f);
-        Lamp->SetCastShadows(true);
-        Lamp->RegisterComponent();
+        UStaticMeshComponent* Piece = Stand(Str(O, TEXT("m")));
+        Put(Piece, O);
+        // (A wall is a sheet with one face: what shines on its back is stopped by it all the same.)
+        if (Piece) Piece->bCastShadowAsTwoSided = true;
+        if (Flag(O, TEXT("knife"))) Lying = Piece;
     }
+    // Warm light from above (kitchen-stage.mjs LIGHT). Lit as it was for a picture set for the street, by day at least EV 9, the lamps were a
+    // twentieth of what shows, and all there was to see was the blue of the sky that came in round an open set.
+    const TSharedPtr<FJsonObject> Light = Obj(Stage, TEXT("light"));
+    const TArray<TSharedPtr<FJsonValue>>& Tint = *Arr(Light, TEXT("colour"));
+    const FLinearColor Glow(Nth(Tint, 0, 1.0), Nth(Tint, 1, .84), Nth(Tint, 2, .64));
+    const auto Lamp = [&](UPointLightComponent* L, const FVector& Where, float Lumens)
+    {
+        L->SetMobility(EComponentMobility::Movable);
+        L->SetupAttachment(Root);
+        L->SetRelativeLocation(Where);
+        L->SetIntensityUnits(ELightUnits::Lumens);
+        L->SetIntensity(Lumens);
+        L->SetLightColor(Glow);
+        L->SetAttenuationRadius(900.f);
+        L->SetSourceRadius(14.f);
+        L->SetCastShadows(true);
+        L->RegisterComponent();
+    };
+    for (const TSharedPtr<FJsonValue>& V : *Arr(Light, TEXT("lamps")))
+        if (const TArray<TSharedPtr<FJsonValue>>* L = nullptr; V.IsValid() && V->TryGetArray(L) && L)
+            Lamp(NewObject<UPointLightComponent>(Room, NAME_None, RF_Transient), Place(Nth(*L, 0), Nth(*L, 1), Nth(*L, 2)), Nth(*L, 3, 3000.0));
+    for (const TSharedPtr<FJsonValue>& V : *Arr(Light, TEXT("beams")))
+        if (const TArray<TSharedPtr<FJsonValue>>* L = nullptr; V.IsValid() && V->TryGetArray(L) && L)
+        {
+            USpotLightComponent* Spot = NewObject<USpotLightComponent>(Room, NAME_None, RF_Transient);
+            const FVector Over = Place(Nth(*L, 0), Nth(*L, 1), Nth(*L, 2)), On = Place(Nth(*L, 3), Nth(*L, 4), Nth(*L, 5));
+            Spot->SetRelativeRotation((On - Over).Rotation());
+            Spot->SetOuterConeAngle(Nth(*L, 7, 50.0)); Spot->SetInnerConeAngle(Nth(*L, 7, 50.0) * .45);
+            Lamp(Spot, Over, Nth(*L, 6, 1000.0));
+        }
+    // (What the walls give back: Lumen does it where it is on; this is little beside it, and enough where it is not.)
     UPointLightComponent* Fill = NewObject<UPointLightComponent>(Room, NAME_None, RF_Transient);
     Fill->SetMobility(EComponentMobility::Movable);
     Fill->SetupAttachment(Root);
-    Fill->SetRelativeLocation(Place(0.0, 2.6, 2.2));
+    Fill->SetRelativeLocation(Place(0.0, 2.6, 1.6));
     Fill->SetUseInverseSquaredFalloff(false);
     Fill->SetLightFalloffExponent(1.f);
     Fill->SetAttenuationRadius(1100.f);
-    Fill->SetIntensity(140.f);
-    Fill->SetLightColor(FLinearColor(1.f, .96f, .9f));
+    Fill->SetIntensity(Float(Light, TEXT("fill"), 26.f));
+    Fill->SetLightColor(Glow);
     Fill->SetSpecularScale(0.f);
     Fill->SetIndirectLightingIntensity(0.f);
     Fill->SetVolumetricScatteringIntensity(0.f);
@@ -237,7 +263,16 @@ void UKerbsideKitchen::Build(const TSharedPtr<FJsonObject>& Stage)
     const TArray<TSharedPtr<FJsonValue>>& A = *Arr(E, TEXT("at")), & B = *Arr(E, TEXT("look"));
     const FVector From_ = Room->GetActorLocation() + Place(Nth(A, 0), Nth(A, 1), Nth(A, 2)), To = Room->GetActorLocation() + Place(Nth(B, 0), Nth(B, 1), Nth(B, 2));
     Eye = GetWorld()->SpawnActor<ACameraActor>(From_, (To - From_).Rotation(), How);
-    if (Eye) { Eye->GetCameraComponent()->bConstrainAspectRatio = false; Eye->GetCameraComponent()->SetFieldOfView(Float(E, TEXT("fov"), 78.f)); }
+    if (Eye)
+    {
+        Eye->GetCameraComponent()->bConstrainAspectRatio = false; Eye->GetCameraComponent()->SetFieldOfView(Float(E, TEXT("fov"), 78.f));
+        // Set for these lamps, whatever the hour is outside.
+        FPostProcessSettings& Look = Eye->GetCameraComponent()->PostProcessSettings;
+        Look.bOverride_AutoExposureMinBrightness = Look.bOverride_AutoExposureMaxBrightness = Look.bOverride_AutoExposureBias = true;
+        Look.AutoExposureMinBrightness = Look.AutoExposureMaxBrightness = Float(Light, TEXT("ev"), 6.f); Look.AutoExposureBias = 0.f;
+        Look.bOverride_AutoExposureSpeedUp = Look.bOverride_AutoExposureSpeedDown = true; Look.AutoExposureSpeedUp = Look.AutoExposureSpeedDown = 100.f;
+        Look.bOverride_WhiteTemp = true; Look.WhiteTemp = 6500.f;
+    }
     CookAt = Room->GetActorLocation() + Place(Num(C, TEXT("x")), 0.0, Num(C, TEXT("z")));
 }
 
@@ -256,8 +291,8 @@ void UKerbsideKitchen::Enter()
     }
     Who->Carry(true);
     From = Who->GetActorLocation(); FromYaw = Who->GetActorRotation().Yaw; Cook = Who; bIn = true;
-    // (You look over the counter to whoever orders: towards the eye.)
-    Who->CarryTo(CookAt, 90.f);
+    StandsAt = CookAt; Turned = 90.f; Hands = 0.f; Errand = FKerbsideCookAt(); Late = 0; bDoing = false;
+    Who->CarryTo(CookAt, Turned);
     PC->SetViewTarget(Eye);
     if (PC->PlayerCameraManager) PC->PlayerCameraManager->StartCameraFade(1.f, 0.f, .45f, FLinearColor::Black, false, false);
     if (FSlateApplication::IsInitialized() && !Typist.IsValid()) { Typist = MakeShared<FKitchenTypist>(this); FSlateApplication::Get().RegisterInputPreProcessor(Typist); }
@@ -269,7 +304,7 @@ void UKerbsideKitchen::Leave()
     if (Typist.IsValid() && FSlateApplication::IsInitialized()) FSlateApplication::Get().UnregisterInputPreProcessor(Typist);
     Typist.Reset(); Pieces.Reset(); Tickets.Reset(); Steps.Reset(); Heat.Reset();
     const bool bWas = bIn;
-    bIn = false;
+    bIn = false; Shown.Reset(); Post = Errand = FKerbsideCookAt(); Tool.Reset(); Lying.Reset(); Late = 0;
     APlayerController* PC = GetWorld()->GetFirstPlayerController();
     if (bWas && Cook.IsValid())
     {
@@ -289,6 +324,7 @@ void UKerbsideKitchen::Leave()
 /** The food and the plates as they are now: what is there already stays and is moved, what is gone is taken off. */
 void UKerbsideKitchen::Show(const TSharedPtr<FJsonObject>& Kitchen)
 {
+    Shown = Kitchen;
     TSet<FString> Seen;
     const auto Each = [&](const FString& Of, const TSharedPtr<FJsonObject>& O)
     {
@@ -305,7 +341,9 @@ void UKerbsideKitchen::Show(const TSharedPtr<FJsonObject>& Kitchen)
     {
         const int32 Id = static_cast<int32>(Num(T, TEXT("id")));
         int32 I = 0;
-        for (const auto& O : Objects(T, TEXT("show"))) Each(FString::Printf(TEXT("%d.%d:"), Id, I++), O);
+        // (On its way in your hands: where it was till they put it down.)
+        if (Id == Late) { const FString Mine = FString::Printf(TEXT("%d."), Id); for (const auto& Had : Pieces) if (Had.Key.StartsWith(Mine)) Seen.Add(Had.Key); }
+        else for (const auto& O : Objects(T, TEXT("show"))) Each(FString::Printf(TEXT("%d.%d:"), Id, I++), O);
         if (Str(T, TEXT("station")).IsEmpty()) continue;
         const TArray<TSharedPtr<FJsonValue>>& W = *Arr(T, TEXT("at"));
         Heat.Add({ Id, static_cast<int32>(Num(T, TEXT("n"))), Room ? Room->GetActorLocation() + Place(Nth(W, 0), Nth(W, 1) + .16, Nth(W, 2)) : FVector::ZeroVector, Float(T, TEXT("k"), 0.f), Float(T, TEXT("rate"), 0.f), Flag(T, TEXT("heat")), Str(T, TEXT("proc")) == TEXT("chop") });
@@ -328,7 +366,94 @@ void UKerbsideKitchen::Tick(float Dt)
     // (Whatever was put away as this came up took the pointer with it.)
     if (AKerbsideHUD* Hud = AKerbsideHUD::Of(PC); Hud && !Hud->IsMouseFree() && !(Play && Play->IsCard())) Hud->FreeMouse(false);
     // (Put down by something else meanwhile: taken back to the counter.)
-    if (!Cook->IsCarried() && !Cook->IsHeldFast()) { Cook->Carry(true); Cook->CarryTo(CookAt, 90.f); }
+    if (!Cook->IsCarried() && !Cook->IsHeldFast()) Cook->Carry(true);
+    Work(Dt);
+}
+
+// ---- you at work --------------------------------------------------------------------------------------
+
+FKerbsideCookAt UKerbsideKitchen::CookFrom(const TSharedPtr<FJsonObject>& Told) const
+{
+    FKerbsideCookAt C;
+    if (!Told.IsValid()) return C;
+    const TArray<TSharedPtr<FJsonValue>>& F = *Arr(Told, TEXT("face")), & S = *Arr(Told, TEXT("shift"));
+    C.At = Place(Num(Told, TEXT("x")), 0.0, Num(Told, TEXT("z")));
+    C.Yaw = FMath::RadiansToDegrees(FMath::Atan2(Nth(F, 1, 1.0), Nth(F, 0)));
+    C.Act = FName(*Str(Told, TEXT("act"))); C.Tool = Str(Told, TEXT("tool"));
+    C.N = static_cast<int32>(Num(Told, TEXT("n"))); C.Thing = static_cast<int32>(Num(Told, TEXT("thing")));
+    // (Told to their left, ahead, up; the bodies face +Y in their own space, their left is +X: KerbsideLimbs.h.)
+    C.Shift = FVector(Nth(S, 0), Nth(S, 1), Nth(S, 2)) * 100.0;
+    if (const TSharedPtr<FJsonObject> H = Obj(Told, TEXT("hold")); H.IsValid())
+    {
+        const TArray<TSharedPtr<FJsonValue>>& A = *Arr(H, TEXT("at"));
+        C.Hold = Place(Nth(A, 0), Nth(A, 1), Nth(A, 2)); C.HoldBy = Str(H, TEXT("hand")) == TEXT("left") ? FKerbsideLimbs::LeftHand : FKerbsideLimbs::RightHand;
+    }
+    return C;
+}
+
+void UKerbsideKitchen::Work(float Dt)
+{
+    UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(Cook->GetMesh()->GetAnimInstance());
+    if (!Room || Dt <= 0.f || Cook->IsHeldFast()) return;
+    const double Now = GetWorld()->GetRealTimeSeconds();
+    const FVector Floor = Room->GetActorLocation();
+    const FKerbsideCookAt& Goal = Errand.IsSet() ? Errand : Post;
+    const FVector To = Goal.IsSet() ? Floor + Goal.At : CookAt, Way = (To - StandsAt) * FVector(1.0, 1.0, 0.0);
+    const double Far = Way.Size();
+    // Walked there, the quicker the further it is; turned the way one goes till nearly there, then to the work.
+    const float Pace = Far > 1.0 ? static_cast<float>(FMath::Clamp(Far * 2.4, 90.0, 260.0)) : 0.f;
+    const float Want = Far > 30.0 ? static_cast<float>(Way.Rotation().Yaw) : Goal.Yaw, Turn = FMath::FindDeltaAngleDegrees(Turned, Want);
+    StandsAt = Far > Pace * Dt ? StandsAt + Way / FMath::Max(Far, .001) * Pace * Dt : FVector(To.X, To.Y, StandsAt.Z);
+    Turned = FRotator::NormalizeAxis(Turned + FMath::Clamp(Turn, -480.f * Dt, 480.f * Dt));
+    // (Step for step with the ground: no faster told than gone, and standing when there.)
+    const bool bThere = Far < 4.0 && FMath::Abs(Turn) < 12.f;
+    Cook->CarryTo(StandsAt, Turned, Far > 4.0 ? Pace : 0.f);
+    if (!Gait) return;
+    const FKerbsideMoves* Book = FKerbsideMoves::Get();
+    if (Errand.IsSet())
+    {
+        if (bThere && !bDoing)
+        {
+            bDoing = true;
+            const FKerbsideMove* Move = Book ? Book->Find(Errand.Act) : nullptr;
+            Cook->PlayAct(Errand.Act);
+            DoneAt = Now + (Move ? FMath::Max(.4f, Move->Seconds - Move->Early) : .6f);
+            ErrandAt = Now;
+        }
+        // (The hand is down half a second in; and nothing waits longer than a second and a half for you to get there.)
+        if (Late && ((bDoing && Now - ErrandAt > .5) || (!bDoing && Now - ErrandAt > 1.5))) { Late = 0; if (Shown.IsValid()) { Heat.Reset(); Show(TSharedPtr<FJsonObject>(Shown)); } }
+        if (bDoing && Now > DoneAt) { Errand = FKerbsideCookAt(); bDoing = false; Gait->OnceUntil = 0.0; }
+    }
+    else if (bThere) Cook->HoldAct(Goal.Act);
+    else Cook->HoldAct(NAME_None);
+    // The hands over the thing itself.
+    const bool bWorks = bThere && Goal.IsSet() && (!Errand.IsSet() || bDoing);
+    Hands = FMath::FInterpConstantTo(Hands, bWorks ? 1.f : 0.f, Dt, 5.f);
+    const float Share = FMath::SmoothStep(0.f, 1.f, Hands);
+    Gait->Limbs.Clear();
+    if (Share > 0.f && Goal.IsSet())
+    {
+        Gait->Limbs.Shift[FKerbsideLimbs::LeftHand] = Gait->Limbs.Shift[FKerbsideLimbs::RightHand] = Goal.Shift * Share;
+        if (Goal.HoldBy != INDEX_NONE) { Gait->Limbs.Shift[Goal.HoldBy] = FVector::ZeroVector; Gait->Limbs.Want(Cook->GetMesh(), Goal.HoldBy, Floor + Goal.Hold, Share); }
+    }
+    HoldTool(bWorks ? Goal.Tool : FString());
+}
+
+/** The knife off the board and in the fist, its blade ahead and its edge down. */
+void UKerbsideKitchen::HoldTool(const FString& Name)
+{
+    FVector Hand, Along, Palm;
+    const bool bHas = !Name.IsEmpty() && AKerbsideLiveCity::HandOf(Cook->GetMesh(), Hand, Along, Palm);
+    if (bHas && !Tool.IsValid()) Tool = Stand(Name);
+    if (Lying.IsValid()) Lying->SetVisibility(!(bHas && Tool.IsValid()));
+    if (!Tool.IsValid()) return;
+    Tool->SetVisibility(bHas);
+    if (!bHas) return;
+    // (The model stands on its handle, the edge to its -X: kay-knife.glb.)
+    const FVector Ahead = Cook->GetActorForwardVector(), Blade = (Ahead + Cook->GetActorRightVector() * -.35 + FVector(0.0, 0.0, -.18)).GetSafeNormal();
+    const FQuat Turn = FRotationMatrix::MakeFromZX(Blade, FVector::UpVector).ToQuat();
+    Tool->SetWorldLocationAndRotation(Hand + Along * 8.0 + Palm * 2.5 - Blade * 5.0, Turn);
+    Tool->SetWorldScale3D(FVector(1.3));
 }
 
 // ---- what you do --------------------------------------------------------------------------------------
