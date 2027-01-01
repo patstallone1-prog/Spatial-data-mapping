@@ -26,7 +26,7 @@ P = Path(os.environ.get("KERBSIDE_PLAYER", "/Volumes/HP P700 1/Kerbside/playtest
 CROWD = Path(os.environ.get("KERBSIDE_CROWD_OUTFITS", str(Path.home() / "Projects/Applications/kerbside-ground-weather-1220/build/unreal-crowd")))
 BOOK = json.loads((Path(__file__).parent / "player.json").read_text())
 #: What of the skin each kind of clothes hides, in the order the skin's points say it: colour r g b a, then the second uvs and the third.
-HIDES = {"Tee": ("Tee",), "Long": ("LongSleeve", "Sweater", "Hoodie", "Jacket"), "Jeans": ("Jeans",), "Shorts": ("Shorts",), "Skirt": ("Skirt",), "Shoes": ("HighTops", "Runners", "Boots"), "Dress": ("Dress", "SummerDress")}
+HIDES = {"Tee": ("Tee",), "Long": ("LongSleeve", "Sweater", "Hoodie", "Jacket"), "Jeans": ("Jeans",), "Shorts": ("Shorts",), "Skirt": ("Skirt",), "Shoes": ("HighTops", "Runners", "Boots"), "Dress": ("SummerDress",)}
 SHAPES = [*BOOK["shapes"], "Blink", "Ease"]
 #: How much of a smile a face has at rest: without one Humanoit's mouth hangs at its corners, and everybody looks cross. (It goes into the points, it is no shape.)
 EASE = 0.4
@@ -326,7 +326,7 @@ def covered(body: Body, p: np.ndarray, n: np.ndarray, cloth: list[tuple[np.ndarr
 
 
 #: What hangs round both legs: its points go with the leg below them, not with the hips, or it stays behind when one sits down.
-HANGS = ("Skirt", "Dress", "SummerDress")
+HANGS = ("Skirt", "SummerDress")
 
 
 def eased(body: Body, name: str, names: list[str], p: np.ndarray, tri: np.ndarray, ids: np.ndarray, weights: np.ndarray):

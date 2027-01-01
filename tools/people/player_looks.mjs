@@ -25,5 +25,5 @@ for (const name of ["female_01", "female_02", "female_03", "female_04", "female_
   }
   rows.push(`    { TEXT("${name}"), TEXT("${JSON.stringify(old).replaceAll('"', '\\"')}") },`);
 }
-writeFileSync(new URL("../../unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideLooks.inl", here), `// Made by tools/people/player_looks.mjs: the nine looks of 1.2.0 as people of the editor (KerbsidePerson.cpp).\n${rows.join("\n")}\n`);
+writeFileSync(process.env.KERBSIDE_LOOKS || new URL("../../unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideLooks.inl", here), `// Made by tools/people/player_looks.mjs: the nine looks of 1.2.0 as people of the editor (KerbsidePerson.cpp).\n${rows.join("\n")}\n`);
 console.log(rows.length, Object.keys(faces).join(" "));
