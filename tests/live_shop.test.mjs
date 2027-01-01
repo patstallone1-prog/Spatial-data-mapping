@@ -151,7 +151,7 @@ test("no two things stand in one place", async () => {
 });
 
 test("what a thing does, in words", () => {
-  assert.equal(effectText(R.items.coffee), "+8 stamina");
+  assert.equal(effectText(R.items.coffee), "+8 energy");
   assert.equal(effectText(R.items.razor), "");
 });
 
