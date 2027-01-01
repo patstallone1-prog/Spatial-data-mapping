@@ -79,7 +79,7 @@ struct KERBSIDEWORLD_API FKerbsideSeating
     /** The ways round a seat to a place beside or before it: by these corners, each to be looked at for room. */
     static TArray<TArray<FVector2D, TInlineAllocator<3>>, TInlineAllocator<6>> RoundFor(const FKerbsideSeatPlace& Seat, const FVector2D& To);
     /** How long whoever can walk is waited for (s), and how fast the small steps are (cm/s). */
-    static constexpr float WaitsS = 2.5f, WaitsUpS = 1.5f, StepCm = 150.f;
+    static constexpr float WaitsS = 2.5f, WaitsUpS = 1.5f, StepCm = 150.f, ReadyCm = 42.f;
 
 private:
     enum class EFound : uint8 { Free, Person, Taken, Thing, Reach };
@@ -104,6 +104,6 @@ private:
     TArray<TWeakObjectPtr<AActor>> Folk;
     FVector2D At = FVector2D::ZeroVector, From = FVector2D::ZeroVector, Clear = FVector2D::ZeroVector;
     float Yaw = 0.f, FloorZ = 0.f, For = 0.f, Waited = 0.f, Since = 0.f, Unit = 86.f, Under = .16f, Eyes = 74.5f, EyesGo = 0.f, EyesAhead = 0.f, HeadStood = 0.f, HeadAhead = 0.f;
-    bool bKeysUp = false, bUp = false, bEyes = false;
+    bool bKeysUp = false, bUp = false, bEyes = false, bReady = false;
     FString Why;
 };
