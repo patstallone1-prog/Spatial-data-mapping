@@ -49,7 +49,7 @@ async function atWork(c, act) {
 test("the shelf task is offered only where there is a shelf to fill", async () => {
   const c = city(), clothes = await inShop(c, 1, (q) => q.shops[0] === "clothing"); assert.ok(clothes, "a clothes shop to go into");
   assert.ok(c.play.shopping.now.goods.length > 10); const at = c.work.spots(clothes); assert.equal(at.stock, undefined, "its goods hang"); assert.ok(at.sweep && at.counter, "there is other work");
-  c.to(c.play.shopping.behindTill()); await c.step(2); const r = await c.r(); assert.ok(r.ok, r.error); assert.ok(!c.p.clocked.can.includes("stock"), c.p.clocked.can.join());
+  c.to(c.play.shopping.behindTill()); await c.step(2); assert.ok((await c.r()).applied); c.w.step(c.w.clock.after(c.w.now, 61_000)); await c.step(6); const r = await c.r(); assert.ok(r.ok, r.error); assert.ok(!c.p.clocked.can.includes("stock"), c.p.clocked.can.join());
   const task = c.p.clocked.task; for (let i = 0; i < 12; i += 1) { c.p.clocked.task = null; c.p.clocked.next_task = 0; c.w.nextTask(c.p); assert.notEqual(c.p.clocked.task?.act, "stock"); } c.p.clocked.task = task;
   const d = city(), shelves = await inShop(d, 1, (q) => !q.shops.includes("clothing")); assert.ok(d.work.spots(shelves).stock, "a shop with shelves");
 });

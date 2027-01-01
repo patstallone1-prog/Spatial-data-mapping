@@ -1,7 +1,7 @@
 // Asking for work at a counter (the owner, 1 January 2027): "We'll get back to you", and a message on your phone half a minute to a
 // minute later says whether you have the job. Taken on, you may come in as an employee any time: cmd_start_work (careers.mjs) at the door.
 //
-//   apply_job {place, role}   {in_s}     p.applied[place id] = {role, place, due}: kept with your life, so it is answered after a quit too
+//   ask_for_work {place, role}   {in_s}     p.applied[place id] = {role, place, due}: kept with your life, so it is answered after a quit too
 //   p.welcome[place id] = {role, title, pay, place, at}     where you have been taken on and may start whenever you come in
 //
 // Who is taken on is as it was (world.mjs cmd_take_job): your record, and the best rung your hours reach. (tests/city_hiring.test.mjs)
@@ -10,7 +10,7 @@ import { rng } from "./people.mjs";
 import { storesAt } from "./core.mjs";
 import { tipFor } from "./kitchen.mjs";
 
-export const HIRING_COMMANDS = ["apply_job"];
+export const HIRING_COMMANDS = ["ask_for_work"];
 //: The answer comes so many real seconds later; so many places are kept that would have you; the trades people tip (docs/city/kitchen.mjs
 //: pays a cook's, a baker's and a barista's by the plate; those who serve are tipped by the same rule, here by the task).
 export const ANSWER_S = [30, 60], WELCOME_MOST = 8, TIPPED = new Set(["server", "bartender", "barista", "cook", "baker"]);
@@ -20,7 +20,7 @@ export function installHiring(CityWorld, CityError) {
   const W = CityWorld.prototype, fail = (why) => { throw new CityError(why); };
   const short = (place) => String(place?.name || "the shop").split(",")[0].trim();
 
-  W.cmd_apply_job = function (pid, { role, place, name = null } = {}) {
+  W.cmd_ask_for_work = function (pid, { role, place, name = null } = {}) {
     const p = this.player(pid), spec = this.R.jobs.roles[role];
     if (!spec || !this.R.jobs.player_jobs.includes(role)) fail("that job is not open to players");
     if (!place?.id || !spec.at.some((k) => (place.keys || []).includes(k))) fail("there is no work of that kind here");

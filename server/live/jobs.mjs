@@ -81,7 +81,7 @@ export async function askForJob(play, id) {
 //: There already: at work where they have you, else asked for. ``j`` one of jobsNear's.
 export async function start(play, j, place) {
   if (j.mine) { const r = await play.crime.work.clockIn({ role: j.role, place, quiet: true }); return r.ok ? { ok: true, said: r.said } : { ok: false, error: r.error }; }
-  const r = await play.send("apply_job", { place: { id: j.id, x: place.x, z: place.z }, role: j.role, name: j.place }); await play.fresh?.();
+  const r = await play.send("ask_for_work", { place: { id: j.id, x: place.x, z: place.z }, role: j.role, name: j.place }); await play.fresh?.();
   return r.ok ? { ok: true, applied: true, said: "\"We'll get back to you.\"" } : { ok: false, error: r.error.replace(/^./, (c) => c.toUpperCase()) + (/[.!?]$/.test(r.error) ? "" : ".") };
 }
 
