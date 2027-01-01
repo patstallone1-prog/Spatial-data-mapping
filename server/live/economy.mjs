@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 
 import { storesAt } from "../../docs/city/core.mjs";
 import { CityAuthority } from "../city/authority.mjs";
-import { FileStore, MemoryStore } from "../city/storage.mjs";
+import { LIMITS } from "../city/guard.mjs";import { FileStore, MemoryStore } from "../city/storage.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_STATE = resolve(HERE, "state");
@@ -122,9 +122,9 @@ export class LiveEconomy {
     if (player) return { ok: true, joined: false };
     if (!this.at) return { ok: false, error: "the city does not know where you are yet" };
     const home = this.firstHome(this.at);
-    // (They join at home: that is where the game puts them, and a home too far from where one stands is not given, guard.mjs.)
-    const r = await this.command("join", { name: this.name, ...(home ? { home: { id: home.id }, at: { x: home.x, z: home.z } } : {}) }, { join: false });
-    if (home && r.result?.ok !== false) this.at = { x: home.x, z: home.z };
+    // (A home too far from where one stands is not given, guard.mjs: then they join at it, which is where the game puts them.)
+    const far = home && Math.hypot(home.x - this.at.x, home.z - this.at.z) > LIMITS.join_home_m - 20;
+    const r = await this.command("join", { name: this.name, ...(home ? { home: { id: home.id }, ...(far ? { at: { x: home.x, z: home.z } } : {}) } : {}) }, { join: false });
     return { ok: Boolean(r.result?.ok), joined: true, result: r.result, error: r.error };
   }
   //: A command of the player's, through the server's door: {ok, result, version} as the server answers.
