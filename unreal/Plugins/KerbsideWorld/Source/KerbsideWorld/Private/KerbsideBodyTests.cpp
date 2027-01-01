@@ -1,3 +1,4 @@
+#include "KerbsideBite.h"
 #include "KerbsideChoices.h"
 #include "KerbsideClimb.h"
 #include "KerbsideClimbFit.h"
@@ -103,6 +104,26 @@ bool FKerbsideClimbFitTest::RunTest(const FString&)
     FKerbsideLedge L; L.Edge = FVector(60.0, 0.0, 90.0); L.Rise = 90.f; L.Thick = 4.f; FKerbsideClimbPose P; P.Move = TEXT("FenceVault");
     TestTrue(TEXT("In the body's own size"), FMath::IsNearlyEqual(FKerbsideClimbFit::For(L, P, 50.0).Rise, 1.8f, .01f));
     L.Thick = 60.f; TestFalse(TEXT("Not a bin"), FKerbsideClimbFit::For(L, P, 100.0).IsOn());
+    return true;
+}
+
+/** What is eaten goes to the mouth while the hand is up there, and is let go of again before the move is over. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideBiteTest, "Kerbside.Bite", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FKerbsideBiteTest::RunTest(const FString&)
+{
+    using B = FKerbsideBite;
+    const FVector Half(6.0, 2.5, 4.0), Up = FVector::UpVector;
+    TestTrue(TEXT("Nothing of it in any other move"), B::ShareAt(TEXT("PunchCross"), 1.f) == 0.f);
+    TestTrue(TEXT("The side that is nearest, a little of it in the mouth"), B::Edge(FVector(20.0, 0.0, 0.0), FQuat::Identity, Half, Up, false).Equals(FVector(4.8, 0.0, 0.0), .01) && B::Edge(FVector(0.0, 0.0, 9.0), FQuat::Identity, Half, Up, false).Equals(FVector(0.0, 0.0, 2.8), .01));
+    const FVector Rim = B::Edge(FVector(10.0, 0.0, 3.0), FQuat::Identity, FVector(4.0, 4.0, 5.0), Up, true);
+    TestTrue(TEXT("A cup by its rim, on the mouth's side"), Rim.X > 2.5 && Rim.X < 4.0 && Rim.Z > 4.5 && Rim.Z <= 5.0);
+    const FKerbsideMoves* Book = FKerbsideMoves::Get();
+    for (const TCHAR* Id : { TEXT("EatStand"), TEXT("SitEat"), TEXT("DrinkStand"), TEXT("SitDrink") })
+    {
+        float Most = 0.f, Was = 0.f; for (float T = 0.f; T < 4.f; T += .02f) { const float S = B::ShareAt(Id, T); Most = FMath::Max(Most, S); if (FMath::Abs(S - Was) > .15f) AddError(FString::Printf(TEXT("%s: a jerk at %.2f"), Id, T)); Was = S; }
+        TestTrue(FString::Printf(TEXT("%s: all the way once"), Id), Most > .999f && B::ShareAt(Id, 0.f) == 0.f);
+        if (const FKerbsideMove* M = Book ? Book->Find(Id) : nullptr) TestTrue(FString::Printf(TEXT("%s: over before the move is"), Id), B::ShareAt(Id, M->Seconds) < .02f);
+    }
     return true;
 }
 

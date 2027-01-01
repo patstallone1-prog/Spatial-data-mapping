@@ -30,10 +30,12 @@ namespace
 
 // ---- a captured move on this seat -------------------------------------------------------------------------
 
-FKerbsideSeatWarp FKerbsideSeatWarp::For(const FKerbsideMoves& Book, const FKerbsideWear& Wear, const FKerbsideMove& Move, EPart Part, float High, float Under)
+FKerbsideSeatWarp FKerbsideSeatWarp::For(const FKerbsideMoves& Book, const FKerbsideWear& Wear, const FKerbsideMove& Move, EPart Part, float High, float Under, float SoleM)
 {
     FKerbsideSeatWarp W;
-    W.Part = Part; W.High = High; W.Under = FMath::Clamp(Under, UnderLeast, UnderMost); W.Seconds = Move.Seconds; W.bRung = High > RungFrom;
+    // (The body is drawn standing on its soles, its own zero as much over the floor as they are thick: a seat is that much lower to it.)
+    W.bOnSoles = SoleM > 0.f;
+    W.Part = Part; W.High = High - SoleM; W.Under = FMath::Clamp(Under, UnderLeast, UnderMost); W.Seconds = Move.Seconds; W.bRung = High > RungFrom;
     FKerbsideTurns A, B; FVector PA[22], PB[22];
     Book.Sample(Move, 0.f, A); Book.Sample(Move, Move.bLoop ? 0.f : Move.Seconds, B);
     Wear.Places(Book, A, PA); Wear.Places(Book, B, PB);
@@ -68,7 +70,7 @@ void FKerbsideSeatWarp::Apply(const FKerbsideMoves& Book, const FKerbsideWear& W
         // the foot the heel is up, the ankle as much higher as the toes reach down.
         const double Floor = FMath::Lerp(static_cast<double>(AnkleStood[S]), static_cast<double>(AnkleSat[S]), Share);
         const double Rise = Part == EPart::Sits ? 0.0 : FMath::Max(0.0, A.Y - Floor), Toes = -Pose.Q[Feet[S]].RotateVector(FVector(0, 0, 1)).Y * TOE;
-        const double Ground = Wear.Ankle + SOLE + FMath::Max(Rise, Toes), Rung = Wear.Ankle + SOLE + FMath::Max(To, static_cast<double>(RungLeast));
+        const double Ground = Wear.Ankle + (bOnSoles ? 0.f : SOLE) + FMath::Max(Rise, Toes), Rung = Wear.Ankle + (bOnSoles ? 0.f : SOLE) + FMath::Max(To, static_cast<double>(RungLeast));
         Stands[S] = FVector(A.X, FMath::Lerp(Ground, Rung, static_cast<double>(Up[S])), A.Z);
     }
     // The hands that lie on a thigh.
@@ -274,7 +276,7 @@ void FKerbsideSeating::Begin(AKerbsideWalker* Me, UKerbsideGaitAnim* Gait, EPart
     if (!Move) { Drop(Me); return; }
     For = 0.f;
     const float Scale = FMath::Max(.1f, static_cast<float>(Me->GetMesh()->GetComponentScale().Z));
-    Warp = FKerbsideSeatWarp::For(*Book, *Gait->Wear, *Move, Part, Seat.HighCm / 100.f / Scale, Under);
+    Warp = FKerbsideSeatWarp::For(*Book, *Gait->Wear, *Move, Part, Seat.HighCm / 100.f / Scale, Under, AKerbsideWalker::SoleCm(Me->GetMesh()->GetSkeletalMeshAsset()) / 100.f);
     if (Part == EPart::Down)
     {
         FKerbsideTurns Pose; FVector P[22];
@@ -480,7 +482,7 @@ bool FKerbsideSeating::Does(AKerbsideWalker* Me, FName Act)
     if (Now != EStep::Sits) return true;
     const float Scale = FMath::Max(.1f, static_cast<float>(Me->GetMesh()->GetComponentScale().Z));
     Extra = With;
-    Gait->Seat = FKerbsideSeatWarp::For(*Book, *Gait->Wear, *With, EPart::Sits, Seat.HighCm / 100.f / Scale, Under);
+    Gait->Seat = FKerbsideSeatWarp::For(*Book, *Gait->Wear, *With, EPart::Sits, Seat.HighCm / 100.f / Scale, Under, AKerbsideWalker::SoleCm(Me->GetMesh()->GetSkeletalMeshAsset()) / 100.f);
     Gait->Seat.Sat = For;
     if (Gait->Move == With) Gait->Move = nullptr;
     Gait->MixFor = .25f; Gait->SetMove(With, 0.f, 1.f);

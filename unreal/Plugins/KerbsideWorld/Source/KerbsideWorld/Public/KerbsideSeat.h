@@ -32,9 +32,11 @@ struct KERBSIDEWORLD_API FKerbsideSeatWarp
     /** How long they have sat (s), for the second foot. */
     float Sat = 0.f;
     bool bRung = false;
+    /** The body is put up on its shoes' soles already; else the feet are lifted by as much. */
+    bool bOnSoles = false;
     /** How high the hips and the ankles are standing, and sat, in the capture on this body (m). */
     float HipsStood = 1.f, HipsSat = .55f, AnkleStood[2] = { .1f, .1f }, AnkleSat[2] = { .1f, .1f }, Seconds = 1.f;
-    static FKerbsideSeatWarp For(const FKerbsideMoves& Book, const FKerbsideWear& Wear, const FKerbsideMove& Move, EPart Part, float High, float Under);
+    static FKerbsideSeatWarp For(const FKerbsideMoves& Book, const FKerbsideWear& Wear, const FKerbsideMove& Move, EPart Part, float High, float Under, float SoleM = 0.f);
     void Apply(const FKerbsideMoves& Book, const FKerbsideWear& Wear, FKerbsideTurns& Pose, float T) const;
     bool IsOn() const { return Part != EPart::None; }
     static constexpr float UnderLeast = .13f, UnderMost = .172f, RungFrom = .58f, RungLeast = .12f;

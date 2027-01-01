@@ -24,6 +24,8 @@ struct KERBSIDEWORLD_API FKerbsideClimbFit
     float Ahead = 0.f, Up = 0.f, Rise = 1.f, Thick = .04f, Hold = 0.f;
     /** How much the hands hold and the feet are on its face. */
     float Hands = 0.f, Soles = 0.f;
+    /** As FKerbsideSeatWarp's. */
+    bool bOnSoles = false;
 
     bool IsOn() const { return Way != EWay::None; }
     /** ``UnitCm``: a metre of the body's own, as big as it is drawn. None for a moment that is no captured climb over something thin. */

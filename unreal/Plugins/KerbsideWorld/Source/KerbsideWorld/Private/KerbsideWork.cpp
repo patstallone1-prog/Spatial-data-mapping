@@ -16,6 +16,8 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "KerbsideArms.h"
+#include "KerbsideBite.h"
+#include "KerbsideGaitAnim.h"
 #include "KerbsideGlass.h"
 #include "KerbsideJson.h"
 #include "KerbsideLiveCity.h"
@@ -417,7 +419,9 @@ void UKerbsideWork::Carry(AKerbsideWalker* Who)
         // A cup or a sandwich: in the fingers by its middle, its top the thumb's way, so that it tips as the hand does.
         const FVector Up = (Fore - Small).GetSafeNormal();
         const FVector Middle = Box.GetCenter(); const FQuat Way = FRotationMatrix::MakeFromZX(Up, Along).ToQuat() * FRotator(0.f, Turn, 0.f).Quaternion();
-        C->SetWorldTransform(FTransform(Way, At + Along * 9.0 + Palm * (2.0 + Box.GetSize().Y * .4) - Way.RotateVector(Middle)));
+        const FTransform Lies(Way, At + Along * 9.0 + Palm * (2.0 + Box.GetSize().Y * .4) - Way.RotateVector(Middle));
+        C->SetWorldTransform(Lies);
+        FKerbsideBite::Bring(Cast<UKerbsideGaitAnim>(Body->GetAnimInstance()), Body, At, Lies, Box, Up);
         return;
     }
     if (Tall > Box.GetSize().X * 1.5 && Bone(Body, TEXT("RightHandIndex1"), Fore) && Bone(Body, TEXT("RightHandPinky1"), Small))

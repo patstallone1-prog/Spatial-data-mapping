@@ -699,7 +699,11 @@ void AKerbsideWalker::SetOnGround(float Dt)
         StoodZ = Ground; StoodAt = At; bStood = true;
         SetDown = FMath::Clamp(Ground + StepLeft - Foot, -25.f, 25.f);
     }
-    else { bStood = false; StepLeft = 0.f; SetDown = FMath::FInterpTo(SetDown, 0.f, Dt, 10.f); }
+    else
+    {
+        // (To a seat and on it, and over a fence: the soles are where the move has them, not where the engine would hold a walker.)
+        bStood = false; StepLeft = 0.f; SetDown = FMath::FInterpTo(SetDown, (bSat && Seating.IsOn()) || (bCarried && UKerbsideClimb::IsUp(GetWorld())) ? -2.f : 0.f, Dt, 10.f);
+    }
     FVector Rel = Own->GetRelativeLocation();
     if (!FMath::IsNearlyEqual(Rel.Z, static_cast<double>(WornZ + SetDown), .005)) { Rel.Z = WornZ + SetDown; Own->SetRelativeLocation(Rel); }
 #if !UE_BUILD_SHIPPING

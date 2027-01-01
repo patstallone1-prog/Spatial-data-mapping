@@ -566,7 +566,13 @@ void UKerbsideClimb::Show(AKerbsideWalker* Goes, const FKerbsideClimbPose& Pose,
     }
     // Over something thin in a captured move: the whole body made to fit it (KerbsideClimbFit.h).
     Gait->Climb = Move ? FKerbsideClimbFit::For(Ledge, Pose, 100.0 * Goes->GetMesh()->GetComponentScale().Z) : FKerbsideClimbFit();
-    if (Gait->Climb.IsOn()) { Gait->Limbs.Clear(); return; }
+    if (Gait->Climb.IsOn())
+    {
+        // (Seen in the game, 1 January: the hands 8 to 20 cm over the rail. The body stands on its soles, higher than its own floor.)
+        Gait->Climb.Up = static_cast<float>((Goes->GetMesh()->GetComponentLocation().Z - Ledge.Edge.Z) / (100.0 * Goes->GetMesh()->GetComponentScale().Z));
+        Gait->Climb.bOnSoles = true;
+        Gait->Limbs.Clear(); return;
+    }
     // Hands on its own top, a shoulder's width apart; feet on its own face, one after the other up the rungs of it.
     Gait->Limbs.Clear();
     const bool bFar = Pose.Phase >= 2 || (Pose.Phase == 1 && FMath::Abs(FMath::FindDeltaAngleDegrees(Pose.Yaw, static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(-Ledge.Out.Y, -Ledge.Out.X))))) > 90.f);

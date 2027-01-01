@@ -97,7 +97,7 @@ namespace KerbsideClimbRule
             A.Y = FMath::Max(A.Y, FMath::Min(A.Y + FMath::Max(Sunk, 0.0), Hip.Y - FMath::Sqrt(FMath::Max(0.0, FMath::Square(FOLD * Leg) - FMath::Square(A.Z - Hip.Z)))));
             if (Way == EWay::Step)
             {
-                const double Stood = Up + Wear.Ankle + SOLE, More = FMath::Clamp(Rise + CLEAR - PASSED[S][0] * Leg, -.3, .25);
+                const double Stood = Up + Wear.Ankle + (Fit.bOnSoles ? 0.f : SOLE), More = FMath::Clamp(Rise + CLEAR - PASSED[S][0] * Leg, -.3, .25);
                 A.Y = FMath::Max(Stood, A.Y + More * Smooth(PASSED[S][1], PASSED[S][2], T) * (1.0 - Smooth(PASSED[S][3], PASSED[S][4], T)));
             }
             if (Soles > .001)
