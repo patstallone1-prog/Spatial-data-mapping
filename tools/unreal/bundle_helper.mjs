@@ -30,7 +30,7 @@ export const DATA = {
   "server/city/canon/marina.json": "load.mjs", "server/city/canon/interiors.json": "load.mjs", "docs/city/area-ways.json": "district.mjs",
   "server/live/ground/marina.json.gz": "ground.mjs", "tools/unreal/city-tiles.json": "squares.mjs", "server/live/panes/marina.json.gz": "panes.mjs", "server/live/shop-doors.json": "jobs.mjs, phone-parts.mjs",
   "docs/city/turn-rules.json": "sim.mjs", "docs/city/muni-routes.json": "sim.mjs: the buses", "docs/transit-stops.json": "sim.mjs: the buses", "docs/bike-racks.json": "sim.mjs: the bicycle racks",          // (sim.mjs does without them and says nothing)
-  "docs/city/sounds.json": "play.mjs", "docs/city/npc-voices.json": "play.mjs, seats.mjs", "docs/sf-corridor-furniture.json": "play.mjs: the street lamps", "docs/object-catalogue.json": "play-glass.mjs",
+  "docs/city/sounds.json": "play.mjs", "docs/city/npc-voices.json": "play.mjs, seats.mjs", "docs/sf-corridor-furniture.json": "play.mjs: the street lamps", "docs/object-catalogue.json": "play-glass.mjs, car-crashes.mjs: how stiff each kind of car is",
   "docs/city/objects.json": "shop-room.mjs", "tools/people/garments.json": "shop-room.mjs", "docs/litter-cans.json": "play-work.mjs", "docs/sf-corridor-parks.json": "hoops.mjs",
   "docs/vendor/polygon-clipping-0.15.7/LICENSE.md": "whoever wants to know",
   "docs/city/models/hoops/motion.json": "hoops-worker.mjs", "docs/city/models/hoops/motion.bin": "hoops-worker.mjs",
