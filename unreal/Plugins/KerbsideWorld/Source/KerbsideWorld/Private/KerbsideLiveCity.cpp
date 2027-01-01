@@ -12,6 +12,7 @@
 #include "KerbsideKitchen.h"
 #include "KerbsideJson.h"
 #include "KerbsidePlay.h"
+#include "KerbsideWho.h"
 #include "KerbsideWorldActors.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -1643,6 +1644,8 @@ int32 AKerbsideLiveCity::TakeNpc(const TSharedPtr<FJsonObject>& Look, const FStr
     }
     NpcWear[Slot] = Index;
     Dye(Body, Index, Seed);
+    // (Another player, should the city ever hold one: as they made themselves, KerbsideWho.h.)
+    if (UKerbsideWho* Who = UKerbsideWho::In(GetWorld())) Who->ShowOther(Body, Str(Look, TEXT("player")));
     Npc->SetActorHiddenInGame(false);
     Body->SetComponentTickEnabled(true);
     NpcUsed[Slot] = true;

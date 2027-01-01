@@ -210,7 +210,7 @@ def main():
         roster = json.loads(
             (project.parent / "Saved/KerbsideValidation/characters.json").read_text()
         )
-        expected_names = {"Ada", *NAMES}
+        expected_names = set(NAMES)
         if (
             roster.get("metahumans") != 10
             or {r["name"] for r in roster.get("roster", [])} != expected_names

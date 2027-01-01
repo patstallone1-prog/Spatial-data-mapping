@@ -20,10 +20,11 @@ def load(name, monkeypatch, unreal=None):
     return module
 
 
-def test_legacy_ada_and_new_presets_are_discovered_once_only_when_classes_load(monkeypatch):
+def test_presets_are_discovered_once_only_when_classes_load(monkeypatch):
     assets = {
+        "/Game/Characters/MetaHumans/Unpacked/Bo/BP_Bo": True,
+        "/Game/Characters/MetaHumans/Built/Omari/BP_Omari": True,
         "/Game/Characters/MetaHumans/Unpacked/Ada/BP_Ada": True,
-        "/Game/Characters/MetaHumans/Built/Bo/BP_Bo": True,
         "/Game/Characters/MetaHumans/Built/Celeste/BP_Celeste": False,
     }
     library = types.SimpleNamespace(
@@ -32,8 +33,8 @@ def test_legacy_ada_and_new_presets_are_discovered_once_only_when_classes_load(m
     unreal = types.SimpleNamespace(EditorAssetLibrary=library)
     module = load("characters_setup", monkeypatch, unreal)
     entries = module.built_metahumans()
-    assert [name for name, _ in entries] == ["Ada", "Bo"]
-    assert entries[0][1].endswith("Unpacked/Ada/BP_Ada.BP_Ada_C")
+    assert [name for name, _ in entries] == ["Bo", "Omari"]
+    assert entries[0][1].endswith("Unpacked/Bo/BP_Bo.BP_Bo_C")
     monkeypatch.setenv("KERBSIDE_REQUIRE_METAHUMANS", "1")
     with pytest.raises(RuntimeError, match="MetaHuman roster incomplete"):
         module.roster()
@@ -51,8 +52,9 @@ def test_the_player_is_one_of_the_apps_people_with_clips_of_their_own(monkeypatc
     monkeypatch.delenv("KERBSIDE_REQUIRE_METAHUMANS", raising=False)
     module = load("characters_setup", monkeypatch, types.SimpleNamespace(EditorAssetLibrary=library))
     entries = module.roster()
-    assert len(entries) == module.ROSTER_SIZE and entries[-1][0] == "Ada"
-    paths = [path for _, path in entries[:-1]]
+    assert len(entries) == module.ROSTER_SIZE
+    paths = [path for _, path in entries]
+    assert not any("MetaHumans" in path for path in paths)
     assert paths[0] == f"{people}/female_01/female_01/SkeletalMeshes/female_01.female_01"
     assert not any("male_01/male_01/SkeletalMeshes/male_01." in p and "/female" not in p for p in paths)
     assert len({name for name, _ in entries}) == module.ROSTER_SIZE

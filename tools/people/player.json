@@ -1,0 +1,548 @@
+{
+ "about": "The one person a player makes (docs/217-player.md): a female and a male base, and what each slider asks of Humanoit's own controls at its two ends. A slider runs from -1 to 1.",
+ "bases": {
+  "female": {
+   "set": {
+    "body.0": 168,
+    "body.28": 1.4,
+    "body.29": 0,
+    "body.27": 0,
+    "bodyDetail.muscleDefinition": 25,
+    "face.eyeOpen": -18,
+    "face.eyeSize": -4,
+    "face.noseWidth": 6,
+    "face.lowerLip": 4,
+    "appearance.browDensity": 72
+   }
+  },
+  "male": {
+   "set": {
+    "body.0": 180,
+    "body.28": -1.7,
+    "body.29": 0.3,
+    "body.27": 0,
+    "bodyDetail.muscleDefinition": 45,
+    "face.eyeOpen": -18,
+    "face.eyeSize": -42,
+    "face.jawWidth": 62,
+    "face.chinWidth": 58,
+    "face.chinLength": 30,
+    "face.browHeight": -52,
+    "face.browDepth": 90,
+    "face.bridge": 58,
+    "face.upperLip": -38,
+    "face.noseWidth": 28,
+    "face.noseDepth": 46,
+    "face.cheekVolume": -50,
+    "face.chinDepth": 42,
+    "face.lowerLip": -20,
+    "face.mouthWidth": 28,
+    "face.noseLength": 28,
+    "face.browArch": -50,
+    "face.jawHeight": -12,
+    "face.faceWidth": 14,
+    "appearance.browDensity": 92
+   }
+  }
+ },
+ "shapes": {
+  "FaceWidth": {
+   "face.faceWidth": 100
+  },
+  "Forehead": {
+   "face.forehead": 100
+  },
+  "JawWidth": {
+   "face.jawWidth": 100
+  },
+  "JawAngle": {
+   "face.jawHeight": 100
+  },
+  "ChinLength": {
+   "face.chinLength": 100
+  },
+  "ChinWidth": {
+   "face.chinWidth": 100
+  },
+  "ChinOut": {
+   "face.chinDepth": 100
+  },
+  "Cheekbones": {
+   "face.cheekbone": 100,
+   "face.cheekHeight": 35
+  },
+  "Cheeks": {
+   "face.cheekVolume": 100
+  },
+  "EyeSize": {
+   "face.eyeSize": 100
+  },
+  "EyeSpace": {
+   "face.eyeSpace": 100
+  },
+  "EyeTilt": {
+   "face.eyeTilt": 100
+  },
+  "EyeOpen": {
+   "face.eyeOpen": 100
+  },
+  "EyeDepth": {
+   "face.eyeDepth": 100
+  },
+  "BrowHeight": {
+   "face.browHeight": 100
+  },
+  "BrowArch": {
+   "face.browArch": 100
+  },
+  "BrowDepth": {
+   "face.browDepth": 100
+  },
+  "NoseWidth": {
+   "face.noseWidth": 100
+  },
+  "NoseLength": {
+   "face.noseLength": 100
+  },
+  "NoseBridge": {
+   "face.bridge": 100
+  },
+  "NoseOut": {
+   "face.noseDepth": 100
+  },
+  "NoseTip": {
+   "face.tipAngle": 100
+  },
+  "MouthWidth": {
+   "face.mouthWidth": 100
+  },
+  "MouthHeight": {
+   "face.mouthHeight": 100
+  },
+  "UpperLip": {
+   "face.upperLip": 100
+  },
+  "LowerLip": {
+   "face.lowerLip": 100
+  },
+  "MouthCorners": {
+   "face.cornerLift": 100
+  },
+  "EarSize": {
+   "face.earSize": 100
+  },
+  "EarAngle": {
+   "face.earAngle": 100
+  },
+  "Weight": {
+   "body.27": 2.2
+  },
+  "Muscle": {
+   "body.29": 1.7
+  },
+  "Curves": {
+   "body.28": 0.55
+  },
+  "Aged": {
+   "face.cheekVolume": -49,
+   "face.eyeOpen": -21,
+   "face.eyeSize": -13,
+   "face.noseLength": 29,
+   "face.earSize": 39,
+   "face.upperLip": -31,
+   "face.lowerLip": -18,
+   "face.cornerLift": -23,
+   "face.jawHeight": -21,
+   "face.browHeight": -13
+  }
+ },
+ "clothes": {
+  "Tee": {
+   "wears": [
+    [
+     "cargo",
+     "#dcdcdc"
+    ],
+    [
+     "tourTee",
+     "#dcdcdc",
+     115
+    ]
+   ],
+   "drops": [
+    "cargo",
+    "jeans"
+   ],
+   "triangles": 8000
+  },
+  "LongSleeve": {
+   "wears": [
+    [
+     "cargo",
+     "#dcdcdc"
+    ],
+    [
+     "longTee",
+     "#dcdcdc",
+     115
+    ]
+   ],
+   "drops": [
+    "cargo",
+    "jeans"
+   ],
+   "triangles": 8500
+  },
+  "Sweater": {
+   "wears": [
+    [
+     "cargo",
+     "#dcdcdc"
+    ],
+    [
+     "knitCrew",
+     "#dcdcdc"
+    ]
+   ],
+   "drops": [
+    "cargo",
+    "jeans"
+   ],
+   "triangles": 9000
+  },
+  "Hoodie": {
+   "wears": [
+    [
+     "cargo",
+     "#dcdcdc"
+    ],
+    [
+     "hoodie",
+     "#dcdcdc",
+     115
+    ]
+   ],
+   "drops": [
+    "cargo",
+    "jeans"
+   ],
+   "triangles": 11000
+  },
+  "Jacket": {
+   "wears": [
+    [
+     "cargo",
+     "#dcdcdc"
+    ],
+    [
+     "tourTee",
+     "#dcdcdc",
+     115
+    ],
+    [
+     "motoJacket",
+     "#dcdcdc"
+    ]
+   ],
+   "drops": [
+    "cargo",
+    "jeans"
+   ],
+   "triangles": 15000,
+   "rough": 0.5
+  },
+  "Jeans": {
+   "wears": [
+    [
+     "cargo",
+     "#dcdcdc"
+    ]
+   ],
+   "triangles": 10000
+  },
+  "Shorts": {
+   "wears": [
+    [
+     "cargo",
+     "#dcdcdc"
+    ]
+   ],
+   "of": "Jeans",
+   "above": {
+    "female": 0.472,
+    "male": 0.506
+   },
+   "triangles": 8000
+  },
+  "Skirt": {
+   "only": "female",
+   "wears": [
+    [
+     "plaidMini",
+     null
+    ]
+   ],
+   "triangles": 6000
+  },
+  "HighTops": {
+   "wears": [
+    [
+     "cargo",
+     "#dcdcdc"
+    ],
+    [
+     "highTops",
+     "#dcdcdc"
+    ]
+   ],
+   "drops": [
+    "cargo",
+    "jeans"
+   ],
+   "triangles": 9000,
+   "rough": 0.6
+  },
+  "Runners": {
+   "wears": [
+    [
+     "cargo",
+     "#dcdcdc"
+    ],
+    [
+     "strider",
+     "#dcdcdc"
+    ]
+   ],
+   "drops": [
+    "cargo",
+    "jeans"
+   ],
+   "triangles": 9000,
+   "rough": 0.6
+  },
+  "Boots": {
+   "wears": [
+    [
+     "cargo",
+     "#dcdcdc"
+    ],
+    [
+     "boots",
+     "#dcdcdc"
+    ]
+   ],
+   "drops": [
+    "cargo",
+    "jeans"
+   ],
+   "triangles": 10000,
+   "rough": 0.6
+  },
+  "Glasses": {
+   "wears": [
+    [
+     "glasses",
+     null
+    ]
+   ],
+   "triangles": 2500,
+   "pixels": 1024,
+   "rough": 0.3
+  },
+  "Beanie": {
+   "wears": [
+    [
+     "beanie",
+     "#dcdcdc"
+    ]
+   ],
+   "triangles": 4000,
+   "pixels": 1024
+  },
+  "Dress": {
+   "only": "female",
+   "wears": [
+    [
+     "slipDress",
+     "#dcdcdc"
+    ]
+   ],
+   "triangles": 10000
+  },
+  "SummerDress": {
+   "only": "female",
+   "wears": [
+    [
+     "plaidDress",
+     null
+    ]
+   ],
+   "triangles": 10000
+  }
+ },
+ "beards": {
+  "BeardShort": {
+   "only": "male",
+   "beard": {
+    "appearance.faceFidelity": 1,
+    "appearance.beardDensity": 95,
+    "appearance.beardLengthMm": 8,
+    "appearance.mustacheLengthMm": 5,
+    "appearance.beardTaper": 35
+   }
+  },
+  "BeardFull": {
+   "only": "male",
+   "beard": {
+    "appearance.faceFidelity": 1,
+    "appearance.beardDensity": 100,
+    "appearance.beardLengthMm": 26,
+    "appearance.mustacheLengthMm": 9,
+    "appearance.beardTaper": 35
+   }
+  },
+  "Goatee": {
+   "only": "male",
+   "beard": {
+    "appearance.faceFidelity": 1,
+    "appearance.beardDensity": 95,
+    "appearance.beardLengthMm": 11,
+    "appearance.mustacheLengthMm": 6,
+    "appearance.beardCheeks": 0,
+    "appearance.beardSideburnDensity": 0,
+    "appearance.beardJawDensity": 0
+   }
+  },
+  "Moustache": {
+   "only": "male",
+   "beard": {
+    "appearance.faceFidelity": 1,
+    "appearance.beardDensity": 1,
+    "appearance.beardCheeks": 0,
+    "appearance.beardChin": 0,
+    "appearance.beardSideburnDensity": 0,
+    "appearance.beardJawDensity": 0,
+    "appearance.beardSoulPatchDensity": 0,
+    "appearance.beardMustacheDensity": 100,
+    "appearance.mustacheLengthMm": 9
+   }
+  }
+ },
+ "hair": {
+  "Crop": {
+   "design": {
+    "family": "crop",
+    "lift": 3,
+    "spread": -8
+   }
+  },
+  "Quiff": {
+   "design": {
+    "family": "crop",
+    "part": -20,
+    "lift": 18
+   }
+  },
+  "Coils": {
+   "design": {
+    "family": "curls",
+    "ends": [
+     -60,
+     -60
+    ],
+    "spread": 14,
+    "lift": 22,
+    "curl": {
+     "preset": "coils"
+    }
+   }
+  },
+  "Bob": {
+   "design": {
+    "family": "bob",
+    "fringe": "wispy"
+   }
+  },
+  "Layers": {
+   "design": {
+    "family": "layers",
+    "fringe": "curtain"
+   }
+  },
+  "Waves": {
+   "design": {
+    "family": "waves",
+    "part": 12
+   }
+  },
+  "Straight": {
+   "design": {
+    "family": "straight",
+    "tuck": "both"
+   }
+  },
+  "Ponytail": {
+   "design": {
+    "family": "ponytail",
+    "tuck": "both",
+    "lift": 10
+   }
+  },
+  "Bun": {
+   "design": {
+    "family": "bun",
+    "lift": 10
+   }
+  },
+  "Braid": {
+   "design": {
+    "family": "braid"
+   }
+  }
+ },
+ "brows": {
+  "BrowsFine": {
+   "keeps": "brow",
+   "beard": {
+    "appearance.faceFidelity": 1,
+    "appearance.browDensity": 58,
+    "appearance.browLengthMm": 4,
+    "appearance.browDiameterMm": 0.053,
+    "appearance.browLift": 18,
+    "appearance.browVariation": 22,
+    "appearance.browTaper": 91
+   }
+  },
+  "BrowsNatural": {
+   "keeps": "brow",
+   "beard": {
+    "appearance.faceFidelity": 1,
+    "appearance.browDensity": 76,
+    "appearance.browLengthMm": 6,
+    "appearance.browDiameterMm": 0.075,
+    "appearance.browLift": 23,
+    "appearance.browVariation": 33,
+    "appearance.browTaper": 86
+   }
+  },
+  "BrowsThick": {
+   "keeps": "brow",
+   "beard": {
+    "appearance.faceFidelity": 1,
+    "appearance.browDensity": 100,
+    "appearance.browLengthMm": 8,
+    "appearance.browDiameterMm": 0.085,
+    "appearance.browLift": 30,
+    "appearance.browDirection": 16,
+    "appearance.browVariation": 36,
+    "appearance.browTaper": 80
+   }
+  }
+ },
+ "reach": 1.6,
+ "withWeight": {
+  "Cheeks": 0.3,
+  "FaceWidth": 0.16,
+  "JawWidth": 0.1
+ }
+}

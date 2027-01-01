@@ -23,6 +23,7 @@ USAGES = ("skeletal_mesh", "morph_targets", "nanite", "instanced_static_meshes",
 #: (a part of the asset's path, the kinds of mesh it is used on); the first that matches is it.
 FLAGS = (
     ("/People/", ("skeletal_mesh", "morph_targets")),
+    ("/Player/", ("skeletal_mesh", "morph_targets")),
     ("/Characters/", ("skeletal_mesh", "morph_targets")),
     ("/Hoops/M_HoopsShoe", ("skeletal_mesh",)),
     ("/Hoops/M_HoopsRing", ()),

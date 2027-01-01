@@ -12,6 +12,7 @@
 #include "KerbsideFar.h"
 #include "KerbsideWorldActors.h"
 #include "KerbsideMenu.h"
+#include "KerbsidePerson.h"
 #include "KerbsideWho.h"
 #include "KerbsideCelestialSky.h"
 #include "KerbsideDaylight.h"
@@ -79,14 +80,14 @@ bool FKerbsideWalkerDefaults::RunTest(const FString& Parameters)
     TestTrue(TEXT("Over the shoulder first, as the app"), Walker->ShoulderCamera->bAutoActivate);
     TestFalse(TEXT("So the body is seen"), Walker->GetMesh()->bOwnerNoSee);
     // The default character: by name, by index, else a roll; never out of the roster.
-    const TArray<FString> Names = {TEXT("Ada"), TEXT("Bo"), TEXT("Celeste")};
+    const TArray<FString> Names = {TEXT("Alma"), TEXT("Bo"), TEXT("Celeste")};
     TestEqual(TEXT("Asked by name"), AKerbsideWalker::PickCharacter(Names, 3, TEXT("bo"), 7), 1);
     TestEqual(TEXT("Asked by index"), AKerbsideWalker::PickCharacter(Names, 3, TEXT("2"), 7), 2);
     TestEqual(TEXT("Random within roster"), AKerbsideWalker::PickCharacter(Names, 3, TEXT(""), 7), 1);
     TestEqual(TEXT("Negative roll still inside"), AKerbsideWalker::PickCharacter(Names, 3, TEXT("zed"), -4), 2);
     TestEqual(TEXT("Empty roster wears nothing"), AKerbsideWalker::PickCharacter(Names, 0, TEXT(""), 7), int32(INDEX_NONE));
     TestTrue(TEXT("The app's own people have the captured moves"), AKerbsideWalker::HasMoves(FSoftObjectPath(TEXT("/Game/KerbsideRuntime/People/female_01/female_01.female_01"))));
-    TestFalse(TEXT("A MetaHuman has none"), AKerbsideWalker::HasMoves(FSoftObjectPath(TEXT("/Game/MetaHumans/Ada/BP_Ada.BP_Ada_C"))));
+    TestFalse(TEXT("A MetaHuman has none"), AKerbsideWalker::HasMoves(FSoftObjectPath(TEXT("/Game/MetaHumans/Alma/BP_Alma.BP_Alma_C"))));
     TestEqual(TEXT("What R does, held"), UKerbsideArms::LineFor(TEXT("Sweep the pavement"), FString(), TEXT("hold"), true, true), FString(TEXT("Hold R: Sweep the pavement")));
     TestEqual(TEXT("What it needs"), UKerbsideArms::LineFor(TEXT("Pick up the litter"), TEXT("needs a trash bag"), TEXT("hold"), false, false), FString(TEXT("Pick up the litter, needs a trash bag")));
     TestEqual(TEXT("The glass before the pistol"), UKerbsideArms::LineFor(FString(), FString(), FString(), true, true), FString(TEXT("R: knock out the glass")));
@@ -891,22 +892,66 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideWhoTest, "Kerbside.World.WhoYouAre",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FKerbsideWhoTest::RunTest(const FString& Parameters)
 {
+    using EKept = FKerbsidePerson::EKept;
     TestEqual(TEXT("A name without its blanks"), UKerbsideWho::NameFrom(TEXT("  Robin   Lee ")), FString(TEXT("Robin Lee")));
     TestTrue(TEXT("One letter is none"), UKerbsideWho::NameFrom(TEXT(" x ")).IsEmpty());
     TestTrue(TEXT("No longer than it may be"), UKerbsideWho::NameFrom(FString::ChrN(50, TEXT('a'))).Len() == UKerbsideWho::NameMost);
-    const TArray<bool> Can = { true, true, false, true };
-    TestEqual(TEXT("On to the next"), UKerbsideWho::NextLook(Can, 0, 1), 1);
-    TestEqual(TEXT("Past one that cannot be chosen"), UKerbsideWho::NextLook(Can, 1, 1), 3);
-    TestEqual(TEXT("Round at the end"), UKerbsideWho::NextLook(Can, 3, 1), 0);
-    TestEqual(TEXT("And back round"), UKerbsideWho::NextLook(Can, 0, -1), 3);
-    TestEqual(TEXT("The first, with none yet"), UKerbsideWho::NextLook(Can, INDEX_NONE, 1), 0);
-    TestEqual(TEXT("None to choose"), UKerbsideWho::NextLook({ false, false }, 0, 1), static_cast<int32>(INDEX_NONE));
-    FString Look, Name;
-    TestTrue(TEXT("Kept and read again"), UKerbsideWho::Read(UKerbsideWho::Written(TEXT("female_03"), TEXT("Zo\u00eb O'Neil")), Look, Name));
-    TestEqual(TEXT("The same look"), Look, FString(TEXT("female_03")));
-    TestEqual(TEXT("The same name"), Name, FString(TEXT("Zo\u00eb O'Neil")));
-    TestFalse(TEXT("A broken file is asked again"), UKerbsideWho::Read(TEXT("{\"look\":"), Look, Name));
-    TestFalse(TEXT("And one without a name"), UKerbsideWho::Read(TEXT("{\"look\":\"female_03\",\"name\":\" \"}"), Look, Name));
+    // Kept and read again, with what this version does not know.
+    FKerbsidePerson P, Q;
+    TestTrue(TEXT("Read"), FKerbsidePerson::Read(TEXT("{\"v\":2,\"sex\":\"male\",\"name\":\"Zo\u00eb O'Neil\",\"skin\":\"#4a2c1c\",\"age\":61,\"shape\":{\"JawWidth\":0.4,\"Later\":-7},\"tattoo\":{\"arm\":3}}"), P) == EKept::Ours);
+    P.Shape.Add(TEXT("NoseWidth"), -.25f);
+    TestTrue(TEXT("Kept and read again"), FKerbsidePerson::Read(P.Written(), Q) == EKept::Ours);
+    TestTrue(TEXT("the same person"), Q.bMale && Q.Name == P.Name && Q.Skin == TEXT("#4a2c1c") && Q.Age == 61.f && FMath::IsNearlyEqual(Q.Of(TEXT("JawWidth")), .4f, .001f) && FMath::IsNearlyEqual(Q.Of(TEXT("NoseWidth")), -.25f, .001f));
+    TestEqual(TEXT("a slider no further than it goes"), Q.Of(TEXT("Later")), -1.f);
+    TestTrue(TEXT("what is not known stays"), Q.Written().Contains(TEXT("\"tattoo\":{\"arm\":3}")));
+    TestTrue(TEXT("1.2.0 finds a look and a name in it"), Q.Written().Contains(TEXT("\"look\":\"male_0")));
+    // Each of the nine looks of 1.2.0 is somebody now, and nobody is asked again.
+    TestEqual(TEXT("Nine looks"), FKerbsidePerson::Looks().Num(), 9);
+    for (const FString& Look : FKerbsidePerson::Looks())
+    {
+        TestTrue(Look, FKerbsidePerson::Read(FString::Printf(TEXT("{\"v\":1,\"look\":\"%s\",\"name\":\"Robin\"}"), *Look), P) == EKept::Older);
+        TestTrue(Look + TEXT(" keeps the name, the sex and a face"), P.Name == TEXT("Robin") && P.bMale == Look.StartsWith(TEXT("male")) && P.Shape.Num() > 5);
+        TestTrue(Look + TEXT(" still goes by it in 1.2.0"), P.Written().Contains(TEXT("\"look\":\"") + Look));
+    }
+    TestTrue(TEXT("A look nobody knows is still somebody"), FKerbsidePerson::Read(TEXT("{\"v\":1,\"look\":\"male_44\",\"name\":\"Robin\"}"), P) == EKept::Older && P.bMale);
+    TestTrue(TEXT("A later version's is kept"), FKerbsidePerson::Read(TEXT("{\"v\":9,\"sex\":\"female\",\"name\":\"Robin\",\"wings\":true}"), P) == EKept::Newer);
+    TestTrue(TEXT("with its number and its wings"), P.Written().Contains(TEXT("\"v\":9")) && P.Written().Contains(TEXT("\"wings\":true")));
+    for (const TCHAR* Broken : { TEXT(""), TEXT("{\"look\":"), TEXT("[]"), TEXT("{\"v\":1,\"look\":\"female_03\",\"name\":\" \"}"), TEXT("{\"v\":2,\"name\":\"Robin\"}") })
+        TestTrue(FString::Printf(TEXT("Nobody in %s"), Broken), FKerbsidePerson::Read(Broken, P) == EKept::Nothing);
+    // The files: the one beside the life, then the one in Epic's folder, where 1.1 had it.
+    const FString Dir = FPaths::ProjectIntermediateDir() / TEXT("KerbsideWhoTest"), New = Dir / TEXT("new/player.json"), Old = Dir / TEXT("old/player.json");
+    IFileManager& Files = IFileManager::Get();
+    const auto Lay = [&](const TCHAR* InNew, const TCHAR* InOld) { Files.DeleteDirectory(*Dir, false, true); if (InNew) FFileHelper::SaveStringToFile(InNew, *New); if (InOld) FFileHelper::SaveStringToFile(InOld, *Old); };
+    bool bAsk = false, bWrite = false;
+    Lay(nullptr, nullptr);
+    UKerbsideWho::FromFiles({ New, Old }, bAsk, bWrite);
+    TestTrue(TEXT("Nobody anywhere is asked"), bAsk && !bWrite);
+    Lay(nullptr, TEXT("{\"v\":1,\"look\":\"male_03\",\"name\":\"Robin\"}"));
+    P = UKerbsideWho::FromFiles({ New, Old }, bAsk, bWrite);
+    TestTrue(TEXT("In Epic's folder only: not asked, and brought over"), !bAsk && bWrite && P.Name == TEXT("Robin") && P.bMale);
+    TestTrue(TEXT("written"), UKerbsideWho::Keep(New, P));
+    P = UKerbsideWho::FromFiles({ New, Old }, bAsk, bWrite);
+    TestTrue(TEXT("and the next start reads the new one"), !bAsk && !bWrite && P.Name == TEXT("Robin"));
+    AddExpectedError(TEXT("cannot be read"), EAutomationExpectedErrorFlags::Contains, 0);
+    Lay(TEXT("{\"v\":2,\"sex\":"), TEXT("{\"v\":1,\"look\":\"female_01\",\"name\":\"Robin\"}"));
+    P = UKerbsideWho::FromFiles({ New, Old }, bAsk, bWrite);
+    TestTrue(TEXT("The new one damaged, the old one whole: theirs"), !bAsk && bWrite && !P.bMale);
+    Lay(TEXT("{\"v\":2,\"sex\":"), nullptr);
+    UKerbsideWho::FromFiles({ New, Old }, bAsk, bWrite);
+    TestTrue(TEXT("Damaged and nothing else: asked"), bAsk);
+    UKerbsideWho::Keep(New, FKerbsidePerson::Start(true));
+    TestTrue(TEXT("and the damaged one is put by"), Files.FileExists(*(Dir / TEXT("new/player-damaged.json"))));
+    Lay(TEXT("{\"v\":9,\"name\":\"Robin\",\"body\":{}}"), nullptr);
+    P = UKerbsideWho::FromFiles({ New, Old }, bAsk, bWrite);
+    TestTrue(TEXT("A later version's: not asked, not written over"), !bAsk && !bWrite && P.Name == TEXT("Robin"));
+    Files.DeleteDirectory(*Dir, false, true);
+    // From the lightest skin to the deepest, and everything between.
+    float Before = -1.f;
+    for (const TCHAR* Tone : { TEXT("#f3d6c0"), TEXT("#c98e68"), TEXT("#8d5a3b"), TEXT("#331f15") }) { const float D = FKerbsidePerson::DepthOf(FKerbsidePerson::Colour(Tone, FLinearColor::Black)); TestTrue(Tone, D > Before || D == 1.f); Before = D; }
+    // What a shop sells is there for the player's body too.
+    for (const TCHAR* Piece : { TEXT("t_shirt"), TEXT("sweater"), TEXT("jeans"), TEXT("trousers"), TEXT("shorts"), TEXT("skirt"), TEXT("dress"), TEXT("summer_dress"), TEXT("sneakers"), TEXT("boots"), TEXT("plain_shirt"), TEXT("plain_shorts") })
+        { FString Is, Dye; TestTrue(Piece, KerbsideDresser::FromShop(Piece, Is, Dye) && !Is.IsEmpty()); }
+    { FString Is, Dye; TestFalse(TEXT("Your own clothes are no shop's"), KerbsideDresser::FromShop(TEXT("own_top"), Is, Dye)); }
     return true;
 }
 
