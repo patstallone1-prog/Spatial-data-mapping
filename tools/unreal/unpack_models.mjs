@@ -15,7 +15,7 @@
 // <its name>.json: {plates: [[x, y, z, 1 at the front], ...], wheels: {part: [hub x, y, z, radius]}},
 // where its number plates go and what its wheels turn about, metres.
 //
-// The rest of it is cut into triangles small enough to be bent by a crash (car_fine.mjs).
+// The rest of it is cut into triangles small enough to be bent by a crash (car_fine.mjs; KERBSIDE_UNCUT=1 leaves it as it came).
 //
 // A bicycle's six parts are put together (bike_parts.mjs): the page places each about its own pivot.
 //
@@ -128,7 +128,7 @@ for (const file of files) {
     const wheels = wheelsOut(doc, car);
     (done.wells ||= {})[model.id] = wellsIn(doc, Object.values(wheels.at));
     (done.wheels ||= {})[model.id] = wheels.triangles;
-    (done.finer ||= {})[model.id] = finer(doc, Object.keys(wheels.at), Math.max(...model.dims));
+    if (!process.env.KERBSIDE_UNCUT) (done.finer ||= {})[model.id] = finer(doc, Object.keys(wheels.at), Math.max(...model.dims));
     writeFileSync(target.replace(/\.glb$/, ".json"), JSON.stringify({ plates: car.plates, wheels: wheels.at }));
   }
   colourAll(doc);
