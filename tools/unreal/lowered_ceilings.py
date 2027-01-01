@@ -421,9 +421,14 @@ def hang(tris: np.ndarray, paint: np.ndarray, glass: np.ndarray, floor: float, l
                 lamp = fitting(q[0], to - 0.002, q[2])
                 faces.extend(lamp.tolist())
                 colours.extend([FITTING["colour"]] * len(lamp))
+    if not faces:       # (What was to be hung was all too narrow: the storey stays as it is.)
+        for row, *_ in looks:
+            row["why"] = "nothing of it wide enough to hang"
+        return np.zeros((0, 3, 3)), np.zeros((0, 3)), rows
     # (With every room's ceiling in place: through a doorway one sees the next room's.)
+    walls = np.array(walls, float).reshape(-1, 3, 3)
     for row, stand, over, to, corner in looks:
-        row["looks"], row["gaps"], row["seen"] = looked_over(np.concatenate([tris, np.array(walls), np.array(faces)]), stand, over, floor, to, corner, lid)
+        row["looks"], row["gaps"], row["seen"] = looked_over(np.concatenate([tris, walls, np.array(faces)]), stand, over, floor, to, corner, lid)
     return np.array(faces, float).reshape(-1, 3, 3), np.array(colours, float).reshape(-1, 3), rows
 
 
