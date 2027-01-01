@@ -3,6 +3,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
@@ -155,7 +156,7 @@ namespace KerbsideBodyLook
             });
         }));
 
-    FAutoConsoleCommandWithWorldAndArgs RunUp(TEXT("Kerbside.RunUp"), TEXT("Kerbside.RunUp <walk|run> <cm> [x y, or planks]: on ahead by the keys, and Space so far before that place (without one: after so much way); let go 1.5 s later"),
+    FAutoConsoleCommandWithWorldAndArgs RunUp(TEXT("Kerbside.RunUp"), TEXT("Kerbside.RunUp <walk|run> <cm> [x y, or planks]: on ahead by the keys, and Space so far before that place (without one: after so much way); let go 1.5 s later; seen from the side from Space on"),
         FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
         {
             AKerbsideWalker* Who = Me(World);
@@ -179,6 +180,7 @@ namespace KerbsideBodyLook
                 if (*Since < 0.f && (*T > 20.f || (bTo ? FVector2D::Distance(At, To) < Cm : FVector2D::Distance(At, From) > Cm)))
                 {
                     *Since = 0.f; Key(EKeys::SpaceBar, IE_Pressed);
+                    if (GEngine) { GEngine->Exec(In.Get(), TEXT("Kerbside.Still 90 430 0 60")); GEngine->Exec(In.Get(), bRun ? TEXT("Kerbside.Burst jump-run 22 0 .06") : TEXT("Kerbside.Burst jump-walk 22 0 .06")); }
                     UE_LOG(LogTemp, Display, TEXT("Kerbside run-up: Space at %.0f, %.0f, %.0f cm/s, %.0f cm from it"), At.X, At.Y, Now->GetVelocity().Size2D(), FVector2D::Distance(At, To));
                 }
                 else if (*Since >= 0.f) { if (*Since < .1f && *Since + Dt >= .1f) Key(EKeys::SpaceBar, IE_Released); *Since += Dt; }
