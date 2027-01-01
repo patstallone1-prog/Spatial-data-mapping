@@ -77,8 +77,10 @@ test("at a repair shop it stands on the menu with its price, and is brand new wh
   const c = await city(), P = c.play, W = () => c.rec.world, id = await own(c), shop = [...c.live.roster.places.values()].find((p) => isWorkshop(R, p, W().bizAt(p.id))); assert.ok(shop, "a repair shop in the district");
   assert.deepEqual(P.crashes.repairs(shop), [], "nothing to do on a car as new");
   await P.act({ act: "cars", crash: 1 }); await P.takeCar({ id }); at(c, P.at.x, P.at.z); await blow(c, { v: 10 }); await P.fresh(); c.at.ms += 600_000; c.live.player.driving = false; c.to(shop.x, shop.z); await P.act({ act: "out" }); await P.fresh(); P.cars.at = -Infinity;
+  const stood = () => P.snapshot().stood.find((q) => q.id === id); assert.ok(stood().dmg > 0 && stood().pace < 1, "left outside with its dents");
   const [q] = P.crashes.repairs(shop); assert.ok(q && !q.off, JSON.stringify(q)); assert.match(q.name, /Hanto Kitsu/); assert.match(q.info, /Front end/);
   const L = P.menus.show(shop, { c: null }); assert.ok(L.ok, L.error); const list = await P.act({ act: "menu_list" }), line = list.items.find((i) => i.id === q.id); assert.ok(line, JSON.stringify(list.items.map((i) => i.name)));
   const set = await P.act({ act: "menu_set", id: q.id, n: 1 }); assert.equal(set.sum.count, 1); const had = await money(c), paid = await P.act({ act: "menu_pay" }); assert.ok(paid.ok, paid.error); { const gone = had - await money(c); assert.ok(gone >= q.price && gone <= q.price * 1.03, `${gone} of ${q.price}: no more than the card's fee on top`); } await P.fresh();
   const a = W().registry.get(id).attrs; assert.equal(a.damage, null); assert.equal(a.condition, 100); assert.equal(damageLevel(a.damage), "new"); assert.equal(P.crashes.dmg(id), 0); assert.deepEqual(P.crashes.repairs(shop), []);
+  assert.deepEqual(stood(), { id, dmg: 0, pace: 1, pull: 0, smoke: 0 }, "and as new where it stands outside");
 });

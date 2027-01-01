@@ -125,7 +125,13 @@ void UKerbsideCarMarks::Undress(TArrayView<const TObjectPtr<UStaticMeshComponent
 
 void UKerbsideCarMarks::Show(AKerbsideLiveCity* City, const FString& Id, int32 Dmg, TArrayView<const TObjectPtr<UStaticMeshComponent>> Parts, TFunctionRef<bool(int32)> IsWheel, int32& Shown)
 {
-    if (Dmg <= 0) { Undress(Parts, Shown); return; }
+    if (Dmg <= 0)
+    {
+        // (Put right: bent again later it must not wear for a moment what it had before.)
+        int32 Had = INDEX_NONE;
+        if (Shown) if (FLine* L = LineOf(Id, false, Had)) { L->Has = 0; L->Asked = 0; }
+        Undress(Parts, Shown); return;
+    }
     const double Now = GetWorld()->GetRealTimeSeconds();
     int32 Row = INDEX_NONE;
     FLine* L = LineOf(Id, true, Row);

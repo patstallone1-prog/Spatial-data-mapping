@@ -550,6 +550,12 @@ void AKerbsidePlay::Read(const TSharedPtr<FJsonObject>& Play)
     // What the car you are in has been through.
     if (const TSharedPtr<FJsonObject> Ails = Obj(Play, TEXT("drive")); Ails.IsValid() && Driving.IsValid())
         Driving->Ail(static_cast<int32>(Num(Ails, TEXT("dmg"))), Float(Ails, TEXT("pace"), 1.f), Float(Ails, TEXT("pull")), Float(Ails, TEXT("smoke")));
+    // ... and those you left: shot at meanwhile, or put right at the shop you left one before.
+    if (Left.Num()) for (const TSharedPtr<FJsonValue>& V : *Arr(Play, TEXT("stood")))
+        if (const TSharedPtr<FJsonObject> Ails = V.IsValid() ? V->AsObject() : nullptr; Ails.IsValid())
+            for (const TWeakObjectPtr<AKerbsideCar>& Had : Left)
+                if (AKerbsideCar* Car = Had.Get(); Car && Car->Id == Str(Ails, TEXT("id")))
+                    Car->Ail(static_cast<int32>(Num(Ails, TEXT("dmg"))), Float(Ails, TEXT("pace"), 1.f), Float(Ails, TEXT("pull")), Float(Ails, TEXT("smoke")));
     ReadSounds(Obj(Play, TEXT("sounds")));
     TellSelf();
     ReadVoices(Play);

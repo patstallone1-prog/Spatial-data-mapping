@@ -6,7 +6,7 @@
 //   act crash {n, what: "wall" | "post" | "car", id, at: [x, z, up], way: [x, z] (the way you were pushed, a unit), v (m/s together),
 //              slip: [x, z] (you along it, m/s), me: [x, z, yaw], own (m/s), them: [x, z, yaw] (a car you left)}   {ok, dmg, row?}
 //   act car_damage {id}   {ok, dmg, row: base64 of 288 x 9 x 4 halves (car-dents.mjs rowOf)}
-//   drive()               {dmg, pace, pull, smoke} of the one you are in, for the snapshot
+//   drive()               {dmg, pace, pull, smoke} of the one you are in, for the snapshot; stood() the same with its id of each you left
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { ailsOf, blowOn, bodyFor, crushOf, CRUSH, damaged, lineInto, marksFrom, metBy, repairOf, shotAt, THINGS, wayInCar, zoneOfWay } from "../../docs/city/car-crash.mjs";
@@ -19,7 +19,7 @@ import { isWorkshop } from "../../docs/city/workshop.mjs";
 
 const CATALOGUE = fileURLToPath(new URL("../../docs/object-catalogue.json", import.meta.url)), MPH = 2.2369;
 //: A wreck from this speed (play.mjs contacts); under it the driver stops, looks, and goes on. How long a shove takes to be driven off.
-const WRECK_MS = 7, STOP_MS = 8000, OFF_MS = 2500, NEAR_SHOP_M = 70;
+const WRECK_MS = 7, STOP_MS = 8000, OFF_MS = 2500, NEAR_SHOP_M = 70, LEFT = 8;
 const finite = (...v) => v.every((q) => Number.isFinite(q));
 
 export class CarCrashes {
@@ -43,6 +43,9 @@ export class CarCrashes {
   met(id, them) { const q = this.find(id) || (this.play.had?.get(id) ? { id, ...this.play.had.get(id), parked: true } : null); return q && Array.isArray(them) && finite(...them) ? { ...q, x: them[0], z: them[1], yaw: them[2], speed: 0, parked: true } : q && finite(q.x, q.z) ? q : null; }
   you() { const c = this.play.car, had = this.play.had?.get(c.vehicle), own = this.play.world()?.registry?.assets?.get(c.vehicle)?.attrs; return { id: c.vehicle, model: own?.model || had?.model || c.model, shade: own?.shade ?? had?.shade ?? 0, plate: c.plate, own: Boolean(own) }; }
   drive() { const c = this.play.car; if (!c.active || !c.vehicle) return null; const r = this.record(c.vehicle), a = ailsOf(r?.damage, r?.condition ?? 100); return { dmg: this.dmg(c.vehicle), ...a }; }
+
+  //: The same of those you got out of, which Unreal keeps where you left them: one put right at the shop is as new when you come out to it.
+  stood() { const P = this.play; return [...P.taken || []].filter((id) => !P.car.active || id !== P.car.vehicle).slice(-LEFT).map((id) => { const r = this.record(id); return { id, dmg: this.dmg(id), ...ailsOf(r?.damage, r?.condition ?? 100) }; }); }
 
   async act(body) {
     if (body.act === "car_damage") { const v = this.find(String(body.id)) || (String(body.id) === this.play.car.vehicle ? this.you() : null), dmg = this.dmg(String(body.id)); return { ok: true, dmg, ...(dmg ? { row: this.row(String(body.id), v || this.play.had?.get(String(body.id))) } : {}) }; }
