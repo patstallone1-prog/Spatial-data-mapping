@@ -33,6 +33,8 @@ struct FKerbsideMove
     FName Id, With, Group, Limb, Zone;
     int32 From = 0, Frames = 0;
     float Seconds = 0.f, Early = 0.f, HitAt = -1.f, Tool = 0.f, Lies = 0.f, MeetYaw = 0.f, GripAt = -1.f, GripAlong = .5f, GoesYaw = 0.f;
+    /** A jump: when it leaves the ground, is at its highest, and is down (s). */
+    float JumpOff = 0.f, JumpTop = 0.f, JumpDown = 0.f;
     bool bLoop = false, bHold = false, bBoth = false, bLies = false;
     FVector HitPlace = FVector::ZeroVector, Goes = FVector::ZeroVector;
     FVector2D MeetAt = FVector2D::ZeroVector;

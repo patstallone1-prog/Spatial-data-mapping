@@ -6,6 +6,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/HUD.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
+#include "KerbsideJump.h"
 #include "KerbsideWorldActors.generated.h"
 
 /** One native atmosphere rig. Does not alter city geometry or surveyed elevations. */
@@ -287,6 +288,7 @@ private:
     FVector SatFrom = FVector::ZeroVector, SatAt = FVector::ZeroVector;
     float SatYaw = 0.f, SatFor = 0.f, EyesWere = 0.f;
     bool bSat = false, bKeysUp = false, bCarried = false;
+    FKerbsideJump Jumping;
     float BaseGroundFriction = 8.f;
     float BaseBraking = 2048.f;
     float ForwardHeld = 0.f, RightHeld = 0.f;

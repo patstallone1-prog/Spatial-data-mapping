@@ -150,8 +150,8 @@ MOVES = {
     **seat("Sofa", "SeatBench~3", (1.85, 4.3), (4.55, 7.05), (8.2, 9.75), "a sofa or an armchair, leant back in it"),
     **seat("Bench", "SeatBench~1", (2.05, 4.3), (4.9, 7.05), (7.85, 9.65), "a bench, the hands beside on it"),
     **seat("Stool", "SeatStool~2", (4.45, 6.1), (6.15, 7.05), (7.5, 9.3), "a high stool, a foot after the other on its rung"),
-    **seat("Low", "SeatLow~3", (1.8, 4.9), (5.1, 7.05), (7.4, 9.1), "something low, the knees over the hips", rate=1.35),
-    **seat("Bed", "SeatBed~3", (2.25, 4.35), (5.8, 6.95), (7.25, 9.5), "the edge of a bed, both hands beside on it"),
+    # (Something low is sat on as a chair, the knees higher; the edge of a bed as a bench. The takes asked for those, SeatLow and
+    # SeatBed, begin on top of the low thing, and sit with the head bowed.)
     **turned("Right"),
     **turned("Left", mirror=True),
     # (A bite and a drink: the food is in the right hand. Feet and hips stay.)
@@ -159,6 +159,10 @@ MOVES = {
     "DrinkStand": {"src": f"{K}DrinkStand~2.npz", "t": (0.4, 3.8), "rate": 1.25, "group": "eat", "root": "still", "mouth": True, "early": 0.6, "what": "a drink from what is in the right hand, standing"},
     "SitEat": {"src": f"{K}SitEat~3.npz", "t": (0.1, 3.4), "rate": 1.2, "group": "eat", "root": "still", "mouth": True, "early": 0.6, "what": "a bite of what is in the right hand, sat on a chair"},
     "SitDrink": {"src": f"{K}SitDrink~2.npz", "t": (0.5, 4.0), "rate": 1.2, "group": "eat", "root": "still", "mouth": True, "early": 0.6, "what": "a drink from what is in the right hand, sat on a chair"},
+    # (A jump, KerbsideJump.cpp: knees bent and arms back, off, and down again. ``jump``: when it leaves the ground, is highest, and is down.)
+    "JumpStand": {"src": f"{K}JumpStand~1.npz", "t": (3.13, 4.5), "jump": (3.54, 3.74, 3.97), "group": "jump", "root": "flight", "early": 0.9, "what": "a jump on the spot off both feet, the arms back and up"},
+    "JumpLeft": {"src": f"{K}JumpRun~1.npz", "t": (2.41, 3.6), "jump": (2.58, 2.83, 3.17), "group": "jump", "root": "flight", "early": 0.8, "what": "a leap out of a run off the left foot, down on the right and on"},
+    "JumpRight": {"src": f"{K}JumpRun~1.npz", "mirror": True, "t": (2.41, 3.6), "jump": (2.58, 2.83, 3.17), "group": "jump", "root": "flight", "early": 0.8, "what": "a leap out of a run off the right foot, down on the left and on"},
     "WitnessRises": {"src": f"{K}WitnessRises~1.npz", "t": (0.9, 3.0), "group": "sit", "root": "still", "what": "up from a chair, unhurried, and stood still"},
     "WitnessSpeaks": {"src": f"{K}WitnessSpeaks~1.npz", "t": (1.2, 7.0), "group": "sit", "root": "still", "what": "standing and speaking, one open hand and then the other", "early": 2.0},
     "SpeakUp": {"src": f"{C}80_14.bvh", "group": "sit", "loop": True, "root": "still", "best": 3.0, "what": "standing and speaking to a room, one hand explaining"},

@@ -112,7 +112,7 @@ export const actFrom = (body) => (body.ue && Number.isFinite(body.ue.x) ? { ...b
   : body.doorUe ? { ...body, door: { x: body.doorUe.x / 100, y: body.doorUe.z / 100, z: body.doorUe.y / 100, nx: body.doorUe.nx, nz: body.doorUe.ny, ...(body.lampsUe ? { lamps: body.lampsUe.map(([x, y]) => ({ x: x / 100, z: y / 100 })) } : {}), ...(body.meUe ? { me: { x: body.meUe[0] / 100, z: body.meUe[1] / 100 } } : {}) } } : body);
 //: What a click does something with and where you sit (asks.mjs), in cm; ``z`` the floor there.
 export function asksInUnreal(a) {
-  const cm = (v) => r1(v * 100), one = (q) => ({ ...q, x: cm(q.x), y: cm(q.z), z: Number.isFinite(q.y) ? cm(q.y) : null, ...(Number.isFinite(q.up) ? { up: cm(q.up), r: cm(q.r) } : {}), ...(Number.isFinite(q.yaw) ? { yaw: r1(yawToUe(q.yaw)), h: cm(q.h) } : {}) });
+  const cm = (v) => r1(v * 100), one = (q) => ({ ...q, x: cm(q.x), y: cm(q.z), z: Number.isFinite(q.y) ? cm(q.y) : null, ...(Number.isFinite(q.up) ? { up: cm(q.up), r: cm(q.r) } : {}), ...(Number.isFinite(q.yaw) ? { yaw: r1(yawToUe(q.yaw)), h: cm(q.h) } : {}), ...(Number.isFinite(q.front) ? { front: cm(q.front) } : {}) });
   return { ...a, uses: a.uses.map(one), sit: a.sit ? one(a.sit) : null };
 }
 //: The shop you are in and its goods (shop-room.mjs told), each [product, x, y, z, yaw] in Unreal's frame.

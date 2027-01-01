@@ -107,7 +107,7 @@ def round_of(c: dict, body: Body, least: float) -> dict:
     return {**c, "hips": hips, "R": R}
 
 
-def rooted(c: dict, face: float, body: Body, *, still=False, rises=False, turns=None, carried=False) -> dict:
+def rooted(c: dict, face: float, body: Body, *, still=False, rises=False, turns=None, carried=False, flight=False) -> dict:
     """The body's way over the ground taken out of its pose: ``root`` (x to its left, up, ahead: in legs; and its turn,
     radians), from where it stands at first, facing ``face``. ``still``: it is not to go anywhere."""
     B = turn_y(-face)
@@ -122,6 +122,14 @@ def rooted(c: dict, face: float, body: Body, *, still=False, rises=False, turns=
         hips[:, 1] -= (low - body.ankle) / body.leg * 0.86
         for k in (0, 2):
             hips[:, k] -= gaussian_filter1d(hips[:, k], 0.15 * FPS, mode="nearest")
+    elif flight:
+        # (A jump: how high and how far they are is the game's to say. What stands or hangs lowest of their feet is at theirs, the hips over them.)
+        P = body.stand(hips, R)
+        toe = body.ankle + body.off[I["LeftToeBase"]][1]
+        low = np.min([np.minimum(P[:, I[q + "Foot"], 1] - body.ankle, P[:, I[q + "ToeBase"], 1] - toe) for q in ("Left", "Right")], 0)
+        hips[:, 1] -= np.maximum(0, gaussian_filter1d(low, 0.02 * FPS, mode="nearest")) / body.leg * 0.86
+        way = gaussian_filter1d(hips, 0.15 * FPS, axis=0, mode="nearest") if np.hypot(*(hips[-1] - hips[0])[[0, 2]]) > 0.5 else hips.mean(0)
+        hips[:, [0, 2]] -= (way if way.ndim == 2 else np.tile(way, (n, 1)))[:, [0, 2]]
     elif still:
         hips[:, [0, 2]] -= hips[:, [0, 2]].mean(0)
     else:
@@ -326,7 +334,7 @@ def one(name: str, m: dict, src: Path, body: Body) -> tuple[dict, dict | None]:
         k = min(len(Q) - 1, int(round((hit - span[0]) / rate * FPS)))
         g = tip(Q, c["R"], m["limb"], m.get("tool", 0))[k] - Q[0, 0]
         face0 = float(np.arctan2(g[0], g[2]))
-    r = rooted(c, face0, body, still=m.get("root") == "still", carried=m.get("root") == "carried", rises=m["group"] == "climb", turns=m.get("turns", False) if m["group"] == "seat" else False if m["group"] in ("blow", "block", "dodge", "fall", "up") else None)
+    r = rooted(c, face0, body, still=m.get("root") == "still", carried=m.get("root") == "carried", flight=m.get("root") == "flight", rises=m["group"] == "climb", turns=m.get("turns", False) if m["group"] == "seat" else False if m["group"] in ("blow", "block", "dodge", "fall", "up") else None)
     if m.get("send"):
         u = np.clip((np.arange(len(r["root"])) / FPS - 0.12) / 0.5, 0, 1)
         r["root"][:, 2] -= m["send"] * u * (2 - u)
@@ -358,6 +366,8 @@ def one(name: str, m: dict, src: Path, body: Body) -> tuple[dict, dict | None]:
         g = P[k, I["Neck"]] - P[k, 0]
         said["lies"] = round(float(np.degrees(np.arctan2(g[0], g[2]))), 1)
         said["on"] = "back" if (R[k, I["Spine2"]] @ [0, 0, 1])[1] > 0.35 else "face" if (R[k, I["Spine2"]] @ [0, 0, 1])[1] < -0.35 else "side"
+    if m.get("jump"):
+        said["jump"] = [round((t - span[0]) / rate, 3) for t in m["jump"]]
     if m.get("mouth"):
         # Where the lips are, and when what is in the right hand is there (its middle four centimetres past the palm's).
         lips = P[:, 13] + np.einsum("tij,j->ti", R[:, 13], [0, -0.03, 0.10])
@@ -493,7 +503,7 @@ def index_md(said: list[dict], pairs: list[dict]) -> str:
          "`Walker->PlayAct(TEXT(\"ClimbUp\"))`, once, or `HoldAct` for one that goes round; for two people, `UKerbsideMoves`. Metres are for a body 1.75 m tall; `goes` is how far it takes the body: "
          "to its left, up, ahead, and its turn in degrees (left is positive).", "",
          "\"In Unreal\": in the pack `moves.bin`, which `tools/unreal/moves_setup.py` brings in once for every body; `file only`: not in the pack (the basketball court plays its own copies: tools/basketball/clips.py).", ""]
-    names = {"blow": "Blows", "guard": "Guard and small steps", "block": "Blocks", "dodge": "Dodges", "hit": "Being hit", "fall": "Going down", "up": "Getting up", "climb": "Climbing, over and down", "seat": "On to every kind of seat, on it, and up (KerbsideSeat)", "eat": "Eating and drinking", "sit": "Sitting, standing, speaking", "ball": "Basketball",
+    names = {"blow": "Blows", "guard": "Guard and small steps", "block": "Blocks", "dodge": "Dodges", "hit": "Being hit", "fall": "Going down", "up": "Getting up", "climb": "Climbing, over and down", "seat": "On to every kind of seat, on it, and up (KerbsideSeat)", "eat": "Eating and drinking", "jump": "A jump, from standing and out of a run (KerbsideJump)", "sit": "Sitting, standing, speaking", "ball": "Basketball",
              "police": "Police", "grab": "Two: grabbing and pulling", "takedown": "Two: held and brought under", "help": "Two: helping", "bump": "Two: bumping into", "stepin": "Two: stepping between", "quarrel": "Two: quarrelling", "meet": "Two: meeting"}
     for g, title in names.items():
         rows = [m for m in said if m["group"] == g and not m["id"].endswith(".B")]

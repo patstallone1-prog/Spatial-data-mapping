@@ -341,6 +341,7 @@ void AKerbsideWalker::Tick(float DeltaSeconds)
     SinceLook += DeltaSeconds;
     ControlsHintSeconds = FMath::Max(0.f, ControlsHintSeconds - DeltaSeconds);
     ListenForFlight();
+    if (Jumping.IsOn() && (bFlying || bAtBall || bLed || bHeldFast || bSat || bCarried)) Jumping.Drop(this);
     if (bFlying) FlyOn(DeltaSeconds);
     else if (bAtBall) { if (const AKerbsideHoops* Hoops = AKerbsideHoops::In(GetWorld())) Hoops->LookOn(*Boom, *ShoulderCamera, DeltaSeconds); }
     else if (bLed) TurningNow = 0.f;          // (in a captured move: KerbsideMoves.h)
@@ -355,7 +356,7 @@ void AKerbsideWalker::Tick(float DeltaSeconds)
     }
     else
     {
-        Steer(DeltaSeconds);
+        if (Jumping.Step(this, DeltaSeconds)) TurningNow = 0.f; else Steer(DeltaSeconds);
         KeepOnGround(DeltaSeconds);
     }
     if (bOwnAct && (!IsFirstPerson() || GetWorld()->GetTimeSeconds() > OwnActUntil)) ShowOwnAct(false);
@@ -1213,6 +1214,7 @@ void AKerbsideWalker::Steer(float Dt)
     const AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
     const float Fresh = Play && Play->IsSpent() ? WalkCmPerSecond * Play->SlowShare() : Pace;
     Move->MaxWalkSpeed = Fresh * FMath::Max(Share, .06f);
+    if (const float Most = Jumping.PaceMost(); Most > 0.f) Move->MaxWalkSpeed = FMath::Min(Move->MaxWalkSpeed, Most);
     Move->MaxSwimSpeed = Pace * .5f;
     // Ground that is still being read is not walked on to: you stop short of it as if the key were let go, and go on when it is in.
     if (Share > 0.f && !bIndoorsBelow && Move->IsMovingOnGround()
@@ -1398,7 +1400,7 @@ void AKerbsideWalker::JumpUp()
     // (In a picture run of 30 December 2026 Space did nothing at a fence, and nothing said why.)
     if (Tour.Num()) UE_LOG(LogTemp, Display, TEXT("Kerbside climb: Space, flying %d, at a ball %d, carried %d, sat %d, busy %d, on the ground %d, waiting %d"), bFlying, bAtBall, bCarried, bSat, IsBusy(), GetCharacterMovement()->IsMovingOnGround(), bWaiting);
 #endif
-    if (bFlying || bAtBall || bCarried || (!bSat && IsBusy())) return;
+    if (bFlying || bAtBall || bCarried || Jumping.Bends() || (!bSat && IsBusy())) return;
     if (bSat) { GetUp(); return; }
     // (Space is the break-in bar's key while it is up.)
     if (const UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>(); Crime && Crime->IsBusy()) return;
@@ -1407,6 +1409,8 @@ void AKerbsideWalker::JumpUp()
     // (Up at a fence, a wall, a bin or a car: over it or on to it. Nothing there to climb: a jump, and whatever that comes to.)
     if (bCarried) return;
     if (UKerbsideClimb* Climbs = GetWorld()->GetSubsystem<UKerbsideClimb>(); Climbs && Climbs->Jumped(this)) return;
+    // (The knees first, KerbsideJump.h; a body without that move is off at once.)
+    if (Jumping.Press(this)) return;
     Jump();
 }
 

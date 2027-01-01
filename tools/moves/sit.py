@@ -27,9 +27,9 @@ PALM, ON, OFF = .068, .17, .26
 RUNG = {"down": (.45, .1), "sits": (.0, .35), "upR": (.0, .25), "upL": (.1, .4)}
 #: From the hips' middle down to the thighs' joints in the captures (in legs), and from the ankle as it was bound down to the floor under the sole (m).
 DROP, SOLE, TOE = .0581, .022, .13
-KINDS = ("Chair", "Chair2", "Sofa", "Bench", "Stool", "Low", "Bed", "Right", "Left")
+KINDS = ("Chair", "Chair2", "Sofa", "Bench", "Stool", "Right", "Left")
 #: The heights each is tried at (m), from server/live/seat-shapes.json.
-HEIGHTS = {"Chair": (.39, .45, .52), "Chair2": (.39, .45, .52), "Sofa": (.37, .41, .47, .54), "Bench": (.38, .45, .50), "Stool": (.69, .75, .80), "Low": (.20, .25, .33), "Bed": (.40, .56, .66), "Right": (.39, .45, .52), "Left": (.39, .52)}
+HEIGHTS = {"Chair": (.25, .39, .45, .52), "Chair2": (.39, .45, .52), "Sofa": (.37, .41, .47, .54), "Bench": (.38, .45, .56, .66), "Stool": (.69, .75, .80), "Right": (.39, .45, .52), "Left": (.39, .52)}
 
 
 def joints(who, hips, R):

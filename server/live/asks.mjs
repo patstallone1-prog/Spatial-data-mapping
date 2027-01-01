@@ -50,7 +50,7 @@ export class LiveAsks {
       case "ask_clerk": return this.counter();
       case "ask_person": return this.person(body.id === undefined ? null : String(body.id));
       case "use": return this.use(String(body.id));
-      case "sit_at": return this.sit({ id: "bench", name: String(body.name || "Bench").slice(0, 20), x: body.x, z: body.z, floor: this.play.at.y, yaw: this.play.at.yaw, h: 0.45, found: true });
+      case "sit_at": return this.sit({ id: "bench", name: String(body.name || "Bench").slice(0, 20), x: body.x, z: body.z, floor: this.play.at.y, yaw: Number.isFinite(body.yaw) ? body.yaw : this.play.at.yaw, h: Math.min(0.8, Math.max(0.2, Number(body.h) || 0.45)), kind: "bench", found: true });
       case "court_sit": { const c = this.play.courtroom.chair; return c ? this.sit({ id: "court", name: "Your chair", x: c.x, z: c.z, floor: c.y, yaw: c.yaw, h: c.h, court: true }) : { ok: false, error: "not now" }; }
       case "stand": return this.stand();
       case "home_in": return this.homeIn(body);
@@ -322,5 +322,5 @@ export class LiveAsks {
     if (this.met.asked || Math.abs(P.live.player.speed || 0) > STILL_MS || (H.c && P.counter.quiet() && !V?.greeted) || now - Math.max(this.met.t, V?.helloAt || 0) < HELLO_MS) return;
     this.counter();
   }
-  snapshot() { const s = this.seat; return { uses: this.list, sit: s ? { n: s.n, id: s.id, name: s.name, x: s.x, y: s.floor, z: s.z, yaw: s.yaw, h: s.h } : null, basket: this.basket() }; }
+  snapshot() { const s = this.seat; return { uses: this.list, sit: s ? { n: s.n, id: s.id, name: s.name, x: s.x, y: s.floor, z: s.z, yaw: s.yaw, h: s.h, kind: s.kind || "chair", front: s.front ?? 0.2, ...(s.table ? { table: true } : {}) } : null, basket: this.basket() }; }
 }

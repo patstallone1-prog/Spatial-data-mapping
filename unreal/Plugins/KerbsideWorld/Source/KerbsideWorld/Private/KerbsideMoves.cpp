@@ -142,6 +142,7 @@ bool FKerbsideMoves::Read(TConstArrayView<uint8> Bytes, FKerbsideMoves& Out)
         M.bLoop = Flag(O, TEXT("loop")); M.bHold = Flag(O, TEXT("hold")); M.bBoth = Flag(O, TEXT("both"));
         M.bLies = HasNum(O, TEXT("lies")); M.Lies = Float(O, TEXT("lies"));
         M.Goes = Three(*Arr(O, TEXT("goes"))); if (const auto& G = *Arr(O, TEXT("goes")); G.Num() > 3) M.GoesYaw = static_cast<float>(G[3]->AsNumber());
+        if (const auto& Q = *Arr(O, TEXT("jump")); Q.Num() > 2) { M.JumpOff = static_cast<float>(Q[0]->AsNumber()); M.JumpTop = static_cast<float>(Q[1]->AsNumber()); M.JumpDown = static_cast<float>(Q[2]->AsNumber()); }
         if (const TSharedPtr<FJsonObject> H = Obj(O, TEXT("hit")); H.IsValid()) { M.HitAt = Float(H, TEXT("t")); M.Limb = FName(*Str(H, TEXT("limb"))); M.Zone = FName(*Str(H, TEXT("zone"))); M.HitPlace = Three(*Arr(H, TEXT("at"))); }
         if (const TSharedPtr<FJsonObject> W = Obj(O, TEXT("meet")); W.IsValid())
         {

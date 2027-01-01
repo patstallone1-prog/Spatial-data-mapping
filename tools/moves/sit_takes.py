@@ -66,6 +66,13 @@ TAKES = {
         (P + "sits upright on a chair, feet flat on the floor, hands resting on the thighs.", 1.2),
         (P + "sitting on a chair turns to the right on the seat, stepping both feet round to the right, until the whole body faces right, then stands up.", 4.0)]},
     # A bite and a drink (the coordinator's, under R).
+    # A jump on the spot, and one out of a run off one foot: the knees bent and the arms back first (docs/211).
+    "JumpStand": {**once(4.0, "stands still, bends the knees and swings both arms back, jumps straight up off both feet with the arms swinging up, lands on both feet with bent knees and stands up.",
+                         "stands, crouches quickly with the arms back, jumps up in place and lands softly on both feet.",
+                         "stands still and makes one vertical jump, both arms swinging back and then up, lands and stands."), "travel": True},
+    "JumpRun": {**once(5.0, "runs forward, lowers the hips, leaps forward off one foot over a low obstacle, lands on the other foot and keeps running.",
+                       "is running forward and jumps over a low plank in one leap, lands and runs on.",
+                       "jogs forward, jumps off the left foot over a puddle, lands on the right foot and jogs on."), "travel": True},
     "EatStand": once(2.6, "standing still lifts a sandwich in the right hand to the mouth, takes a bite, lowers the hand and chews.", "standing still eats a snack with the right hand: the hand up to the mouth, a bite, the hand down again.",
                      "stands and takes one bite of food held in the right hand.", hand="right"),
     "DrinkStand": once(2.6, "standing still lifts a cup in the right hand to the lips, tips the head back a little to drink, and lowers the cup.", "stands and takes one sip from a cup in the right hand, then lowers it.",

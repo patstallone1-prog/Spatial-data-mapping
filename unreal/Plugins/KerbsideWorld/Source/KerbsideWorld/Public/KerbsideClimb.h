@@ -99,6 +99,10 @@ private:
     FKerbsideLedge Ledge;
     EKerbsideClimb How = EKerbsideClimb::None;
     float For = 0.f, WantFor = 0.f;
+public:
+    /** Off the ground now: what is there is taken hold of (KerbsideJump.h, whose knees bend between Space and this). */
+    void WantHold() { WantFor = .9f; }
+private:
     int32 Phase = INDEX_NONE;
     /** The move's own time is given it from here (UKerbsideGaitAnim::bLed). */
     bool bLeads = false;
