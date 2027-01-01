@@ -1,0 +1,227 @@
+"""The tailor of the player: a slimmer build than Humanoit's base, and every garment taken in to lie on it.
+
+Humanoit cuts its clothes for a large man and hangs them on everybody: a T-shirt stood 3 cm off a woman's whole belly, a sweater 4 to 6,
+which made a waist of 73 cm one of 92, and its men have forearms of 33 cm. What is here is told in cm by player_fit.py.
+"""
+from __future__ import annotations
+
+import numpy as np
+from scipy.sparse import coo_matrix
+from scipy.spatial import cKDTree
+
+#: The build everybody starts from: this much of two of the body's own sliders, and how thick arms and legs are beside Humanoit's:
+#: (how far down the limb: 0 the shoulder or hip, 1 the elbow or knee, 2 the wrist or ankle; times its thickness).
+BUILD = {"female": {"Weight": -0.20, "Muscle": 0.0, "arm": ((0.2, 1.0), (0.5, 1.06), (0.8, 1.0), (1.0, 0.94), (1.3, 0.93), (1.9, 0.95), (2.06, 1.0)), "leg": ((0.0, 1.0), (0.2, 0.96), (0.6, 0.97), (1.0, 1.0)), "front": None},
+         "male": {"Weight": -0.30, "Muscle": -0.30, "arm": ((0.2, 1.0), (0.5, 1.05), (0.8, 0.97), (1.0, 0.90), (1.3, 0.90), (1.9, 0.87), (2.08, 1.0)), "leg": ((0.0, 1.0), (0.2, 0.95), (0.6, 0.96), (1.0, 0.98)), "front": (0.955, 1.32, 0.006)}}
+#  front: Humanoit's man has a belly with nothing on. Between these two heights it is flat, but for so much (m) in the middle.
+
+#: How far off the skin each garment lies (cm): the least, and what its loosest folds come near to.
+LIES = {"Tee": (0.6, 1.4), "LongSleeve": (0.5, 1.0), "Sweater": (0.8, 1.8), "Hoodie": (0.8, 2.0), "Jacket": (1.3, 2.4), "Vest": (0.45, 0.8), "Jeans": (0.6, 3.0), "Shorts": (0.6, 3.2)}
+#: A waistband, and what goes over it, or into it (cm).
+BAND, OVER, INTO = (0.7, 1.0), 0.35, 0.25
+
+
+def smooth(t):
+    t = np.clip(t, 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def build(body, sex: str) -> np.ndarray:
+    """What the slimmer build does to each point of the skin; the head and the neck stay, or every face would be another."""
+    want = BUILD[sex]
+    d = body.moves["Weight"] * want["Weight"] + body.moves["Muscle"] * want["Muscle"]
+    d = d * smooth((body.joints["Neck"][1, 3] + 0.03 - body.p[:, 1]) / 0.10)[:, None]
+    p = body.p + d
+    if want["front"]:
+        low, high, out = want["front"]
+        trunk = np.zeros(len(p))
+        for k in range(body.ids.shape[1]):
+            trunk += np.where(body.limb[body.ids[:, k]] == 0, body.weights[:, k], 0)
+        core = body.joints["Spine"][2, 3]
+        up = np.arange(low - 0.04, high + 0.05, 0.01)
+        mid = (np.abs(p[:, 0]) < 0.07) & (trunk > 0.4)
+        front = np.array([p[mid & (np.abs(p[:, 1] - y) < 0.012), 2].max(initial=core) for y in up])
+        front = np.convolve(np.pad(front, 2, "edge"), np.ones(5) / 5, "valid")
+        a, b = np.interp((low, high), up, front)
+        t = np.clip((up - low) / (high - low), 0, 1)
+        line = np.minimum(front, a + (b - a) * t + out * np.sin(np.pi * t))
+        by = np.interp(p[:, 1], up, np.where((up > low) & (up < high), (line - core) / (front - core), 1))
+        d[:, 2] += np.minimum((by - 1) * np.maximum(p[:, 2] - core, 0), 0) * trunk
+        p = body.p + d
+    for side in ("Left", "Right"):
+        for kind, chain in (("arm", ("Arm", "ForeArm", "Hand")), ("leg", ("UpLeg", "Leg", "Foot"))):
+            at = [body.joints[side + n][:3, 3] for n in chain]
+            far, thick = np.full(len(p), np.inf), np.zeros_like(p)
+            down = np.zeros(len(p))
+            for k in (0, 1):
+                way = at[k + 1] - at[k]
+                t = (p - at[k]) @ way / (way @ way)
+                t = np.clip(t, None if k == 0 else 0, 1 if k == 0 else None)
+                r = p - (at[k] + t[:, None] * way)
+                near = np.linalg.norm(r, axis=1)
+                mine = near < far
+                far[mine], thick[mine], down[mine] = near[mine], r[mine], k + t[mine]
+            share = np.zeros(len(p))
+            for k in range(body.ids.shape[1]):
+                share += np.where(np.isin(body.ids[:, k], [i for i, n in enumerate(body.names) if n.startswith(tuple(side + c for c in chain)) and "Base" not in n]), body.weights[:, k], 0)
+            by = np.interp(down, *np.array(want[kind]).T) - 1
+            d += thick * (by * share)[:, None]
+    return d
+
+
+def welded(p: np.ndarray, tri: np.ndarray):
+    """(which point each really is, who is beside whom) of a garment whose picture has seams."""
+    one = np.unique(np.round(p / 0.0002).astype(int), axis=0, return_inverse=True)[1].ravel()
+    t, n = one[tri], one.max() + 1
+    a, b = np.concatenate([t[:, 0], t[:, 1], t[:, 2]]), np.concatenate([t[:, 1], t[:, 2], t[:, 0]])
+    near = coo_matrix((np.ones(2 * len(a)), (np.r_[a, b], np.r_[b, a])), (n, n)).tocsr()
+    near.data[:] = 1
+    return one, near
+
+
+class Together:
+    """What lies together moves together: a hem's two layers, a pocket and the leg it is sewn on, whether or not they are joined."""
+    def __init__(self, p: np.ndarray, limbs: np.ndarray, wide: float):
+        d, self.k = cKDTree(p).query(p, 40)
+        w = np.exp(-(d / wide) ** 2) * np.einsum("vkg,vg->vk", limbs[self.k], limbs)
+        self.w = w / w.sum(1, keepdims=True)
+
+    def __call__(self, v: np.ndarray, times: int = 1) -> np.ndarray:
+        for _ in range(times):
+            v = np.einsum("vk,vkc->vc", self.w, v[self.k])
+        return v
+
+
+def evened(v: np.ndarray, one: np.ndarray, near, times: int) -> np.ndarray:
+    """Evened along the cloth itself."""
+    w = np.stack([np.bincount(one, v[:, c]) for c in range(v.shape[1])], 1) / np.bincount(one)[:, None]
+    share = np.maximum(np.asarray(near.sum(1)), 1)
+    for _ in range(times):
+        w = 0.5 * w + 0.5 * (near @ w) / share
+    return w[one]
+
+
+class Skin:
+    """The body's skin, limb by limb, for asking how far off it something is."""
+    def __init__(self, body):
+        grid = np.array([(a, b, 2 - a - b) for a in range(3) for b in range(3 - a)]) / 2
+        p = np.einsum("gk,tkc->tgc", grid, body.p[body.tri]).reshape(-1, 3)
+        n = np.einsum("gk,tkc->tgc", grid, body.n[body.tri]).reshape(-1, 3)
+        n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+        main = np.take_along_axis(body.ids, body.weights.argmax(1)[:, None], 1)[:, 0]
+        of = np.repeat(body.limb[main][body.tri[:, 0]], len(grid))
+        self.of = {}
+        for g in range(6):
+            k = of == g
+            if k.any():
+                self.of[g] = cKDTree(p[k]), p[k], n[k]
+
+    def under(self, p: np.ndarray, g: int):
+        """(nearest place, which way is out there, how far out ``p`` is) on limb ``g``."""
+        tree, q, n = self.of[g]
+        d, i = tree.query(p, 6)
+        w = 1 / np.maximum(d, 2e-4) ** 2
+        w /= w.sum(1, keepdims=True)
+        at, out = np.einsum("vk,vkc->vc", w, q[i]), np.einsum("vk,vkc->vc", w, n[i])
+        out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9)
+        far = np.linalg.norm(p - at, axis=1)
+        return at, out, np.where(np.einsum("vc,vc->v", p - at, out) < 0, -far, far)
+
+
+def shares(body, names: list[str], ids: np.ndarray, weights: np.ndarray) -> np.ndarray:
+    """How much of each point goes with each limb."""
+    limb, out = np.array([body.group(n) for n in names]), np.zeros((len(ids), 6))
+    for k in range(ids.shape[1]):
+        np.add.at(out, (np.arange(len(ids)), limb[ids[:, k]]), weights[:, k])
+    return out / np.maximum(out.sum(1, keepdims=True), 1e-9)
+
+
+def laid(skin: Skin, p: np.ndarray, limbs: np.ndarray, least: np.ndarray, most: np.ndarray, by: np.ndarray | None = None, layers: np.ndarray | float = 1.0) -> np.ndarray:
+    """``p`` taken in until what is off the skin lies between ``least`` and ``most`` (m), its folds and layers as they were (``layers``: how much of them)."""
+    together = Together(p, limbs, 0.02)
+    by = np.ones(len(p)) if by is None else by
+
+    def off(p):
+        """Where the skin is under each point, which way is out, how far out it is: all limbs it goes with, by how much it does."""
+        at, out, far, sure = np.zeros_like(p), np.zeros_like(p), np.zeros(len(p)), np.zeros(len(p))
+        for g in range(5):
+            k = np.flatnonzero(limbs[:, g] > 0.12)
+            if len(k) and g in skin.of:
+                a, o, f = skin.under(p[k], g)
+                w = limbs[k, g] ** 2
+                at[k] += a * w[:, None]
+                out[k] += o * w[:, None]
+                far[k] += f * w
+                sure[k] += w
+        sure = np.maximum(sure, 1e-9)
+        return at / sure[:, None], out / np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9), far / sure
+    for turn in range(4):
+        _, out, far = off(p)
+        mean = together(far[:, None], 4)[:, 0]                      # (how far off the cloth is here, its folds and layers aside)
+        deep = np.maximum(mean, 0)
+        want = np.where(deep < least, least, least + (most - least) * (1 - np.exp(-(deep - least) / np.maximum(most - least, 1e-4)))) if turn == 0 else mean
+        fold = (far - mean) * (layers if turn == 0 else 1)
+        move = np.maximum(want + fold, least * 0.7) - far
+        p = p + together(out * (move * by)[:, None], 2 if turn < 3 else 1)
+    # (Nothing under the skin, whatever the evening left.)
+    _, out, far = off(p)
+    return p + out * (np.maximum(least * 0.5 - far, 0) * by)[:, None]
+
+
+def over(skin: Skin, p: np.ndarray, limbs: np.ndarray, under: list[np.ndarray], low: float, high: float, clear: float) -> np.ndarray:
+    """``p`` pushed out to lie ``clear`` m outside other garments between two heights, all its layers alike."""
+    _, out, far = skin.under(p, 0)
+    push = np.zeros(len(p))
+    inner = far - 0.002 < np.sort(far[Together(p, limbs, 0.02).k[:, :16]], 1)[:, 1]        # (its innermost layer)
+    for cloth in under:
+        cloth = cloth[(cloth[:, 1] > low - 0.05) & (cloth[:, 1] < high + 0.05)]
+        _, k = cKDTree(cloth).query(p, 32)
+        to = cloth[k] - p[:, None]
+        along = np.einsum("vkc,vc->vk", to, out)
+        beside = np.linalg.norm(to - along[:, :, None] * out[:, None], axis=2)
+        push = np.maximum(push, np.where((beside < 0.018) & (np.abs(along) < 0.05), along + clear, 0).max(1))
+    push *= smooth((high - p[:, 1]) / 0.03) * (limbs[:, 0] + limbs[:, 3] + limbs[:, 4] > 0.6) * inner
+    together = Together(p, limbs, 0.014)
+    push = np.where(together.w > 0.004, push[together.k], 0).max(1)
+    return p + together(out * push[:, None], 2)
+
+
+def inside(skin: Skin, p: np.ndarray, over_: list[np.ndarray], band: float) -> np.ndarray:
+    """What is tucked in lies a good millimetre inside the trousers it goes into, and never under the skin."""
+    _, out, far = skin.under(p, 0)
+    room = np.full(len(p), 1.0)
+    for cloth in over_:
+        cloth = cloth[cloth[:, 1] > p[:, 1].min() - 0.06]
+        _, k = cKDTree(cloth).query(p, 32)
+        to = cloth[k] - p[:, None]
+        along = np.einsum("vkc,vc->vk", to, out)
+        beside = np.linalg.norm(to - along[:, :, None] * out[:, None], axis=2)
+        room = np.minimum(room, np.where((beside < 0.02) & (np.abs(along) < 0.03), along, 1).min(1))
+    pull = np.minimum(np.maximum(0.0025 - room, 0), np.maximum(far - 0.001, 0))
+    return p - out * (pull * smooth((band - 0.008 - p[:, 1]) / 0.012))[:, None]
+
+
+def turned(p: np.ndarray, q: np.ndarray, n: np.ndarray, tri: np.ndarray, normals) -> np.ndarray:
+    """A garment's normals after it was taken in from ``p`` to ``q``."""
+    one = np.unique(np.round(p / 0.0002).astype(int), axis=0, return_inverse=True)[1].ravel()
+    unit = lambda v: v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9)  # noqa: E731
+    return unit(n + normals(q, tri, one) - normals(p, tri, one))
+
+
+def as_the_skin(body, names: list[str], order: list[str], p: np.ndarray, tri: np.ndarray, ids: np.ndarray, weights: np.ndarray, keep: np.ndarray, times: int = 3):
+    """(joints, shares) of a garment: those of the skin it lies on, so that it stays as far off it in every move. ``keep``: how much of its own it keeps."""
+    i, w = body.round(p, ids, weights, names, 24)
+    full, mine = np.zeros((len(p), len(order))), np.zeros((len(p), len(order)))
+    at = np.array([order.index(n) if n in order else 0 for n in body.names])
+    for k in range(body.ids.shape[1]):
+        for j in range(i.shape[1]):
+            np.add.at(full, (np.arange(len(p)), at[body.ids[i[:, j], k]]), w[:, j] * body.weights[i[:, j], k])
+    own = np.array([order.index(n) if n in order else 0 for n in names])
+    for k in range(ids.shape[1]):
+        np.add.at(mine, (np.arange(len(p)), own[ids[:, k]]), weights[:, k])
+    mine /= np.maximum(mine.sum(1, keepdims=True), 1e-9)
+    one, near = welded(p, tri)
+    full = full * (1 - keep)[:, None] + evened(mine, one, near, 12) * keep[:, None]
+    full = evened(full, one, near, times)
+    best = np.argsort(-full, axis=1)[:, :4]
+    return best, np.take_along_axis(full, best, 1)
