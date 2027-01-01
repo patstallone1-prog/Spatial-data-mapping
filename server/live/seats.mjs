@@ -61,7 +61,7 @@ export function diningSeats(R, O, { F, plan, kitchen, floor }, id, outOf) {
 export function shopSeats({ F, plan, floor }, id, outOf) {
   const list = [];
   for (const f of plan.fixtures || []) if (f.role === "seat") {
-    const { yaw, along } = fixtureFrame(f), n = Math.max(1, Math.floor(along / PLACE_M));
+    const { yaw, along, deep } = fixtureFrame(f), n = Math.max(1, Math.floor(along / PLACE_M));
     for (let k = 0; k < n; k += 1) { const u = (k - (n - 1) / 2) * PLACE_M; list.push({ name: "Seat", ...upon({ x: f.x + u * Math.cos(yaw), z: f.z - u * Math.sin(yaw) }, yaw, seatShape(f.piece, [along, f.h, deep], "Seat")) }); }
   }
   return placed(F, floor, outOf, id, list);
