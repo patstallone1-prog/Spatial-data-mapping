@@ -79,9 +79,9 @@ test("the plan as it stands: a door on the street and a way through the rooms", 
   assert.equal(changed(h, null), h); assert.ok(h.storeys.flatMap((s) => s.objects).filter((o) => CATALOGUE.pieces[o.asset.id]).length > 240, "nearly all of it can be moved");
 });
 test("a new player's home is a modest one with its door at the walk, and whoever has a home keeps it", async () => {
-  const { R, canon } = loadCity(), E = () => new LiveEconomy({ R, canon, state: null, now: () => Date.UTC(2027, 0, 1, 20) });
+  const doors = JSON.parse(readFileSync(new URL("../server/live/home-doors.json", import.meta.url))).homes, { R, canon } = loadCity(), E = () => new LiveEconomy({ R, canon, state: null, now: () => Date.UTC(2027, 0, 1, 20) });
   for (const id of FIRST_HOMES) {
-    const p = canon.places.get(id), h = asDrawn(JSON.parse(gunzipSync(readFileSync(new URL(`../server/live/homes/${id}.json.gz`, import.meta.url))))), e = entranceOf(h), rooms = e.storey.rooms.map((r) => r.area_m2); assert.equal(p.use, "residential"); assert.ok(p.area > 60 && p.area < 150, `${id}: ${p.area} m2`);
+    const p = canon.places.get(id), h = asDrawn(JSON.parse(gunzipSync(readFileSync(new URL(`../server/live/homes/${id}.json.gz`, import.meta.url))))), e = entranceOf(h), rooms = e.storey.rooms.map((r) => r.area_m2); assert.equal(p.use, "residential"); const drawn = doors[id][0]; assert.ok(Math.hypot(drawn[0] - p.x, drawn[1] - p.z) < 15, "its door is the one in the map"); assert.ok(p.area > 60 && p.area < 150, `${id}: ${p.area} m2`);
     assert.ok(Math.max(...rooms) < 40, "no hall"); assert.ok(new Set(e.storey.objects.map((o) => o.room_id)).size >= 5, "furnished"); assert.ok(h.envelope.floor_y_m - h.envelope.shell_base_y_m < 0.5, "no more than a step up");
     assert.ok(e.storey.rooms.find((r) => r.kind === "living")); const missing = h.storeys.flatMap((s) => s.objects).filter((o) => !CATALOGUE.pieces[o.asset.id] && !/^(kiln|procedural):/.test(o.asset.id)); assert.deepEqual(missing.map((o) => o.asset.id), []);
   }

@@ -25,6 +25,7 @@
 // (the Marina's box only, not City mode's four neighbourhoods). Run it with
 // ``node --max-old-space-size=1024`` beside Unreal (the plugin does): the heap settles near 450 MB.
 import { filmInUnreal } from "./work-films.mjs";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 
@@ -58,6 +59,9 @@ const HEADERS = Object.freeze({ "Content-Type": "application/json; charset=utf-8
 // The page: metres, x east, y up, z south; a heading ``yaw`` faces (-sin yaw, -cos yaw) in (x, z).
 // Unreal: centimetres, x east, y south, z up (tools/unreal/apply_world_changes.py to_ue); a yaw of
 // psi degrees faces (cos psi, sin psi) in (x, y).
+
+let drawnDoors = null;
+const homeDoors = () => { try { drawnDoors ||= JSON.parse(readFileSync(new URL("./home-doors.json", import.meta.url), "utf8")).homes; } catch { drawnDoors = {}; } return drawnDoors; };
 
 //: A page yaw (radians) as Unreal's (degrees), and back.
 export const yawToUe = (yaw) => (Math.atan2(-Math.cos(yaw), -Math.sin(yaw)) * 180) / Math.PI;
@@ -214,11 +218,12 @@ export class LiveSidecar {
     const place = this.city.roster.places.get(id), door = place && this.homeDoor(id), at = door && outsideDoor(door);
     return (this.homeOf = at ? { x: at.x, z: at.z, yaw: at.yaw, building: id, address: place.name || null } : null);
   }
-  //: A home's own front door ({x, z, nx, nz}, n the way in): the one Unreal found there (the game's act home_door), else its plan's
-  //: entrance, else where the city's record has it. (The record's is a guess at the wall nearest the street: of 27 homes of the
+  //: A home's own front door ({x, z, nx, nz}, n the way in): the one Unreal found there (the game's act home_door), else the
+  //: one its map was made with (home-doors.json, tools/unreal/shop_doors.mjs --homes), else its plan's entrance, else where the city's record has it. (The record's is a guess at the wall nearest the street: of 27 homes of the
   //: Marina none was within 2.5 m of the door that is drawn, 1 January 2027; its plan's was for 10 and along the same wall for most.)
   homeDoor(id) {
     const key = String(id), edit = this.city.play.homeEdit, kept = this.homeSave?.all.doors?.[key]; if (kept) return kept;
+    const drawn = homeDoors()[key]?.[0]; if (drawn) return ((this.drawn ||= new Map()).get(key) || this.drawn.set(key, { x: drawn[0], z: drawn[1], nx: drawn[2], nz: drawn[3] }).get(key));
     let d = (this.doors ||= new Map()).get(key); if (!d && edit) { this.doors.set(key, (d = { wait: this.now() + 8000 })); edit.plan(id).then((p) => { d.at = p && streetDoor(p.base, p.origin); d.wait = 0; this.homeOf = null; }); }
     if (d?.at) return d.at;
     const place = this.city.roster.places.get(id); return place ? (place.door ? this.city.city.doorOf(place) : place.front) : null;
