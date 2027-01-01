@@ -84,7 +84,7 @@ def test_the_knees_bend_before_a_jump_and_the_feet_stay():
         m = book.moves[name]
         off, top, down = m["jump"]
         assert 0.1 < off < top < down < m["seconds"] - 0.2
-        knee = lambda t: max(np.linalg.norm(np.cross(R[I[s + "UpLeg"]] @ [0, 1, 0], R[I[s + "Leg"]] @ [0, 1, 0])) for s in ("Left", "Right") for _, R, _ in [book.at(who, name, t)])  # noqa: E731
+        knee = lambda t, name=name: max(np.linalg.norm(np.cross(R[I[s + "UpLeg"]] @ [0, 1, 0], R[I[s + "Leg"]] @ [0, 1, 0])) for s in ("Left", "Right") for _, R, _ in [book.at(who, name, t)])  # noqa: E731
         foot = {"JumpStand": ("LeftFoot", "RightFoot"), "JumpLeft": ("LeftFoot",), "JumpRight": ("RightFoot",)}[name]
         hips = [book.at(who, name, t)[0][0, 1] for t in np.linspace(0, off, 9)]
         assert min(hips) < who.stand[0][0, 1] - 0.08, f"{name}: the hips go down first"
