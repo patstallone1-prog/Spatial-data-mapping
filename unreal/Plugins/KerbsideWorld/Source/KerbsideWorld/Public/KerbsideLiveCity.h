@@ -7,6 +7,7 @@
 #include "HAL/PlatformProcess.h"
 #include "Interfaces/IHttpRequest.h"
 #include "Interfaces/IHttpResponse.h"
+#include "KerbsideCarDrive.h"
 #include "KerbsideGaitAnim.h"
 #include "KerbsideLiveCity.generated.h"
 
@@ -207,6 +208,8 @@ public:
         TArray<FKerbsideWheel> Wheels;
         FName Kind;
         FString Plate, Route, Bound;
+        /** What it does: its row of the city's table. */
+        FKerbsideCarDrive Drive;
         TArray<FVector> Plates;
     };
     /** Where a wheel's part goes for it to have rolled ``Roll`` (radians) and be steered ``Steer``
@@ -352,7 +355,7 @@ private:
         bool bSiren = false;
         int32 Flash = 0;
         FLinearColor Paint = FLinearColor::Gray;
-        FString Plate, Route, Bound;
+        FString Plate, Route, Bound, Car;
         /** How far its wheels have rolled and are steered (radians). */
         float Roll = 0.f, Steer = 0.f;
     };
@@ -368,6 +371,10 @@ private:
         bool bLettersShown = false;
     };
     TMap<FString, FAgent> People, Vehicles;
+    /** The cars of the city by what they are ("sedan.civic"), asked for once (docs/city/cars.mjs). */
+    TMap<FString, FKerbsideCarDrive> Cars;
+    double CarsAsked = -1e9;
+    void AskCars(double Now);
     TArray<FCarSlot> CarSlots;
     UPROPERTY(Transient) TArray<TObjectPtr<AKerbsideLiveNpc>> NpcPool;
     TArray<bool> NpcUsed;

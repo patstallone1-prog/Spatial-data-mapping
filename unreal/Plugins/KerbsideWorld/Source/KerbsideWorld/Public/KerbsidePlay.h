@@ -4,6 +4,7 @@
 #include "Engine/StreamableManager.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/Pawn.h"
+#include "KerbsideCarDrive.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsideMapPicture.h"
 #include "KerbsidePlay.generated.h"
@@ -48,20 +49,20 @@ public:
 
     /** What holding forward, back, both or neither, or the hand brake, does to the pedals and the speed (cm/s) in ``Dt``. ``Side``:
      *  how hard it is going round a bend (cm/s2). Pure. */
-    static void Pedals(FKerbsidePedals& P, float& Speed, float Forward, float Back, bool bHandbrake, float Side, float Dt);
+    static void Pedals(FKerbsidePedals& P, float& Speed, float Forward, float Back, bool bHandbrake, float Side, float Dt, const FKerbsideCarDrive& D = FKerbsideCarDrive());
     /** The wheel (-1..1) a moment later, turned towards ``Steer`` by the hands, or back to the middle by itself. Pure. */
-    static float NextWheel(float Wheel, float Steer, float Speed, float Dt);
+    static float NextWheel(float Wheel, float Steer, float Speed, float Dt, const FKerbsideCarDrive& D = FKerbsideCarDrive());
     /** How fast it turns (rad/s) with the wheel over by ``Steer`` (-1..1) at a speed. Pure. */
-    static float TurnRate(float Speed, float Steer, float WheelbaseCm);
+    static float TurnRate(float Speed, float Steer, float WheelbaseCm, const FKerbsideCarDrive& D = FKerbsideCarDrive());
 
     /** What four wheels stand on, front, back, right, left: a wheel over nothing (a gap, a lawn's edge) has the height the street
      *  under the others goes on with, ``Rise`` and ``Tilt`` being what it rose and tilted by (cm from back to front, right to left)
      *  a moment ago. False when there is nothing under any of them. Pure. */
     static bool StandOn(const TOptional<float>& F, const TOptional<float>& B, const TOptional<float>& R, const TOptional<float>& L, float Rise, float Tilt, float (&Out)[4]);
 
-    /** 72 km/h (45 mph): over the 40 to 56 km/h the city's streets are signed for, and it still stops within a third of a
-     *  block (it was 112). Backwards 15. The tyres hold 0.56 g round a bend, as on the page. */
-    static constexpr float TopCm = 2000.f, ReverseCm = 420.f, GripCm = 550.f;
+    /** Backwards 15 km/h, all of them. What each does forward, in a bend and to a stand is its own (KerbsideCarDrive.h). */
+    static constexpr float ReverseCm = 420.f;
+    FKerbsideCarDrive Drive;
 private:
     UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Parts;
     UPROPERTY() TArray<TObjectPtr<USceneComponent>> Letters;

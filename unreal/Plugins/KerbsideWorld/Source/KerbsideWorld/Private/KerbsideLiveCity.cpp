@@ -853,8 +853,31 @@ void AKerbsideLiveCity::GroundUnder(FAgent& Agent, const FVector& At, float Yaw,
     Agent.bGround = true;
 }
 
+void AKerbsideLiveCity::AskCars(double Now)
+{
+    if (Cars.Num() || Now - CarsAsked < 5.0) return;
+    CarsAsked = Now;
+    TWeakObjectPtr<AKerbsideLiveCity> Self(this);
+    Ask(TEXT("{\"act\":\"cars\"}"), [Self](const TSharedPtr<FJsonObject>& Told)
+    {
+        if (!Self.IsValid() || !Told.IsValid()) return;
+        for (const TSharedPtr<FJsonValue>& V : *Arr(Told, TEXT("cars")))
+        {
+            const TSharedPtr<FJsonObject> O = V.IsValid() && V->Type == EJson::Object ? V->AsObject() : nullptr;
+            if (!O.IsValid()) continue;
+            FKerbsideCarDrive D;
+            D.Name = Str(O, TEXT("name")); D.Mph = static_cast<int32>(Num(O, TEXT("mph"), D.Mph));
+            D.TopCm = Float(O, TEXT("top"), D.TopCm / 100.f) * 100.f; D.PushCm = Float(O, TEXT("push"), D.PushCm / 100.f) * 100.f; D.PowerCm = Float(O, TEXT("power"), D.PowerCm / 1e4f) * 1e4f;
+            D.BrakeCm = Float(O, TEXT("brake"), D.BrakeCm / 100.f) * 100.f; D.GripCm = Float(O, TEXT("grip"), D.GripCm / 100.f) * 100.f;
+            D.Lock = Float(O, TEXT("lock"), D.Lock); D.Wheel = Float(O, TEXT("wheel"), D.Wheel); D.Kg = Float(O, TEXT("kg"), D.Kg);
+            Self->Cars.Add(Str(O, TEXT("id")), D);
+        }
+    });
+}
+
 void AKerbsideLiveCity::Apply(const TSharedPtr<FJsonObject>& Root, double Now)
 {
+    AskCars(Now);
     ReadEconomy(Root);
     LightSignals(Root);
     if (const TSharedPtr<FJsonObject> Home = Obj(Root, TEXT("home")); Home.IsValid())
@@ -927,7 +950,7 @@ void AKerbsideLiveCity::Apply(const TSharedPtr<FJsonObject>& Root, double Now)
         FLinearColor Colour;
         const bool bPainted = Paint(Str(O, TEXT("paint")), Colour);
         A->Kind = FName(*Str(O, TEXT("kind"))); A->bParked = Flag(O, TEXT("parked")); A->Paint = bPainted ? Colour : FLinearColor(.3f, .3f, .32f);
-        A->Plate = Str(O, TEXT("plate"));
+        A->Plate = Str(O, TEXT("plate")); A->Car = Str(O, TEXT("car"));
         A->bSiren = Flag(Lights, TEXT("siren"));
         if (const TSharedPtr<FJsonObject> Sign = Obj(O, TEXT("sign")); Sign.IsValid()) { A->Route = Str(Sign, TEXT("route")); A->Bound = Str(Sign, TEXT("to")); }
         for (UStaticMeshComponent* Part : CarSlots[A->Slot].Parts)
@@ -1404,6 +1427,7 @@ void AKerbsideLiveCity::FillTaken(const FString& Id, const FAgent& Agent, FTaken
     Out.Plate = Agent.Plate; Out.Route = Agent.Route; Out.Bound = Agent.Bound;
     Out.Meshes = MeshesOf.FindRef(Agent.Model); Out.Wheels = WheelsOf.FindRef(Agent.Model); Out.Plates = PlatesOf.FindRef(Agent.Model);
     if (const FBox* Box = BoxOf.Find(Agent.Model)) Out.Box = *Box;
+    if (const FKerbsideCarDrive* Does = Cars.Find(Agent.Car)) Out.Drive = *Does;
 }
 
 void AKerbsideLiveCity::Letter(AActor* Owner, USceneComponent* Root, const FTransform& Base, const FTaken& Of, UMaterialInterface* Material, TArray<TObjectPtr<USceneComponent>>& Out)
