@@ -12,6 +12,8 @@
 #include "KerbsidePlay.h"
 #include "KerbsideTraffic.h"
 #include "KerbsideWater.h"
+#include "KerbsideHomeEditor.h"
+#include "KerbsideTutorial.h"
 #include "KerbsideWho.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Camera/CameraComponent.h"
@@ -1501,6 +1503,8 @@ void AKerbsideHUD::DrawHUD()
     if (const UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld()); Moves && Moves->IsShot()) if (const AKerbsidePlay* Card = AKerbsidePlay::In(GetWorld()); !Card || !Card->IsCard()) return;
     // (While you are asked who you are, nothing else is on the screen.)
     if (UKerbsideWho* Who = UKerbsideWho::In(GetWorld()); Who && Who->IsAsking()) { Who->DrawOn(this, Canvas); return; }
+    // (Nor while you change your home: it is seen from above.)
+    if (UKerbsideHomeEditor* Home = UKerbsideHomeEditor::In(GetWorld()); Home && Home->IsUp()) { Home->DrawOn(this, Canvas); return; }
     const AKerbsideWalker* Walker = Cast<AKerbsideWalker>(GetOwningPawn());
     UFont* Font = GEngine ? GEngine->GetMediumFont() : nullptr;
     const float X = 28.f;
@@ -1515,6 +1519,7 @@ void AKerbsideHUD::DrawHUD()
     }
     AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
     if (Play) Play->DrawOn(this, Canvas);
+    if (UKerbsideTutorial* First = UKerbsideTutorial::In(GetWorld())) First->DrawOn(this, Canvas);
     // Last, over all of it: what you are asked, and the dot.
     ON_SCOPE_EXIT { if (UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld()); Choices && Play && !Play->IsPhoneOut() && !Play->IsCard()) Choices->DrawOn(this, Canvas); };
     if (!Walker) return;

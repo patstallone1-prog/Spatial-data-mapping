@@ -69,8 +69,8 @@ export function differences(base, house) {
 }
 
 export class HomeEditor {
-  //: ``home()``: your home's spot ({building, x, z}); ``plans``: the whole house files (seats.mjs HomePlans); ``save``: home-save.mjs.
-  constructor(play, { save, home, plans, found = null, log = () => {} }) { Object.assign(this, { play, save, homeAt: home, plans, found, log, had: new Map(), v: 1, up: false, past: [], n: 0 }); }
+  //: ``home()``: your home's spot ({building, x, z}); ``door(building)``: {x, z, nx, nz}; ``found(building, door)``: the one Unreal has; ``plans``: the whole house files (seats.mjs HomePlans); ``save``: home-save.mjs.
+  constructor(play, { save, home, plans, door = () => null, found = null, log = () => {} }) { Object.assign(this, { play, save, homeAt: home, plans, doorOf: door, found, log, had: new Map(), v: 1, up: false, past: [], n: 0 }); }
 
   //: A home as it was built and as it is now, where its origin is in the city ({base, house, origin: {x, z}}), or null: it has no plan.
   plan(building) {
@@ -87,7 +87,7 @@ export class HomeEditor {
   near() { const h = this.homeAt(), at = this.play.at; return Boolean(h) && (String(this.play.room ?? "") === String(h.building) || Math.hypot(at.x - h.x, at.z - h.z) < 60); }
   //: From the phone, from the offer after the first minutes: Unreal is told to open it.
   open() { if (!this.near()) return { ok: false, error: "You have to be at home for that." }; if (this.busy()) return { ok: false, error: "Not now." }; this.up = true; this.asked = (this.asked || 0) + 1; return { ok: true }; }
-  told() { const h = this.homeAt(); if (this.up && this.busy()) this.up = false; return h ? { building: String(h.building), v: this.v, changed: Boolean(this.save.all.homes[String(h.building)]), open: this.up, asked: this.asked || 0 } : null; }
+  told() { const h = this.homeAt(); if (this.up && this.busy()) this.up = false; const d = h && this.doorOf(h.building); return h ? { building: String(h.building), door: d ? [cm(d.x), cm(d.z), d.nx, d.nz] : [], v: this.v, changed: Boolean(this.save.all.homes[String(h.building)]), open: this.up, asked: this.asked || 0 } : null; }
 
   async act(body) {
     const op = String(body.op || ""); if (op === "close") { this.up = false; return { ok: true }; }
@@ -131,7 +131,7 @@ export class HomeEditor {
   //: What Unreal draws of it: the boxes left out of the map's own rooms, and the pieces put there instead. A piece that stood
   //: into one of those boxes is drawn with them, or a corner of it would be gone. (Not what stands on a rug for the rug's sake: a foot is a centimetre shorter.)
   pieces(p, key) {
-    const edits = this.save.all.homes[key], g = this.ground(p); if (!edits) return { ok: true, v: this.v, cuts: [], pieces: [], solids: [] };
+    const edits = this.save.all.homes[key], g = this.ground(p), foot = ringOf(p.base.storeys[0].footprint).slice(0, -1).map((q) => this.at(p, q)); if (!edits) return { ok: true, v: this.v, foot, cuts: [], pieces: [], solids: [] };
     const now = new Map(p.house.storeys.flatMap((s) => s.objects.map((o) => [o.id, o]))), was = p.base.storeys.map((s) => s.objects), ids = new Set([...edits.gone, ...edits.set.map((o) => o.id)]), cut = new Set(was.flat().filter((o) => ids.has(o.id)).map((o) => o.id));
     for (const list of was) for (let more = true; more;) { more = false; for (const o of list) if (!cut.has(o.id) && CATALOGUE.pieces[o.asset?.id] && list.some((q) => cut.has(q.id) && (!LAID.has(q.role) || LAID.has(o.role)) && touch(o, q, LIFT_M + 0.003))) { cut.add(o.id); more = true; } }
     const box = (o, m = 0) => [...this.at(p, [o.position_m[0], o.position_m[2]]), cm(o.position_m[1] - g - m), cm(o.position_m[1] - g + o.size_m[1] + m), cm(o.size_m[0] / 2 + m), cm(o.size_m[2] / 2 + m), turned(-o.rotation_deg || 0)], drawn = [];
@@ -141,7 +141,7 @@ export class HomeEditor {
       const old = was.some((l) => l.some((q) => q.id === o.id && q.asset?.id === o.asset.id)), k = o.size_m.map((v, i) => Math.round((v / c.size[i]) * 1e4) / 1e4);
       drawn.push([o.id, c.mesh, ...this.at(p, [o.position_m[0], o.position_m[2]]), cm(o.position_m[1] - g), turned(old ? -o.rotation_deg : 180 - o.rotation_deg), k[0], old ? -k[2] : k[2], k[1]]);
     }
-    return { ok: true, v: this.v, cuts: was.flat().filter((o) => cut.has(o.id)).map((o) => box(o, LIFT_M)), pieces: drawn, solids: [...now.values()].filter((o) => (o.support?.kind || "floor") === "floor" && o.size_m[1] > 0.25).map((o) => box(o)) };
+    return { ok: true, v: this.v, foot, cuts: was.flat().filter((o) => cut.has(o.id)).map((o) => box(o, LIFT_M)), pieces: drawn, solids: [...now.values()].filter((o) => (o.support?.kind || "floor") === "floor" && o.size_m[1] > 0.25).map((o) => box(o)) };
   }
 
   // ---- what there is to choose --------------------------------------------------------------------

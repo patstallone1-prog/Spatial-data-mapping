@@ -177,7 +177,7 @@ export class LiveSidecar {
     this.city.play.fresh = () => this.refreshWallet();
     //: What stands in your home and how a new player is shown to it (home-editor.mjs, tutorial.mjs), kept beside the save.
     { const play = this.city.play, save = (this.homeSave = new HomeSave(this.state, this.log)), home = () => this.homeSpot(), city = this.city.city, road = city.kerbside?.onRoad;
-      play.homeEdit = new HomeEditor(play, { save, home, log: this.log, plans: new HomePlans({ log: this.log, whole: true }), found: (b, door) => { const s = this.homeSave, was = s.all.doors?.[b]; if (was && Math.hypot(was.x - door.x, was.z - door.z) < 0.2) return; (s.all.doors ||= {})[b] = door; s.keep(); this.homeOf = null; } });
+      play.homeEdit = new HomeEditor(play, { save, home, door: (b) => this.homeDoor(b), log: this.log, plans: new HomePlans({ log: this.log, whole: true }), found: (b, door) => { const s = this.homeSave, was = s.all.doors?.[b]; if (was && Math.hypot(was.x - door.x, was.z - door.z) < 0.2) return; (s.all.doors ||= {})[b] = door; s.keep(); this.homeOf = null; } });
       play.tutorial = new Tutorial(play, { save, home, edit: play.homeEdit, door: (b) => this.homeDoor(b), plan: (b) => play.homeEdit.plan(b), free: (x, z) => !city.footprintAt(x, z) && !(road && road.call(city.kerbside, x, z) === true) }); }
     //: The world's own record of a place, which its rules go by (a job's trade: play-work.mjs).
     this.city.play.record = (id) => canon.place(id);
