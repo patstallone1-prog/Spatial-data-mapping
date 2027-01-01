@@ -5,7 +5,7 @@ const P = process.env.KERBSIDE_PLAYER || "/Volumes/HP P700 1/Kerbside/playtest-0
 const book = JSON.parse(readFileSync(new URL("player.json", here), "utf8")), humans = JSON.parse(readFileSync(new URL("humans.json", here), "utf8"));
 const catalog = readFileSync(`${P}/humanoit/src/src/head/catalog.js`, "utf8");
 const faces = Object.fromEntries([...catalog.matchAll(/^ {2}(\w+):\{label:'[^']*',values:(\{[^}]*\})/gm)].map(([, n, v]) => [n, Function(`return ${v}`)()]));
-const PIECES = { tourTee: "Tee", longTee: "LongSleeve", knitCrew: "Sweater", hoodie: "Hoodie", cargo: "Jeans", highTops: "HighTops", boots: "Boots", plaidDress: "SummerDress", slipDress: "Dress" };
+const PIECES = { tourTee: "Tee", longTee: "LongSleeve", knitCrew: "Sweater", hoodie: "Hoodie", cargo: "Jeans", highTops: "HighTops", boots: "Boots", plaidDress: "SummerDress", slipDress: "SummerDress" };
 const HAIR = { crop: (h) => (h.lift > 10 ? "Quiff" : "Crop"), curls: () => "Coils", bob: () => "Bob", ponytail: () => "Ponytail", bun: () => "Bun", layers: () => "Layers", waves: () => "Waves", straight: () => "Straight", braid: () => "Braid" };
 const rows = [];
 for (const name of ["female_01", "female_02", "female_03", "female_04", "female_05", "male_01", "male_02", "male_03", "male_04"]) {

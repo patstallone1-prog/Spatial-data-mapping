@@ -359,16 +359,6 @@
    "triangles": 4000,
    "pixels": 1024
   },
-  "Dress": {
-   "only": "female",
-   "wears": [
-    [
-     "slipDress",
-     "#dcdcdc"
-    ]
-   ],
-   "triangles": 10000
-  },
   "SummerDress": {
    "only": "female",
    "wears": [

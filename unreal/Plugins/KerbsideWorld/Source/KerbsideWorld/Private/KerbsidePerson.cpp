@@ -29,7 +29,7 @@ namespace
         Number(TEXT("age"), P.Age); Number(TEXT("freckles"), P.Freckles); Number(TEXT("height"), P.Height);
         Flag(TEXT("glasses"), P.bGlasses); Flag(TEXT("hat"), P.bHat);
     }
-    bool IsDress(const FString& Top) { return Top == TEXT("Dress") || Top == TEXT("SummerDress"); }
+    bool IsDress(const FString& Top) { return Top == TEXT("SummerDress"); }
 }
 
 FLinearColor FKerbsidePerson::Colour(const FString& Hex, const FLinearColor& Or)
@@ -170,7 +170,7 @@ bool KerbsideDresser::FromShop(const FString& Shop, FString& OutPiece, FString& 
 {
     struct FRow { const TCHAR* Shop; const TCHAR* Piece; const TCHAR* Colour; };
     static const FRow Rows[] = { { TEXT("t_shirt"), TEXT("Tee"), TEXT("#d9d2c3") }, { TEXT("sweater"), TEXT("Sweater"), TEXT("#a7b39a") }, { TEXT("jeans"), TEXT("Jeans"), TEXT("#3c3f45") },
-        { TEXT("trousers"), TEXT("Jeans"), TEXT("#6e6a5c") }, { TEXT("shorts"), TEXT("Shorts"), TEXT("#4b6078") }, { TEXT("skirt"), TEXT("Skirt"), TEXT("#2b2d33") }, { TEXT("dress"), TEXT("Dress"), TEXT("#7c5a86") },
+        { TEXT("trousers"), TEXT("Jeans"), TEXT("#6e6a5c") }, { TEXT("shorts"), TEXT("Shorts"), TEXT("#4b6078") }, { TEXT("skirt"), TEXT("Skirt"), TEXT("#2b2d33") }, { TEXT("dress"), TEXT("SummerDress"), TEXT("#7c5a86") },
         { TEXT("summer_dress"), TEXT("SummerDress"), TEXT("#51607a") }, { TEXT("sneakers"), TEXT("HighTops"), TEXT("#e8e4da") }, { TEXT("boots"), TEXT("Boots"), TEXT("#3a2a1e") },
         { TEXT("plain_shirt"), TEXT("Tee"), TEXT("#9fa1a5") }, { TEXT("plain_shorts"), TEXT("Shorts"), TEXT("#33363d") } };
     for (const FRow& R : Rows) if (Shop == R.Shop) { OutPiece = R.Piece; OutColour = R.Colour; return true; }

@@ -416,6 +416,14 @@ def import_player(source: Path) -> dict:
             dress(part, worn)
             lib.delete_directory(f"{folder}/In_P_{piece}")
             out[path.stem] = settle(part, path, kind)
+        # What is no longer in the book goes: a piece, its look, its pictures.
+        named = {k for group in ("clothes", "brows", "beards", "hair") for k in book[group]}
+        for where, start in ((folder, "P_"), (LOOKS, f"MI_{sex}_"), (PICTURES, f"T_{sex}_")):
+            for p in lib.list_assets(where, recursive=False):
+                called = p.rsplit("/", 1)[1].split(".")[0]
+                owner = called[len(start):].split("_")[0]
+                if called.startswith(start) and owner[:1].isupper() and owner not in named:
+                    lib.delete_asset(p.split(".")[0])
     # The moves the city's people were given later (crime_models.mjs clips, work), on the player's own joints.
     import crime_setup
     import work_setup
