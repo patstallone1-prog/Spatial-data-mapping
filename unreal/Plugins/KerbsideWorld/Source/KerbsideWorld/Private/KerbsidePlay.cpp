@@ -1058,7 +1058,10 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
     {
         TArray<FKerbsideAskLine> Rows;
         for (int32 I = 0; I < Hints.Num(); ++I) Rows.Add({ FString::FromInt(I + 1), Hints[I].Word, FString(), TEXT("pick"), Hints[I].Id });
-        Low = UKerbsideChoices::DrawLines(Hud, Canvas, TArray<FString>(), Rows, FMath::Clamp(static_cast<float>((Now - HintsAt) / .35), 0.f, 1.f)) - 14.f;
+        // (What to do now, over the way to skip it: the first minutes of a new player.)
+        TArray<FString> Heads;
+        if (const UKerbsideTutorial* First = UKerbsideTutorial::In(GetWorld()); First && !First->Said().IsEmpty()) Heads.Add(First->Said());
+        Low = UKerbsideChoices::DrawLines(Hud, Canvas, Heads, Rows, FMath::Clamp(static_cast<float>((Now - HintsAt) / .35), 0.f, 1.f)) - 14.f;
     }
     const bool bCaption = !CaptionText.IsEmpty();
     const FString Text = bCaption ? CaptionText : LineText, Name = bCaption ? CaptionName + (CaptionTag.IsEmpty() ? TEXT("") : TEXT("  ·  ") + CaptionTag) : LineName;

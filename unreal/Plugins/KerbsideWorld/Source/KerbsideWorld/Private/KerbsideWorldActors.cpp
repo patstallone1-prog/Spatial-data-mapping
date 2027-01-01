@@ -825,7 +825,8 @@ void AKerbsideWalker::StartAtHome()
     const FVector2D Home(City->HomeAt);
     const TActorIterator<AKerbsideWorldEdge> Edge(GetWorld());
     if (Edge && !Edge->Holds(Home)) return;
-    if (FVector2D::Distance(Home, FVector2D(GetActorLocation())) > 300.f) StandAt(Home, City->HomeYaw, true);
+    // (Out of your door you look along the street; a new player, up the street, along the line to the door.)
+    if (City->bHomeAhead || FVector2D::Distance(Home, FVector2D(GetActorLocation())) > 300.f) StandAt(Home, City->HomeYaw, !City->bHomeAhead);
 }
 
 bool AKerbsideWalker::StreetOver(const UWorld* World, const FVector& Feet, float& OutZ)
@@ -1583,7 +1584,6 @@ void AKerbsideHUD::DrawHUD()
     if (Play) Play->DrawOn(this, Canvas);
     // (The menu at a counter has the middle of the screen, and the pointer.)
     if (UKerbsideMenu* Menu = UKerbsideMenu::In(GetWorld()); Menu && Menu->IsOpen() && Play && !Play->IsPhoneOut() && !Play->IsCard()) { Menu->DrawOn(this, Canvas); return; }
-    if (UKerbsideTutorial* First = UKerbsideTutorial::In(GetWorld())) First->DrawOn(this, Canvas);
     // Last, over all of it: what you are asked, and the dot.
     ON_SCOPE_EXIT { if (UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld()); Choices && Play && !Play->IsPhoneOut() && !Play->IsCard()) Choices->DrawOn(this, Canvas); DrawPointer(); };
     if (!Walker) return;

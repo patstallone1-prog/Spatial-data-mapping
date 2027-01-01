@@ -873,6 +873,9 @@ bool FKerbsideHomeFromAboveTest::RunTest(const FString&)
     TestTrue(TEXT("East is right"), UKerbsideHomeEditor::ToScreen(V, FVector(1100.0, -400.0, 0.0)).X > 800.0);
     TestTrue(TEXT("North is up"), UKerbsideHomeEditor::ToScreen(V, FVector(1000.0, -500.0, 0.0)).Y < 450.0);
     const TArray<FVector2D> L = { { 0.0, 0.0 }, { 100.0, 0.0 }, { 100.0, 40.0 }, { 40.0, 40.0 }, { 40.0, 100.0 }, { 0.0, 100.0 } };
+    TestEqual(TEXT("The rooms' own floor is taken"), UKerbsideHomeEditor::RoomFloor(992.5, 993.5, true), 993.5);
+    TestEqual(TEXT("The ground under the house is not"), UKerbsideHomeEditor::RoomFloor(468.9, 440.2, false), 469.9);
+    TestEqual(TEXT("Nor a table in the way"), UKerbsideHomeEditor::RoomFloor(468.9, 510.0, true), 469.9);
     TestTrue(TEXT("In its foot"), UKerbsideHomeEditor::InRing(L, FVector2D(80.0, 20.0)));
     TestFalse(TEXT("Not in its corner"), UKerbsideHomeEditor::InRing(L, FVector2D(80.0, 80.0)));
     TArray<double, TInlineAllocator<16>> X;
