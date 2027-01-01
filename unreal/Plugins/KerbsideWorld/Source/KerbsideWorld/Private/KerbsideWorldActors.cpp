@@ -15,6 +15,7 @@
 #include "KerbsideHomeEditor.h"
 #include "KerbsideTutorial.h"
 #include "KerbsideWho.h"
+#include "KerbsideBoom.h"
 #include "KerbsideKitchen.h"
 #include "KerbsideMenu.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -139,12 +140,12 @@ AKerbsideWalker::AKerbsideWalker(const FObjectInitializer& ObjectInitializer)
     Camera->bUsePawnControlRotation = true;
     Camera->FieldOfView = 85.f;
     NearbyThings = CreateDefaultSubobject<UKerbsideNearbyComponent>(TEXT("NearbyThings"));
-    Boom = CreateDefaultSubobject<USpringArmComponent>(TEXT("Boom"));
+    Boom = CreateDefaultSubobject<UKerbsideBoom>(TEXT("Boom"));
     Boom->SetupAttachment(GetCapsuleComponent());
     // Spawn's third person, as the app's indoor camera has it (module 21 INDOOR_CAMERA): a pivot
     // 1.42 m up, 3.42 m back, a third of a metre over the shoulder, kept .18 m off any wall.
     Boom->SetRelativeLocation(FVector(0.f, 0.f, 54.5f));
-    Boom->TargetArmLength = 342.f;
+    Boom->TargetArmLength = UKerbsideBoom::OwnCm;
     Boom->SocketOffset = FVector(0.f, 32.f, 14.f);
     Boom->bUsePawnControlRotation = true;
     Boom->bDoCollisionTest = true;
@@ -393,6 +394,7 @@ void AKerbsideWalker::Tick(float DeltaSeconds)
         Boom->SocketOffset = bCourt ? FMath::VInterpTo(Boom->SocketOffset, Side, DeltaSeconds, 6.f) : Side;
         bCourtView = bCourt;
     }
+    LookFrom();
     // Backed against a wall the view comes in to your shoulder: your own head is not drawn over it.
     if (!IsFirstPerson() && ShoulderCamera)
         HideOwnBody(FVector::DistSquared(ShoulderCamera->GetComponentLocation(), GetActorLocation() + FVector(0.0, 0.0, 60.0)) < FMath::Square(GetMesh()->bOwnerNoSee ? 75.0 : 60.0));
@@ -654,6 +656,20 @@ void AKerbsideWalker::StandAtBall(const FVector& Feet, float BodyYaw, float Scal
     if (!bAtBall) return;
     SetActorLocationAndRotation(Feet + FVector(0.0, 0.0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.0), FRotator(0.f, BodyYaw - static_cast<float>(BeforeBall.Body.Rotator().Yaw), 0.f), false, nullptr, ETeleportType::TeleportPhysics);
     GetMesh()->SetWorldTransform(FTransform(FRotator(0.f, BodyYaw, 0.f), Feet, FVector(Scale)));
+}
+
+void AKerbsideWalker::LookFrom()
+{
+    const UKerbsideDoorways* Rooms = GetWorld()->GetSubsystem<UKerbsideDoorways>();
+    bRoofOver = Rooms && Rooms->IsIndoors();
+    // (A tour, a game of basketball, the flight and the water have views of their own.)
+    if (Tour.Num() || bAtBall || bFlying || !Controller || !Boom || GetCharacterMovement()->IsSwimming()) return;
+    if (const UKerbsideWho* Me = UKerbsideWho::In(GetWorld()); Me && Me->IsAsking()) return;
+    const bool bEyes = IsFirstPerson();
+    if (!bEyes) { const float Arm = UKerbsideBoom::Within(Boom->TargetArmLength, bRoofOver); if (Arm != Boom->TargetArmLength) Boom->TargetArmLength = Arm; }
+    FRotator View = Controller->GetControlRotation();
+    const float Pitch = UKerbsideBoom::Pitched(static_cast<float>(View.Pitch), bEyes);
+    if (FMath::Abs(FRotator::NormalizeAxis(Pitch - View.Pitch)) > .01) { View.Pitch = Pitch; Controller->SetControlRotation(View); }
 }
 
 float AKerbsideWalker::StandsAt(float Middle, float Left, float Right)
@@ -1316,14 +1332,18 @@ void AKerbsideWalker::ZoomIn()
     if (UKerbsideChoices::Wheel(GetWorld(), -1)) return;      // (a pop-up's answers, while one is up)
     if (AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld()); Play && Play->ScrollPhone(-70.f)) return;
     if (bAtBall) return;      // (one view at a game)
-    Boom->TargetArmLength = FMath::Clamp(Boom->TargetArmLength * .85f, 140.f, 2400.f);
+    // (Two fingers on a trackpad while the click is held for the pointer are a wheel too: the view went off to 24 m.)
+    if (IsMouseFree()) return;
+    Boom->TargetArmLength = UKerbsideBoom::Within(Boom->TargetArmLength * .85f, bRoofOver);
 }
 void AKerbsideWalker::ZoomOut()
 {
     if (UKerbsideChoices::Wheel(GetWorld(), 1)) return;
     if (AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld()); Play && Play->ScrollPhone(70.f)) return;
     if (bAtBall) return;
-    Boom->TargetArmLength = FMath::Clamp(Boom->TargetArmLength / .85f, 140.f, 2400.f);
+    // (Two fingers on a trackpad while the click is held for the pointer are a wheel too: the view went off to 24 m.)
+    if (IsMouseFree()) return;
+    Boom->TargetArmLength = UKerbsideBoom::Within(Boom->TargetArmLength / .85f, bRoofOver);
 }
 
 void AKerbsideWalker::ToggleView()

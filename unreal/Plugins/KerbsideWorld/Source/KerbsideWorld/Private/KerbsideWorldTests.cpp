@@ -14,6 +14,7 @@
 #include "KerbsideMenu.h"
 #include "KerbsidePerson.h"
 #include "KerbsideWho.h"
+#include "KerbsideBoom.h"
 #include "KerbsideCelestialSky.h"
 #include "KerbsideDaylight.h"
 #include "KerbsideArms.h"
@@ -1672,6 +1673,21 @@ bool FKerbsideTrimTest::RunTest(const FString&)
     TestEqual(TEXT("Not known what for: as asked"), KerbsideMetal::BlockFor(512 * MB, 0, 128), 512 * MB);
     TestEqual(TEXT("Never more than asked"), KerbsideMetal::BlockFor(512 * MB, 511 * MB + 1, 128), 512 * MB);
     TestEqual(TEXT("Turned off"), KerbsideMetal::BlockFor(512 * MB, 4096, 0), 512 * MB);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideBoomTest, "Kerbside.View.AsIn12", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideBoomTest::RunTest(const FString&)
+{
+    TestEqual(TEXT("As far as in 1.2"), GetDefault<AKerbsideWalker>()->Boom->TargetArmLength, 342.f);
+    TestTrue(TEXT("with an arm that looks back"), GetDefault<AKerbsideWalker>()->Boom->IsA<UKerbsideBoom>());
+    TestEqual(TEXT("Indoors never further"), UKerbsideBoom::Within(2400.f, true), 342.f);
+    TestEqual(TEXT("In the street a little"), UKerbsideBoom::Within(2400.f, false), 700.f);
+    TestEqual(TEXT("and as near as you like"), UKerbsideBoom::Within(200.f, true), 200.f);
+    // (A control rotation's pitch runs from 0 to 360.)
+    TestTrue(TEXT("Not up from the ground"), UKerbsideBoom::Pitched(60.f, false) == UKerbsideBoom::UpMost && 142.0 + 14.0 - UKerbsideBoom::OwnCm * FMath::Sin(FMath::DegreesToRadians(UKerbsideBoom::UpMost)) > 50.0);
+    TestTrue(TEXT("Down as before"), FMath::IsNearlyEqual(UKerbsideBoom::Pitched(330.f, false), -30.f, .01f));
+    TestTrue(TEXT("Through your own eyes up to the roofs"), UKerbsideBoom::Pitched(70.f, true) == 70.f);
     return true;
 }
 

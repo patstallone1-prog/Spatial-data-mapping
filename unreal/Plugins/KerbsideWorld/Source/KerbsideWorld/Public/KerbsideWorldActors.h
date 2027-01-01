@@ -247,6 +247,8 @@ private:
     void SprintOff() { bSprint = false; }
     void JumpUp();
     void ToggleControls() { bShowControls = !bShowControls; ControlsHintSeconds = 0.f; }
+    /** The camera kept as 1.2 had it: how far, and how low (KerbsideBoom.h). */
+    void LookFrom();
     void ZoomIn();
     void ZoomOut();
     /** The day's weather and wind, for a developer (exec: KerbsideWeather / KerbsideWind): the app has no key for them. */
@@ -282,7 +284,7 @@ private:
     /** How you were before the game: your body on you, and the view. */
     struct { FTransform Body; float Arm = 342.f, Lens = 80.f; FVector Side = FVector::ZeroVector; bool bClips = false, bEyes = false; } BeforeBall;
     bool bAtBall = false;
-    bool bHeldFast = false, bIndoorsBelow = false, bFlying = false, bWasBehind = false;
+    bool bRoofOver = false, bHeldFast = false, bIndoorsBelow = false, bFlying = false, bWasBehind = false;
     int32 CodeAt = 0;
     double CodeLast = 0.0;
     FVector2D HeldAt = FVector2D::ZeroVector;
