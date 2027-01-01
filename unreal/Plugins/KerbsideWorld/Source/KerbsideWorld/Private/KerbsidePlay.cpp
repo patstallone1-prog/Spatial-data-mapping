@@ -303,10 +303,14 @@ FVector AKerbsideCar::GetVelocity() const
 }
 
 #if !UE_BUILD_SHIPPING
-// "Kerbside.Drive <gas> <wheel>": the pedals held for you. "Kerbside.Hurt <file>": cars with what the file says on them, in a row ahead
-// (a line each: model, #paint, turned so many degrees, its marks as the sidecar sends them; tools/dev/car_damage.mjs --rows). Both
-// for the picture tour only.
+// (The pedals held for you: see Kerbside.Hurt. While they are, a parked car is not locked.)
 static TAutoConsoleVariable<FString> HeldPedals(TEXT("Kerbside.Drive"), TEXT(""), TEXT("gas and wheel, -1..1 (pictures only)"));
+#endif
+
+#if !UE_BUILD_SHIPPING
+// "Kerbside.Drive <gas> <wheel>": the pedals held for you. "Kerbside.Hurt <file>": cars with what the file says on them, in a row ahead
+// (a line each: model, #paint, turned so many degrees, its marks as the sidecar sends them, its smoke; tools/dev/car_damage.mjs --rows). Both
+// for the picture tour only.
 static FAutoConsoleCommandWithWorldAndArgs HurtRow(TEXT("Kerbside.Hurt"), TEXT("damaged cars in a row ahead (pictures only)"), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 {
     AKerbsidePlay* Play = AKerbsidePlay::In(World); AKerbsideLiveCity* City = Play ? Play->City.Get() : nullptr; UKerbsideCarMarks* Marks = UKerbsideCarMarks::In(World);
@@ -322,7 +326,7 @@ static FAutoConsoleCommandWithWorldAndArgs HurtRow(TEXT("Kerbside.Hurt"), TEXT("
         if (Of.Dmg) Marks->Take(Of.Id, Of.Dmg, P[3]);
         FActorSpawnParameters Params; Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn; Params.ObjectFlags |= RF_Transient;
         const FVector At = Me->GetActorLocation() + Ahead * 700.f + Right * ((I - (Lines.Num() - 1) * .5f) * Apart);
-        if (AKerbsideCar* Car = World->SpawnActor<AKerbsideCar>(AKerbsideCar::StaticClass(), FTransform(FRotator(0.f, Way.Yaw + FCString::Atof(*P[2]), 0.f), At + FVector(0.0, 0.0, 20.0)), Params)) { Car->Id = Of.Id; Car->Wear(Of, City->PlayMaterial.LoadSynchronous()); }
+        if (AKerbsideCar* Car = World->SpawnActor<AKerbsideCar>(AKerbsideCar::StaticClass(), FTransform(FRotator(0.f, Way.Yaw + FCString::Atof(*P[2]), 0.f), At + FVector(0.0, 0.0, 20.0)), Params)) { Car->Id = Of.Id; Car->Wear(Of, City->PlayMaterial.LoadSynchronous()); if (P.Num() > 4) Car->Ail(Of.Dmg, 1.f, 0.f, FCString::Atof(*P[4])); }
     }
 }));
 #endif
@@ -947,7 +951,11 @@ bool AKerbsidePlay::Use(float WithinCm)
         return true;
     }
     // Somebody else's: locked, till the bar is won (KerbsideCrime.h). You are asked first.
-    if (Crime && !Crime->IsOpen(Found.Id)) { if (UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld())) Choices->AskCar(Found.Id, Found.At); return true; }
+    bool bOpen = !Crime || Crime->IsOpen(Found.Id);
+#if !UE_BUILD_SHIPPING
+    bOpen |= !HeldPedals.GetValueOnGameThread().IsEmpty();
+#endif
+    if (!bOpen) { if (UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld())) Choices->AskCar(Found.Id, Found.At); return true; }
     FActorSpawnParameters Params;
     Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
     Params.ObjectFlags |= RF_Transient;
