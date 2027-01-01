@@ -5,13 +5,14 @@
 // checkout); what you took off the shelves stands in it too and is paid with the rest.
 //
 //   snapshot()                {n} while it is up, else null: Unreal asks for the rest once (UKerbsideMenu, KerbsideMenu.cpp)
-//   act menu_list             {ok, n, title, lines, sections: [name], items: [{id, name, info, price, s (its section), n, most, off}],
+//   act menu_list             {ok, n, title, look ("fine" a sit-down menu, "board" a counter's, "shop"), lines, sections: [name], items: [{id, name, info, price, s (its section), n, most, off}],
 //                              bag: [{id, name, n, price}], more: [{id, word}], sum}
 //   act menu_set {id, n}      so many of it: {ok, sum, set: {id, n}}      menu_back {id}   one of your bag back on its shelf (the whole list)
 //   act menu_clear            nothing chosen        menu_pay   all of it, and it is put away        menu_close
 //   act menu_do {id}          what else there is to ask whoever serves: a job, a talk
 //
 //   sum   {count, price, tax, total, pay ("Pay $12.40"), by ("In cash"), off: why it cannot be paid, or null}
+import { CLERK_KINDS } from "../../docs/city/clerk.mjs";
 import { itemTax } from "../../docs/city/core.mjs";
 import { recipeOf } from "../../docs/city/kitchen.mjs";
 import { aisleName, dishLine, dishSection, orderOf } from "../../docs/city/menu-lines.mjs";
@@ -54,9 +55,10 @@ export class ShopMenu {
     return { count, price: F(price), tax: F(tax), total: F(price + tax), pay: `Pay ${F(plan.total)}`, by: plan.from === "card" ? `By Kerbcard${plan.fee ? `, ${F(plan.fee)} of it the card's fee` : ""}` : "In cash",
       off: !count ? "Choose something first." : plan.enough ? null : `Not enough money. You have ${F(purse.cash)} in cash and ${F(purse.card)} on your card.` };
   }
+  look(place) { const P = this.play; return P.asks.kitchen(place) ? CLERK_KINDS[P.counter.kindOf(place)]?.menu || "board" : "shop"; }
   told() {
     const U = this.up, F = this.R.fmt, P = this.play, sections = [...new Set(U.items.map((q) => q.section))], few = U.items.length <= FEW && !P.asks.kitchen(U.place);
-    return { ok: true, n: U.n, title: P.asks.nameOf(U.place), lines: [U.c ? P.asks.spoken(U.c) : null].filter(Boolean), sections: few ? [] : sections,
+    return { ok: true, n: U.n, title: P.asks.nameOf(U.place), look: this.look(U.place), lines: [U.c ? P.asks.spoken(U.c) : null].filter(Boolean), sections: few ? [] : sections,
       items: U.items.map((q) => ({ id: q.id, name: q.name, ...(q.info ? { info: q.info } : {}), price: F(q.price), s: few ? 0 : sections.indexOf(q.section), n: U.cart.get(q.id) || 0, most: q.most, ...(q.off ? { off: q.off } : {}) })),
       bag: P.asks.bill().lines.map((l) => ({ id: l.id, name: l.name, n: l.n, price: F(l.price) })), more: U.more.filter((o) => !o.off).map(({ id, word }) => ({ id, word })), sum: this.sum() };
   }

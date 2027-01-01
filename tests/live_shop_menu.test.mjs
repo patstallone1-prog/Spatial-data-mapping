@@ -43,7 +43,7 @@ const money = async (c) => { const w = await c.economy.wallet(); return w.balanc
 
 test("a restaurant: everything on one list with its price, several of them, paid once, and it is over", async () => {
   const { c, P, k, D } = await atDiner(); assert.equal(c.asked(), null, "no question"); assert.ok(P.snapshot().menu?.n, c.notes.join("; "));
-  const L = await P.act({ act: "menu_list" }); assert.ok(L.ok); assert.ok(L.items.length > 5); assert.ok(L.sections.length >= 2, `${L.sections}`); assert.equal(L.items.length, P.asks.sold(P.asks.here().place).length, "all of it");
+  const L = await P.act({ act: "menu_list" }); assert.ok(L.ok); assert.ok(L.items.length > 5); assert.ok(["fine", "board"].includes(L.look), L.look); assert.ok(L.sections.length >= 2, `${L.sections}`); assert.equal(L.items.length, P.asks.sold(P.asks.here().place).length, "all of it");
   for (const q of L.items) { assert.match(q.price, /\d/); assert.ok(L.sections[q.s], q.name); } assert.equal(L.sum.count, 0); assert.ok(L.sum.off, "nothing to pay yet");
   assert.ok(!(await P.act({ act: "menu_pay" })).ok);
   const two = L.items.filter((q) => !q.off && R.items[q.id].use).slice(0, 2); let r = await P.act({ act: "menu_set", id: two[0].id, n: 2 }); assert.equal(r.sum.count, 2); const one = r.sum.total;

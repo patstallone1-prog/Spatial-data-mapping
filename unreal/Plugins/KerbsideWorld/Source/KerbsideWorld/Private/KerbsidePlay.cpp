@@ -1,5 +1,6 @@
 #include "KerbsidePlay.h"
 
+#include "KerbsideMenu.h"
 #include "KerbsideMoves.h"
 #include "Camera/CameraComponent.h"
 #include "Components/AudioComponent.h"
@@ -361,6 +362,7 @@ void AKerbsidePlay::Read(const TSharedPtr<FJsonObject>& Play)
         if (bOld) Hints.Reset();
     }
     if (UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld())) Choices->Read(Obj(Play, TEXT("choice")), Obj(Play, TEXT("asks")));
+    if (UKerbsideMenu* Menu = UKerbsideMenu::In(GetWorld())) Menu->Read(Obj(Play, TEXT("menu")));
     ReadPhone(Obj(Play, TEXT("phone")), false, Obj(Play, TEXT("choice")).IsValid());
     ReadWay(Obj(Play, TEXT("way")));
     if (!Corner) Corner = MakeShared<FKerbsideCornerMap>(*this);
@@ -858,6 +860,7 @@ void AKerbsidePlay::Keys()
     if (!PC) return;
     // (A pop-up has the keys to itself: UKerbsideChoices.)
     if (const UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld()); Choices && Choices->IsOpen()) return;
+    if (const UKerbsideMenu* Menu = UKerbsideMenu::In(GetWorld()); Menu && Menu->IsOpen()) return;
     // A pick, while there is one to make: its number (the words are on the screen).
     static const FKey Numbers[HintsMost] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six };
     const UKerbsideMoves* Shown = UKerbsideMoves::In(GetWorld());
