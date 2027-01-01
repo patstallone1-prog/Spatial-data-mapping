@@ -471,9 +471,10 @@ def garment(sex: str, name: str, body: Body, order: tuple[str, ...]) -> list[dic
                 one, near = tailor.welded(p, tri)
                 arm = np.minimum(limbs[:, 1:3].max(1), tailor.smooth((cKDTree(body.p[body.hand]).query(p)[0] - 0.05) / 0.06))
                 p = p + (tailor.evened(p, one, near, 40) - p) * tailor.evened(arm[:, None], one, near, 4)
+            before, after, wide = tailor.IRONED.get(f"{sex} {name}", tailor.IRONED.get(name, (0, 0, 0)))
+            p = tailor.ironed(p, tri, limbs, before, 12)
             p = tailor.laid(skin, p, limbs, least, most, by, layers)
-            if name in ("Tee", "LongSleeve", "Sweater"):
-                p = tailor.ironed(p, tri, limbs)
+            p = tailor.ironed(p, tri, limbs, after, wide)
             if name in ("Tee", "Sweater", "Hoodie", "Jacket"):
                 under = [q["p"] for b in ("Jeans", "Shorts", "Skirt") for q in garment(sex, b, body, order)]
                 q = tailor.over(skin, p, limbs, under, p[:, 1].min(), band + 0.02, tailor.OVER * cm)
@@ -504,11 +505,12 @@ def garment(sex: str, name: str, body: Body, order: tuple[str, ...]) -> list[dic
                     out[main == k] = skin.under(p[main == k], k)[1]
             if keep.any():                          # (blue: cloth whose inside is outside)
                 one, near = tailor.welded(p, tri)
-                c[:, 2] = (tailor.evened(tailor.lining_out(p, tri, out)[:, None], one, near, 6)[:, 0] > 0.35) & (keep > 0.05)
+                c[:, 2] = tailor.evened(tailor.lining_out(p, tri, out)[:, None], one, near, 4)[:, 0] > 0.3
             # (A sharp fold's far side, turned inside out where nothing lies over it, was a dark splinter on the back of a shirt.)
             turned_, free = tailor.facing(p, tri, out)
             wrong = (turned_ < -0.2) & free & (c[tri][:, :, 2].max(1) < 0.5)
             tri = tri.copy()
+            wrong = tailor.splinters(p, tri, wrong)
             tri[wrong] = tri[wrong][:, ::-1]
         made.append({"p": p, "n": n, "uv": uv, "tri": tri, "bones": bones, "under": body.round(p, ids, w0, theirs), "colour": c})
     return made
