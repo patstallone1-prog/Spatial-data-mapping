@@ -45,7 +45,7 @@ test("the first home suits what you came for", () => {
   assert.equal(pickStartHome(R, [], { goal: "life" }, "x"), null);
 });
 
-test("choosing is once, moves you out of the first room, and the first month is free", () => {
+test("choosing is once, moves you out of the first room, and the first two months are free", () => {
   const w = world(), p = join(w, "ana");
   assert.equal(p.home.room, "room:h0:ana");
   assert.equal(w.submit("ana", "choose_start", { goal: "nonsense", places }).ok, false);
@@ -56,8 +56,10 @@ test("choosing is once, moves you out of the first room, and the first month is 
   assert.ok(p.home.room.startsWith("home:") && p.lease.home === p.home.room && p.lease.deposit === 0);
   assert.equal(w.ledger.balance(p.account), before, "nothing to pay to start");
   assert.equal(w.submit("ana", "choose_start", { goal: "money", places }).ok, false);
-  play(w, "ana", 29);
-  assert.equal(w.billing.open(p.account).filter((b) => b.kind === "rent").length, 0);
+  play(w, "ana", 59);
+  assert.equal(w.billing.open(p.account).filter((b) => b.kind === "rent").length, 0, "nothing in the first two months");
+  play(w, "ana", 2);
+  assert.deepEqual(w.billing.open(p.account).filter((b) => b.kind === "rent").map((b) => b.owed), [p.lease.rent], "then a month's rent");
   // Another who asks for the same is not given her home.
   const q = join(w, "ben"); ok(w.submit("ben", "choose_start", { goal: "life", places }));
   assert.notEqual(q.home.room, p.home.room);
@@ -68,7 +70,7 @@ test("rent: billed each month, a warning at the deadline, out a week later", () 
   const w = world(), p = join(w, "ana");
   ok(w.submit("ana", "choose_start", { goal: "career", places }));
   const home = p.home.room, rent = p.lease.rent;
-  play(w, "ana", 30.2);
+  play(w, "ana", 60.2);
   const bill = w.billing.bills.get(p.lease.bill);
   assert.equal(bill.owed, rent);
   assert.match(said(w, p).at(-1), /is due/);
@@ -92,7 +94,7 @@ test("paying ends the warning, and the next month comes in its turn", () => {
   const w = world(), p = join(w, "ana");
   ok(w.submit("ana", "choose_start", { goal: "money", places }));
   w.ledger.mint(p.account, R.money(50_000), "external_trade");
-  play(w, "ana", 36);
+  play(w, "ana", 66);
   assert.ok(p.lease.warned);
   ok(w.submit("ana", "pay_bill", { bill: p.lease.bill }));
   play(w, "ana", 1);
@@ -106,7 +108,7 @@ test("paying ends the warning, and the next month comes in its turn", () => {
 test("nobody is evicted while they are away", () => {
   const w = world(), p = join(w, "ana");
   ok(w.submit("ana", "choose_start", { goal: "career", places }));
-  play(w, "ana", 36);                                       // billed, late and warned
+  play(w, "ana", 66);                                       // billed, late and warned
   assert.ok(p.lease.warned);
   const left = p.lease.evict_at - w.now;
   for (let k = 0; k < 400; k += 1) w.step(w.now + DAY / 2);   // 200 days without them (a server's clock)
@@ -209,7 +211,7 @@ test("a game saved before this: its room by the day becomes a home by the month"
   const o = JSON.parse(JSON.stringify(w)), q = o.players.find((x) => x.id === "ana");
   q.lease = null; q.home.paid_until = T0; delete q.housing;
   const v = CityWorld.fromJSON(R, o), a = v.players.get("ana");
-  assert.ok(a.lease.starter && a.lease.next === v.now + 30 * DAY && a.lease.rent === R.start.room_rent_per_day * 30);
+  assert.ok(a.lease.starter && a.lease.next === v.now + 60 * DAY && a.lease.rent === R.start.room_rent_per_day * 30);
   ok(v.submit("ana", "choose_start", { goal: "money", places }));
   assert.ok(a.home.room.startsWith("home:"));
   assert.ok(p);

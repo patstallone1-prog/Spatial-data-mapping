@@ -6,7 +6,7 @@
 //
 //   {id, name, x, z, floor, yaw, h, bed?}   metres; ``yaw`` the way a sitter looks, as people's yaw is (forward is
 //                                           -(sin, cos)); ``h`` the height of what is sat on
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
@@ -65,8 +65,11 @@ export function homeSeats(house, id, at, floor) {
 }
 
 //: The house files, read from the store as the page does and kept on this machine (only what is sat on is kept).
+//: ``whole``: the whole file (your own home's, which you can change: home-editor.mjs), kept beside the other under another name.
+//: The home every new player is given comes with the game, so that it is there with no network (server/live/homes).
+export const WITH_IT = resolve(HERE, "homes");
 export class HomePlans {
-  constructor({ dir = DEFAULT_HOMES, store = null, get = (url) => fetch(url), log = () => {} } = {}) { Object.assign(this, { dir, get, log, had: new Map(), indexes: null }); this.store = store ?? storeBase(); }
+  constructor({ dir = DEFAULT_HOMES, store = null, get = (url) => fetch(url), log = () => {}, whole = false } = {}) { Object.assign(this, { dir, get, log, whole, had: new Map(), indexes: null }); this.store = store ?? storeBase(); }
   async json(key) {
     const r = await this.get(new URL(key, this.store)); if (!r.ok) return null;
     const b = Buffer.from(await r.arrayBuffer()); return JSON.parse((b[0] === 0x1f && b[1] === 0x8b ? gunzipSync(b) : b).toString("utf8"));
@@ -74,8 +77,9 @@ export class HomePlans {
   //: {house: {storeys: ...what can be sat on}, origin: [lon, lat]} of a building, or null: it has none.
   of(id, lon, lat) { const key = String(id); if (!/^-?[0-9]+$/.test(key)) return Promise.resolve(null); if (!this.had.has(key)) { this.had.set(key, this.read(key, lon, lat).catch((e) => { this.log(`kerbside seats: ${e.message}`); this.had.delete(key); return null; })); if (this.had.size > 40) this.had.delete(this.had.keys().next().value); } return this.had.get(key); }
   async read(id, lon, lat) {
-    const path = this.dir && resolve(this.dir, `${id}.json`);
+    const path = this.dir && resolve(this.dir, `${id}${this.whole ? ".whole" : ""}.json`), part = this.whole ? (h) => h : slim, ours = resolve(WITH_IT, `${id}.json.gz`);
     if (path) try { return JSON.parse(readFileSync(path, "utf8")); } catch { /* not kept yet */ }
+    if (existsSync(ours)) { const house = JSON.parse(gunzipSync(readFileSync(ours))); return { origin: house.input_evidence.origin_lon_lat, house: part(house) }; }
     if (!this.store) return null;
     this.indexes ||= Promise.all(RUNS.map((run) => this.json(`${run}/overlay/index.json`).catch(() => null)));
     const indexes = await this.indexes; let kept = null;
@@ -85,7 +89,7 @@ export class HomePlans {
       const key = `${Math.floor(lon / deg)}_${Math.floor(lat / deg)}`; if (!index.tiles?.[key]) continue;
       const tile = await this.json(`${RUNS[i]}/overlay/${key}.json`), ref = tile?.buildings?.[id]; if (!ref && !(tile?.retired || []).map(String).includes(id)) continue;
       const house = ref && FILE.test(String(ref.file)) ? await this.json(ref.file) : null;
-      if (house && Array.isArray(ref.origin_lon_lat)) kept = { origin: ref.origin_lon_lat, house: slim(house) };
+      if (house && Array.isArray(ref.origin_lon_lat)) kept = { origin: ref.origin_lon_lat, house: part(house) };
       break;
     }
     if (path) try { mkdirSync(this.dir, { recursive: true }); writeFileSync(path, JSON.stringify(kept)); } catch { /* read again next time */ }
