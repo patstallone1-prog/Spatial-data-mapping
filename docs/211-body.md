@@ -35,6 +35,9 @@ within 25 m they sit in the captured moves made to fit it, and go down and get u
 `EatStand`, `DrinkStand`, `SitEat`, `SitDrink`. The hand is at the mouth (s): 2.10–2.43, 1.00–1.93, 1.17–1.73, 0.47–2.03. Sat down,
 the two standing ones are played as the sitting ones.
 
+The captures end a hand's breadth before the mouth, so the arm is bent on for what is missing (`KerbsideBite.h`), only while the hand
+is up there: a cup to its rim, anything else to the side that is nearest. The mouth opens for it.
+
 ## Over a fence (`KerbsideClimbFit.h`)
 
 `KerbsideClimb.cpp` says where the body is, measured from the fence's edge. The limbs were still those of the one fence in the
@@ -47,7 +50,8 @@ capture: on a high one the legs went through the boards, and the palms were up t
    low fence is lowered. So each body lifts its legs as far as it has to.
 
 Up to 44 cm it is a step, a leg at a time (it was 52: short legs do not clear that). Up to 1.18 m a vault. Higher: pulled up, then over.
-The ground beyond may be higher or lower: everything is measured from the edge.
+The ground beyond may be higher or lower: everything is measured from the edge. Where the body is, is read from where it is drawn:
+it stands on its shoes' soles, 2 to 3.5 cm over its own zero, and that is counted here and on a seat.
 
 `tools/moves/climb.py <moves.bin> <people> [--old] [--low 40]` measures it on four people in their clothes, every 10 cm from 32 to 262:
 
