@@ -15,10 +15,13 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "HAL/FileManager.h"
+#include "GenericPlatform/GenericPlatformFile.h"
 #include "HAL/PlatformProcess.h"
 #include "KerbsideGaitAnim.h"
 #include "KerbsideGrove.h"
 #include "KerbsideJson.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsidePen.h"
 #include "KerbsidePerson.h"
@@ -150,6 +153,46 @@ FString UKerbsideWho::OldFile()
     return FPlatformProperties::RequiresCookedData() ? FPaths::Combine(FPlatformProcess::UserHomeDir(), TEXT("Library/Application Support/Epic/Kerbside/player.json")) : FString();
 }
 
+bool UKerbsideWho::StartOver(const FString& Kept, const FString& Old, int32 Number)
+{
+    const FString Mark = Kept / TEXT("start.json");
+    FString Text;
+    int32 Last = 0;
+    if (FFileHelper::LoadFileToString(Text, *Mark, FFileHelper::EHashOptions::None, FILEREAD_Silent))
+    {
+        TSharedPtr<FJsonObject> Said;
+        if (FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Said) && Said.IsValid()) Said->TryGetNumberField(TEXT("start"), Last);
+    }
+    if (Last >= Number) return false;
+    IPlatformFile& Disk = IPlatformFile::GetPlatformPhysical();
+    const TPair<FString, FString> Lives[] = { { Kept / TEXT("state"), TEXT("state") }, { Kept / TEXT("player.json"), TEXT("player.json") }, { Old, TEXT("player-of-1.1.json") } };
+    // (A folder of its own each time: one that could not be finished the last time is not written over.)
+    FString By = Kept / FString::Printf(TEXT("before %d"), Number);
+    for (int32 I = 2; Disk.DirectoryExists(*By); ++I) By = Kept / FString::Printf(TEXT("before %d (%d)"), Number, I);
+    bool bAny = false, bAll = true;
+    for (const TPair<FString, FString>& Life : Lives)
+    {
+        if (Life.Key.IsEmpty() || (!Disk.FileExists(*Life.Key) && !Disk.DirectoryExists(*Life.Key))) continue;
+        bAny = true;
+        bAll &= Disk.CreateDirectoryTree(*By) && Disk.MoveFile(*(By / Life.Value), *Life.Key);
+    }
+    // (One that would not move: as it is, and tried again at the next start.)
+    if (bAll) WriteWhole(Mark, FString::Printf(TEXT("{\"start\":%d}"), Number));
+    UE_LOG(LogTemp, Display, TEXT("Kerbside who: %s"), !bAll ? TEXT("could not begin again, tried the next time") : bAny ? *(TEXT("everybody begins again; what was is in ") + By) : TEXT("a first beginning"));
+    return bAny && bAll;
+}
+
+void UKerbsideWho::StartOverOnce()
+{
+    // 1: with 1.3.0, for the first walk home and the person one makes (the owner, 1 January 2027). One more, and everybody begins again once more.
+    constexpr int32 Beginning = 1;
+    static bool bDone = false;
+    FString Asked;
+    if (bDone || !FPlatformProperties::RequiresCookedData() || FParse::Value(FCommandLine::Get(), TEXT("KerbsideWho="), Asked)) return;
+    bDone = true;
+    StartOver(FPaths::GetPath(KeptFile()), OldFile(), Beginning);
+}
+
 FKerbsidePerson UKerbsideWho::FromFiles(const TArray<FString>& Files, bool& bAsk, bool& bWrite)
 {
     bAsk = bWrite = false;
@@ -254,6 +297,7 @@ bool UKerbsideWho::Begin(AKerbsideWalker* Me, bool bMayAsk)
     if (!Me) return false;
     if (bMayAsk) FParse::Value(FCommandLine::Get(), TEXT("KerbsideWhoShots="), ShotsTo);
     bool bAsk = false, bWrite = false;
+    StartOverOnce();
     const FKerbsidePerson Kept = FromFiles({ KeptFile(), OldFile() }, bAsk, bWrite);
     if (!bAsk)
     {

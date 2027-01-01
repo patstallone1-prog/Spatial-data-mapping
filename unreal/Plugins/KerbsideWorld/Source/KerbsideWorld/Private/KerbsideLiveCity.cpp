@@ -161,6 +161,7 @@ void AKerbsideLiveCity::BeginPlay()
     if (!SidecarUrl.Contains(TEXT("://")) || SidecarUrl.EndsWith(TEXT("://"))) SidecarUrl = TEXT("http://127.0.0.1:8791");
     // In the packed game the helper inside it is the only one: started now, on a port of its own, before anything is asked
     // (whatever may answer at 8791 on somebody else's Mac is not ours).
+    if (bLaunchSidecar) UKerbsideWho::StartOverOnce(); // (Before the helper reads the life that is kept.)
     if (bLaunchSidecar) PackedHelper = FindPackedHelper();
     if (!PackedHelper.IsEmpty()) LaunchSidecar();
     LoadAssets();

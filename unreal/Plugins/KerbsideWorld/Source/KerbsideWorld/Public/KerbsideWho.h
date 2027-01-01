@@ -60,6 +60,11 @@ public:
     static FString KeptFile();
     /** Where 1.1 and before kept it: the folder Unreal gives a packed game, Epic's. */
     static FString OldFile();
+    /** Everybody begins again, once: where the last beginning of ``Kept`` (start.json) is before ``Number``, the person, the life and its home
+     *  (player.json, state, and ``Old``) are moved to "before <Number>" beside them, never deleted, and the next start finds nobody. Settings stay. */
+    static bool StartOver(const FString& Kept, const FString& Old, int32 Number);
+    /** That for the packed game, before anything reads or writes what is kept; once a run, whoever comes first. */
+    static void StartOverOnce();
     /** Whoever is kept in the first of ``Files`` that has somebody in it. ``bWrite``: it was not in the first, or is of an older kind,
      *  and belongs there. ``bAsk``: nobody is kept anywhere, or only in a file that cannot be read. */
     static FKerbsidePerson FromFiles(const TArray<FString>& Files, bool& bAsk, bool& bWrite);
