@@ -34,7 +34,7 @@ namespace
     //: Where the models and the cut masters are (tools/unreal/home_pieces_setup.py).
     const TCHAR* HomeFolder = TEXT("/Game/KerbsideRuntime/Home/");
     //: A master of the rooms, and the same one that leaves the changed boxes out.
-    const TPair<const TCHAR*, const TCHAR*> CutMasters[] = { { TEXT("M_KerbsideSkin3"), TEXT("M_KerbsideHome") }, { TEXT("M_KerbsideBoards"), TEXT("M_KerbsideHomeBoards") }, { TEXT("M_KerbsideSkin3Cut"), TEXT("M_KerbsideHomeCut") } };
+    const TPair<const TCHAR*, const TCHAR*> CutMasters[] = { { TEXT("M_KerbsideSkin3"), TEXT("M_KerbsideHome") }, { TEXT("M_KerbsideBoards"), TEXT("M_KerbsideHomeBoards") }, { TEXT("M_KerbsideSkinCut3"), TEXT("M_KerbsideHomeCut") } };
     constexpr double HalfFov = 18.0;            // (degrees: a narrow eye far up, so that walls hardly lean)
     constexpr double CutCm = 270.0;             // the floors are cut open so far over each: under the lowest ceiling there is (2.95 m)
     constexpr double NearCm = 9000.0;           // your home is put right when you are this near its door

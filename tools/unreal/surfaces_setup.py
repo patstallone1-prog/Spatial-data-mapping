@@ -257,20 +257,64 @@ def night_input(material, x: int, y: int):
     return night
 
 
-def _master(name: str, cut: bool, two_sided: bool = True, flat=None, weather=None, white: float = 1.0, mip_bias: float = 0.0, boards: bool = False):
-    """``flat``: any linear texture, the relief's stand-in until an instance gives its own."""
-    path = f"{FOLDER}/{name}"
+#: The same masters for the rooms of your own home where it was changed: nothing is drawn inside the boxes its texture holds, two
+#: pixels a box (its middle and turn; its half sizes and its heights, all from HomeOrigin; UKerbsideHomeEditor::Show writes them).
+HOME_FOLDER = "/Game/KerbsideRuntime/Home"
+HOME_MASTERS = {"M_KerbsideHome": (SOLID, False, False), "M_KerbsideHomeBoards": ("M_KerbsideBoards", False, True), "M_KerbsideHomeCut": (CUT, True, False)}
+HOME_HLSL = """
+int n = (int)(Count + 0.5);
+float3 p = P - Origin.xyz;
+for (int i = 0; i < n; i++)
+{
+    float4 a = Boxes.Load(int3(0, i, 0)), b = Boxes.Load(int3(1, i, 0));
+    float2 d = p.xy - a.xy;
+    if (p.z > b.z && p.z < b.w && abs(d.x * a.z + d.y * a.w) < b.x && abs(d.y * a.z - d.x * a.w) < b.y) return 0.0;
+}
+return 1.0;
+"""
+
+
+def _there(mat, world, flat):
+    """1 where the home's own rooms are drawn, 0 in a box of what was changed."""
+    mel = unreal.MaterialEditingLibrary
+    boxes = mel.create_material_expression(mat, unreal.MaterialExpressionTextureObjectParameter, -900, 1700)
+    _set(boxes, "parameter_name", "HomeBoxes")
+    if flat:
+        _set(boxes, "texture", flat)
+    _set(boxes, "sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+    count = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -900, 1800)
+    _set(count, "parameter_name", "HomeCount")
+    _set(count, "default_value", 0.0)
+    origin = mel.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -900, 1900)
+    _set(origin, "parameter_name", "HomeOrigin")
+    node = skins.custom(mat, HOME_HLSL, ["Boxes", "Count", "Origin", "P"], returns="1", at=(-400, 1700), description="Kerbside home: what was changed is left out")
+    for key, source, pin in (("Boxes", boxes, ""), ("Count", count, ""), ("Origin", origin, "RGBA"), ("P", world["W"], "")):
+        if not mel.connect_material_expressions(source, pin, node, key):
+            raise RuntimeError(f"home: {key} did not connect")
+    return node
+
+
+def home_masters(flat, weather) -> list[str]:
+    for name, (_, cut, boards) in HOME_MASTERS.items():
+        _master(name, cut, flat=flat, weather=weather, boards=boards, lifted=True)
+    return list(HOME_MASTERS)
+
+
+def _master(name: str, cut: bool, two_sided: bool = True, flat=None, weather=None, white: float = 1.0, mip_bias: float = 0.0, boards: bool = False, lifted: bool = False):
+    """``flat``: any linear texture, the relief's stand-in until an instance gives its own. ``lifted``: HOME_MASTERS."""
+    folder = HOME_FOLDER if lifted else FOLDER
+    path = f"{folder}/{name}"
     found = _load(path)
     if found:
         return found
     mel = unreal.MaterialEditingLibrary
-    mat = _tools().create_asset(name, FOLDER, unreal.Material, unreal.MaterialFactoryNew())
+    mat = _tools().create_asset(name, folder, unreal.Material, unreal.MaterialFactoryNew())
     _set(mat, "two_sided", two_sided)
     _set(mat, "tangent_space_normal", False)
     _set(mat, "used_with_nanite", True)
     _set(mat, "used_with_static_lighting", True)
     _set(mat, "used_with_instanced_static_meshes", True)
-    if cut:
+    if cut or lifted:
         _set(mat, "blend_mode", unreal.BlendMode.BLEND_MASKED)
         _set(mat, "opacity_mask_clip_value", 0.5)
     X = lambda cls, x, y: mel.create_material_expression(mat, cls, x, y)  # noqa: E731
@@ -366,6 +410,15 @@ def _master(name: str, cut: bool, two_sided: bool = True, flat=None, weather=Non
         alpha = X(unreal.MaterialExpressionMultiply, -600, 160)
         mel.connect_material_expressions(vertex, "A", alpha, "A")
         mel.connect_material_expressions(picture, "A", alpha, "B")
+    if lifted:
+        there = _there(mat, world, flat)
+        if cut:
+            both = X(unreal.MaterialExpressionMultiply, -400, 160)
+            mel.connect_material_expressions(alpha, "", both, "A")
+            mel.connect_material_expressions(there, "", both, "B")
+            there = both
+        mel.connect_material_property(there, "", unreal.MaterialProperty.MP_OPACITY_MASK)
+    elif cut:
         mel.connect_material_property(alpha, "", unreal.MaterialProperty.MP_OPACITY_MASK)
     mel.recompile_material(mat)
     unreal.EditorAssetLibrary.save_loaded_asset(mat, only_if_is_dirty=False)
