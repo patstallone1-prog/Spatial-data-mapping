@@ -5,13 +5,18 @@
 
 //: The longest an edge of a body is left (m): a bus is bent in longer waves than a hatchback (car-dents.mjs has as many places along either).
 export const LONGEST_M = 0.14, longestOf = (long) => Math.max(LONGEST_M, long * 0.036);
+//: Finer where a car folds: this share of its length from either end, this much of the longest.
+export const ENDS = { front: 0.28, rear: 0.18, share: 0.55, middle: 0.9 };
+//: How long an edge may be by where its middle is along a car ``long`` (z to the rear, its middle at 0).
+export const finerAt = (long) => { const most = longestOf(long); return (z) => most * (z < -long * (0.5 - ENDS.front) || z > long * (0.5 - ENDS.rear) ? ENDS.share : ENDS.middle); };
 const DEEPEST = 7;
 
+//: ``longest``: a length, or one by the middle of an edge: (z) => length.
 //: ``attrs``: {name: {array, size}} with ``position`` of size 3; ``index``: triangles. ``longest`` in the units of the positions.
 //: {attrs (the same with the new corners after the old), index}; null when there is nothing to cut.
 export function split(attrs, index, longest = LONGEST_M) {
-  const names = Object.keys(attrs), grown = Object.fromEntries(names.map((n) => [n, Array.from(attrs[n].array)])), P = grown.position, most = longest * longest, mids = new Map(); let count = P.length / 3; const was = count;
-  const far = (a, b) => { const x = P[a * 3] - P[b * 3], y = P[a * 3 + 1] - P[b * 3 + 1], z = P[a * 3 + 2] - P[b * 3 + 2]; return x * x + y * y + z * z > most; };
+  const names = Object.keys(attrs), grown = Object.fromEntries(names.map((n) => [n, Array.from(attrs[n].array)])), P = grown.position, most = typeof longest === "function" ? 0 : longest * longest, most2 = typeof longest === "function" ? (a, b) => longest((P[a * 3 + 2] + P[b * 3 + 2]) / 2) ** 2 : null, mids = new Map(); let count = P.length / 3; const was = count;
+  const far = (a, b) => { const x = P[a * 3] - P[b * 3], y = P[a * 3 + 1] - P[b * 3 + 1], z = P[a * 3 + 2] - P[b * 3 + 2]; return x * x + y * y + z * z > (most2 ? most2(a, b) : most); };
   const mid = (a, b) => {
     const key = a < b ? a * 2 ** 26 + b : b * 2 ** 26 + a; let m = mids.get(key); if (m !== undefined) return m;
     m = count; count += 1;

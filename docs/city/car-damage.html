@@ -11,7 +11,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import * as V from "./vehicles.mjs";
 import { ROW, rowOf } from "./car-dents.mjs";
-import { longestOf, split } from "./car-splits.mjs";
+import { finerAt, split } from "./car-splits.mjs";
 const HLSL = window.__HLSL || await (await fetch("../../tools/unreal/car_damage.hlsl")).text();
 const AS_GLSL = `
 #define float2 vec2
@@ -67,7 +67,7 @@ async function shoot({ id = "civic", damage = null, paint = 0.37, colour = null,
     if (damage) mat = hurt(mat, kind, table);
     const g = part.geometry.clone(); for (const k of Object.keys(g.attributes)) if (!["position", "normal", "uv", "color"].includes(k)) g.deleteAttribute(k);
     // (As fine as Unreal has them: tools/unreal/car_fine.mjs.)
-    const fine = damage && kind !== "wheel" ? split(Object.fromEntries(Object.entries(g.attributes).map(([n, a]) => [n, { size: a.itemSize, array: Float32Array.from({ length: a.count * a.itemSize }, (_, i) => a[["getX", "getY", "getZ", "getW"][i % a.itemSize]](Math.floor(i / a.itemSize))) }])), g.index ? g.index.array : Array.from({ length: g.attributes.position.count }, (_, i) => i), longestOf(dims[2])) : null;
+    const fine = damage && kind !== "wheel" ? split(Object.fromEntries(Object.entries(g.attributes).map(([n, a]) => [n, { size: a.itemSize, array: Float32Array.from({ length: a.count * a.itemSize }, (_, i) => a[["getX", "getY", "getZ", "getW"][i % a.itemSize]](Math.floor(i / a.itemSize))) }])), g.index ? g.index.array : Array.from({ length: g.attributes.position.count }, (_, i) => i), finerAt(dims[2])) : null;
     if (fine) { for (const [n, a] of Object.entries(fine.attrs)) g.setAttribute(n, new THREE.BufferAttribute(a.array, a.size)); g.setIndex(new THREE.BufferAttribute(fine.index, 1)); }
     const mesh = new THREE.Mesh(g, mat); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; scene.add(mesh); info.push(`${name}:${kind}:${Math.round((g.index ? g.index.count : g.attributes.position.count) / 3)}`);
   }

@@ -201,7 +201,7 @@ export function rowOf(damage, dims, body = null) {
   const marks = damage?.marks || [], out = new Float32Array(ROW.wide * ROW.high * 4), F = fieldOf(marks, dims, body), { nx, ny, nz } = DENTS;
   if (F) for (let k = 0, o = 0; k < nz; k += 1) for (let j = 0; j < ny; j += 1) for (let i = 0; i < nx; i += 1, o += 4) out.set(F.subarray(o, o + 4), (j * ROW.wide + k * nx + i) * 4);
   const line = ny * ROW.wide * 4, put = (i, ...v) => out.set(v, line + i * 4), shown = marks.filter((m) => m[0] !== "d");
-  put(0, dims[0] / 2, dims[1], dims[2] / 2, shown.length); put(1, ...(damage?.glass || [0, 0, 0, 0])); put(2, damage?.scratch || 0, 0, 0, 0);
+  put(0, dims[0] / 2, dims[1], dims[2] / 2, shown.length); put(1, ...(damage?.glass || [0, 0, 0, 0])); put(2, damage?.scratch || 0, marks.reduce((m, q) => (q[0] === "d" ? Math.max(m, q[7]) : m), 0), 0, 0);   // (and its deepest dent: a slight one folds nothing)
   shown.forEach((m, i) => { const o = ROW.head + 2 * i; if (m[0] === "s") { put(o, m[1], m[2], m[3], 1 + m[8] * 0.5); put(o + 1, m[4], m[5], m[6], m[7]); } else { put(o, m[1], m[2], m[3], 0); put(o + 1, m[4], m[5], m[6], 0); } });
   return out;
 }
