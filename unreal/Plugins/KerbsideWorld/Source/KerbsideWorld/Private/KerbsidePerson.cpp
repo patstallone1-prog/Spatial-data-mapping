@@ -247,6 +247,7 @@ void KerbsideDresser::Dress(USkeletalMeshComponent* Body, const FKerbsidePerson&
     {
         M->SetVectorParameterValue(TEXT("Tone"), Tone); M->SetScalarParameterValue(TEXT("Depth"), Depth); M->SetScalarParameterValue(TEXT("Age"), Aged); M->SetScalarParameterValue(TEXT("Freckles"), P.Freckles);
         M->SetVectorParameterValue(TEXT("HideA"), HideA); M->SetVectorParameterValue(TEXT("HideB"), HideB);
+        M->SetVectorParameterValue(TEXT("Worn"), Ink(IsDress(Top) ? TopColour : BottomColour) * .8f);      // (what is under a skirt or a dress)
         M->SetVectorParameterValue(TEXT("EyeColour"), Ink(P.Eyes));
         M->SetVectorParameterValue(TEXT("HairColour"), Slot.Contains(TEXT("lash")) ? Hair * .25f : Hair);
         M->SetVectorParameterValue(TEXT("BeardColour"), Beard);
