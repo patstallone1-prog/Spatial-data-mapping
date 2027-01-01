@@ -505,7 +505,7 @@ def garment(sex: str, name: str, body: Body, order: tuple[str, ...]) -> list[dic
                     out[main == k] = skin.under(p[main == k], k)[1]
             if keep.any():                          # (blue: cloth whose inside is outside)
                 one, near = tailor.welded(p, tri)
-                c[:, 2] = (tailor.evened(tailor.lining_out(p, tri, out)[:, None], one, near, 6)[:, 0] > 0.35) & (keep > 0.05)
+                c[:, 2] = tailor.evened(tailor.lining_out(p, tri, out)[:, None], one, near, 4)[:, 0] > 0.3
             # (A sharp fold's far side, turned inside out where nothing lies over it, was a dark splinter on the back of a shirt.)
             turned_, free = tailor.facing(p, tri, out)
             wrong = (turned_ < -0.2) & free & (c[tri][:, :, 2].max(1) < 0.5)
