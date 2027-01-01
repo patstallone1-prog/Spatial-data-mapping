@@ -23,6 +23,8 @@ The owner: at the door of a place you work in, "employee ... puts you into the r
   `tools/unreal/kitchen_panel.mjs`). Open, the sky shone in: it was all the light there was, and blue.
 - **Light** (`kitchen-stage.mjs` `LIGHT`): two warm lamps, one beam on the plates, one on the board. The camera has an exposure of its own
   (EV 6), by day and by night. Set for the street (EV 9 and more by day) it showed a twentieth of these lamps.
+- **No fog** while you are in here (`KerbsideKitchen.cpp` `Fog`). The room stands far under the street, where the city's fog is thick, and that fog
+  is lit by the sky: white cupboards and all shade were blue in a closed room. Seen with the fog alone put out: the blue was gone.
 - **On the plate**: what is piled lies in the order it was put there, each on the thickness of what is under it. The top half of a bun waits behind
   the plate and goes on last. A side lies beside the burger. What comes in a bottle or a pack stands next to the plate.
 

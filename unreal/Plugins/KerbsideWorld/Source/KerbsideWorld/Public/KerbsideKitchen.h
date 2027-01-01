@@ -76,6 +76,7 @@ private:
     /** You at work: walked to where the hands are wanted, turned to it, and the move played there. */
     void Work(float Dt);
     void HoldTool(const FString& Tool);
+    void Fog(bool bOn);
     void Say(const FString& Text);
     int32 StepRows() const;
     void DrawTickets(AKerbsideHUD* Hud, const struct FKitchenPen& Pen) const;
@@ -101,6 +102,7 @@ private:
     int32 ErrandN = 0, Late = 0;
     double ErrandAt = -100.0, DoneAt = -100.0;
     bool bDoing = false;
+    bool bFogOut = false;
     FString AskWord, Said, Scored;
     float FromYaw = 0.f;
     int32 Number = 0, SaidN = 0, ResultN = 0, Score = 0, Sending = 0;

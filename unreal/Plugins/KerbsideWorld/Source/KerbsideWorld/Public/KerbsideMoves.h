@@ -135,6 +135,7 @@ public:
     float Hold(const FKerbsideMoves& Book, FKerbsideTurns& Pose, TConstArrayView<FKerbsideTouch> Held) const;
     /** A place in the body's component (cm) as the moves have it (m: left, up, ahead). */
     FVector FromBody(const FVector& Component) const;
+    FVector ToBody(const FVector& Place) const;
     /** A whole arm to a hold, the wrist straight: the middle of the palm at ``Want``, the elbow out to its side, clear of their own clothes. */
     void Grasp(const FKerbsideMoves& Book, FKerbsideTurns& Pose, int32 Limb, const FVector& Want, float Share) const;
     static constexpr float PalmM = .068f;

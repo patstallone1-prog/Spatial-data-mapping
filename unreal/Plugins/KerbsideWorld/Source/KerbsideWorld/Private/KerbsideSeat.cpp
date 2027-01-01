@@ -20,7 +20,10 @@ namespace
     // (tools/moves/sit.py has the same, tests/test_body_moves.py holds the two together.)
     constexpr float DROP = .0581f, SOLE = .022f, TOE = .13f, PALM = .068f, HAND_ON = .17f, HAND_OFF = .26f;
     constexpr float RUNG_DOWN0 = .45f, RUNG_DOWN1 = .1f, RUNG_SITS1 = .35f, RUNG_UPR1 = .25f, RUNG_UPL0 = .1f, RUNG_UPL1 = .4f;
-    constexpr double BodyCm = 15.0, AheadCm = 14.0, PersonCm = 48.0, SeatedCm = 45.0;
+    // (Where you stand before a seat is looked at this far ahead of the calves' place, and no wider: nearer or wider, every seat
+    // stood in its own way, "Something is in the way", 1 January 2027.)
+    constexpr double BodyCm = 15.0, AheadCm = 14.0, RoomCm = 14.0, PersonCm = 48.0, SeatedCm = 45.0;
+    static_assert(RoomCm <= AheadCm && BodyCm <= AheadCm + 1.0, "a seat would be in its own way");
 
     float SeatSmooth(float A, float B, float X) { const float K = FMath::Clamp((X - A) / (B - A), 0.f, 1.f); return K * K * (3.f - 2.f * K); }
     /** A way in the moves' frame (to the left, ahead) from a body that faces ``Yaw``, in the world's. */
@@ -30,10 +33,12 @@ namespace
 
 // ---- a captured move on this seat -------------------------------------------------------------------------
 
-FKerbsideSeatWarp FKerbsideSeatWarp::For(const FKerbsideMoves& Book, const FKerbsideWear& Wear, const FKerbsideMove& Move, EPart Part, float High, float Under)
+FKerbsideSeatWarp FKerbsideSeatWarp::For(const FKerbsideMoves& Book, const FKerbsideWear& Wear, const FKerbsideMove& Move, EPart Part, float High, float Under, float SoleM)
 {
     FKerbsideSeatWarp W;
-    W.Part = Part; W.High = High; W.Under = FMath::Clamp(Under, UnderLeast, UnderMost); W.Seconds = Move.Seconds; W.bRung = High > RungFrom;
+    // (The body is drawn standing on its soles, its own zero as much over the floor as they are thick: a seat is that much lower to it.)
+    W.bOnSoles = SoleM > 0.f;
+    W.Part = Part; W.High = High - SoleM; W.Under = FMath::Clamp(Under, UnderLeast, UnderMost); W.Seconds = Move.Seconds; W.bRung = High > RungFrom;
     FKerbsideTurns A, B; FVector PA[22], PB[22];
     Book.Sample(Move, 0.f, A); Book.Sample(Move, Move.bLoop ? 0.f : Move.Seconds, B);
     Wear.Places(Book, A, PA); Wear.Places(Book, B, PB);
@@ -68,7 +73,7 @@ void FKerbsideSeatWarp::Apply(const FKerbsideMoves& Book, const FKerbsideWear& W
         // the foot the heel is up, the ankle as much higher as the toes reach down.
         const double Floor = FMath::Lerp(static_cast<double>(AnkleStood[S]), static_cast<double>(AnkleSat[S]), Share);
         const double Rise = Part == EPart::Sits ? 0.0 : FMath::Max(0.0, A.Y - Floor), Toes = -Pose.Q[Feet[S]].RotateVector(FVector(0, 0, 1)).Y * TOE;
-        const double Ground = Wear.Ankle + SOLE + FMath::Max(Rise, Toes), Rung = Wear.Ankle + SOLE + FMath::Max(To, static_cast<double>(RungLeast));
+        const double Ground = Wear.Ankle + (bOnSoles ? 0.f : SOLE) + FMath::Max(Rise, Toes), Rung = Wear.Ankle + (bOnSoles ? 0.f : SOLE) + FMath::Max(To, static_cast<double>(RungLeast));
         Stands[S] = FVector(A.X, FMath::Lerp(Ground, Rung, static_cast<double>(Up[S])), A.Z);
     }
     // The hands that lie on a thigh.
@@ -135,9 +140,13 @@ TArray<TArray<FVector2D, TInlineAllocator<3>>, TInlineAllocator<6>> FKerbsideSea
     const double Ahead = Seat.FrontCm + 32.0;
     TArray<TArray<FVector2D, TInlineAllocator<3>>, TInlineAllocator<6>> Out;
     Out.Add({ To });
-    for (const double S : { 1.0, -1.0 })
+    // (Round a bench or a sofa from behind, past its end: it is as long as three.)
+    static const FName Sofa(TEXT("sofa")), Bench(TEXT("bench"));
+    const bool bLong = Seat.Kind == Sofa || Seat.Kind == Bench;
+    for (const double Aside : { 72.0, 125.0, 175.0 }) for (const double S : { 1.0, -1.0 })
     {
-        const FVector2D Side = H + R * S * 72.0, Before = Side + F * Ahead, Behind = Side - F * 45.0;
+        if (Aside > 72.0 && !bLong) break;
+        const FVector2D Side = H + R * S * Aside, Before = Side + F * Ahead, Behind = Side - F * 45.0;
         Out.Add({ Before, To });
         Out.Add({ Behind, Before, To });
         Out.Add({ Behind, To });
@@ -151,18 +160,28 @@ bool FKerbsideSeating::IsClear(AKerbsideWalker* Me, const FVector2D& A, const FV
 {
     FCollisionQueryParams Params(SCENE_QUERY_STAT(KerbsideSeat), false, Me);
     for (const TWeakObjectPtr<AActor>& F : Folk) if (F.IsValid()) Params.AddIgnoredActor(F.Get());
-    const double Z = FloorZ + 95.0;
-    const FCollisionShape Shape = FCollisionShape::MakeCapsule(Radius, 60.f);
     const UWorld* World = Me->GetWorld();
-    if (A.Equals(B, .5)) return !World->OverlapBlockingTestByChannel(FVector(B, Z), FQuat::Identity, ECC_Pawn, Shape, Params);
-    TArray<FHitResult> Hits;
-    World->SweepMultiByChannel(Hits, FVector(A, Z), FVector(B, Z), FQuat::Identity, ECC_Pawn, Shape, Params);
-    // (What they stand against already does not hold them: they walk away from it.)
-    const FHitResult* In = Hits.FindByPredicate([](const FHitResult& H) { return H.bBlockingHit && !H.bStartPenetrating; });
+    // The body over a low table, and the shins before it, which are thinner: between a sofa and its table there is room for legs and for
+    // nothing else ("Something is in the way", with the table 44 cm off, 1 January 2027).
+    for (const bool bShins : { false, true })
+    {
+        const FCollisionShape Shape = bShins ? FCollisionShape::MakeCapsule(Radius - 4.f, 13.f) : FCollisionShape::MakeCapsule(Radius, 52.f);
+        const double Z = FloorZ + (bShins ? 38.0 : 103.0);
+        if (A.Equals(B, .5))
+        {
+            if (World->OverlapBlockingTestByChannel(FVector(B, Z), FQuat::Identity, ECC_Pawn, Shape, Params)) return false;
+            continue;
+        }
+        TArray<FHitResult> Hits;
+        World->SweepMultiByChannel(Hits, FVector(A, Z), FVector(B, Z), FQuat::Identity, ECC_Pawn, Shape, Params);
+        // (What they stand against already does not hold them: they walk away from it.)
+        const FHitResult* In = Hits.FindByPredicate([](const FHitResult& H) { return H.bBlockingHit && !H.bStartPenetrating; });
 #if !UE_BUILD_SHIPPING
-    if (In) UE_LOG(LogTemp, Verbose, TEXT("Kerbside seat: from %.0f, %.0f to %.0f, %.0f: %s at %s"), A.X, A.Y, B.X, B.Y, *GetNameSafe(In->GetComponent()), *In->ImpactPoint.ToCompactString());
+        if (In) UE_LOG(LogTemp, Verbose, TEXT("Kerbside seat: from %.0f, %.0f to %.0f, %.0f: %s at %s"), A.X, A.Y, B.X, B.Y, *GetNameSafe(In->GetComponent()), *In->ImpactPoint.ToCompactString());
 #endif
-    return !In;
+        if (In) return false;
+    }
+    return true;
 }
 
 FKerbsideSeating::EFound FKerbsideSeating::LookAt(AKerbsideWalker* Me, const FStart& To, bool bWalks)
@@ -182,7 +201,7 @@ FKerbsideSeating::EFound FKerbsideSeating::LookAt(AKerbsideWalker* Me, const FSt
         if (City->CanStepAside(P.Key)) { Movers.Add(P.Key); if (Found == EFound::Free) Found = EFound::Person; }
         else return bOn ? EFound::Taken : EFound::Thing;
     }
-    if (!IsClear(Me, Feet, Feet, static_cast<float>(AheadCm))) return EFound::Thing;
+    if (!IsClear(Me, Feet, Feet, static_cast<float>(RoomCm))) return EFound::Thing;
     if (Found != EFound::Free || !bWalks) return Found;
     // The small steps there: straight, or round a corner of the seat, whichever is shorter and free.
     double Best = 480.0;
@@ -274,7 +293,7 @@ void FKerbsideSeating::Begin(AKerbsideWalker* Me, UKerbsideGaitAnim* Gait, EPart
     if (!Move) { Drop(Me); return; }
     For = 0.f;
     const float Scale = FMath::Max(.1f, static_cast<float>(Me->GetMesh()->GetComponentScale().Z));
-    Warp = FKerbsideSeatWarp::For(*Book, *Gait->Wear, *Move, Part, Seat.HighCm / 100.f / Scale, Under);
+    Warp = FKerbsideSeatWarp::For(*Book, *Gait->Wear, *Move, Part, Seat.HighCm / 100.f / Scale, Under, AKerbsideWalker::SoleCm(Me->GetMesh()->GetSkeletalMeshAsset()) / 100.f);
     if (Part == EPart::Down)
     {
         FKerbsideTurns Pose; FVector P[22];
@@ -480,7 +499,7 @@ bool FKerbsideSeating::Does(AKerbsideWalker* Me, FName Act)
     if (Now != EStep::Sits) return true;
     const float Scale = FMath::Max(.1f, static_cast<float>(Me->GetMesh()->GetComponentScale().Z));
     Extra = With;
-    Gait->Seat = FKerbsideSeatWarp::For(*Book, *Gait->Wear, *With, EPart::Sits, Seat.HighCm / 100.f / Scale, Under);
+    Gait->Seat = FKerbsideSeatWarp::For(*Book, *Gait->Wear, *With, EPart::Sits, Seat.HighCm / 100.f / Scale, Under, AKerbsideWalker::SoleCm(Me->GetMesh()->GetSkeletalMeshAsset()) / 100.f);
     Gait->Seat.Sat = For;
     if (Gait->Move == With) Gait->Move = nullptr;
     Gait->MixFor = .25f; Gait->SetMove(With, 0.f, 1.f);
