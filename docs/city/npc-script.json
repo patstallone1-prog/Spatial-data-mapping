@@ -56,6 +56,26 @@
    {"id": "le03221f", "t": "See if I care. I don't. See?"},
    {"id": "l7571719", "t": "Typical."},
    {"id": "l6480b31", "t": "I liked you better a minute ago."}
+  ],
+  "done": [
+   {"id": "l92b5386", "t": "That's all I've got."},
+   {"id": "l1eb73e9", "t": "I've got nothing else for you."},
+   {"id": "l8cee5a6", "t": "Nothing more to say."},
+   {"id": "l2d3f20c", "t": "There's nothing left to tell."},
+   {"id": "l04f7d6e", "t": "And that's the whole of it."},
+   {"id": "l7d907c4", "t": "I'm out of things to say."},
+   {"id": "ladf81d0", "t": "That's everything. Really."},
+   {"id": "lf2b893c", "t": "Yeah. That's about it."},
+   {"id": "l5c735ab", "t": "I've said it. That's it.", "who": {"temper": ["hothead"]}},
+   {"id": "l37c4fc7", "t": "Nothing else. Go on.", "who": {"temper": ["hothead"]}},
+   {"id": "lc88cff3", "t": "We're done talking.", "who": {"temper": ["cold"]}},
+   {"id": "lfe1bca5", "t": "That's the end of that.", "who": {"temper": ["cold"]}},
+   {"id": "lf70f705", "t": "And the well's dry.", "who": {"temper": ["joker"]}},
+   {"id": "l7b01d6f", "t": "That's my whole act.", "who": {"temper": ["joker"]}},
+   {"id": "l30c32fa", "t": "I don't have any more. That's it.", "who": {"temper": ["nervous"]}},
+   {"id": "l6f71ece", "t": "That's all. I'm all talked out.", "who": {"temper": ["nervous"]}},
+   {"id": "l8bb1858", "t": "Even I'm out of words.", "who": {"temper": ["chatty"]}},
+   {"id": "l996338f", "t": "Huh. I've got nothing. First time ever.", "who": {"temper": ["chatty"]}}
   ]
  },
  "talk": [
@@ -1801,7 +1821,6 @@
       {"id": "tce4de0f", "t": "Shit, I know.", "to": 1},
       {"id": "t0c0e90f", "t": "She'll see the dishes in the sink.", "to": 2},
       {"id": "tf8a6138", "t": "Train's still twenty minutes out.", "to": 2},
-      {"id": "t163c959", "t": "I've never even held a lighter properly.", "to": 1},
       {"id": "t18301e3", "t": "You think I haven't tried?", "to": 2},
       {"id": "tb70c7ff", "t": "Don't tempt me, dammit."},
       {"id": "t0dc4f34", "t": "I thought about it."},
@@ -2499,7 +2518,6 @@
         {"id": "t3530b6e", "t": "That's what you think."},
         {"id": "tea42f6b", "t": "You don't know shit about it."},
         {"id": "ta242788", "t": "Can't even get one line right."},
-        {"id": "t94138d8", "t": "My dog's better at this than I am."},
         {"id": "te56db0a", "t": "It's just one goddamn sentence."},
         {"id": "t375c8fe", "t": "That's the one. That's what it's supposed to be."}
        ]
@@ -4666,7 +4684,7 @@
     {"id": "m9da757b", "t": "It's soup."},
     {"id": "m56632e7", "t": "No, I'll eat it. I'll eat it standing up."}
    ],
-   "stare": {"id": "m37fb231", "t": "Hold on a sec. No, I don't have a cigarette."},
+   "stare": {"id": "m8fbdeae", "t": "Hold on a sec. I'm on the phone here."},
    "close": {"id": "m0115578", "t": "Can you move over? I'm losing the signal."}
   },
   {
@@ -18947,7 +18965,7 @@
     {"id": "s91ccb48", "t": "Open. See? It's open. My hands are up.", "beat": 0},
     {"id": "s4b75614", "t": "I'm opening it. I'm opening it. Don't shoot me.", "beat": 1},
     {"id": "sb09f261", "t": "There's not much. There's like eighty bucks. Take it.", "beat": 0},
-    {"id": "s0856ca1", "t": "Whatever you want. Take it. Take the cigarettes.", "beat": 3},
+    {"id": "s64d7256", "t": "Whatever you want. Take it. Take all of it.", "beat": 3},
     {"id": "s7320326", "t": "Opening it. See my hands? I'm opening it.", "beat": 0},
     {"id": "s9f6e50d", "t": "Key's in it. Turn it. No, there. There.", "beat": 6},
     {"id": "s42e44a0", "t": "There. Fuck. There. Go.", "beat": 0},

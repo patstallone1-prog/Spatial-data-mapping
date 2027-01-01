@@ -145,7 +145,7 @@ m: It was a ham bone. We're a deli.
 m: Is there food? Don't say soup.
 m: It's soup.
 m: No, I'll eat it. I'll eat it standing up.
-stare: Hold on a sec. No, I don't have a cigarette.
+stare: Hold on a sec. I'm on the phone here.
 close: Can you move over? I'm losing the signal.
 @phone home_beaten
 m: Who's parked in front? There's a limo in front of our place.

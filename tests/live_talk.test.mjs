@@ -39,7 +39,7 @@ test("at the lock-up by the park stands Fiona, one of the city's own, by name an
   const who = c.play.whoOf(k); assert.equal(who.voice, P.fiona.voice); assert.ok(c.play.shownPeople.some((q) => q.id === k.person.id)); assert.equal(c.live.city.footprintAt(k.x, k.z), null, "not in a wall");
 });
 //: The business words; a kind one and a hard one stand beside them whatever the business.
-const plain = (w) => !/^(Flatter|Insult)$/.test(w);
+const plain = (w) => !/^(Flatter|Insult) them$/.test(w);
 test("something stolen sold to her: R opens the talk, a price, a deal, and the money on the word", async () => {
   const c = await city("fence:park"), k = c.keeper(); const th = hot(c); c.front(k, 1.4); await c.step(2); const w = c.play.snapshot().crime.prompt; assert.equal(w.id, "sell"); const had = c.w.purse(c.p).cash;
   const r = await c.play.act({ act: "r" }); assert.ok(r.ok, r.error); assert.equal(c.w.purse(c.p).cash, had, "asking sells nothing"); await c.on(); assert.deepEqual(c.words().filter(plain), ["Take deal", "Ask more", "Refuse", "Leave"]);

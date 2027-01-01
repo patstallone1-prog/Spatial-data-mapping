@@ -38,6 +38,9 @@ const DANGER = ["punched", "fist", "shove", "bump", "run_past", "knocked", "shot
 //: How near the talk holds; one stop is over when you have moved this far or turned this much of a circle. Who starts on
 //: you, how near and how often: street-manners.mjs UNASKED. It is you who go up to them: someone who is standing there, and
 //: one talk each time. Whoever walks by while you stand says nothing (docs/172).
+//: Somebody with nothing more to say is left be for so long, and what was said of a talk just broken off is remembered as long; one
+//: who has hold of you again within this is still in the same talk (s).
+const SPENT_S = 300, HELD_S = 20;
 const KEEP_M = 4.5, MOVED_M = 0.6, TURN = 0.45;
 const HEAR_M = 9, LINE_S = (text) => 1.4 + text.length * 0.052;
 const CALLS_EVERY_S = [1100, 2300];
@@ -167,7 +170,7 @@ export function createTalkBar(v) {
   function hush(id) { speaking.get(id)?.handle?.stop?.(); speaking.delete(id); unsay((q) => q.who === id); }
 
   function draw() {
-    const c = S.conv, opts = S.list = c && now >= S.until ? c.options() : [];
+    const c = S.conv, can = c && now >= S.until ? c.options() : [], opts = S.list = S.setting && can.every(isOut) ? [] : can;
     // (The words come with the voice: neither long before the other.)
     const line = S.line && now < S.lineUntil && !(pending(S.lineOf) && now - S.lineOf.t0 < CAPTION_WAIT_S) ? S.line : null;
     const sig = JSON.stringify([line, opts.map((o) => o.id), Boolean(S.ringing), opts.length ? v.self()?.sex : 0]);
@@ -206,23 +209,28 @@ export function createTalkBar(v) {
   function show(name, text, seconds, me = false) { S.line = { name, text, me }; S.lineOf = S.saying && (S.saying.text === text || text.startsWith(S.saying.text)) ? S.saying : null; S.lineUntil = now + seconds + WORDS_STAY_S; }
   //: Your own line, at once, then theirs when you have said it (always: whatever became of the talk, and however late the
   //: files are). ``ends``: the talk is over once they have begun it.
-  function play(said, line, ends = false) {
+  //: ``after``: what they say when that was all there is to say, once they have said the other.
+  function play(said, line, ends = false, after = null) {
     // (Picked, or something new: nobody finishes what they were saying first.)
     const c = S.conv, who = S.who, call = S.call, entry = S.entry, key = call ? "!phone" : who?.id;
     if (who) hush(key);
     const you = said ? speak("!you", v.self(), said, v.me(), { db: U.your_db }) : Math.max(0, (speaking.get("!you")?.until || 0) - now), mine = speaking.get("!you");
     if (said) show("You", said.text, you, true);
     S.until = now + you + (line ? ANSWER_S : 0);
-    const over = () => { if (ends) queue.push({ t: now + 1.2, run: () => { if (S.conv === c) end(true); } }); };
-    if (!line) { over(); return; }
-    const then = () => {
+    const over = (wait = 0) => {
+      if (!after) { if (ends) queue.push({ t: now + wait + 1.2, run: () => { if (S.conv === c) end(true); } }); return; }
+      const last = after; after = null; if (who) ahead(key, who, last, entry || v.me());
+      queue.push({ t: now + wait + AFTER_YOU_S, who: key, answer: true, run: () => { if (S.conv !== c) return; then(last); } });
+    };
+    if (!line) { over(you); return; }
+    function then(line) {
       const at = call ? v.me() : (S.conv === c && S.entry) || v.people().find((q) => q.id === key) || entry || v.me(), { took } = utter(key, who, line, at, call ? { db: 62 } : {});
       show(who.name?.split(" ")[0], line.text, took); if (S.conv === c) S.until = now + (line.then ? took : took * 0.6);   // (a price is heard out)
-      over();
-    };
-    if (!(you && mine)) { then(); return; }
+      over(after ? took : 0);
+    }
+    if (!(you && mine)) { then(line); return; }
     if (line.text) ahead(key, who, line, entry || v.me());
-    queue.push({ get t() { return mine.until + AFTER_YOU_S + (pending(mine) ? YOURS_LATE_S : 0); }, who: key, answer: true, deed: line.deed, run: () => { if (pending(mine)) { mine.handle.stop?.(); mine.begun = true; } then(); } });
+    queue.push({ get t() { return mine.until + AFTER_YOU_S + (pending(mine) ? YOURS_LATE_S : 0); }, who: key, answer: true, deed: line.deed, run: () => { if (pending(mine)) { mine.handle.stop?.(); mine.begun = true; } then(line); } });
   }
   function pick(id) {
     const c = S.conv, who = S.who, at = S.entry;
@@ -231,19 +239,21 @@ export function createTalkBar(v) {
     if (!r) return false;
     if (!S.call && !S.setting) v.talkTo(who);
     S.picked = now; if (r.quiet) S.quiet = { set: S.setting, until: now + QUIET_S };
-    heard(r.said?.id, r.line?.id);
+    heard(r.said?.id, r.line?.id, r.after?.id);
     // (What comes of it comes as they answer; what you do, as you open your mouth.)
     const line = r.fallout && r.fallout.does !== "stand" && v.fallout ? { ...(r.line || { id: null, text: "" }), deed: () => v.fallout(r.fallout, who, at) } : r.line;
-    if (r.said || line) play(r.said, line, r.ends && Boolean(line));
+    if (r.after) usedUp(who, S.setting);
+    if (r.said || line || r.after) play(r.said, line, r.ends && Boolean(line || r.after), r.after);
     if (r.deed) v.deed?.(r.deed, who, at);
     if (r.favour) v.askFavour(who, r.favour.kind, { offer: r.favour.offer, thing: r.favour.thing }).then((d) => {
       // (Walked off before the answer: what was done is done all the same.)
       const said = c.decided(r.favour.kind, d, v.fmt);
       if (S.conv !== c) { said?.deed?.(); return; }
-      play(null, said); draw();
-      if (c.over) queue.push({ t: S.until + 2, run: () => { if (S.conv === c) end(); } });
+      const last = c.close?.({ ends: false }); if (last?.after) { usedUp(who, null); heard(last.after.id); }
+      play(null, said, Boolean(last?.after), last?.after); draw();
+      if (c.over && !last?.after) queue.push({ t: S.until + 2, run: () => { if (S.conv === c) end(); } });
     });
-    if (r.ends && !line) end(true);
+    if (r.ends && !line && !r.after) end(true);
     draw();
     return true;
   }
@@ -253,14 +263,18 @@ export function createTalkBar(v) {
     const o = S.list?.[n - 1];
     return Boolean(o && pick(o.id));
   }
+  //: Everything there was to say to them has been said: they are left be for some minutes, unless something happens between you.
+  const doneWith = new Map(), held = { key: null, conv: null, t: 0 };
+  function usedUp(who, setting) { if (setting || !who) return; doneWith.delete(who.id); doneWith.set(who.id, now); if (doneWith.size > 200) doneWith.delete(doneWith.keys().next().value); }
+  function toldAll(id) { const t = doneWith.get(id); if (t === undefined) return false; if (now - t < SPENT_S && !((sore.get(id)?.t ?? -Infinity) > t)) return true; doneWith.delete(id); return false; }
   //: A talk with them made ready, and the first thing they will say. ``silent``: it is you who begin.
   function opening(entry, who, topic = null, silent = false) {
-    const last = S.met.get(who.id), again = !topic && last && now - last.t < 150;
+    const last = S.met.get(who.id), again = !topic && last && now - last.t < 150, had = !topic && last && now - last.t < SPENT_S ? last.conv : null;
     const ctx = { weather: v.weather(), hour: v.hour(), seed: `${who.id}|${Math.floor(now / 30)}`, recent: recent(), again };
     // (Somebody you hurt or robbed a while ago: how that stands, and not the weather.)
     const s0 = sore.get(who.id), hurt = !topic && s0 && now - s0.t < SORE_S ? s0.kind : null, can = (deed) => Boolean(v.can?.(deed, who, S.who?.id === who.id ? S.entry : entry));
-    const conv = v.converse?.(who, entry, ctx) || new Conversation({ who, favours: !hurt, ctx, can, set: hurt && (who.age ?? 30) >= 18 && !["police", "patrol"].includes(who.job) ? "hurt" : null });
-    return { id: who.id, t: now, key: `${again ? last.n : 0}|${hurt}`, n: (again ? last.n : 0) + 1, conv, line: silent ? null : conv.begin(topic || (again && last.n > 1 && !hurt ? "again" : null), hurt) };
+    const conv = v.converse?.(who, entry, ctx) || new Conversation({ who, favours: !hurt, ctx, can, had: had?.used ? { used: [...had.used].filter((q) => !String(q).startsWith("talk ")), told: had.told } : null, set: hurt && (who.age ?? 30) >= 18 && !["police", "patrol"].includes(who.job) ? "hurt" : null });
+    return { id: who.id, t: now, key: `${again ? last.n : 0}|${hurt}`, n: (again ? last.n : 0) + 1, conv, line: silent ? null : conv.begin(topic || (again && (last.n > 1 || had?.told) && !hurt ? "again" : null), hurt) };
   }
   //: Whoever you could talk to now: what they would say first is settled and its recording fetched, so that it is there.
   let ready = null, readyAt = -Infinity;
@@ -268,13 +282,13 @@ export function createTalkBar(v) {
     if (S.conv || S.ringing || now - readyAt < 0.5) return;
     readyAt = now; const e = v.facing?.() || null;
     if (!e || e.waits || e.asked) { if (!e) ready = null; return; }
-    const who = v.personOf(e); if (!who || (ready?.id === who.id && now - ready.t < OPENING_S * 0.6)) return;
+    const who = v.personOf(e); if (!who || toldAll(who.id) || (ready?.id === who.id && now - ready.t < OPENING_S * 0.6)) return;
     ready = opening(e, who); if (ready.line) ahead(who.id, who, ready.line, e);
   }
   //: ``first``: the choice it is you who begin with, before they have said anything.
   function begin(entry, topic = null, first = null) {
     const who = v.personOf(entry);
-    if (!who) return false;
+    if (!who || (!topic && !entry.waits && toldAll(who.id))) return false;
     const fresh = () => opening(entry, who, topic, Boolean(first)), last = S.met.get(who.id);
     let o = ready; ready = null;
     if (topic || first || o?.id !== who.id || now - o.t > OPENING_S || (last && last.t > o.t) || (sore.get(who.id)?.t ?? -Infinity) > o.t) o = fresh();
@@ -282,7 +296,7 @@ export function createTalkBar(v) {
     if (!line && !first) return false;
     S.entry = entry; S.who = who; S.call = null; S.conv = o.conv;
     if (line) heard(line.id);
-    S.met.set(who.id, { t: now, n: o.n });
+    S.met.set(who.id, { t: now, n: o.n, conv: o.conv });
     if (S.met.size > 80) S.met.delete(S.met.keys().next().value);
     v.talkTo(who);
     if (first) { S.until = now; if (pick(first)) return true; S.conv = null; S.who = null; return begin(entry); }
@@ -472,9 +486,9 @@ export function createTalkBar(v) {
     says: (id) => { const s = speaking.get(id); return Boolean(s && now < s.until); },
     //: Clicked, or gone up to: they speak now.
     start: (entry, topic, first) => { if (!S.ready) return false; if (S.conv) end(); return begin(entry, topic, first); },
-    //: What you could begin a talk with them with: [{id, word}], politest first; no deeds, and nothing rude.
+    //: What you could begin a talk with them with: [{id, word}], politest first; no deeds (an insult is words). Nothing, for somebody who has said all they had to.
     //: Three at the most, the likeliest here (three.mjs).
-    asks(entry) { const who = S.ready && v.personOf(entry); return who ? opening(entry, who, null, true).conv.options((o) => (!o.does || o.does === "chat" || o.does === "help" || o.does === "how" || o.does === "counter_chat") && (o.tone ?? 3) < 4 && !isOut(o)).map(({ id, word }) => ({ id, word })) : []; },
+    asks(entry) { const who = S.ready && v.personOf(entry); return who && !toldAll(who.id) ? opening(entry, who, null, true).conv.options((o) => (!o.does || ["chat", "help", "how", "counter_chat", "insult"].includes(o.does)) && (o.tone ?? 3) < 5 && !isOut(o)).map(({ id, word }) => ({ id, word })) : []; },
     frame(t, dt) {
       setPlayerSex(v.self()?.sex);
       now = t;
@@ -489,8 +503,12 @@ export function createTalkBar(v) {
       if (how && !S.setting && !S.ringing && !S.quiet) {
         if (S.conv) end();
         S.setting = how.set; S.who = how.who; S.entry = how.at; S.until = now;
-        S.conv = new Conversation({ who: how.who, set: how.set, can: (d) => Boolean(v.can?.(d, how.who, how.at)), ctx: { weather: v.weather(), hour: v.hour(), seed: `${how.set}|${Math.floor(now)}`, recent: recent() } });
+        // (Stopped as they were a moment ago, by the same one: what has been said has been said.)
+        const key = `${how.set}|${how.who?.id}`, was = held.key === key && now - held.t < HELD_S ? held.conv : null; held.key = key;
+        if (was) { was.over = false; was.offers = null; }
+        S.conv = held.conv = was || new Conversation({ who: how.who, set: how.set, can: (d) => Boolean(v.can?.(d, how.who, how.at)), ctx: { weather: v.weather(), hour: v.hour(), seed: `${how.set}|${Math.floor(now)}`, recent: recent() } });
       } else if (how && S.setting) S.entry = how.at;
+      if (how && `${how.set}|${how.who?.id}` === held.key) held.t = now;
       if (S.conv && !S.call && !S.setting) {
         const e = people.find((q) => q.id === S.who.id);
         if (e) S.entry = e;

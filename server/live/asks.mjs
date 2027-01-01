@@ -48,7 +48,7 @@ export class LiveAsks {
       case "ask_car": return this.car(String(body.id));
       case "ask_bike": return this.bike(String(body.id));
       case "ask_clerk": return this.counter();
-      case "ask_person": return this.person(body.id === undefined ? null : String(body.id));
+      case "ask_person": return this.person(body.id === undefined ? null : String(body.id), Boolean(body.auto));
       case "use": return this.use(String(body.id));
       case "sit_at": return this.sit({ id: "bench", name: String(body.name || "Bench").slice(0, 20), x: body.x, z: body.z, floor: this.play.at.y, yaw: this.play.at.yaw, h: 0.45, found: true });
       case "court_sit": { const c = this.play.courtroom.chair; return c ? this.sit({ id: "court", name: "Your chair", x: c.x, z: c.z, floor: c.y, yaw: c.yaw, h: c.h, court: true }) : { ok: false, error: "not now" }; }
@@ -180,18 +180,21 @@ export class LiveAsks {
 
   // ---- somebody in the street ----------------------------------------------------------------------
   //: What you want to say to them: how you could begin (play-talk.mjs asksOf), politest first. ``id`` null: whom you face.
-  person(id = null) {
+  //: ``auto``: nobody asked, you only face them: what there is to begin with is shown, and nothing else is done or said; nothing for
+  //: whoever has said all they had to (talk-bar.mjs asks).
+  person(id = null, auto = false) {
     const P = this.play, near = whoIsNear(P); if (id === null && !near) return { ok: false, error: "nobody is near" };
     const e = id === null ? near.e : P.whoCalled(id); id ??= near.id;
+    if (auto && (P.counter.is(id) || P.bar.talkingTo || (P.choices.open && !P.choices.is("person")))) return { ok: false };
     if (P.counter.is(id) && !P.bar.talkingTo) { const r = this.counter(); if (r.ok) return r; }
     // (Already talking: the answers are up. Too far, busy or gone: speakTo says which.)
     if (P.bar.talkingTo === id) return { ok: true };
-    const begin = e && !e.down && Math.hypot(e.x - P.at.x, e.z - P.at.z) <= 4.4 && !P.crime.work.busyHands() ? asksOf(P, id) : []; if (!begin.length) return talkTo(P, id);
+    const begin = e && !e.down && Math.hypot(e.x - P.at.x, e.z - P.at.z) <= 4.4 && !P.crime.work.busyHands() ? asksOf(P, id) : []; if (!begin.length) return auto ? { ok: false } : talkTo(P, id);
     const who = P.whoOf(e), what = near?.id === id ? near.what : null;
     // (They stand still from the click on, not first when something is said: one who was walking was out of hearing before you had chosen.)
     const say = (first_) => { const r = talkTo(P, id, first_); if (!r.ok && P.bar.talkingTo !== id) P.letGo(id); return r; };
     const r = this.ask({ id: "person", title: `What do you want to say to ${first(who?.name)}?`, lines: [what ? capital(what) : null], at: { x: e.x, z: e.z }, leave: "Never mind", options: begin.map((o) => ({ id: o.id, word: o.word, run: () => say(o.id) })), onLeave: () => P.letGo(id) });
-    if (r.ok && !P.bar.talkingTo) P.holdFor(id);
+    if (r.ok && !auto && !P.bar.talkingTo) P.holdFor(id);
     return r;
   }
 

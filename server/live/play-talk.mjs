@@ -8,6 +8,7 @@
 import { DEALS, FaceTalk } from "../../docs/city/fence-talk.mjs";
 import { inWords } from "../../docs/city/contacts.mjs";
 import { serviceSay } from "../../docs/city/npc-script.mjs";
+import { actionOf } from "../../docs/city/talk-run.mjs";
 import { at as spokenAt, createCrewWords, createPoliceWords } from "../../docs/city/police-words.mjs";
 
 const MAIL_MS = 8000, LOOK_MS = 1000, TALK_M = 4.4, FACE_M = 7, WALK_MS = 1.5, WINDOW_M = 0.75, ARMED_M = 7, LEAVE_MS = 9000;
@@ -38,7 +39,14 @@ export function whoIsNear(play, reach = REACH_M) {
 //: ``first`` (one of ``asksOf``) it is you who begin, with that. The answers after that are the talk's own (snapshot().hints).
 export const talkTo = (play, e, first = null) => play.speakTo(String(e?.id ?? e), first);
 //: What you could begin with, for the pop-up: [{id, word}], politest first (no deeds: those have pop-ups of their own).
-export function asksOf(play, e) { const q = play.whoCalled(String(e?.id ?? e)); return q ? play.bar.asks(q) : []; }
+export function asksOf(play, e) { const q = play.whoCalled(String(e?.id ?? e)); return q ? play.bar.asks(q).map((o) => ({ ...o, word: actionOf(o.word) })) : []; }
+//: What is really between you and somebody of the city, by the world's books (talk-run.mjs setOf): they work where you do, they work
+//: for you, or they are an officer who has business with you now. Else null: a stranger.
+export function tieOf(play, e) {
+  const q = e?.person, p = q && play.self?.(); if (!p) return null; const id = q.id ?? e.id, at = q.work && String(q.work);
+  if (["police", "patrol"].includes(q.role)) return play.police?.units?.().some((u) => u.id === id || u.officer?.id === id) ? "officer" : null;
+  return at && p.job?.place && String(p.job.place.id) === at ? "coworker" : null;
+}
 
 export class LiveTalk {
   constructor(play) { Object.assign(this, { play, R: play.R, n: 0, turn: 0, people: new Map(), sold: new Set(), called: new Set(), mail: null, seen: null, lookAt: -Infinity, heat: false, cops: createPoliceWords(), medics: createCrewWords() }); }

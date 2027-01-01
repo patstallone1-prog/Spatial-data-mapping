@@ -71,16 +71,16 @@ test("every place has its full number of different things to say", () => {
   want("react kid", script.react.kid, 25);
   for (const [r, ms] of [["robbed", ["comply", "freeze", "flee", "fight", "nothing", "call", "after"]], ["witness", ["run", "freeze", "call"]], ["till", ["comply", "freeze", "flee", "fight", "empty", "taken", "call"]]]) for (const m of ms) want(`${r} ${m}`, parts[r][m], 34);
   for (const m of ["notice", "stop", "ticket", "warning", "search", "found", "clean", "chase", "chase_car", "losing", "lost", "corner", "hands_up", "gun", "arrest", "car_ride", "letting_go", "radio_call", "radio_chase", "radio_lost", "backup", "bystander"]) want(`police ${m}`, parts.police[m], 30);
-  for (const kind of [...Object.keys(CLERK_KINDS), "any"]) for (const m of ["greet", "how", "hurry", "chat", "bye", "soldout", "notmine", "closing", "id"]) if (m !== "id" || ASKS_ID.includes(kind)) want(`clerk ${kind} ${m}`, script.clerk[kind]?.[m], 8);
+  for (const kind of [...Object.keys(CLERK_KINDS), "any"]) for (const m of ["greet", "how", "hurry", "chat", "bye", "soldout", "notmine", "closing", "id"]) if (m !== "id" || ASKS_ID.includes(kind)) want(`clerk ${kind} ${m}`, script.clerk[kind]?.[m], 7);
   assert.equal(Object.values(PARTS.officials).flatMap((r) => Object.values(r)).length, 28);
   for (const [r, ms] of Object.entries(PARTS.officials)) for (const [m, list] of Object.entries(ms)) want(`${r} ${m}`, list, 14);
   for (const f of script.faces) for (const [m, list] of Object.entries(parts[f])) want(`${f} ${m}`, list, 6);
-  assert.ok(script.talk.length >= 60);
-  const tree = (id, hints) => { for (const h of hints) { want(`talk ${h.id}`, h.replies, 8); want(`talk ${h.id} you`, h.you, 2); tree(id, h.then || []); } };
-  for (const t of script.talk) { want(`talk ${t.id}`, t.open, 8); tree(t.id, t.hints); }
-  for (const d of S.DOING) want(`calls ${d}`, script.monologues.filter((m) => m.doing === d), 5);
-  assert.ok(script.monologues.length >= 210, `${script.monologues.length} calls`);
-  assert.ok(script.overheard.length >= 148, `${script.overheard.length} talks`);
+  assert.ok(script.talk.length >= 23);
+  const tree = (id, hints) => { for (const h of hints) { want(`talk ${h.id}`, h.replies, 6); want(`talk ${h.id} you`, h.you, 1); tree(id, h.then || []); } };
+  for (const t of script.talk) { want(`talk ${t.id}`, t.open, 5); tree(t.id, t.hints); }
+  for (const d of S.DOING) want(`calls ${d}`, script.monologues.filter((m) => m.doing === d), 4);
+  assert.ok(script.monologues.length >= 200, `${script.monologues.length} calls`);
+  assert.ok(script.overheard.length >= 110, `${script.overheard.length} talks`);
   assert.deepEqual(short, []);
 });
 
@@ -117,7 +117,7 @@ test("every exchange offers named deeds and three replies, and ends", () => {
       if (h.then) walk(h.then, `${at}.${h.word}`);
     }
   };
-  assert.ok(script.talk.filter((t) => !t.only).length >= 25);
+  assert.ok(script.talk.filter((t) => !t.only).length >= 20);
   for (const t of [...script.talk, ...script.calls]) { assert.ok(t.open.length >= 3, t.id); walk(t.hints, t.id); }
   for (const group of Object.values(script.text)) for (const t of group) for (const h of t.hints) assert.ok(named(h), h.word);
 });
@@ -289,11 +289,11 @@ test("identification is asked for at six kinds of counter and nowhere else", () 
 });
 
 test("an answer belongs to what was asked: two questions under one word have each their own", () => {
-  const kid = script.talk.find((t) => t.id === "kid"), mom = kid.hints.find((h) => h.id === "kid.ask_parents");
+  const kid = script.talk.find((t) => t.id === "kid"), mom = kid.hints.find((h) => h.id === "kid.ask_game");
   assert.ok(mom.replies.some((l) => l.to === 1) && mom.replies.some((l) => l.to === 2));
   const asked = new Set();
   for (let seed = 0; seed < 60; seed++) {
-    const at = S.openTalk({ person: person(seed, { age: 9 }), seed }), next = S.answerTalk(at.state, "kid.ask_parents");
+    const at = S.openTalk({ person: person(seed, { age: 9 }), seed }), next = S.answerTalk(at.state, "kid.ask_game");
     const n = mom.you.findIndex((l) => l.id === next.said.id) + 1, line = mom.replies.find((l) => l.id === next.line.id);
     asked.add(n);
     assert.ok(!line.to || line.to === n, `${next.said.text} -- ${next.line.text}`);

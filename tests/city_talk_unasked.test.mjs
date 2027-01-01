@@ -65,7 +65,7 @@ test("a gun in your hand: they cry out, and not one after another every three se
   await c.run(60); const n = saidOf(c).filter((k) => k === "gun_out").length; assert.ok(n >= 2 && n <= 1 + 60 / UNASKED.unreal.armed_s, `${n} in a minute`);
 });
 test("talk between others: heard now and then, quieter than talk with you, and not written over your screen", async () => {
-  const pair = (k) => [by(`p${k}`, 2 + k, -2, { talking: true, chat: { id: `chat${k}`, with: [`q${k}`] } }), by(`q${k}`, 2.6 + k, -2, {})], people = () => [0, 1, 2, 3].flatMap(pair), c = await street({ people });
+  const pair = (k) => [by(`p${k}m`, 2 + k, -2, { talking: true, chat: { id: `chat${k}`, with: [`q${k}m`] } }), by(`q${k}m`, 2.6 + k, -2, {})], people = () => [0, 1, 2, 3].flatMap(pair), c = await street({ people });
   await c.run(20); assert.ok(c.said.length >= 2, "they are heard"); assert.equal(new Set(c.said.map((q) => q.key[1])).size, 1, "one lot at a time"); assert.equal(c.lines.length, 0, "nothing on the screen");
   const p = await street({ people, unasked: UNASKED.page }); await p.run(20); assert.ok(c.said[0].db < p.said[0].db - 3);
 });
@@ -111,7 +111,7 @@ test("what you may say is fetched as it is offered, and so are the first words o
   const h = with_n[0], got = c.ahead[h.n - 1]; c.bar.pick(h.id); const mine = c.said.at(-1); assert.deepEqual([mine.key, mine.url, mine.offset], ["!you", got.url, got.offset]); assert.match(mine.url, /player_f/); assert.equal(c.ahead.at(-1).key, "a", "their answer is fetched while you speak");
 });
 test("a talk you begin yourself with one of the things to ask", async () => {
-  const e = by("a", 0, -1.4), c = await street({ people: () => [e] }); await c.run(0.3); const asks = c.bar.asks(e); assert.ok(asks.length >= 2 && !asks.some((q) => /Insult|Attack|Threaten|Leave|Rob/.test(q.word)), JSON.stringify(asks));
+  const e = by("a", 0, -1.4), c = await street({ people: () => [e] }); await c.run(0.3); const asks = c.bar.asks(e); assert.ok(asks.length >= 2 && !asks.some((q) => /Attack|Threaten|Leave|Rob/.test(q.word)), JSON.stringify(asks));
   assert.ok(c.bar.start(e, null, asks[0].id)); assert.equal(c.said.at(-1).key, "!you", "you speak first"); await c.run(8); assert.equal(c.said.at(-1).key, "a"); assert.ok(c.shown.hints.length >= 3);
 });
 test("the choices stay as long as you stand there, and are three at the most and a way out", async () => {

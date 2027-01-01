@@ -1088,7 +1088,6 @@ y: Move.
 r: [1] Shit, I know.
 r: [2] She'll see the dishes in the sink.
 r: [2] Train's still twenty minutes out.
-r: [1] I've never even held a lighter properly.
 r: [2] You think I haven't tried?
 r: Don't tempt me, dammit.
 r: I thought about it.
@@ -1527,7 +1526,6 @@ r: You're lying.
 r: That's what you think.
 r: You don't know shit about it.
 r: Can't even get one line right.
-r: My dog's better at this than I am.
 r: It's just one goddamn sentence.
 r: That's the one. That's what it's supposed to be.
 > 2 Ask more

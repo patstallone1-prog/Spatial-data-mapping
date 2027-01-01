@@ -233,8 +233,8 @@ function start(kind, topic, c, ctx) {
 
 //: What you could get somebody talking of, by its name on a choice: one that goes with the weather, the hour and them (``topic`` of the
 //: script), or null. "Small talk" was the same two words to everybody.
-const SUBJECTS = { bus: "Talk buses", dog: "Talk dogs", food: "Talk food", fog: "Talk fog", fog_karl: "Talk fog", hills: "Talk hills", neighbors: "Talk neighbors", rain: "Talk rain", rent: "Talk rent", smalltalk: "Small talk", sun: "Talk weather",
-  ticket: "Talk parking", traffic: "Talk traffic", weekend: "Talk weekend", wind: "Talk wind", work: "Talk work", vote: "Talk politics", car_noise: "Talk cars", band: "Talk music", diet: "Talk food", quit_smoke: "Talk smoking" };
+const SUBJECTS = { food: "Talk food", fog_karl: "Talk fog", neighbors: "Talk neighbors", rent: "Talk rent", money: "Talk money", weekend: "Talk weekend", work: "Talk work", vote: "Talk politics", car_noise: "Talk cars", band: "Talk music",
+  lotto: "Talk lottery", chess_man: "Talk chess", art_buy: "Talk art", phone_mom: "Talk family" };
 export function subjectFor(person, ctx = {}) {
   const c = who(person, ctx), list = script().talk.filter((t) => SUBJECTS[t.id] && allows(t, c, ctx) && !t.open.some((l) => (ctx.recent || []).includes(l.id))); if (!list.length) return null;
   const t = pickOf(theirs(list, (q) => q.open.some((l) => voiced(l, c))).flatMap((q) => (q.when ? [q, q, q] : [q])), ...seedOf(ctx, c, "subject"));
@@ -419,7 +419,7 @@ export function serviceSay(role, moment, ctx = {}) {
 //: A recorded line for something that has none of its own, out of those that fit (by their words): a price taken or
 //: refused, a shrug, a goodbye. Unrecorded words of yours were shown and never heard (talk-run.mjs).
 const FITS = { take: [() => script().service.you?.deal, /^(Done|Good enough|Deal\.|Fine\. Take)/], refuse: [() => script().service.you?.no, /^(Not for that|Nope|I've had better)/], bye: [() => script().leave.you, /./],
-  shrug: [() => script().leave.replies, /^(Wow\. Fine|Typical|See if I care)/], move: [() => script().talk.flatMap((t) => t.hints.flatMap((h) => h.you)), /^Move over\.$/] };
+  done: [() => script().leave.done, /./], shrug: [() => script().leave.replies, /^(Wow\. Fine|Typical|See if I care)/], move: [() => script().talk.flatMap((t) => t.hints.flatMap((h) => h.you)), /^Move over\.$/] };
 export function fitting(what, person, ctx = {}) { const [from, words] = FITS[what], list = (from() || []).filter((l) => words.test(l.t)); return list.length ? out(choose(list, who(person, ctx), ctx, "fits", what), ctx) : null; }
 
 //: Every line a role has (their recordings' word times can be fetched before they speak).

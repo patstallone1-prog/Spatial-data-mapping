@@ -208,7 +208,7 @@ def amounts():
 
 
 def build():
-    doc = {"version": 1, "types": TYPES, "leave": {"words": [], "you": [], "replies": []}, "talk": [], "overheard": [],
+    doc = {"version": 1, "types": TYPES, "leave": {"words": [], "you": [], "replies": [], "done": []}, "talk": [], "overheard": [],
            "monologues": [], "react": {}, "short": {}, "clerk": {}, "text": {}, "calls": [], "service": {}, "choices": {}, "first": {}, "faces": [], "amounts": amounts()}
     calls = {}
     for src in sorted((HERE / "src").glob("*.txt")):
@@ -289,7 +289,7 @@ def build():
                 if tag == "w":
                     doc["leave"]["words"].append(body)
                 else:
-                    doc["leave"]["you" if tag == "y" else "replies"].append(line("leave", tag, body))
+                    doc["leave"][{"y": "you", "d": "done"}.get(tag, "replies")].append(line("leave", tag, body))   # (d: all that could be said has been)
             elif tag == "o":
                 node["open"].append(line(kind, key, body))
             elif tag == "y":
