@@ -51,9 +51,9 @@ export function marksOf(stripes, holds) {
 }
 //: Nobody is told: what a hand, a keyboard and a picture on its way to the eye are late (or early) by is not counted. All of a try
 //: may be off by up to lag_s the same way, and each press and each letting go by pad_s more: that near a stripe's edge, it was on it.
-export function forgiven(R, stripes, holds, cross_s) {
+export function forgiven(R, stripes, holds, cross_s, ease = 1) {
   const B = R.crime.break_in, H = plainHolds(holds); if (!(cross_s > 0) || !H.length) return H;
-  const pad = B.pad_s / cross_s, lag = B.lag_s / cross_s; let best = H, most = -1;
+  const pad = B.pad_s * ease / cross_s, lag = B.lag_s * ease / cross_s; let best = H, most = -1;
   for (let k = -4; k <= 4; k += 1) {
     const by = (lag * k) / 4, near = (x, side) => { let to = x - by, d = pad; for (const s of stripes) if (Math.abs(s[side] - (x - by)) < d) { d = Math.abs(s[side] - (x - by)); to = s[side]; } return to; };
     const moved = plainHolds(H.map(([a, b]) => [near(a, 0), near(b, 1)])), m = marksOf(stripes, moved), good = Math.min(m.white / B.white, 1) + Math.min(m.black / B.black, 1) + (m.white + m.black) / 100 - Math.abs(k) / 1000;
@@ -61,8 +61,9 @@ export function forgiven(R, stripes, holds, cross_s) {
   }
   return best;
 }
-export function judge(R, stripes, holds, cross_s = 0) {
-  const B = R.crime.break_in, m = marksOf(stripes, forgiven(R, stripes, holds, cross_s)), white = Math.round(m.white * 100), black = Math.round(m.black * 100);
+//: ``ease``: how much more a practiced hand is forgiven (abilities.mjs pick_ease).
+export function judge(R, stripes, holds, cross_s = 0, ease = 1) {
+  const B = R.crime.break_in, m = marksOf(stripes, forgiven(R, stripes, holds, cross_s, ease)), white = Math.round(m.white * 100), black = Math.round(m.black * 100);
   return { white, black, ok: white >= B.white * 100 && black >= B.black * 100, words: `${white}% on white, ${black}% on black`, pieces: m.pieces };
 }
 //: What a car is worth now (dollars): the price of that very car (cars.mjs, by its number ``shade``; without one, its kind's) by its

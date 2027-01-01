@@ -27,12 +27,12 @@ export class LiveHoops {
   }
   start(port) {
     this.worker = new Worker(new URL("./hoops-worker.mjs", import.meta.url), { workerData: { courts: this.courts, port }, resourceLimits: { maxOldGenerationSizeMb: 256 } }); this.worker.unref();
-    this.up = new Promise((done) => { this.worker.on("message", (m) => { if (m.log) this.log(m.log); if ("port" in m) { this.port = m.port; done(m.port); } if (m.answer) { this.waits.get(m.answer)?.(m.r); this.waits.delete(m.answer); } }); });
+    this.up = new Promise((done) => { this.worker.on("message", (m) => { if (m.log) this.log(m.log); if (m.ball) this.onBall?.(m.ball); if ("port" in m) { this.port = m.port; done(m.port); } if (m.answer) { this.waits.get(m.answer)?.(m.r); this.waits.delete(m.answer); } }); });
     this.worker.on("error", (e) => { this.port = null; this.log(`kerbside basketball stopped: ${e.message}`); });
   }
   ask(m) { if (!this.worker) return Promise.resolve({ ok: false, error: "no courts" }); const n = (this.n += 1); return new Promise((done) => { this.waits.set(n, done); this.worker.postMessage({ ...m, n }); }); }
-  //: The game's own hour and day, and the rain (sim.mjs step).
-  tell(clock, rain = 0) { this.worker?.postMessage({ clock, rain }); }
+  //: The game's own hour and day, the rain, and how well you play (sim.mjs step, able.mjs ball). ``onBall``: what you have done there.
+  tell(clock, rain = 0, able = null) { this.worker?.postMessage({ clock, rain, able }); }
   keepOff(list) { return keepOff(this.boxes, list); }
   told() {
     const cm = (v) => Math.round(v * 1000) / 10;

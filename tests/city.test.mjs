@@ -370,7 +370,7 @@ test("stamina runs down by day and comes back at night; health and strength wear
   assert.ok(morning.stamina > 95, `slept it back: ${morning.stamina}`);
   assert.equal(evening.health, 100, "health holds by day (the owner, 12-06: only injuries take it)");
   assert.ok(vitalsStep(R, { ...evening, health: 70 }, WED_8 + 23 * 3_600_000, { home: true }).health > 72, "and mends asleep");
-  assert.ok(morning.strength < 20 && morning.strength > 18.5, "strength fades a little");
+  assert.equal(morning.strength, 20, "strength fades with the other attributes, after days unused (abilities.mjs)");
   // Two days without rest or food: stamina gone, then health with it.
   const spent = vitalsStep(R, { ...v, stamina: 5 }, WED_8 + 10 * 3_600_000);
   assert.equal(spent.stamina, 0);

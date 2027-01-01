@@ -187,9 +187,11 @@ export class LiveCity {
 
   //: Where the player is (page metres; from Unreal's cm by the plugin). Traffic yields to them and
   //: the street round them is the one kept.
-  setPlayer({ x, z, y = null, yaw = 0, speed = 0, vx = 0, vz = 0, driving = false } = {}) {
+  setPlayer({ x, z, y = null, yaw = 0, speed = 0, vx = 0, vz = 0, driving = false, how = null, did = null } = {}) {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
-    Object.assign(this.player, { x, z, vx: Number.isFinite(vx) ? vx : 0, vz: Number.isFinite(vz) ? vz : 0, y: Number.isFinite(y) ? y : null, yaw: Number.isFinite(yaw) ? yaw : 0, speed: Number.isFinite(speed) ? speed : 0, driving: Boolean(driving), at: this.now(), said: true });
+    Object.assign(this.player, { x, z, vx: Number.isFinite(vx) ? vx : 0, vz: Number.isFinite(vz) ? vz : 0, y: Number.isFinite(y) ? y : null, yaw: Number.isFinite(yaw) ? yaw : 0, speed: Number.isFinite(speed) ? speed : 0, driving: Boolean(driving), at: this.now(), said: true,
+      // (In the water, climbing or in the air, and how often so far: able.mjs.)
+      how: ["swim", "dive", "climb", "air"].includes(how) ? how : null, did: did && Number.isFinite(did.jumps) && Number.isFinite(did.climbs) ? { jumps: did.jumps, leaps: Number(did.leaps) || 0, climbs: did.climbs, rise: Number(did.rise) || 0 } : null });
     return true;
   }
 

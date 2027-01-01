@@ -134,9 +134,9 @@ export function playerFrom(body) {
   if (body?.ue && Number.isFinite(body.ue.x) && Number.isFinite(body.ue.y)) {
     const u = body.ue;
     return { x: u.x / 100, z: u.y / 100, y: Number.isFinite(u.z) ? u.z / 100 : null, yaw: Number.isFinite(u.yaw) ? yawFromUe(u.yaw) : 0,
-      speed: Number.isFinite(u.speed) ? u.speed / 100 : 0, vx: Number.isFinite(u.vx) ? u.vx / 100 : 0, vz: Number.isFinite(u.vy) ? u.vy / 100 : 0, driving: Boolean(body.driving) };
+      speed: Number.isFinite(u.speed) ? u.speed / 100 : 0, vx: Number.isFinite(u.vx) ? u.vx / 100 : 0, vz: Number.isFinite(u.vy) ? u.vy / 100 : 0, driving: Boolean(body.driving), how: body.how, did: body.did ? { ...body.did, rise: (Number(body.did.rise) || 0) / 100 } : null };
   }
-  return { x: body?.x, z: body?.z, y: body?.y ?? null, yaw: body?.yaw ?? 0, speed: body?.speed ?? 0, vx: body?.vx ?? 0, vz: body?.vz ?? 0, driving: Boolean(body?.driving) };
+  return { x: body?.x, z: body?.z, y: body?.y ?? null, yaw: body?.yaw ?? 0, speed: body?.speed ?? 0, vx: body?.vx ?? 0, vz: body?.vz ?? 0, driving: Boolean(body?.driving), how: body?.how, did: body?.did };
 }
 
 // ---- the sidecar ---------------------------------------------------------------------------------
@@ -178,7 +178,7 @@ export class LiveSidecar {
         this.walletAt = -Infinity;
         return { ...r, ok: Boolean(out?.ok) && r.ok !== false, error: r.error || out?.error };
       } });
-    this.city.play.fresh = () => this.refreshWallet();
+    this.city.play.fresh = () => this.refreshWallet(); this.hoops.onBall = (b) => this.city.play.able.played(b);
     //: What stands in your home and how a new player is shown to it (home-editor.mjs, tutorial.mjs), kept beside the save.
     { const play = this.city.play, save = (this.homeSave = new HomeSave(this.state, this.log)), home = () => this.homeSpot(), city = this.city.city, road = city.kerbside?.onRoad;
       play.homeEdit = new HomeEditor(play, { save, home, door: (b) => this.homeDoor(b), log: this.log, plans: new HomePlans({ log: this.log, whole: true }), found: (b, door) => { const s = this.homeSave, was = s.all.doors?.[b]; if (was && Math.hypot(was.x - door.x, was.z - door.z) < 0.2) return; (s.all.doors ||= {})[b] = door; s.keep(); this.homeOf = null; } });
@@ -195,7 +195,7 @@ export class LiveSidecar {
     const snap = this.city.step(this.now());
     // (While its plan is being read nobody is told where to stand: they would be put at the wrong side of the house.)
     snap.home = this.homeSpot(); if (snap.home) snap.home = this.doors?.get(String(snap.home.building))?.wait > this.now() ? null : this.city.play.tutorial?.spot(snap.home) ?? snap.home; this.hoops?.keepOff(snap.people); this.city.play.tutorial?.keepOff(snap.people);
-    if (this.hoops && this.now() - (this.hoopsAt ?? -Infinity) > 1000) { this.hoopsAt = this.now(); this.hoops.tell(this.hoopsClock(), this.city.play.weather?.rain ? 0.65 : 0); }
+    if (this.hoops && this.now() - (this.hoopsAt ?? -Infinity) > 1000) { this.hoopsAt = this.now(); this.hoops.tell(this.hoopsClock(), this.city.play.weather?.rain ? 0.65 : 0, this.city.play.able.ball()); }
     snap.economy = { sign: this.city.play.R.currency.symbol, wallet: this.wallet, shops: this.shops };
     snap.sidecar = { step_ms: Math.round(this.stepMs * 10) / 10, rss_mb: Math.round(process.memoryUsage().rss / 1e6), district: this.district };
     this.snap = snap; this.text = null; this.ueText = null;

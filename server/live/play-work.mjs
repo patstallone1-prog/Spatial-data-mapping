@@ -304,7 +304,7 @@ export class LiveWork {
   async beat(off) {
     const o = this.on; if (!o || o.row.play !== "beat") return { ok: false, error: "nothing to tap for" };
     const now = this.play.now(); if (now - (o.tapped || -Infinity) < 300) return { ok: false, error: "too fast" }; o.tapped = now;
-    if (!(Math.abs(off) <= BEAT.ok)) { o.miss = (o.miss || 0) + 1; return { ok: true, hit: false }; }
+    if (!(Math.abs(off) <= BEAT.ok * (this.play.able?.able().can.sure_hands ? 1.5 : 1))) { o.miss = (o.miss || 0) + 1; return { ok: true, hit: false }; }
     this.play.sounds.hear("crash_small", o.site.spot, { db: -16 }); const r = await this.piece(); return { ok: r.ok, hit: r.ok, finished: r.finished };
   }
   async stop() { const had = this.on; this.on = null; this.held = false; if (had) await this.tell(had.row.id, { do: "drop" }); return { ok: true }; }
@@ -376,7 +376,7 @@ export class LiveWork {
     if (this.busyHands() && P.bar?.talkingTo && now - (this.hushed ?? now) > 6000) P.bar.end();
     const o = this.on; if (!o) return;
     if (far(o.at, P.at) > (o.row.play === "aim" ? AIM_M : 1.6) || (o.row.play !== "beat" && !this.held && now - (o.letGo ?? now) > WAIT_MS)) { this.stop(); return; }
-    if (o.row.play === "hold" && this.held && !o.sending) { o.k = Math.min(1, o.k + dt / o.row.unit_s); if (o.k >= 1) this.piece(); }
+    if (o.row.play === "hold" && this.held && !o.sending) { o.k = Math.min(1, o.k + dt / (o.row.unit_s * (this.play.able?.able().fx.work_time ?? 1))); if (o.k >= 1) this.piece(); }
     if (o.row.play === "aim") this.pointed();
     if (o.row.play === "beat" && now - (o.tapped ?? (o.tapped = now - 300)) > 12_000) this.stop();
   }
