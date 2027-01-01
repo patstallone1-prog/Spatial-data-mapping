@@ -87,7 +87,7 @@ namespace
 class FKerbsideBurst : public FTickableGameObject
 {
 public:
-    FKerbsideBurst(UWorld* InWorld, const FString& InName, int32 InWant, float InAfter) : World(InWorld), Name(InName), Want(InWant), After(InAfter) {}
+    FKerbsideBurst(UWorld* InWorld, const FString& InName, int32 InWant, float InAfter, float InEvery) : World(InWorld), Name(InName), Want(InWant), After(InAfter), Every(InEvery) {}
     virtual ~FKerbsideBurst() override { if (Got.IsValid()) UGameViewportClient::OnScreenshotCaptured().Remove(Got); }
     virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(FKerbsideBurst, STATGROUP_Tickables); }
     virtual bool IsTickable() const override { return World.IsValid() && !bDone; }
@@ -95,6 +95,7 @@ public:
     virtual void Tick(float Dt) override
     {
         if ((After -= Dt) > 0.f) return;
+        if (Every > 0.f && Frames.Num() < Want) After = FMath::Max(After + Every, 0.f);
         if (!Got.IsValid()) Got = UGameViewportClient::OnScreenshotCaptured().AddLambda([this](int32 W, int32 H, const TArray<FColor>& Pixels) { if (Frames.Num() < Want) { Size = FIntPoint(W, H); Frames.Add(Pixels); } });
         const APlayerController* Player = World->GetFirstPlayerController();
         if (Player && Player->PlayerCameraManager && Frames.Num() < Want)
@@ -115,14 +116,14 @@ public:
         Frames.Empty();
     }
 private:
-    TWeakObjectPtr<UWorld> World; FString Name, Said; int32 Want; float After; bool bDone = false;
+    TWeakObjectPtr<UWorld> World; FString Name, Said; int32 Want; float After, Every; bool bDone = false;
     TArray<TArray<FColor>> Frames; FIntPoint Size = FIntPoint::ZeroValue; FDelegateHandle Got;
 };
 TUniquePtr<FKerbsideBurst> SteadyBurst;
-FAutoConsoleCommandWithWorldAndArgs BurstCommand(TEXT("Kerbside.Burst"), TEXT("Kerbside.Burst <name> [frames, 12] [seconds from now]: so many frames in a row, as pictures (measuring only)"),
+FAutoConsoleCommandWithWorldAndArgs BurstCommand(TEXT("Kerbside.Burst"), TEXT("Kerbside.Burst <name> [frames, 12] [seconds from now] [seconds between]: so many frames in a row, as pictures (measuring only)"),
     FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
     {
-        if (World && Args.Num()) SteadyBurst = MakeUnique<FKerbsideBurst>(World, FPaths::MakeValidFileName(Args[0]), FMath::Clamp(Args.Num() > 1 ? FCString::Atoi(*Args[1]) : 12, 3, 24), Args.Num() > 2 ? FCString::Atof(*Args[2]) : 0.f);
+        if (World && Args.Num()) SteadyBurst = MakeUnique<FKerbsideBurst>(World, FPaths::MakeValidFileName(Args[0]), FMath::Clamp(Args.Num() > 1 ? FCString::Atoi(*Args[1]) : 12, 3, 24), Args.Num() > 2 ? FCString::Atof(*Args[2]) : 0.f, Args.Num() > 3 ? FCString::Atof(*Args[3]) : 0.f);
     }));
 }
 #endif

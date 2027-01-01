@@ -71,6 +71,8 @@ public:
     bool UseAimed();
     /** Enter with nothing else about: the clerk, else the nearest seat, else whoever you face. */
     bool UseNearest();
+    /** What the city has for you here. */
+    const TArray<FKerbsideTarget>& Offered() const { return Uses; }
     /** The next click is spoken for: nothing else picks anything up with it. */
     bool TakesClick() const { return IsOpen() || (Aim.IsThere() && Aim.Kind != FName(TEXT("loose"))); }
 
