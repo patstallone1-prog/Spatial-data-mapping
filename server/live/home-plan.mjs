@@ -58,7 +58,7 @@ export function walkWay(storey, from, to) {
   for (const o of storey.objects || []) if ((o.support?.kind || "floor") === "floor" && o.size_m[1] > FLAT_M) { const r = cornersOf(o, BODY_M); near(r, 0, (n, x, z) => { if (free[n] && inRing(x, z, r)) free[n] = 0; }); }
   const nearest = ([x, z]) => { let b = -1, bd = Infinity; for (let i = 0; i < free.length; i += 1) if (free[i]) { const [p, q] = at(i), d = (p - x) ** 2 + (q - z) ** 2; if (d < bd) { bd = d; b = i; } } return b; };
   const a = nearest(from); if (a < 0) return null;
-  const far = new Float32Array(free.length).fill(Infinity), last = new Int32Array(free.length).fill(-1), heap = [[0, a]]; far[a] = 0;
+  const far = new Float64Array(free.length).fill(Infinity), last = new Int32Array(free.length).fill(-1), heap = [[0, a]]; far[a] = 0;
   const up = (q) => { heap.push(q); let i = heap.length - 1; while (i && heap[(i - 1) >> 1][0] > heap[i][0]) { const p = (i - 1) >> 1; [heap[i], heap[p]] = [heap[p], heap[i]]; i = p; } };
   const pop = () => { const top = heap[0], end = heap.pop(); if (heap.length) { heap[0] = end; for (let i = 0; ;) { let k = 2 * i + 1; if (k >= heap.length) break; if (k + 1 < heap.length && heap[k + 1][0] < heap[k][0]) k += 1; if (heap[k][0] >= heap[i][0]) break; [heap[i], heap[k]] = [heap[k], heap[i]]; i = k; } } return top; };
   while (heap.length) {

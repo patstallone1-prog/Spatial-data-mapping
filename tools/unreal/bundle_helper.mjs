@@ -35,6 +35,7 @@ export const DATA = {
   "docs/vendor/polygon-clipping-0.15.7/LICENSE.md": "whoever wants to know",
   "docs/city/models/hoops/motion.json": "hoops-worker.mjs", "docs/city/models/hoops/motion.bin": "hoops-worker.mjs",
   "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Public/KerbsideKeys.h": "keys.mjs",
+  "tools/unreal/home-pieces.json": "home-editor.mjs: what a home can be furnished with", "server/live/homes/263347488.json.gz": "seats.mjs: the home a new player is given",
 };
 //: City mode's area, a tile of the tree survey (a hundredth of a degree) more on every side: work-aim.mjs reads the nine round you.
 const TREES = "docs/sf-tree-survey", TREE_BOX = [37.7869, -122.4478, 37.8095, -122.4104];

@@ -153,6 +153,7 @@ export function press(s, id, o) {
     case "pay": return { s, send: ["pay_bill", { bill: arg }], said: "Paid from your Kerbcard." };
     case "repay": return { s: { ...s, sure: undefined }, send: ["repay_loan", { loan: arg }], said: "Paid off." };
     // (At home only, where your bed is; walking on gets you up: world.mjs cmd_rest, cmd_exert.)
+    case "furnish": return o.play?.homeEdit ? { s: null, run: async (play) => ({ ...(await play.homeEdit.open()), said: "Your home from above.", going: true }) } : no(s, "Not now.");
     case "rest": return o.resting ? { s, send: ["rest", { on: true, bed: { home: true } }], said: "Lying down. Walk on to get up." } : no(s, "Go home first: your bed is there.");
     case "volume": return { s, volume: Math.sign(Number(arg)) };
     case "ask": return { s, run: (play) => askForJob(play, arg) };

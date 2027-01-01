@@ -3,7 +3,7 @@
 // each is called, is tools/unreal/home-pieces.json, which the live city's helper reads (server/live/home-editor.mjs); the
 // models go to a folder that home_pieces_setup.py brings into Unreal.
 //
-//   node tools/unreal/home_pieces.mjs <library.json> <home-kit.mjs> <out dir> [--plan <house.json(.gz)>] [--most 10] [--list]
+//   node tools/unreal/home_pieces.mjs <library.json> <home-kit.mjs> <out dir> [--plan <house.json(.gz)>] [--most 11] [--list]
 //
 // library.json: the interior library (the store's interior-library index); docs/interior-assets is read from this tree. Those of
 // --plan (the home a new player is given) are always in it. A model that is here already is not made again.
@@ -41,7 +41,7 @@ export function called(a, role) {
 export const meshName = (id) => `home_${String(id).toLowerCase().replace(/^objaverse:/, "o").replace(/[^a-z0-9]+/g, "_").slice(0, 40)}`;
 
 //: The chosen: everything of the plan's, then the library's best of each kind up to ``most``.
-export function choose(assets, { most = 10, always = new Set() } = {}) {
+export function choose(assets, { most = 11, always = new Set() } = {}) {
   const by = new Map(); for (const a of assets) { const role = ALSO[a.role] || a.role; if (!KINDS[role] || (!always.has(a.id) && UNFIT.test(`${a.id} ${a.attribution}`)) || !a.model || !FREE.test(a.license) || !a.dimensions_m?.every((v) => v > 0)) continue; if (!by.has(role)) by.set(role, new Map()); if (!by.get(role).has(a.id)) by.get(role).set(a.id, { ...a, role }); }
   const out = [], rank = (a) => (always.has(a.id) ? 0 : /^spawn_home/.test(a.id) ? 1 : 2) * 1e9 + (a.triangles || 20_000);
   for (const [role, all] of by) { const list = [...all.values()].sort((a, b) => rank(a) - rank(b)), n = FEW.has(role) ? Math.min(5, most) : most; out.push(...list.filter((a, i) => always.has(a.id) || i < n)); }
@@ -82,7 +82,7 @@ async function make({ io, S, F, sharp }, bytesOrPath, a, out) {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
-  const args = process.argv.slice(2), opt = (k) => { const i = args.indexOf(k); return i < 0 ? null : args.splice(i, 2)[1]; }, plan = opt("--plan"), most = Number(opt("--most")) || 10, list = args.includes("--list"); if (list) args.splice(args.indexOf("--list"), 1);
+  const args = process.argv.slice(2), opt = (k) => { const i = args.indexOf(k); return i < 0 ? null : args.splice(i, 2)[1]; }, plan = opt("--plan"), most = Number(opt("--most")) || 11, list = args.includes("--list"); if (list) args.splice(args.indexOf("--list"), 1);
   const [library, kit, out] = args; if (!out) { console.error("home_pieces.mjs <library.json> <home-kit.mjs> <out dir> [--plan house] [--most n] [--list]"); process.exit(2); }
   const { HOME_KIT } = await import(pathToFileURL(path.resolve(kit))), always = new Set();
   if (plan) { const { asDrawn } = await import("../../server/live/home-plan.mjs"), raw = readFileSync(plan); for (const s of asDrawn(JSON.parse(plan.endsWith(".gz") ? gunzipSync(raw) : raw)).storeys) for (const o of s.objects) always.add(o.asset.id); }

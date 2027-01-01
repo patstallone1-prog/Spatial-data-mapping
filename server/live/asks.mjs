@@ -262,9 +262,12 @@ export class LiveAsks {
   async homeIn({ id, door }) {
     const key = String(id), P = this.play, F = P.live.F; if (!door || !Number.isFinite(door.y) || !F?.toLonLat) return { ok: false, error: "which door?" };
     if (this.rooms.get(key)?.length) return { ok: true, seats: this.rooms.get(key).length };
-    const [lon, lat] = F.toLonLat(door.x, door.z), got = await this.homes.of(key, lon, lat); if (!got) return { ok: true, seats: 0 };
+    (this.doors ||= new Map()).set(key, door);
+    const [lon, lat] = F.toLonLat(door.x, door.z), got = (await P.homeEdit?.mine(key)) || (await this.homes.of(key, lon, lat)); if (!got) return { ok: true, seats: 0 };
     const [x, z] = F.fromLonLat(...got.origin); this.keep(key, homeSeats(got.house, key, { x, z }, door.y)); return { ok: true, seats: this.rooms.get(key).length };
   }
+  //: The furniture of your home was changed: its seats again, and up from the one you were on.
+  async reseat(id) { const key = String(id), door = this.doors?.get(key); if (!door) return; if (this.seat?.room === key) this.stand(); this.rooms.delete(key); await this.homeIn({ id: key, door }); }
   near(m) { const at = this.play.at, out = []; for (const list of this.rooms.values()) for (const s of list) if (Math.abs(s.x - at.x) < m && Math.abs(s.z - at.z) < m && Math.hypot(s.x - at.x, s.z - at.z) < m && Math.abs(s.floor - at.y) < 1.2) out.push(s); return out; }
   sitters() { return [...this.play.people, ...this.play.crime.robbery.people()].filter((q) => !q.down); }
   seatIn(place) { return freeSeat((this.rooms.get(String(place.id)) || []).filter((s) => !/stool/i.test(s.name)), this.play.at, this.sitters()); }

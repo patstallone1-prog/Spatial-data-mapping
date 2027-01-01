@@ -13,6 +13,7 @@
 // it is there again when you come back. ``skip`` ends it.
 import { entranceOf, walkWay } from "./home-plan.mjs";
 import { OUTSIDE_M } from "./home.mjs";
+import { money } from "./phone-parts.mjs";
 
 //: How far from the door they begin (m), the longest that is free, and how far out from the wall the way there is.
 const START_M = [15, 13, 11, 9], OUT_M = OUTSIDE_M;
@@ -35,8 +36,7 @@ export class Tutorial {
 
   //: The way in, found once a home: from up the street, along the front, to the door.
   find() {
-    const h = this.homeAt(); if (!h) return null; if (this.way?.building === h.building) return this.way;
-    const d = this.door(h.building); if (!d) return null;
+    const h = this.homeAt(), d = h && this.door(h.building); if (!d) return null; if (this.way?.building === h.building && this.way.door === d) return this.way;
     const along = (s, out = OUT_M) => [d.x - d.nx * out - d.nz * s, d.z - d.nz * out + d.nx * s];
     let s = 0;
     for (const m of START_M) { const good = [m, -m].find((q) => { for (let k = 1; k <= m * 2; k += 1) if (!this.free(...along(Math.sign(q) * k / 2))) return false; return true; }); if (good) { s = good; break; } }
@@ -77,7 +77,7 @@ export class Tutorial {
   tell() {
     const P = this.play, R = P.R, L = R.housing.lease, rent = P.self()?.lease?.rent, free = L.first_free_months;
     P.choices.ask({ id: "tutorial", title: "This is your house", lines: [
-      rent ? `After the first ${free} months you owe rent of ${R.fmt(rent)} a month to keep it.` : null,
+      rent ? `After the first ${free} months you owe rent of ${money(R, rent)} a month to keep it.` : null,
       "Anything you leave here is safe. It is kept even if you are killed.",
       "Bring stolen goods here once you have lost the police, and they are registered as yours."],
     options: [{ id: "next", word: "All right", run: () => { this.to(this.edit ? "offer" : "done"); return { ok: true }; } }], leave: "Close", onLeave: () => this.to(this.edit ? "offer" : "done") });
@@ -102,5 +102,7 @@ export class Tutorial {
     const line = !this.near ? [] : stage === "go" ? w.line : stage === "sit" && this.seat ? this.inside : [], p = w.planks;
     return { stage, hint: this.near, line: line.map(cm), planks: p && !gone && (stage === "go" || this.inAt) ? { x: cm([p.x, 0])[0], y: cm([p.z, 0])[0], yaw: Math.round((Math.atan2(Math.cos(p.yaw), Math.sin(p.yaw)) * 1800) / Math.PI) / 10 } : null };
   }
+  //: For a look at any part of it (the console's Kerbside.Tutorial): {stage}.
+  act(body) { if (body.op === "skip") return this.skip(); if (["go", "sit", "told", "offer", "done"].includes(body.stage)) { this.over = false; this.inAt = null; this.sat = 0; this.to(body.stage); return { ok: true, stage: this.stage }; } return { ok: false, error: "go, sit, told, offer or done" }; }
   hints() { return this.near ? [SKIP] : []; }
 }

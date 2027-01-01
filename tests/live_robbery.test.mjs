@@ -69,6 +69,7 @@ test("Q tapped: the next weapon, then none, whatever else is carried", async () 
 test("home with something stolen: R puts it away and it is yours", async () => {
   const c = city(null); c.p.hands = null; await c.step(2); c.p.home = { building: "h", x: c.play.at.x, z: c.play.at.z }; const th = c.w.thingBook().make("headphones", { owner: "npc:x", at: { kind: "held", holder: c.p.account }, t: c.at.ms });
   th.hot = { from: "person:x", owner: "npc:x", at: c.at.ms, value: 100, home: false }; c.p.inventory.headphones = 1; c.p.x = c.play.at.x; c.p.z = c.play.at.z;
+  Object.defineProperty(c.play.police, "chase", { value: { on: true }, configurable: true }); assert.notEqual(c.rob().prompt()?.id, "keep", "not with the police after you"); delete c.play.police.chase;
   assert.equal(c.play.snapshot().crime.prompt?.id, "keep"); const r = await c.play.act({ act: "r" }); assert.ok(r.ok, r.error); assert.equal(th.hot.home, true); assert.equal(th.owner, c.p.account);
 });
 test("a talk ends with the deed, and none starts while you hold a weapon or are after something", async () => {

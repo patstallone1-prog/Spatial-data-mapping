@@ -97,7 +97,7 @@ export class LiveRobbery {
       const t = !car && this.hot()[0]; if (t) return { id: "sell", word: `Sell the ${R.items[t.sku].name.toLowerCase()}`, fence: f, thing: t.id };
     }
     // Home with it, the police shaken off: yours from now on (robbery.mjs), the car too.
-    const h = P.home?.(), mine = P.self(); if (h && mine && !S?.on && Math.hypot(h.x - P.at.x, h.z - P.at.z) < HOME_M) {
+    const h = P.home?.(), mine = P.self(); if (h && mine && !S?.on && (Math.hypot(h.x - P.at.x, h.z - P.at.z) < HOME_M || (h.building !== undefined && String(P.room ?? "") === String(h.building)))) {
       const c = car && (mine.hotcars || []).find((q) => q.id === car && !q.home); if (c) return { id: "keep_car", word: "Keep the car", car: c.id };
       const t = !car && this.hot()[0]; if (t) return { id: "keep", word: `Put the ${R.items[t.sku].name.toLowerCase()} away`, sku: t.sku };
     }
