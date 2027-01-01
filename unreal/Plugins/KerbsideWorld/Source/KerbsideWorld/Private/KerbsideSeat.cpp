@@ -20,7 +20,10 @@ namespace
     // (tools/moves/sit.py has the same, tests/test_body_moves.py holds the two together.)
     constexpr float DROP = .0581f, SOLE = .022f, TOE = .13f, PALM = .068f, HAND_ON = .17f, HAND_OFF = .26f;
     constexpr float RUNG_DOWN0 = .45f, RUNG_DOWN1 = .1f, RUNG_SITS1 = .35f, RUNG_UPR1 = .25f, RUNG_UPL0 = .1f, RUNG_UPL1 = .4f;
-    constexpr double BodyCm = 15.0, AheadCm = 8.0, RoomCm = 14.0, PersonCm = 48.0, SeatedCm = 45.0;
+    // (Where you stand before a seat is looked at this far ahead of the calves' place, and no wider: nearer or wider, every seat
+    // stood in its own way, "Something is in the way", 1 January 2027.)
+    constexpr double BodyCm = 15.0, AheadCm = 14.0, RoomCm = 14.0, PersonCm = 48.0, SeatedCm = 45.0;
+    static_assert(RoomCm <= AheadCm && BodyCm <= AheadCm + 1.0, "a seat would be in its own way");
 
     float SeatSmooth(float A, float B, float X) { const float K = FMath::Clamp((X - A) / (B - A), 0.f, 1.f); return K * K * (3.f - 2.f * K); }
     /** A way in the moves' frame (to the left, ahead) from a body that faces ``Yaw``, in the world's. */
