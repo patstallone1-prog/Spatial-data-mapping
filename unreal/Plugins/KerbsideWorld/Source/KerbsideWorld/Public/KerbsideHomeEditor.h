@@ -66,6 +66,8 @@ public:
     /** Where on the screen a place in the world is, and the place at a height under a point of the screen, seen from straight above. Pure. */
     static FVector2D ToScreen(const FView& View, const FVector& At);
     static FVector2D ToWorld(const FView& View, const FVector2D& At, double Z);
+    /** The rooms' floor: the door's as the export has it, or what was met there if that is the rooms' own and close to it. Pure. */
+    static double RoomFloor(double Door, double Met, bool bRooms);
     static bool InRing(const TArray<FVector2D>& Ring, const FVector2D& At);
     /** The stretches of a level line at ``Y`` that lie in ``Ring``, from left to right. Pure. */
     static void Across(const TArray<FVector2D>& Ring, double Y, TArray<double, TInlineAllocator<16>>& Out);

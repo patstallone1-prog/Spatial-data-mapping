@@ -519,6 +519,8 @@ void UKerbsideHomeEditor::Command(const TArray<FString>& Args)
 
 // ---- what was changed, in the world ---------------------------------------------------------------
 
+double UKerbsideHomeEditor::RoomFloor(double Door, double Met, bool bRooms) { return bRooms && FMath::Abs(Met - Door) < 12.0 ? Met : Door + 1.0; }
+
 void UKerbsideHomeEditor::FindFloor()
 {
     const UKerbsideDoorways* Doorways = GetWorld()->GetSubsystem<UKerbsideDoorways>();
@@ -532,7 +534,9 @@ void UKerbsideHomeEditor::FindFloor()
         for (const double In : { 60.0, 250.0, 500.0 })
             if (!bFound && Doorways->HomeRound(FVector(DoorAt.X + DoorIn.X * In, DoorAt.Y + DoorIn.Y * In, Z), D) && D.Building.ToString() == Building) bFound = true;
     if (!bFound) return;
-    // Its rooms' floor, a step in: some lie a little lower than the sill.
+    // Its rooms' floor, a step in. The door has it from the export; the drawn floor is asked only for the last centimetres, and only where it
+    // is the rooms' own: with the rooms still coming in, what is met there is the ground under the house.
+    FloorZ = RoomFloor(D.FloorZ, 0.0, false); bFloorKnown = true; DoorAt = FVector(D.At.X, D.At.Y, D.FloorZ);
     FHitResult Hit;
     FCollisionQueryParams Params(SCENE_QUERY_STAT(KerbsideHome), false);
     Params.AddIgnoredActor(PC->GetPawn());
@@ -540,8 +544,9 @@ void UKerbsideHomeEditor::FindFloor()
     {
         const FVector At(D.At.X + D.Into.X * In, D.At.Y + D.Into.Y * In, D.FloorZ);
         if (!GetWorld()->LineTraceSingleByChannel(Hit, At + FVector(0.0, 0.0, 60.0), At - FVector(0.0, 0.0, 60.0), ECC_Visibility, Params) || Hit.ImpactNormal.Z < .95f) continue;
-        FloorZ = Hit.ImpactPoint.Z; bFloorKnown = true; DoorAt = FVector(D.At.X, D.At.Y, D.FloorZ);
-        break;
+        const bool bRooms = Hit.GetActor() && Hit.GetActor()->ActorHasTag(TEXT("kerbside.rooms"));
+        FloorZ = RoomFloor(D.FloorZ, Hit.ImpactPoint.Z, bRooms);
+        if (bRooms && FloorZ == Hit.ImpactPoint.Z) break;
     }
     if (bFloorKnown && !bDoorTold)
     {
