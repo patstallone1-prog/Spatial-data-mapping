@@ -255,12 +255,17 @@ def part_kind(slot: str) -> str:
     return next((kind for kind in PARTS if low.startswith(kind)), "trim")
 
 
-def ensure_material(name: str, paint: bool):
+def ensure_material(name: str, paint: bool, hurt: str = ""):
     """A material that shows a mesh's vertex colours (glTF COLOR_0), and with ``paint`` multiplies
-    them by the car's paint, read from the component's custom primitive data 0-2, under a coat."""
+    them by the car's paint, read from the component's custom primitive data 0-2, under a coat.
+    ``hurt`` (paint, part, inner, glass): its twin with a crash in it (car_damage_setup.py)."""
+    if hurt:
+        import car_damage_setup as damage
+        name = {"glass": "M_KerbsideLivePane", "inner": "M_KerbsideLiveInner"}.get(hurt, name) + damage.SUFFIX
+    tag, made = (damage.MADE_TAG, f"{MADE}.{damage.MADE}") if hurt else (MADE_TAG, MADE)
     path = f"{MATERIALS}/{name}"
     found = unreal.EditorAssetLibrary.load_asset(path) if _exists(path) else None
-    if found and (not paint or unreal.EditorAssetLibrary.get_metadata_tag(found, MADE_TAG) == MADE):
+    if found and (not (paint or hurt) or unreal.EditorAssetLibrary.get_metadata_tag(found, tag) == made):
         return found
     lib = unreal.MaterialEditingLibrary
     if found:
@@ -320,15 +325,16 @@ def ensure_material(name: str, paint: bool):
             (scalar("Specular", 0.5, 360), "Specular")]
     if paint:
         pins += [(scalar("Coat", 1.0, 440), "ClearCoat"), (scalar("CoatRoughness", 0.06, 600), "ClearCoatRoughness")]
-    for source, pin in pins:
-        if not lib.connect_material_expressions(source, "", out, pin):
+    wired = damage.hurt_pins(material, MATERIALS, hurt, pins) if hurt else [(source, "", pin) for source, pin in pins]
+    for source, pin_from, pin in wired:
+        if not lib.connect_material_expressions(source, pin_from, out, pin):
             raise RuntimeError(f"{name}: {pin} did not connect")
     if not lib.connect_material_property(out, "", unreal.MaterialProperty.MP_MATERIAL_ATTRIBUTES):
         raise RuntimeError(f"{name}: its attributes did not connect")
     import material_flags
     material_flags.mark(material, ("nanite",))
     lib.recompile_material(material)
-    unreal.EditorAssetLibrary.set_metadata_tag(material, MADE_TAG, MADE)
+    unreal.EditorAssetLibrary.set_metadata_tag(material, tag, made)
     unreal.EditorAssetLibrary.save_loaded_asset(material, only_if_is_dirty=False)
     return material
 
@@ -364,14 +370,21 @@ def ensure_signal():
     return material
 
 
-def ensure_lamp():
-    """A car's lenses: their own colour, shining when the driver has them on (LAMP_HLSL)."""
-    path = f"{MATERIALS}/{LAMP_MATERIAL}"
-    if _exists(path):
-        return unreal.EditorAssetLibrary.load_asset(path)
+def ensure_lamp(hurt: bool = False):
+    """A car's lenses: their own colour, shining when the driver has them on (LAMP_HLSL). ``hurt``: the twin of a damaged car."""
+    name = LAMP_MATERIAL
+    if hurt:
+        import car_damage_setup as damage
+        name += damage.SUFFIX
+    path = f"{MATERIALS}/{name}"
+    found = unreal.EditorAssetLibrary.load_asset(path) if _exists(path) else None
+    if found and (not hurt or unreal.EditorAssetLibrary.get_metadata_tag(found, damage.MADE_TAG) == damage.MADE):
+        return found
     import material_flags
     lib = unreal.MaterialEditingLibrary
-    material = _tools().create_asset(LAMP_MATERIAL, MATERIALS, unreal.Material, unreal.MaterialFactoryNew())
+    if found:
+        lib.delete_all_material_expressions(found)
+    material = found or _tools().create_asset(name, MATERIALS, unreal.Material, unreal.MaterialFactoryNew())
     X = lambda cls, x, y: lib.create_material_expression(material, cls, x, y)  # noqa: E731
     colour, place = X(unreal.MaterialExpressionVertexColor, -900, 0), X(unreal.MaterialExpressionLocalPosition, -900, 200)
     glow = X(unreal.MaterialExpressionCustom, -400, 200)
@@ -379,27 +392,40 @@ def ensure_lamp():
     glow.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
     glow.set_editor_property("description", "Kerbside car lamps")
     ports, sources = [], [("C", colour), ("P", place)]
-    for name, index in (("Head", 3), ("Brake", 4)):
+    for key_of, index in (("Head", 3), ("Brake", 4)):
         node = X(unreal.MaterialExpressionScalarParameter, -900, 100 * index)
-        for key, value in (("parameter_name", name), ("default_value", 0.0), ("use_custom_primitive_data", True), ("primitive_data_index", index)):
+        for key, value in (("parameter_name", key_of), ("default_value", 0.0), ("use_custom_primitive_data", True), ("primitive_data_index", index)):
             node.set_editor_property(key, value)
-        sources.append((name, node))
-    for name, _ in sources:
+        sources.append((key_of, node))
+    for key_of, _ in sources:
         port = unreal.CustomInput()
-        port.set_editor_property("input_name", name)
+        port.set_editor_property("input_name", key_of)
         ports.append(port)
     glow.set_editor_property("inputs", ports)
-    for name, source in sources:
-        if not lib.connect_material_expressions(source, "", glow, name):
-            raise RuntimeError(f"{LAMP_MATERIAL}: {name} did not connect")
-    lib.connect_material_property(colour, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    lib.connect_material_property(_to_the_eye(material, glow), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    for key_of, source in sources:
+        if not lib.connect_material_expressions(source, "", glow, key_of):
+            raise RuntimeError(f"{name}: {key_of} did not connect")
+    wired = [(colour, "", unreal.MaterialProperty.MP_BASE_COLOR), (_to_the_eye(material, glow), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)]
+    if hurt:
+        rough = X(unreal.MaterialExpressionConstant, -1100, 600)
+        rough.set_editor_property("r", PARTS["lamp"][1])
+        of = damage.Hurt(material, MATERIALS)
+        broken = of.node("lamp", {"Base": colour, "R": rough, "Glow": glow})
+        wired = [(broken, "", unreal.MaterialProperty.MP_BASE_COLOR), (broken, "Rough", unreal.MaterialProperty.MP_ROUGHNESS), (_to_the_eye(material, broken, "Lit"), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)]
+        wired += [(source, pin, {"Normal": unreal.MaterialProperty.MP_NORMAL, "WorldPositionOffset": unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET}[to]) for source, pin, to in of.bent("face")]
+    for source, pin, prop in wired:
+        if not lib.connect_material_property(source, pin, prop):
+            raise RuntimeError(f"{name}: {prop} did not connect")
     for amount, prop, y in ((PARTS["lamp"][1], unreal.MaterialProperty.MP_ROUGHNESS, 500), (PARTS["lamp"][2], unreal.MaterialProperty.MP_SPECULAR, 600)):
+        if hurt and prop == unreal.MaterialProperty.MP_ROUGHNESS:
+            continue
         constant = X(unreal.MaterialExpressionConstant, -400, y)
         constant.set_editor_property("r", amount)
         lib.connect_material_property(constant, "", prop)
     material_flags.mark(material, ("nanite",))
     lib.recompile_material(material)
+    if hurt:
+        unreal.EditorAssetLibrary.set_metadata_tag(material, damage.MADE_TAG, damage.MADE)
     unreal.EditorAssetLibrary.save_loaded_asset(material, only_if_is_dirty=False)
     return material
 
@@ -413,13 +439,13 @@ def signal_lenses(extras_by_tile: dict) -> list[tuple]:
     return out
 
 
-def ensure_part(kind: str, master):
+def ensure_part(kind: str, master, suffix: str = ""):
     """The instance of ``master`` (VERTEX_MATERIAL) a vehicle's metal, tyres, trim or glass wears."""
-    path = f"{MATERIALS}/MI_KerbsideLive_{kind}"
+    path = f"{MATERIALS}/MI_KerbsideLive_{kind}{suffix}"
     if _exists(path):
         return unreal.EditorAssetLibrary.load_asset(path)
     lib, (metallic, rough, specular, tint) = unreal.MaterialEditingLibrary, PARTS[kind]
-    made = _tools().create_asset(f"MI_KerbsideLive_{kind}", MATERIALS, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+    made = _tools().create_asset(f"MI_KerbsideLive_{kind}{suffix}", MATERIALS, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
     lib.set_material_instance_parent(made, master)
     for key, value in (("Metallic", metallic), ("Roughness", rough), ("Specular", specular), ("Own", 1.0 if tint is None else 0.0)):
         lib.set_material_instance_scalar_parameter_value(made, key, value)
@@ -435,7 +461,7 @@ UNPACKED = ROOT / "build/unreal-models"
 
 
 #: What an unpacked copy is made by: one older than any of these is of an earlier making.
-UNPACKED_BY = ("unpack_models.mjs", "car_wheels.mjs", "car_lenses.mjs", "car_wells.mjs", "car_lamps.mjs", "bike_parts.mjs", "../../docs/city/vehicles.mjs")
+UNPACKED_BY = ("unpack_models.mjs", "car_wheels.mjs", "car_lenses.mjs", "car_wells.mjs", "car_lamps.mjs", "car_fine.mjs", "../../docs/city/car-splits.mjs", "bike_parts.mjs", "../../docs/city/vehicles.mjs")
 
 
 def unpacked(source: Path) -> Path:
@@ -509,6 +535,9 @@ def import_models(manifest: dict | None = None, only: set[str] | None = None) ->
     for entry in plan:
         models.append({**entry, **extras_of(entry["source"]), "meshes": import_model(entry, parts, paint) if not only or entry["model"] in only else meshes_there(entry)})
         unreal.log(f"Kerbside live city: {entry['model']} ({len(models[-1]['meshes'])} parts)")
+    import car_damage_setup
+    worn = car_damage_setup.twins([path for m in models if m["model"] != "bike" for path in m["meshes"]], MATERIALS)
+    unreal.log(f"Kerbside live city: {len(worn)} materials have a twin for a damaged car")
     return {"models": models, "kinds": kind_models(manifest)}
 
 

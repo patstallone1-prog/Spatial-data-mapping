@@ -211,6 +211,7 @@ public:
         /** What it does: its row of the city's table. */
         FKerbsideCarDrive Drive;
         TArray<FVector> Plates;
+        int32 Dmg = 0;
     };
     /** Where a wheel's part goes for it to have rolled ``Roll`` (radians) and be steered ``Steer``
      *  (radians, clockwise from above): turned about its hub, in the model's frame. */
@@ -230,6 +231,17 @@ public:
     /** Left standing in the street: the city's to draw again. */
     void GiveBack(const FString& Id) { Taken.Remove(Id); }
     bool WhereIs(const FString& Id, FVector& At, FRotator& Facing, float& SpeedCm) const;
+    /** The vehicle a part belongs to, as a body to run into: its id (empty: none). */
+    FString VehicleOf(const UPrimitiveComponent* Part, struct FKerbsideBody2D& Out) const;
+    /** You ran into it: it goes off so, there and then. */
+    void Shove(const FString& Id, const struct FKerbsideBody2D& After);
+    static constexpr double ShovedS = .9;
+#if !UE_BUILD_SHIPPING
+    /** A car of this model and paint, as one taken from the street would be (pictures only: Kerbside.Hurt). */
+    bool ExampleOf(FName Model, const FLinearColor& Paint, FTaken& Out) const;
+#endif
+    /** Where a bonnet is that smokes, in the model's frame (cm): over its front wheels. */
+    static FTransform BonnetOf(const FBox& Box);
     /** Those within ``WithinCm`` of a place, by id, and where their feet are. */
     TArray<TPair<FString, FVector>> PeopleNear(const FVector& From, float WithinCm) const;
     /** Whether somebody could walk aside if they were asked to: not one who sits, lies, is held or has both hands at something. */
@@ -358,6 +370,13 @@ private:
         FString Plate, Route, Bound, Car;
         /** How far its wheels have rolled and are steered (radians). */
         float Roll = 0.f, Steer = 0.f;
+        /** What a crash or a shot has left on it, by the sidecar's number (KerbsideCarMarks.h), and how much it smokes. */
+        int32 Dmg = 0;
+        float Smoke = 0.f;
+        /** Just struck by you: gone from ``HitFrom`` at so many cm/s, turning so many degrees/s, till the sidecar's own word of it comes. */
+        double HitAt = -1e9;
+        FVector HitFrom = FVector::ZeroVector, HitVelocity = FVector::ZeroVector;
+        float HitYaw = 0.f, HitSpin = 0.f;
     };
     struct FCarSlot
     {
@@ -369,6 +388,9 @@ private:
         TArray<TObjectPtr<USceneComponent>> Letters;
         FString LettersOf;
         bool bLettersShown = false;
+        /** What is drawn on it of what it has been through (UKerbsideCarMarks::Show), and its smoke. */
+        int32 Hurt = 0;
+        TArray<TObjectPtr<USceneComponent>> Puffs;
     };
     TMap<FString, FAgent> People, Vehicles;
     /** The cars of the city by what they are ("sedan.civic"), asked for once (docs/city/cars.mjs). */

@@ -1,0 +1,84 @@
+// What your car runs into and what it does to both, a shot into a car, and having yours put right at a repair shop, in the real city
+// with its own books (server/live/car-crashes.mjs, docs/220-cars.md).
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { loadCity } from "../server/city/http.mjs";
+import { loadDistrict } from "../server/live/district.mjs";
+import { HOMES_WITH_VALUABLES, shutHomes } from "../server/live/home.mjs";
+import { LiveEconomy } from "../server/live/economy.mjs";
+import { LivePlay } from "../server/live/play.mjs";
+import { asksInUnreal } from "../server/live/serve.mjs";
+import { HomePlans, homeSeats, slim } from "../server/live/seats.mjs";
+import { LiveCity } from "../server/live/sim.mjs";
+
+import { damageLevel } from "../docs/city/crash.mjs";
+import { isWorkshop } from "../docs/city/workshop.mjs";
+import { CityWorld } from "../docs/city/world.mjs";
+
+const { R, canon } = loadCity(), DIR = mkdtempSync(join(tmpdir(), "kerbside-asks-")), T0 = Date.UTC(2026, 11, 17, 21, 0);
+const district = loadDistrict({ R, canon, cachePath: join(DIR, "d.json"), area: [37.7990, -122.4392, 37.8026, -122.4334] }); canon.extend(district.places);
+async function city() {
+  const at = { ms: T0 }, economy = new LiveEconomy({ R, canon, state: null, now: () => at.ms }), rec = {};
+  const live = new LiveCity({ R, district, now: () => at.ms, transit: false });
+  const play = (live.play = new LivePlay({ R, live, now: () => at.ms, random: () => 0.4, self: () => rec.player, world: () => rec.world, home: () => ({ x: 0, z: 0, yaw: 0, building: "1" }),
+    send: async (command, args) => { at.ms += 1500; economy.setPosition(play.at.x, play.at.z); const out = await economy.command(command, args), r = out.result || {}; return { ...r, ok: Boolean(out.ok) && r.ok !== false, error: r.error || out.error }; } }));
+  play.fresh = async () => { const r = await economy.read(); rec.player = r.player; rec.world = r.world; };
+  play.asks.homes = new HomePlans({ dir: null, store: "http://localhost/", get: async () => ({ ok: false }) });
+  const step = async (n = 1) => { for (let i = 0; i < n; i += 1) { live.step(at.ms); at.ms += 100; await null; } };
+  const to = (x, z, y = 7) => { Object.assign(play.at, { x, z, y }); Object.assign(live.player, { x, z, speed: 0, y: y + 0.9 }); economy.setPosition(x, z); };
+  const notes = [], notify = play.notify.bind(play); play.notify = (t) => { notes.push(t); return notify(t); };
+  to(-1491.4, -332.1); await economy.ensureJoined(); await play.fresh(); await play.bar.loading; await step(2);
+  return { economy, at, live, play, step, to, notes, rec, asked: () => play.choices.snapshot(),
+    //: Every answer there is, through "Something else" to the last of them.
+    every: async () => { const all = []; for (let i = 0; i < 5; i += 1) { const o = play.choices.snapshot()?.options || []; assert.ok(o.length <= 3, o.map((q) => q.word).join()); all.push(...o.filter((q) => q.id !== "other")); if (!o.some((q) => q.id === "other")) break; await play.act({ act: "choose", id: "other" }); } return all; }, words: () => play.choices.snapshot()?.options.map((o) => o.word) };
+}
+
+
+const money = async (c) => { const w = await c.economy.wallet(); return w.balance + (w.cash || 0); };
+
+const own = async (c, id = "sedan.civic") => {
+  const p = c.rec.player, a = c.rec.world.registry.held(p.account).find((q) => q.kind === "vehicle"); if (a) return a.id;
+  { const E = c.economy, L = await E.authority.liveWorld(); L.world.ledger.mint(L.world.players.get(p.id).account, 10_000_000, "external_trade", { kind: "test", memo: "test", at: L.world.now, key: "test:car" }); await E.authority.commit(L.version, L.world, L.srv, null); } const r = await c.play.cars.buy(id, 0); assert.ok(r.ok, r.error); await c.play.fresh(); return r.vehicle;
+};
+const at = (c, x, z, yaw = 0, speed = 12) => { c.live.setPlayer({ x, z, y: 7, yaw, speed, driving: true }); Object.assign(c.play.car, { active: true, x, z, yaw, speed }); c.economy.setPosition(x, z); c.at.ms += 600_000; };
+const blow = (c, more) => { const k = c.play.car; return c.play.act({ act: "crash", n: (c.n = (c.n || 0) + 1), what: "wall", at: [k.x, k.z - 2.28, 0.5], way: [0, 1], v: 12, slip: [0, 0], me: [k.x, k.z, 0], own: 12, ...more }); };
+
+test("a wall, a pole and a parked car: yours bends where it was hit, theirs is shoved, and it is kept", async () => {
+  const c = await city(), P = c.play, id = await own(c); await P.act({ act: "cars", crash: 1 }); assert.ok((await P.takeCar({ id })).ok); at(c, P.at.x, P.at.z); await c.step(2);
+  const attrs = () => c.rec.world.registry.get(id).attrs; assert.equal(P.snapshot().drive.dmg, 0);
+  let r = await blow(c, { v: 0.4 }); assert.equal(r.dmg, 0, "a touch is nothing"); r = await blow(c, { v: 4 }); await P.fresh(); const light = attrs().damage.front; assert.ok(r.ok && r.dmg > 0 && r.row.length > 20_000, r.error); assert.ok(light > 0.02 && light < 0.4, `${light}`);
+  r = await blow(c, { v: 11 }); await P.fresh(); assert.ok(attrs().damage.front > light); assert.equal(attrs().damage.marks[0][0], "d"); const mine = P.snapshot().drive; assert.ok(mine.dmg === r.dmg && mine.pace < 1, JSON.stringify(mine));
+  assert.ok(c.notes.some((n) => /repair shop/.test(n)), c.notes.join("; "));
+  const parked = P.shownVehicles.find((v) => v.parked && v.vehicle && v.model !== "bike"); assert.ok(parked); const was = { x: parked.x, z: parked.z }, side = parked.yaw || 0, out = [Math.cos(side), -Math.sin(side)], from = { x: parked.x + out[0] * 3.2, z: parked.z + out[1] * 3.2 };
+  Object.assign(P.at, from); Object.assign(c.live.player, from); at(c, from.x, from.z, Math.atan2(out[0], out[1]), 9); await c.step(1);
+  r = await P.act({ act: "crash", n: 90, what: "car", id: parked.id, at: [parked.x + out[0] * 0.9, parked.z + out[1] * 0.9, 0.55], way: out, v: 9, slip: [0, 0], me: [from.x, from.z, Math.atan2(out[0], out[1])], own: 9 }); assert.ok(r.ok, r.error); await c.step(30); await P.fresh();
+  const theirs = c.rec.world.harm.get(parked.id); assert.ok(Math.max(theirs.damage.left, theirs.damage.right) > 0.1, JSON.stringify(theirs.damage)); assert.ok(theirs.condition < 100);
+  const now = P.shownVehicles.find((v) => v.id === parked.id), moved = (now.x - was.x) * -out[0] + (now.z - was.z) * -out[1]; assert.ok(moved > 0.2 && moved < 9, `shoved ${moved} m`);
+  const told = c.live.snapshot().vehicles.find((v) => v.id === parked.id); assert.ok(told.dmg > 0); const row = await P.act({ act: "car_damage", id: parked.id }); assert.equal(Buffer.from(row.row, "base64").length, 288 * 9 * 8); assert.equal(row.dmg, told.dmg);
+  // The same after the city is shut and opened again.
+  const again = CityWorld.fromJSON(R, JSON.parse(JSON.stringify(c.rec.world.toJSON()))); assert.deepEqual(again.registry.get(id).attrs.damage, attrs().damage); assert.deepEqual(again.harm.get(parked.id).damage, theirs.damage);
+});
+test("a stolen car you left is run into where it stands, and the city keeps what that did to it", async () => {
+  const c = await city(), P = c.play, v = P.shownVehicles.find((q) => q.parked && q.vehicle && q.model !== "bike"); (P.had ||= new Map()).set("left-one", { model: "sedan", plate: "7ABC123", shade: 0 });
+  Object.assign(P.car, { vehicle: v.id, model: v.model, plate: v.plate }); at(c, v.x, v.z, 0, 11);
+  const r = await P.act({ act: "crash", n: 7, what: "car", id: "left-one", at: [v.x, v.z - 2.3, 0.55], way: [0, 1], v: 11, slip: [0, 0], me: [v.x, v.z, 0], own: 11, them: [v.x, v.z - 4.6, 0] });
+  assert.ok(r.ok && r.dmg > 0, r.error); assert.ok(P.crashes.dmg("left-one") > 0); assert.ok(P.world().harm.get("left-one").damage.marks.length > 0);
+});
+
+test("a shot goes into the car in front of you and nobody behind it", async () => {
+  const c = await city(), P = c.play, v = P.shownVehicles.find((q) => q.parked && q.vehicle && q.model !== "bike"), yaw = v.yaw || 0, out = [Math.cos(yaw), -Math.sin(yaw)]; c.at.ms += 600_000; c.to(v.x + out[0] * 5, v.z + out[1] * 5);
+  const from = { x: P.at.x, y: P.at.y + 1.5, z: P.at.z }, d = { x: -out[0] * 0.98, y: -0.18, z: -out[1] * 0.98 }, hit = P.crashes.inLine(from, d, 60); assert.ok(hit, "met"); assert.equal(hit.v.id, v.id); assert.ok(hit.m > 2.5 && hit.m < 5); const got = []; const send = P.send; P.send = async (...a) => { const r = await send(...a); got.push([a[0], r]); return r; }; await P.crashes.shot(hit); await P.fresh(); assert.ok(got.every(([, r]) => r.ok), JSON.stringify(got));
+  const h = c.rec.world.harm.get(v.id); assert.equal(h.damage.marks.filter((m) => m[0] === "h").length, 1); assert.ok(h.condition < 100); assert.ok(c.live.snapshot().vehicles.find((q) => q.id === v.id).dmg > 0);
+});
+test("at a repair shop it stands on the menu with its price, and is brand new when it is paid", async () => {
+  const c = await city(), P = c.play, W = () => c.rec.world, id = await own(c), shop = [...c.live.roster.places.values()].find((p) => isWorkshop(R, p, W().bizAt(p.id))); assert.ok(shop, "a repair shop in the district");
+  assert.deepEqual(P.crashes.repairs(shop), [], "nothing to do on a car as new");
+  await P.act({ act: "cars", crash: 1 }); await P.takeCar({ id }); at(c, P.at.x, P.at.z); await blow(c, { v: 10 }); await P.fresh(); c.at.ms += 600_000; c.live.player.driving = false; c.to(shop.x, shop.z); await P.act({ act: "out" }); await P.fresh(); P.cars.at = -Infinity;
+  const [q] = P.crashes.repairs(shop); assert.ok(q && !q.off, JSON.stringify(q)); assert.match(q.name, /Hanto Kitsu/); assert.match(q.info, /Front end/);
+  const L = P.menus.show(shop, { c: null }); assert.ok(L.ok, L.error); const list = await P.act({ act: "menu_list" }), line = list.items.find((i) => i.id === q.id); assert.ok(line, JSON.stringify(list.items.map((i) => i.name)));
+  const set = await P.act({ act: "menu_set", id: q.id, n: 1 }); assert.equal(set.sum.count, 1); const had = await money(c), paid = await P.act({ act: "menu_pay" }); assert.ok(paid.ok, paid.error); { const gone = had - await money(c); assert.ok(gone >= q.price && gone <= q.price * 1.03, `${gone} of ${q.price}: no more than the card's fee on top`); } await P.fresh();
+  const a = W().registry.get(id).attrs; assert.equal(a.damage, null); assert.equal(a.condition, 100); assert.equal(damageLevel(a.damage), "new"); assert.equal(P.crashes.dmg(id), 0); assert.deepEqual(P.crashes.repairs(shop), []);
+});

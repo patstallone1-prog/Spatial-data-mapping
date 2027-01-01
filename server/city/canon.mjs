@@ -35,7 +35,9 @@ export class Canon {
   extend(list) {
     const before = this.places.size;
     for (const p of list) {
-      const id = String(p.id); if (this.places.has(id) || !Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
+      // (Save a garage: the record is from before the map told one from a hardware shop, and nothing of a garage's was to be had there.)
+      const id = String(p.id), had = this.places.get(id), garage = "shop:auto_parts"; if (had && [...(p.keys || [])].includes(garage) && !had.keys?.includes(garage)) this.places.set(id, Object.freeze({ ...had, keys: [...(had.keys || []), garage] }));
+      if (had || !Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
       const out = { id, county: p.county ?? this.county };
       for (const k of ["x", "z", "lon", "lat", "use", "shops", "keys", "name", "area", "floors", "tag", "chain"]) if (p[k] !== undefined && p[k] !== null) out[k] = k === "keys" ? [...p[k]] : p[k];
       this.places.set(id, Object.freeze(out));

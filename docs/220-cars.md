@@ -1,0 +1,53 @@
+# 220. Cars: each its own, and what crashes leave on them
+
+## Each car its own
+
+`docs/city/cars.mjs` and `rules.json` (`vehicles`) hold one table: a car is its kind and its body, with a name, a price, a weight and how it
+drives (top speed, push, power, brakes, grip, steering lock, how quick the wheel is). The price, the showroom, the phone, the
+break-in and the driving (`KerbsideCarDrive.h`) all read it.
+
+## A blow
+
+Unreal has the walls, the poles and the bodies, so it feels the blow (`AKerbsideCar::Met`, `UKerbsideCarMarks::Blow`): one push between
+the two by their weights and where they met, with 12 % coming back. Both go off as that leaves them, sliding and turning until the tires hold
+again. The helper is told once (`crash`, `server/live/car-crashes.mjs`) and works out the rest (`docs/city/car-crash.mjs`):
+
+- The energy that is lost, `½·m·v²·(1-e²)` with the reduced mass, goes into both bodies. Each crushes by its class's stiffness at that
+  end (object catalogue, `mechanics.vehicles`), the same force on both.
+- The other car is shoved and turned (`impact-motion.mjs`). From 7 m/s a traffic car is a wreck and stays; below that its driver
+  stops, looks, and goes on.
+- Money, the law and injuries go by the same book as on the page (`cmd_collision`).
+
+## What is kept
+
+`damage.marks` on the car's record, in the model's own frame (m, x right, y up, z to the rear): dents, scrapes and bullet holes, at most 12, 10
+and 24 of them; two that lie together are made one. They are in the save with the car. A car of the city keeps its own in the city's
+record, a patrol car or ambulance only while the game runs.
+
+## How it is drawn
+
+`docs/city/car-dents.mjs` turns the marks into a lattice of 12 × 8 × 24 places: how far the body has gone there and how much the sheet is
+shortened. The wheels and the people are kept clear of. Packed with the scrapes, holes and broken panes it is one line of 288 × 9 places.
+The game keeps 24 such lines in one picture (about half a megabyte for all cars together).
+
+A damaged car's parts wear the `_Hurt` twins of their own materials (`tools/unreal/car_damage_setup.py`), which bend it in the vertex
+shader and show primer, steel, cracks, missing glass, broken lamps and holes. The looks are in one text, `tools/unreal/car_damage.hlsl`.
+A car as new is drawn as before, and no mesh is rebuilt. Bodies are cut finer when they are unpacked for Unreal
+(`docs/city/car-splits.mjs`): a van's side was a handful of triangles, and could not be dented.
+
+To look at it without Unreal: `node tools/dev/car_damage.mjs --out build/cars/dmg --cases nudge,wall,pole,side,rear,shot --ids civic`.
+
+## What it does to the car, and the repair
+
+`ailsOf`: less top speed and pull with the damage, a pull to the side that was hit, smoke from a badly crushed front.
+
+At a repair shop the shop's menu has **Car repair** first: one line for each of your cars that is not brand new, with what it
+costs by part. It rises with the damage and with the car's value (`vehicles.repair`). Paid, the car is as new: body, paint, glass and
+how it drives. The repair-bay game (docs for the workshop) is as it was.
+
+## Where it comes from
+
+The way of bending a body (a lattice of displacements, each blow pressed into it, relaxed, and folds from how much the sheet is shortened)
+is that of **Open Road** by Daran Jacquet, <https://github.com/daranjacquet/open-road>, MIT (`src/damage/Deformer.ts`). The code here is
+written anew after it; its licence is in the app's `licences/SOURCES.txt` (`tools/unreal/bundle_helper.mjs`). The damage projects for
+Unreal that were found are paid plugins, or a school project for Unreal 4.20 made mostly of assets; none was used.

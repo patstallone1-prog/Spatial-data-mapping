@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
@@ -251,7 +252,7 @@ def test_black_rubber_in_a_cars_metal_part_is_not_drawn_as_metal(monkeypatch, tm
     if not (ROOT / "tools/unreal/node_modules/@gltf-transform").exists():
         pytest.skip("needs tools/unreal's node packages")
     files = [ROOT / f"docs/city/models/cars/{name}-full.glb" for name in ("frontier", "civic")]
-    subprocess.run(["node", str(ROOT / "tools/unreal/unpack_models.mjs"), str(tmp_path), *map(str, files)], check=True, capture_output=True)
+    subprocess.run(["node", str(ROOT / "tools/unreal/unpack_models.mjs"), str(tmp_path), *map(str, files)], check=True, capture_output=True, env={**os.environ, "KERBSIDE_UNCUT": "1"})
 
     def parts(path):
         data = path.read_bytes()
@@ -270,7 +271,7 @@ def test_black_rubber_in_a_cars_metal_part_is_not_drawn_as_metal(monkeypatch, tm
     assert "tyre-black" not in civic and civic["trim-black"] > 0 and civic["tyre"] == parts(files[1])["tyre"]
     # A model in one part says which corners are painted; the rest is not to take the paint.
     truck = ROOT / "docs/city/models/fleet/truck-full.glb"
-    subprocess.run(["node", str(ROOT / "tools/unreal/unpack_models.mjs"), str(tmp_path), str(truck)], check=True, capture_output=True)
+    subprocess.run(["node", str(ROOT / "tools/unreal/unpack_models.mjs"), str(tmp_path), str(truck)], check=True, capture_output=True, env={**os.environ, "KERBSIDE_UNCUT": "1"})
     box = parts(tmp_path / truck.name)
     assert box["tyre-black"] > 1000 and box["trim"] > 1000 and box["body"] > 1000
     assert box["body"] + box["tyre-black"] + box["trim"] == parts(truck)["body"]

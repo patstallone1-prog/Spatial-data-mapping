@@ -1,4 +1,6 @@
 #if WITH_DEV_AUTOMATION_TESTS
+#include "KerbsideCarMarks.h"
+#include "Misc/Base64.h"
 #include "Misc/AutomationTest.h"
 #include "HAL/IConsoleManager.h"
 #include "KerbsideSteady.h"
@@ -794,6 +796,33 @@ bool FKerbsideTakenCar::RunTest(const FString& Parameters)
     TestEqual(TEXT("Standing, it says so"), Car->GetVelocity(), FVector::ZeroVector);
     Car->Body->ComponentVelocity = FVector(1200.f, -300.f, 0.f);
     TestEqual(TEXT("Going, it says how fast"), Car->GetVelocity(), FVector(1200.f, -300.f, 0.f));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideCarBlows, "Kerbside.World.CarBlows",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideCarBlows::RunTest(const FString& Parameters)
+{
+    // Two cars by their weights (docs/220-cars.md): what one loses the other has, and nothing comes back faster than it went in.
+    const auto Of = [](double X, double Kg, double V) { FKerbsideBody2D B; B.At = FVector2D(X, 0.0); B.Kg = Kg; B.Velocity = FVector2D(V, 0.0); return B; };
+    double Closing = 0.0;
+    { FKerbsideBody2D A = Of(0.0, 1000.0, 1200.0), B = Of(460.0, 2000.0, 0.0);
+      TestTrue(TEXT("Into the back of one standing"), UKerbsideCarMarks::Blow(A, B, FVector2D(230.0, 0.0), FVector2D(-1.0, 0.0), Closing));
+      TestTrue(TEXT("as fast as they came together"), FMath::IsNearlyEqual(Closing, 1200.0, .01));
+      TestTrue(TEXT("nothing is lost of what they had between them"), FMath::IsNearlyEqual(A.Velocity.X * 1000.0 + B.Velocity.X * 2000.0, 1200000.0, 1.0));
+      TestTrue(TEXT("the heavy one goes off slowly, the light one all but stops"), B.Velocity.X > 400.0 && B.Velocity.X < 480.0 && A.Velocity.X > 250.0 && A.Velocity.X < B.Velocity.X);
+      TestTrue(TEXT("dead straight: neither turns"), FMath::Abs(A.Spin) + FMath::Abs(B.Spin) < 1e-6);
+      TestFalse(TEXT("Parting, they are not struck again"), UKerbsideCarMarks::Blow(A, B, FVector2D(230.0, 0.0), FVector2D(-1.0, 0.0), Closing)); }
+    { FKerbsideBody2D A = Of(0.0, 1500.0, 1400.0), W = Of(330.0, 1.0, 0.0); W.bFixed = true;
+      UKerbsideCarMarks::Blow(A, W, FVector2D(230.0, 0.0), FVector2D(-1.0, 0.0), Closing);
+      TestTrue(TEXT("Off a wall it comes back at a walk"), A.Velocity.X < 0.0 && A.Velocity.X > -200.0); }
+    { FKerbsideBody2D A = Of(0.0, 1500.0, 1400.0), W = Of(330.0, 1.0, 0.0); W.bFixed = true;
+      UKerbsideCarMarks::Blow(A, W, FVector2D(230.0, 70.0), FVector2D(-1.0, 0.0), Closing);
+      TestTrue(TEXT("A pole off its middle turns it round the pole"), A.Spin > .3 && A.Spin < 12.0 && A.Velocity.X > -200.0); }
+    TArray<FFloat16> Row, Back;
+    Row.SetNumZeroed(UKerbsideCarMarks::Wide * UKerbsideCarMarks::High * 4); Row[5] = FFloat16(.25f);
+    TestTrue(TEXT("A car's line is read as it was sent"), UKerbsideCarMarks::ReadRow(FBase64::Encode(reinterpret_cast<const uint8*>(Row.GetData()), Row.Num() * sizeof(FFloat16)), Back) && Back.Num() == Row.Num() && Back[5].GetFloat() == .25f);
+    TestFalse(TEXT("and half a line is none"), UKerbsideCarMarks::ReadRow(TEXT("AAAA"), Back));
     return true;
 }
 

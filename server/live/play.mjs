@@ -52,6 +52,7 @@ import { temperamentOf } from "../../docs/city/temperament.mjs";
 import { THREE, boxesOf } from "./boxes.mjs";
 import { LiveBikes } from "./bikes.mjs";
 import { OwnCars } from "./own-cars.mjs";
+import { CarCrashes } from "./car-crashes.mjs";
 import { phoneOf, press, routesTo, typed } from "./phone.mjs";
 import { Guide } from "./phone-maps.mjs";
 import { CornerMap } from "./corner-map.mjs";
@@ -141,7 +142,7 @@ export class LivePlay {
       return r;
     };
     //: Your own cars at the kerb, and the way you have asked the phone to show.
-    this.cars = new OwnCars(this); this.bikes = new LiveBikes(this); this.guide = new Guide(this); this.corner = new CornerMap(this);
+    this.cars = new OwnCars(this); this.crashes = new CarCrashes(this); this.bikes = new LiveBikes(this); this.guide = new Guide(this); this.corner = new CornerMap(this);
     this.able = new LiveAble({ R, send: (...a) => this.send(...a), self: () => this.self(), now: () => this.now(), notify: (t) => this.notify(t), hear: (kind, db) => this.sounds.hear(kind, null, { db }) });
     this.choices = new Choices(this); this.menus = new ShopMenu(this); this.kitchen = new LiveKitchen(this); this.legal = new LiveLegal(this);
     this.makePolice(); this.makeScenes(); this.makeCourt(); this.makeTalk(); this.crime = new LiveCrime(this); this.fight = new LiveFight(this); this.talks = new LiveTalk(this); this.counter = new LiveCounter(this);
@@ -305,7 +306,7 @@ export class LivePlay {
       street: () => [...this.street(), ...this.units], onRoad: live.city.kerbside?.onRoad ? (x, z) => live.city.kerbside.onRoad(x, z) !== false : null,
       unseenAt: (x, z) => { const f = this.focus(), d = Math.hypot(x - f.x, z - f.z); return d > 120 || this.sight(f.x, f.z, x, z); },
       clear: ({ vehicles = [], people = [], shop = null }) => {
-        for (const id of vehicles) { this.wrecks.delete(id); live.drivers.cars?.delete?.(id); }
+        for (const id of vehicles) { this.wrecks.delete(id); this.crashes.units.delete(id); this.crashes.shoves.delete(id); live.drivers.cars?.delete?.(id); }
         for (const id of people) { this.downs.delete(id); this.gone.set(id, performance.now()); }
         const known = people.filter((id) => !String(id).startsWith("drill:"));
         return this.self() ? this.send("crash_cleared", { vehicles, people: known, shop }) : null;
@@ -458,7 +459,8 @@ export class LivePlay {
       case "scene": return this.fight.scene(body);
       case "car": return this.takeCar(body);
       // (What each car of the table does, once: Unreal drives by it. docs/220-cars.md.)
-      case "cars": return { ok: true, cars: drivenBy(this.R) };
+      case "cars": this.crashes.speaks = Boolean(body.crash); return { ok: true, cars: drivenBy(this.R) };
+      case "crash": case "car_damage": return this.crashes.act(body);
       case "out": { const was = this.car.vehicle; this.car.vehicle = null; this.car.plate = null; if (was) await this.cars.leave(was); return { ok: true }; }
       case "ride": return this.ride(body);
       case "hear": { const at = Number.isFinite(body.x) ? { x: body.x, z: body.z } : null; return { ok: this.sounds.hear(String(body.kind), at) }; }
@@ -625,13 +627,13 @@ export class LivePlay {
     if (this.talks.sold.has(id)) { this.notify("That one is sold."); return { ok: false, error: "that one is sold" }; }
     // (Your own, at the kerb: the books' word that you have taken it, and nothing broken.)
     const mine = this.cars.has(id) ? this.cars.read().find((q) => q.id === id) : null;
-    if (mine) { const r = await this.cars.drive(id); Object.assign(this.car, { vehicle: id, plate: mine.plate, model: mine.model, active: true, x: mine.x, z: mine.z, yaw: mine.yaw }); (this.taken ||= new Set()).add(id); (this.had ||= new Map()).set(id, { model: mine.model, plate: mine.plate }); if (!r.ok) this.notify(r.error); return { ok: true, model: mine.model, plate: mine.plate }; }
+    if (mine) { const r = await this.cars.drive(id); Object.assign(this.car, { vehicle: id, plate: mine.plate, model: mine.model, active: true, x: mine.x, z: mine.z, yaw: mine.yaw }); (this.taken ||= new Set()).add(id); (this.had ||= new Map()).set(id, { model: mine.model, plate: mine.plate, shade: mine.shade ?? 0 }); if (!r.ok) this.notify(r.error); return { ok: true, model: mine.model, plate: mine.plate }; }
     const v = this.live.vehicles.find((q) => q.id === id);
     if (!v || !v.parked) return { ok: false, error: "that car is on its way somewhere" };
     const owner = v.vehicle?.owner || null, who = owner && this.live.roster.people.get(owner);
     Object.assign(this.car, { vehicle: id, plate: v.plate, model: v.model, active: true, x: v.x, z: v.z, yaw: v.yaw });
     this.taken = this.taken || new Set(); this.taken.add(id);
-    this.had = this.had || new Map(); this.had.set(id, { model: v.model, plate: v.plate });
+    this.had = this.had || new Map(); this.had.set(id, { model: v.model, plate: v.plate, shade: v.shade ?? 0 });
     // (Let in by the bar: booked already, and nothing broken.)
     if (this.crime.unlocked.has(id)) return { ok: true, model: v.model, plate: v.plate };
     this.sounds.hear("glass", v);
@@ -671,6 +673,7 @@ export class LivePlay {
     for (const [id, d] of this.downs) this.lie(id, d, T, list);
     this.people = list;
     for (const q of list) this.entries.set(q.id, q);
+    this.crashes.step();
     for (const v of vehicles) {
       const w = this.wrecks.get(v.id);
       if (!w) continue;
@@ -696,7 +699,7 @@ export class LivePlay {
     const extra = [...this.crime.robbery.people(), ...this.police.people(), ...this.scenes.people()].map((q) => ({ ...q, extra: true }));
     this.shownPeople = this.courtroom.active ? this.people.map((q) => ({ ...q, extra: true, y: q.at_y, act: courtAct(q) })) : [...list, ...extra];
     const units = [...this.police.vehicles(), ...this.scenes.vehicles().map((v) => ({ ...v, siren: v.model === "ambulance" && v.phase === "coming" }))];
-    this.shownVehicles = [...vehicles.filter((v) => !v.hidden && !this.police.hidden(v.id) && !(this.taken?.has(v.id))), ...this.cars.street(), ...this.bikes.street(), ...units, ...(this.crime.work.van ? [this.crime.work.van] : [])];
+    this.shownVehicles = [...vehicles.filter((v) => !v.hidden && !this.police.hidden(v.id) && !(this.taken?.has(v.id))), ...this.cars.street(), ...this.bikes.street(), ...units, ...(this.crime.work.van ? [this.crime.work.van] : [])].map((v) => this.crashes.drawn(v));
     this.listen();
     this.boxes = boxesOf(this.group);
   }
@@ -772,6 +775,8 @@ export class LivePlay {
         this.notify(r.ok ? `You hit ${q.person?.name || "someone"} at ${Math.round(speed * MPH)} mph: ${r.injury.type}.${r.offence?.advice ? ` ${r.offence.advice}` : ""}${r.bill ? ` Their care is billed to you: ${this.R.fmt(r.bill)}.` : ""}` : r.error); });
       return;
     }
+    // (Unreal feels what the car runs into, and tells of it: car-crashes.mjs.)
+    if (this.crashes.speaks) return;
     for (const v of vehicles) {
       if (v.id === c.vehicle || this.taken?.has(v.id) || this.wrecks.has(v.id)) continue;
       const [vw, , vl] = VEHICLE_DIMS[v.model] || VEHICLE_DIMS.sedan;
@@ -801,7 +806,7 @@ export class LivePlay {
     }
     if (h.speed < CITY_CRASH.speed_ms || performance.now() - this.lastCityCrash < CITY_CRASH.every_ms) return;
     this.lastCityCrash = performance.now(); this.sounds.hear("crash", h);
-    if (h.kind === "vehicle" && h.target) { this.wrecks.set(h.who, { ...h.target }); this.wrecks.set(h.car, { x: h.x, z: h.z, yaw: h.yaw }); }
+    if (h.kind === "vehicle" && h.target) { this.crashes.between(h, this.live.vehicles); this.wrecks.set(h.who, { ...h.target }); this.wrecks.set(h.car, { x: h.x, z: h.z, yaw: h.yaw }); }
     else { const q = list.find((x) => x.id === h.who); if (q) this.down(q.id, q.x - Math.sin(h.yaw) * 2, q.z - Math.cos(h.yaw) * 2, h.yaw + Math.PI); }
   }
   //: Speeding where it is seen, and the hearings that are open to you.
@@ -892,7 +897,7 @@ export class LivePlay {
     const hints = m ? m.choices.map(({ id, word }) => ({ id, word })) : this.choices.open || this.menus.open || this.kitchen.open ? [] : court ? (this.courtroom.started ? [{ id: "next", word: "Next" }, { id: "court_leave", word: "Walk out" }] : [{ id: "court_leave", word: "Leave" }]) : this.phone?.chat && this.phone.buttons.length ? this.phone.buttons : this.talk.hints.length ? (this.crime.work.busyHands() ? [] : this.talk.hints) : this.tutorial?.hints() || [];
     const line = this.talk.line ? { name: this.talk.line.name || "", text: this.talk.line.text, me: Boolean(this.talk.line.me) } : this.talk.ringing ? { name: "Phone", text: this.talk.ringing, me: false } : null;
     return { you: { hold: this.hold, pose: this.pose, swing: this.swung, hidden: this.hidden, inside: court ? "court" : null, out: this.car.out && now - this.car.out < 1500 ? this.car.out : 0, place: this.place && (this.hold || now - this.trust < 6000) ? { ...this.place, x: round(this.place.x), z: round(this.place.z), yaw: round(this.place.yaw, 1000), ...(this.hold && this.police.pose?.kind === "pinned" ? { still: true } : {}) } : null },
-      phone: this.phone && !m ? this.phoneTold() : null, way: m || court ? null : this.guide.told(), map: this.corner.snapshot(), bike: this.bikes.snapshot(), mail: m ? null : this.talks.snapshot(), sold: [...this.talks.sold], shopping: this.shopping.snapshot(),
+      phone: this.phone && !m ? this.phoneTold() : null, way: m || court ? null : this.guide.told(), map: this.corner.snapshot(), bike: this.bikes.snapshot(), drive: this.crashes.drive(), mail: m ? null : this.talks.snapshot(), sold: [...this.talks.sold], shopping: this.shopping.snapshot(),
       health: this.self()?.vitals ? Math.round(this.self().vitals.health) : null, tired: this.able.tired(), able: this.able.told(), gained: this.able.gained(), notes: this.notes.filter((q) => now - q.t < NOTE_MS).map(({ n, text, again }) => ({ n, text, ...(again ? { again } : {}) })), line, hints,
       caption: this.caption ? { ...this.caption, ...(this.exhibit ? { exhibit: this.exhibit.title } : {}) } : null, moment: m ? { n: m.n, kind: m.kind, title: m.title, lines: m.lines } : null, choice: m ? null : this.choices.snapshot(), menu: m ? null : this.menus.snapshot(), kitchen: this.kitchen.snapshot(), asks: this.asks.snapshot(), ...(this.tutorial ? { tutorial: this.tutorial.told() } : {}), ...(this.homeEdit ? { rooms: this.homeEdit.told() } : {}),
       // (What each officer makes of you, for the script that leads a picture tour. Never on the screen.)

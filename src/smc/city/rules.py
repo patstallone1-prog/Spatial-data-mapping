@@ -79,6 +79,9 @@ def load_rules(path: Path | str | None = None) -> dict[str, Any]:
         car = rules["vehicles"].get("cars", {}).get(model.get("car"))
         if car:
             model.update({k: car[k] for k in ("price", "top_kmh", "kg", "fuel", "seats") if k in car})
+    for key in ("hour", "glass", "paint", "works", "round"):
+        if "repair" in rules["vehicles"]:
+            rules["vehicles"]["repair"][key] = money(raw["vehicles"]["repair"][key])
     walk(rules["jobs"])
     for key in ("income", "payroll", "vehicle", "fuel"):
         walk(rules["taxes"][key])
