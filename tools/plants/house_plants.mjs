@@ -85,10 +85,10 @@ function leaned(g, way, lean, off, k, spin) {
 
 async function main([root, out]) {
   const need = createRequire(resolve(process.env.NODE_PATH || ".", "x.js"));
-  const { NodeIO, Document } = need("@gltf-transform/core"), { ALL_EXTENSIONS } = need("@gltf-transform/extensions"), { dequantize, meshopt, weld } = need("@gltf-transform/functions");
-  const { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } = need("meshoptimizer"), { loadImage, createCanvas } = need("@napi-rs/canvas");
-  await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready, MeshoptSimplifier.ready]);
-  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.decoder": MeshoptDecoder, "meshopt.encoder": MeshoptEncoder });
+  const { NodeIO, Document } = need("@gltf-transform/core"), { ALL_EXTENSIONS } = need("@gltf-transform/extensions"), { dequantize, quantize, weld } = need("@gltf-transform/functions");
+  const { MeshoptDecoder, MeshoptSimplifier } = need("meshoptimizer"), { loadImage, createCanvas } = need("@napi-rs/canvas");
+  await Promise.all([MeshoptDecoder.ready, MeshoptSimplifier.ready]);
+  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.decoder": MeshoptDecoder });
   const docs = new Map(), open = async (file) => { if (!docs.has(file)) { const d = await io.read(resolve(root, "docs", file)); await d.transform(dequantize()); docs.set(file, d); } return docs.get(file); };
   const meshNodes = (d) => d.getRoot().listNodes().filter((n) => n.getMesh());
   const canvas = createCanvas(SHEET, SHEET), g2 = canvas.getContext("2d");
@@ -127,7 +127,8 @@ async function main([root, out]) {
     const wide = Math.max(...g.p.map((p) => Math.hypot(p[0], p[2])));
     sizes[name] = [+Math.max(...g.p.map((p) => p[1])).toFixed(3), +wide.toFixed(3), g.i.length / 3];
   }
-  await doc.transform(weld(), meshopt({ encoder: MeshoptEncoder, level: "high" }));
+  // (Whole numbers for places, as three.js reads them by itself: the labs' loaders unpack no meshopt.)
+  await doc.transform(weld(), quantize({ quantizePosition: 14, quantizeNormal: 8, quantizeTexcoord: 12, quantizeColor: 8 }));
   await io.write(resolve(out), doc);
   console.log(JSON.stringify(sizes));
 }

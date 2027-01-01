@@ -7,6 +7,7 @@ import {groundStorey} from './grounding.mjs';
 import {landingGuards,railingOf,RAILING} from './stair-guards.mjs';
 import {layFloor,nearestSet} from '../floor-finish.mjs';
 import {rugMesh,textileMaterial} from '../textiles.mjs';
+import {FILE as PLANTS,housePlant,plantGroup} from './house-plants.mjs';
 import {baseHeight,insetRing,trimLook,trimMeshes,trimPlan} from '../room-trim.mjs';
 // Shared renderer for the bounded interior lab and Kerbside's generated-house overlay.
 // Geometry uses the serialized metre contract. GLTFs fit the exact collision/support box.
@@ -496,7 +497,7 @@ export function buildInferredHouse(THREE, house, options = {}) {
   const cyl=(parent,rt,rb,h,y,mat,seg=20)=>{const m=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg),mat);m.position.y=y;m.castShadow=m.receiveShadow=true;parent.add(m);return m;};
   function dressedFixture(parent,o,w,h,d){
     const role=o.role,accent=material(house.style.accent),cloth=material(tint(o.id,[house.style.fabric,house.style.accent,'#c9b79c','#7d8b99','#a8584a']),{roughness:.95});
-    const leafy=material(tint(o.id,['#4f7a46','#5f8c4f','#3e6a45']),{roughness:.8}),pot=material(tint(o.id,['#b46a4c','#e8e2d6','#3c3f42']),{roughness:.6});
+    const pot=material(tint(o.id,['#b46a4c','#e8e2d6','#3c3f42']),{roughness:.6});
     // A rug woven (textiles.mjs: one of the owner's four), where the assets are; else the drawn one.
     if(role==='rug'&&assetBase){parent.add(rugMesh(THREE,assetBase,Math.abs([...String(o.id)].reduce((a,c)=>(a*31+c.charCodeAt(0))|0,3)),w,d,Math.max(.008,h)));return true;}
     if(role==='rug'){box(parent,w,h,d,0,h/2,0,cloth);box(parent,w*.8,h+.002,d*.76,0,h/2+.001,0,material(tint(o.id+'f',['#d9cdb4','#3a4a5e','#8c4a3c','#e8e2d6'])),{roughness:1});return true;}
@@ -505,7 +506,13 @@ export function buildInferredHouse(THREE, house, options = {}) {
     if(role==='towel'){box(parent,w,h,d*.5,0,h/2,0,cloth);const bar=cyl(parent,.01,.01,w+.08,h-.01,steel,10);bar.rotation.z=Math.PI/2;return true;}
     if(role==='ceiling_lamp'){cyl(parent,.006,.006,h,h/2,dark,6);cyl(parent,Math.min(w,.4)*.25,Math.min(w,.4)*.5,.22,.11,material('#efe6d2',{emissive:'#f3dcae',emissiveIntensity:.35,roughness:.8}),24);return true;}
     if(role==='floor_lamp'||role==='table_lamp'){cyl(parent,w*.3,w*.36,.03,.015,dark);cyl(parent,.012,.012,h*.78,h*.39,steel,8);cyl(parent,w*.3,w*.48,h*.24,h*.86,material('#efe6d2',{emissive:'#f3dcae',emissiveIntensity:.25,roughness:.9}),24);return true;}
-    if(role==='plant'||role==='plant_small'){cyl(parent,w*.32,w*.24,h*.32,h*.16,pot);const s=new THREE.Mesh(new THREE.SphereGeometry(.5,14,10),leafy);s.scale.set(w*.9,h*.72,d*.9);s.position.y=h*.62;s.castShadow=true;parent.add(s);return true;}
+    if(role==='plant'||role==='plant_small'){
+      // A real plant (house-plants.mjs); until it is in, or where models are not read, a pot of earth and nothing made up in it.
+      const bare=[cyl(parent,w*.32,w*.24,h*.32,h*.16,pot),cyl(parent,w*.29,w*.29,.004,h*.32+.002,material('#4a3828',{roughness:1}))];
+      if(loadAsset&&assetBase)pending.push(Promise.resolve(loadAsset(new URL(PLANTS,assetBase).href)).then(scene=>{
+        if(!scene)return;const plant=plantGroup(THREE,scene,housePlant(o.id,o.size_m));for(const m of bare){parent.remove(m);m.geometry.dispose();}parent.add(plant);
+      }).catch(error=>assetErrors.push({id:'house-plants',message:String(error)})));
+      return true;}
     if(['book','box','laptop','remote','cutting_board','toy_box','pet_bed','ottoman'].includes(role)){box(parent,w,h,d,0,h/2,0,role==='book'?material(tint(o.id,['#536f66','#af7d5c','#8a3b3b','#2f4a6b','#d5c49e'])):role==='laptop'?material('#9aa0a6',{metalness:.5,roughness:.35}):role==='remote'?dark:role==='cutting_board'||role==='toy_box'?material(house.style.wood):cloth);return true;}
     if(['bowl','plate','mug','vase','bottle','candle','kettle','pan','trash_can','basket','laundry_basket','umbrella_stand','table_clock','globe','fire_extinguisher'].includes(role)){
       const mat=role==='bottle'?material('#3f6b4a',{roughness:.2,transparent:true,opacity:.85}):role==='candle'?material('#f4efe3'):role==='pan'||role==='kettle'||role==='trash_can'?steel:role==='fire_extinguisher'?material('#b3261e',{roughness:.4}):role.includes('basket')?material('#b99569',{roughness:.9}):ceramic;

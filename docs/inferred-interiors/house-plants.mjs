@@ -3,7 +3,7 @@
 //
 // The plants are scans and models (docs/interior-assets/house-plants/, put together by tools/plants/house_plants.mjs).
 // A plant keeps its own shape: it is made larger or smaller, at most STRETCH taller than wide, until it fills the
-// place it is given without leaning into what stands round it. Pure: the page and tools/unreal/room_plants.mjs use it.
+// place it is given without leaning into what stands round it. Used by the page and tools/unreal/room_plants.mjs.
 
 export const FILE = "house-plants/house-plants.glb";
 //: node: [its height, how far its leaves reach from the stem], metres, as it lies in the file (tests/house_plants.test.mjs).
@@ -50,4 +50,23 @@ export function housePlant(id, [w, h, d], reach = Math.max(w, d) * 0.58) {
   for (const a of may) { x -= a.share; if (x <= 0) { node = a.node; break; } }
   const [across, up] = fitted(node, room * (0.9 + 0.1 * hashOf(`${id}:tall`)), reach), [ph, pr] = SIZES.pot, k = potWide / 2 / pr;
   return { node, scale: [across, up, across], y: potHigh * 0.9, yaw: hashOf(`${id}:turn`) * Math.PI * 2, pot: { scale: [k, potHigh / ph, k], colour: POTS[Math.floor(hashOf(`${id}:pot`) * POTS.length)] } };
+}
+
+const TONED = new WeakMap();
+//: The pot, the stones in it and the plant as the page draws them, out of the file's ``scene``; its geometry is every room's.
+export function plantGroup(THREE, scene, got) {
+  const g = new THREE.Group(), put = (name, scale, y, yaw, tone) => {
+    const from = scene.getObjectByName(name); if (!from) throw new Error(`${FILE} has no ${name}`);
+    const holder = new THREE.Group(); holder.scale.set(...scale); holder.position.y = y; holder.rotation.y = yaw; holder.add(from.clone(true)); g.add(holder);
+    holder.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = o.receiveShadow = true; o.userData.sharedInteriorAsset = true;
+      if (!tone || tone.every((v) => v === 1)) return;
+      const key = tone.join(), all = TONED.get(o.material) || TONED.set(o.material, new Map()).get(o.material);
+      if (!all.has(key)) { const m = o.material.clone(); m.color.setRGB(...tone); all.set(key, m); }
+      o.material = all.get(key);
+    });
+  };
+  put("pot", got.pot.scale, 0, 0, got.pot.colour); put("soil", got.pot.scale, 0, got.yaw); put(got.node, got.scale, got.y, got.yaw);
+  return g;
 }

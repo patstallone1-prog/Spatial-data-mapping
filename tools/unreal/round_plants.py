@@ -143,7 +143,7 @@ def thinned(plants: list[dict]) -> None:
         way = np.linalg.svd(at - at.mean(0))[2][0] if len(row) > 1 else np.array([1.0, 0.0])
         kept: list[dict] = []
         for p in sorted(row, key=lambda p: float(p["middle"][[0, 2]] @ way)):
-            p["keep"] = all(np.linalg.norm((p["middle"] - q["middle"])[[0, 2]]) >= ROW_M for q in kept)
+            p["keep"] = all(np.linalg.norm((p["middle"] - q["middle"])[[0, 2]]) >= ROW_M - 0.02 for q in kept)
             if p["keep"]:
                 kept.append(p)
 

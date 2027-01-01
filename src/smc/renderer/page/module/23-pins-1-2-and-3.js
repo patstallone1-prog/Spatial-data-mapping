@@ -979,7 +979,8 @@ function generatedInteriorAsset(url) {
   if (!held) {
     held = { scene: null, asked: 0 };
     held.promise = Promise.resolve().then(() => meshoptGltfLoader().loadAsync(url)).then((g) => {
-      const scene = joinedModel(THREE, plainGlass(g.scene));
+      // (The potted plants' file is many models under their names: house-plants.mjs takes one out.)
+      const scene = /\/house-plants\//.test(url) ? g.scene : joinedModel(THREE, plainGlass(g.scene));
       scene.traverse((o) => { if (o.isMesh) o.userData.sharedInteriorAsset = true; });
       held.scene = scene;
       return scene;
