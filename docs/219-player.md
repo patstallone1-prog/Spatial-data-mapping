@@ -40,3 +40,26 @@ never into this repository, the asset store or a web page.
 3. `python player_skin.py female male`, `python player_glb.py <sex>`: skins, then `ready/*.glb` with the shapes in
 4. `node tools/unreal/crime_models.mjs clips|work <ready>/clips|work <folder of the two bodies>`: the later moves
 5. Unreal: `tools/unreal/player_setup.py` → `/Game/KerbsideRuntime/Player`; `player_look.py` takes pictures of people without the game
+
+## Shape and holes (after 1.3.0)
+
+The first players found the person fat about the arms and the belly, and could look into empty clothes. Four causes, all measured first:
+
+- Humanoit cuts clothes for a large man. A T-shirt stood 3 cm off the whole belly, a sweater 4 to 6, so a waist of 73 cm looked like 92.
+- Its man has a belly with nothing on, and forearms of 33 cm (27 is usual).
+- The skin under clothes was let go of 2.6 cm from a hem, worked out on the cloth as it was before it was refitted, and the masks of a top
+  and of trousers were added up, which cut the skin at the very waist one looks over.
+- The long sleeve had some thirty slits where a rib had come loose from its cloth.
+
+`tools/people/player_tailor.py` mends them: the build everybody starts from (`BUILD`), how far off the skin each garment lies (`LIES`), a waistband
+and what goes over and into it, slits closed, and the joints of the skin it lies on, so that it stays as far off in every move. The far
+ends of Weight and Muscle on the thin side are milder (`FKerbsidePerson::Reach`). The inside of cloth is drawn in its own colour, darker.
+
+`tools/people/player_fit.py` tells whether it is right, without the engine:
+
+    python tools/people/player_fit.py girth     # the bare body, beside usual measures
+    python tools/people/player_fit.py gaps      # skin to cloth, part by part, in six poses
+    python tools/people/player_fit.py holes     # every top, bottom and shoe, 23 moves, 42 cameras: pixels that look into something empty
+    python tools/people/player_fit.py open      # writes down where that was; the next build of the body leaves the skin there
+
+After a change to a garment: `player_glb.py <sex>`, then `open` and `player_glb.py <sex> body` until `open` finds next to nothing, then `holes`.

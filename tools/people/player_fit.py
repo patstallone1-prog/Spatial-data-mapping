@@ -16,6 +16,7 @@ from pathlib import Path
 
 import numpy as np
 from player_glb import HIDES, P, smooth_normals
+from scipy.ndimage import maximum_filter, minimum_filter
 from scipy.spatial import ConvexHull, cKDTree
 from wear_human import Glb, bare, slerp_at, turn_of
 
@@ -326,6 +327,10 @@ def views(w: Wardrobe, clip, share, shapes, combos=None, eyes=EYES, frame=None, 
             out[skin] = 3
             out[skin & (face > 0) & (far - kept < 0.012)] = 5
             gone = (whole < np.minimum(kept, far) - 1e-4) & ((out == 2) | (out == 0) | (out == 3) & (kept - whole > 0.02))
+            beside = gone & (out == 0)
+            if beside.any():                                # (the street beside a knee that would stick out of the trousers is no hole: only inside the outline)
+                worn = out > 0
+                gone &= ~beside | minimum_filter(maximum_filter(worn, 17), 17)
             out[gone] = 4
             if through:                                     # (6: where the skin would come through if it were not cut)
                 out[(whole < far) & (far - whole < 0.012) & (face > 0) & (out == 1)] = 6
