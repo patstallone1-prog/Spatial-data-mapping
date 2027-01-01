@@ -189,7 +189,7 @@ export class HomeEditor {
   room(p, id) {
     const at = this.inRoom(p, id); if (!at) return { ok: false, error: "There is no such room." }; const g = this.ground(p);
     return { ok: true, v: this.v, room: id, name: roomName(at.r.kind), kinds: kindsFor(at.r.kind), items: at.s.objects.filter((o) => o.room_id === id && changeable(o.role, o.size_m) && o.support?.kind !== "ceiling").map((o) => ({ id: o.id, name: named(o), kind: o.role, x: this.at(p, [o.position_m[0], o.position_m[2]])[0], y: this.at(p, [o.position_m[0], o.position_m[2]])[1], z: cm(o.position_m[1] - g), h: cm(o.size_m[1]), w: cm(o.size_m[0]), d: cm(o.size_m[2]), yaw: turned(-o.rotation_deg || 0), on: o.support?.kind || "floor",
-      move: Boolean(CATALOGUE.pieces[o.asset?.id]) , swap: Boolean(CATALOGUE.kinds[o.role] || o.role === "bath_shower" || o.role === "shower"), size: Boolean(SIZED[o.role] && CATALOGUE.pieces[o.asset?.id]) })) };
+      move: Boolean(CATALOGUE.pieces[o.asset?.id]), swap: Boolean(CATALOGUE.kinds[o.role] || o.role === "bath_shower" || o.role === "shower"), size: Boolean(SIZED[o.role] && CATALOGUE.pieces[o.asset?.id]) })) };
   }
   //: What Unreal draws of it: every piece of yours as one of its own (``same``: as it was built), and the boxes left out of the
   //: map's own rooms for them. All of them, changed or not: the map has a home's furniture only up to so many triangles, the
