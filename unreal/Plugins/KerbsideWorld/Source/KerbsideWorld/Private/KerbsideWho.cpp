@@ -446,7 +446,7 @@ void UKerbsideWho::Look(float Dt)
         // (At night too a colour can be seen for what it is.)
         UPointLightComponent* Made = NewObject<UPointLightComponent>(Who.Get());
         Made->SetupAttachment(Eye); Made->SetRelativeLocation(FVector(10.0, -70.0, 55.0));
-        Made->SetIntensityUnits(ELightUnits::Candelas); Made->SetIntensity(14.f); Made->SetAttenuationRadius(600.f); Made->SetSourceRadius(22.f); Made->SetLightColor(FLinearColor(1.f, .95f, .88f)); Made->SetCastShadows(false); Made->SetSpecularScale(.3f);
+        Made->SetIntensityUnits(ELightUnits::Candelas); Made->SetIntensity(14.f); Made->SetAttenuationRadius(1400.f); Made->SetSourceRadius(22.f); Made->SetLightColor(FLinearColor(1.f, .95f, .88f)); Made->SetCastShadows(false); Made->SetSpecularScale(.3f);
         Made->RegisterComponent();
         Lamp = Made;
     }
@@ -456,6 +456,8 @@ void UKerbsideWho::Look(float Dt)
     const double Focus = Feet + FMath::Lerp(Tall * .5, Tall * .925, static_cast<double>(S));
     const double Across = Arm * FMath::Tan(FMath::DegreesToRadians(Lens * .5)) * (bBare ? 0.0 : .34);
     Eye->SetFieldOfView(Lens);
+    // (As bright on you from far as from near: the sun may well stand behind you.)
+    if (Lamp.IsValid()) Lamp->SetIntensity(5.5f * FMath::Square(Arm / 100.f));
     Boom->TargetArmLength = Arm; // (Its height here too: the arm's other offset is the walker's own, set again every frame.)
     Boom->SocketOffset = FVector(0.0, Across, Focus - Boom->GetComponentLocation().Z);
     Player->SetControlRotation(FRotator(-1.5f, Who->GetActorRotation().Yaw + 180.f, 0.f));

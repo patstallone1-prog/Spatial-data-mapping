@@ -297,7 +297,8 @@ def covered(body: Body, p: np.ndarray, n: np.ndarray, cloth: list[tuple[np.ndarr
     bare_[at[(many[of] < len(p) * 0.02) & (high[of] < body.p[:, 1].max() - 0.36)]] = False
     # (A collar stands off the neck, and one sees down into it: there the skin goes on for longer.)
     top = np.clip((p[:, 1] - (body.p[:, 1].max() - 0.36)) / 0.04, 0, 1)
-    return np.clip(cKDTree(p[bare_]).query(p)[0] / (2 * (edge + 0.045 * top)), 0, 1)
+    side = np.maximum(np.clip((np.abs(p[:, 0]) - 0.045) / 0.03, 0, 1), np.clip((-0.02 - p[:, 2]) / 0.03, 0, 1))      # (in front it lies on the chest)
+    return np.clip(cKDTree(p[bare_]).query(p)[0] / (2 * (edge + top * (0.006 + 0.039 * side))), 0, 1)
 
 
 #: What hangs round both legs: its points go with the leg below them, not with the hips, or it stays behind when one sits down.
@@ -339,6 +340,23 @@ def eased(body: Body, name: str, names: list[str], p: np.ndarray, tri: np.ndarra
 COLLARS = ("Tee", "LongSleeve", "Sweater")
 
 
+def longer(body: Body, p: np.ndarray, by: float) -> np.ndarray:
+    """A top that ended above the waistband, drawn down over it: lower along the body, as far off it as it was."""
+    low = p[:, 1].min()
+    down = np.clip((low + 0.28 - p[:, 1]) / 0.28, 0, 1)
+    down = down * (np.abs(p[:, 0]) < 0.24)                  # (not the sleeves)
+    tree = cKDTree(body.p)
+    off = tree.query(p)[0]
+    at = p - np.c_[np.zeros(len(p)), by * down, np.zeros(len(p))]
+    far, i = tree.query(at, 8)
+    near = 1 / np.maximum(far, 1e-3)
+    under, out = (np.einsum("vk,vkc->vc", near / near.sum(1)[:, None], a[i]) for a in (body.p, body.n))
+    out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9)
+    want = np.maximum(off, 0.011)
+    gap = np.einsum("vc,vc->v", at - under, out)
+    return at + out * (np.maximum(want - gap, 0) * np.minimum(down * 4, 1))[:, None]
+
+
 def collared(body: Body, p: np.ndarray) -> np.ndarray:
     far, i = cKDTree(body.p).query(p)
     by = np.clip((p[:, 1] - (body.p[:, 1].max() - 0.37)) / 0.05, 0, 1) * np.clip((0.15 - np.hypot(p[:, 0], p[:, 2] * 0.8)) / 0.05, 0, 1) * np.clip((far - 0.007) / 0.004, 0, 1) * np.clip((np.abs(p[:, 0]) - 0.035) / 0.035, 0, 1)
@@ -346,6 +364,9 @@ def collared(body: Body, p: np.ndarray) -> np.ndarray:
     # (And the shoulders: cut wide, they stood up like pads once the arms hang.)
     sides = np.clip((p[:, 1] - (body.p[:, 1].max() - 0.50)) / 0.10, 0, 1) * np.clip((np.abs(p[:, 0]) - 0.09) / 0.05, 0, 1) * np.clip((0.40 - np.abs(p[:, 0])) / 0.10, 0, 1) * np.clip((far - 0.007) / 0.006, 0, 1)
     by = np.maximum(by, sides)
+    # (And never nearer than this to the chest, where the skin goes on a little under the hem.)
+    bare_ = np.clip((p[:, 1] - (body.p[:, 1].max() - 0.40)) / 0.05, 0, 1)
+    p = p + body.n[i] * (np.maximum(0.008 - far, 0) * bare_)[:, None]
     return p + (body.p[i] - p) * (by * (1 - want / np.maximum(far, 1e-6)))[:, None]
 
 
@@ -460,7 +481,7 @@ def growth(sex: str, body: Body, skins: dict) -> None:
                     reach = np.maximum.accumulate(ends[:-1])
                     starts.append(v[np.r_[0, np.nonzero(reach[:-1] < np.arange(1, len(v)))[0] + 1]])
                 splat(np.concatenate(starts), channel, 4, 0.8)
-    Image.fromarray((out[::-1] * 255 + 0.5).astype(np.uint8)).save(P / f"low/{sex}.growth.png")
+    Image.fromarray((out * 255 + 0.5).astype(np.uint8)).save(P / f"low/{sex}.growth.png")
 
 
 def hair_place(sex: str, p: np.ndarray, from_head: bool = False) -> np.ndarray:
@@ -552,10 +573,14 @@ def main(sex: str, want: list[str]) -> None:
                 a = q["attributes"]
                 p, ids = g.read(a["POSITION"]).astype(float), g.read(a["JOINTS_0"]).astype(int)
                 w0 = g.read(a["WEIGHTS_0"]).astype(float)
+                c = g.read(a["COLOR_0"]).astype(float) if "COLOR_0" in a else np.tile([1.0, 0, 0, 1], (len(p), 1))
+                if name == "Jacket":                # (its own cloth first, and the vest under it second)
+                    c = c[:, [1, 0, 2, 3]]
+                if name == "LongSleeve" and sex == "male":
+                    p = longer(body, p, 0.085)
                 if name in COLLARS:
                     p = collared(body, p)
                 i, w = body.round(p, ids, w0, theirs)
-                c = g.read(a["COLOR_0"]).astype(float) if "COLOR_0" in a else np.tile([1.0, 0, 0, 1], (len(p), 1))
                 tri, bones = g.read(q["indices"])[:, 0].astype(int).reshape(-1, 3), (on_order(theirs, names)[ids], w0)
                 if name not in HIDES["Shoes"] and name not in ("Glasses", "Beanie"):
                     bones = eased(body, name, names, p, tri, *bones)

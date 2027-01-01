@@ -305,12 +305,8 @@ def bring(path: Path, folder: str, called: str, skeleton=None):
     if mesh and lib.get_metadata_tag(mesh, SOURCE_TAG) == mark:
         return mesh, False
     if mesh:
-        # (Held from here it stays in memory under its name, and the new one cannot have it.)
-        mesh = None
-        unreal.SystemLibrary.collect_garbage()
-        if not lib.delete_asset(f"{folder}/{called}") or lib.does_asset_exist(f"{folder}/{called}"):
-            raise RuntimeError(f"Kerbside player: the old {called} could not be taken away")
-        skeleton = skeleton or _load(f"{folder}/Skeleton")
+        raise RuntimeError(f"Kerbside player: an older {called} is there; run clear() before the editor")
+    skeleton = skeleton or _load(f"{folder}/Skeleton")
     assets = people_setup._engine("/Interchange/Pipelines/DefaultGLTFAssetsPipeline")
     common = assets.get_editor_property("common_skeletal_meshes_and_animations_properties")
     meshes = assets.get_editor_property("mesh_pipeline")
@@ -370,6 +366,24 @@ def settle(mesh, path: Path, kind: str) -> dict:
     return {"mesh": mesh.get_path_name(), "shapes": shapes, "levels": levels, "points": [system.get_num_verts(mesh, k) for k in range(levels)]}
 
 
+def note(source: Path, path: Path) -> None:
+    file = source / "in.json"
+    had = json.loads(file.read_text()) if file.is_file() else {}
+    file.write_text(json.dumps({**had, path.stem: _print(path)}, indent=1))
+
+
+def clear(source: Path, content: Path) -> None:
+    """Before the editor (python3 player_setup.py <source> <Content>): the files of pieces that are to come in anew. From inside, an old
+    mesh could not be taken away: it stays under its name."""
+    had = json.loads((source / "in.json").read_text()) if (source / "in.json").is_file() else {}
+    for glb in sorted((source / "ready").glob("*.glb")):
+        sex, piece = glb.stem.split("__") if "__" in glb.stem else (glb.stem.split("_")[0], "")
+        there = content / f"KerbsideRuntime/Player/{sex}_player_01/{'P_' + piece if piece else 'Body'}.uasset"
+        if there.is_file() and had.get(glb.stem) != _print(glb):
+            there.unlink()
+            print("anew:", glb.stem)
+
+
 def import_player(source: Path) -> dict:
     import people_setup
     book = json.loads((source / "player.json").read_text())
@@ -400,6 +414,7 @@ def import_player(source: Path) -> dict:
             dress(mesh, looks)
             lib.delete_directory(f"{folder}/In_Body")
             out[person] = settle(mesh, path, "body")
+            note(source, path)
         skeleton = mesh.get_editor_property("skeleton")
         for path in sorted(ready.glob(f"{sex}__*.glb")):
             _, piece = piece_of(path.stem)
@@ -416,6 +431,7 @@ def import_player(source: Path) -> dict:
             dress(part, worn)
             lib.delete_directory(f"{folder}/In_P_{piece}")
             out[path.stem] = settle(part, path, kind)
+            note(source, path)
         # What is no longer in the book goes: a piece, its look, its pictures.
         named = {k for group in ("clothes", "brows", "beards", "hair") for k in book[group]}
         for where, start in ((folder, "P_"), (LOOKS, f"MI_{sex}_"), (PICTURES, f"T_{sex}_")):
@@ -442,3 +458,5 @@ def import_player(source: Path) -> dict:
 
 if __name__ == "__main__" and unreal is not None:
     import_player(Path(os.environ["KERBSIDE_PLAYER"]))
+elif __name__ == "__main__":
+    clear(Path(sys.argv[1]), Path(sys.argv[2]))
