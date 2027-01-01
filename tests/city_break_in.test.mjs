@@ -15,7 +15,7 @@ test("bars differ, and each keeps to its numbers", () => {
     for (const [a, b] of stripes) { assert.ok(a > last + 0.02, `${a} after ${last}`); assert.ok(b - a >= B.stripe[0] - 2e-4 && b - a <= Math.max(B.stripe[1], B.least_s[0] / 2.4) + 2e-4); last = b; }
     assert.ok(last < 0.99);
   }
-  assert.deepEqual([...seen].sort(), [4, 5, 6]);
+  assert.deepEqual([...seen].sort(), [4, 5, 6, 7]);
   assert.deepEqual(barOf(R, "same", 9000), barOf(R, "same", 9000));
 });
 test("a dearer car's line is quicker", () => {
