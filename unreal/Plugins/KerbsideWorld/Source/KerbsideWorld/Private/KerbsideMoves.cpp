@@ -407,6 +407,7 @@ void FKerbsideWear::Reach(const FKerbsideMoves& Book, FKerbsideTurns& Pose, int3
 }
 
 FVector FKerbsideWear::FromBody(const FVector& V) const { return Round(-Face).RotateVector(FVector(V.X, V.Z, V.Y) / 100.0); }
+FVector FKerbsideWear::ToBody(const FVector& V) const { return ToUnreal(Round(Face).RotateVector(V)); }
 
 float FKerbsideWear::Hold(const FKerbsideMoves& Book, FKerbsideTurns& Pose, TConstArrayView<FKerbsideTouch> Held) const
 {

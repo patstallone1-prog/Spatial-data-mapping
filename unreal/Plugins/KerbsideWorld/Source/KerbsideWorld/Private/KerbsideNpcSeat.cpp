@@ -3,6 +3,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "KerbsideGaitAnim.h"
 #include "KerbsideMoves.h"
+#include "KerbsideWorldActors.h"
 
 FKerbsideSeatWarp::EPart FKerbsideNpcSeat::PartOf(FName Act, FName Kind, FName& OutMove)
 {
@@ -28,7 +29,7 @@ float FKerbsideNpcSeat::Show(UKerbsideGaitAnim* Gait, const USkeletalMeshCompone
         Gait->bMoveJoined = Gait->MoveShare > .02f;
         Gait->SetMove(Gait->Held, 0.f, Gait->MoveShare); Gait->MixFor = .25f;
         const float Scale = FMath::Max(.1f, static_cast<float>(Body->GetComponentScale().Z));
-        Gait->Seat = bFits ? FKerbsideSeatWarp::For(*Book, *Gait->Wear, *Gait->Held, Part, HighCm / 100.f / Scale, Book->UnderOf(Body->GetSkeletalMeshAsset())) : FKerbsideSeatWarp();
+        Gait->Seat = bFits ? FKerbsideSeatWarp::For(*Book, *Gait->Wear, *Gait->Held, Part, HighCm / 100.f / Scale, Book->UnderOf(Body->GetSkeletalMeshAsset()), AKerbsideWalker::SoleCm(Body->GetSkeletalMeshAsset()) / 100.f) : FKerbsideSeatWarp();
         Gait->Seat.Sat = 10.f;
     }
     return Gait->Move && Gait->Move->Group == Seats ? FeetCm * Gait->MoveShare : 0.f;
