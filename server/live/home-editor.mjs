@@ -171,7 +171,7 @@ export class HomeEditor {
       kinds: Object.entries(CATALOGUE.kinds).filter(([id]) => OFFERED.has(id)).map(([id, name]) => ({ id, name })) };
   }
   //: Which way a room is looked along in here, slantwise from above ([x, y] in Unreal): along one of its house's walls, so that it is drawn
-  //: large and little of it lies behind what stands in it. The floor as a whole (no ``r``) as it lies widest.
+  //: large and little of it lies behind what stands in it. So is the floor as a whole (no ``r``).
   side(s, r = null) {
     const rings = (r ? [r] : s.rooms).map((q) => ringOf(q.polygon)).filter((q) => q.length > 3), long = s.rooms.flatMap((q) => edgesOf(ringOf(q.polygon))).reduce((b, e) => { const L = Math.hypot(e[1][0] - e[0][0], e[1][1] - e[0][1]); return L > b[0] ? [L, (e[1][0] - e[0][0]) / L, (e[1][1] - e[0][1]) / L] : b; }, [0, 1, 0]), u = Math.abs(long[1]) < Math.abs(long[2]) ? [-long[2], long[1]] : [long[1], long[2]], k = u[0] < 0 ? -1 : 1, e = [u[0] * k, u[1] * k];
     // (The plan's z runs north: first looking north, then south, then the other two ways.)
@@ -180,7 +180,7 @@ export class HomeEditor {
       const over = (q) => q[0] * w[0] + q[1] * w[1], wide = (q) => q[0] * -w[1] + q[1] * w[0], all = rings.flat(), A = all.map(over), B = all.map(wide), deep = Math.max(...A) - Math.min(...A), across = Math.max(...B) - Math.min(...B), far = Math.max(...A), near = Math.min(...A);
       let hid = 0; if (r) for (const o of s.objects) { if (o.room_id !== r.id) continue; const at = over([o.position_m[0], o.position_m[2]]), half = o.size_m[2] / 2, top = Math.min(o.size_m[1], 2.7);
         if (o.support?.kind === "wall") hid += at - near < 0.3 ? 0.08 : 0; else if ((o.support?.kind || "floor") === "floor") hid += (o.size_m[0] * Math.min(top * SLANT, Math.max(0, far - at - half))) / Math.max(1, deep * across); }
-      const score = Math.min(1480 / across, (r ? 498 : 768) / (deep + 2.7 * SLANT)) * (1 - Math.min(0.9, hid)) * (n ? 1 : 1.1) * (r || n < 1 ? 1 : 0); if (!best || score > best[0]) best = [score, w];
+      const score = Math.min(1480 / across, (r ? 498 : 768) / (deep + 2.7 * SLANT)) * (1 - Math.min(0.9, hid)) * (n ? 1 : 1.1); if (!best || score > best[0]) best = [score, w];
     }
     return [best[1][0], -best[1][1]];
   }

@@ -166,7 +166,7 @@ bool UKerbsideHomeEditor::IsOpen(const TArray<FSide>& All, const FVector2D& At)
     {
         const FVector2D E = (S.B - S.A).GetSafeNormal();
         const double Long = (At - S.A) | E, In = (At - S.A) | S.In;
-        if (!S.Keep || Long < -14.0 || Long > FVector2D::Distance(S.A, S.B) + 14.0 || In < -14.0 || In > 5.0) continue;
+        if (!S.Keep || Long < -9.0 || Long > FVector2D::Distance(S.A, S.B) + 9.0 || In < -9.0 || In > 25.0) continue;
         if (S.Keep > 0) return false;
         bOpen = true;
     }

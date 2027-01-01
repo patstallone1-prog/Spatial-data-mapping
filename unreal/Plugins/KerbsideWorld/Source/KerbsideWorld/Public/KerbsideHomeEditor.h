@@ -88,7 +88,7 @@ public:
     /** A side of a room as the picture has it: ``Keep`` -1 its wall is left out (it is towards you), 1 it stays whatever else is there, 0 as it is. */
     struct FSide { FVector2D A, B, In; bool bOwn = false; int32 Keep = 0; };
     static TArray<FSide> Sides(const TArray<FVector2D>& Ring, const FVector2D& Up, bool bOwn, bool bAlone);
-    /** Whether what hangs or stands in a wall at ``At`` is left out with it. Pure, and the same as the masters' own (surfaces_setup.py HOME_HLSL). */
+    /** Whether the wall ``At`` is in, or hangs on, is left out. Pure; the masters do as much for the wall itself (surfaces_setup.py HOME_HLSL). */
     static bool IsOpen(const TArray<FSide>& Sides, const FVector2D& At);
     /** The stretches of a level line at ``Y`` that lie in ``Ring``, from left to right. Pure. */
     static void Across(const TArray<FVector2D>& Ring, double Y, TArray<double, TInlineAllocator<16>>& Out);

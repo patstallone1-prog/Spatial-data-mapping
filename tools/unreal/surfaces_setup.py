@@ -277,22 +277,31 @@ for (int i = 0; n > 0 && i <= n; i++)
     if (i > 0 && inside) return 0.0;
 }
 if (m < 1) return 1.0;
-bool home = false, own = false, at = false, mine = false, open = false, stays = false;
+bool home = false, own = false, at = false, mine = false, open = false, stays = false, wide = false, ours = false, theirs = false, ajar = false, stood = false;
 for (int k = 0; k < m; k++)
 {
     float4 e = Sides.Load(int3(0, k, 0)), f = Sides.Load(int3(1, k, 0));
     float2 w = e.zw - e.xy, q = p.xy - e.xy;
     float l = max(length(w), 0.01), t = dot(q, w) / l, o = dot(q, f.zw);
     if ((e.y > p.y) != (e.w > p.y) && p.x < w.x * q.y / w.y + e.x) { home = !home; if (f.x > 0.5) own = !own; }
-    if (t > -14.0 && t < l + 14.0 && o > -14.0 && o < 5.0)
+    if (t > -45.0 && t < l + 45.0 && o > -45.0 && o < 9.0)
     {
-        at = true;
-        if (f.x > 0.5 && o > -5.0) mine = true;
-        if (f.y < -0.5) open = true;
-        if (f.y > 0.5) stays = true;
+        bool close = t > -9.0 && t < l + 9.0 && o > -9.0;
+        wide = true;
+        if (f.x > 0.5) ours = true; else theirs = true;
+        if (f.y < -0.5) ajar = true;
+        if (f.y > 0.5) stood = true;
+        if (close) { at = true; if (f.x > 0.5 && o > -2.0) mine = true; if (f.y < -0.5) open = true; if (f.y > 0.5) stays = true; }
     }
 }
-if (!home && !at) return 0.0;
+// (Past the outermost walls nothing else is near: they may stand a little off the plan's line.)
+if (!home)
+{
+    if (!wide || (!at && p.z < Look.y)) return 0.0;
+    open = ajar;
+    stays = stood;
+    mine = mine || (ours && !theirs);
+}
 if (open && !stays && p.z > Look.y) return 0.0;
 Gray = own || mine ? 0.0 : 1.0;
 return 1.0;
