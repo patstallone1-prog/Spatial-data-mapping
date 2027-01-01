@@ -168,6 +168,8 @@ class Body:
         b.n = smooth_normals(b.p, self.tri, self.same)
         b.n /= np.maximum(np.linalg.norm(b.n, axis=1, keepdims=True), 1e-12)
         b.tree = cKDTree(b.p)
+        main = np.array(self.names)[np.take_along_axis(self.ids, self.weights.argmax(1)[:, None], 1)[:, 0]]
+        b.hand = np.char.find(main.astype(str), "Hand") >= 0
         return b
 
     def nearest(self, p: np.ndarray, n: np.ndarray | None):
@@ -412,6 +414,10 @@ def longer(body: Body, p: np.ndarray, by: float) -> np.ndarray:
     return at + out * (np.maximum(want - gap, 0) * np.minimum(down * 4, 1))[:, None]
 
 
+#: What is one piece of cloth, and may have no slits. (Trousers are sewn of a hundred pieces that lie over each other, a dress of its flounces.)
+WHOLE = ("Tee", "LongSleeve", "Sweater", "Hoodie")
+
+
 @functools.cache
 def garment(sex: str, name: str, body: Body, order: tuple[str, ...]) -> list[dict]:
     """A piece as it is worn: Humanoit's, taken in to the body (``Body.built``), on the skin's own joints."""
@@ -426,6 +432,10 @@ def garment(sex: str, name: str, body: Body, order: tuple[str, ...]) -> list[dic
         ids, w0 = g.read(a["JOINTS_0"]).astype(int), g.read(a["WEIGHTS_0"]).astype(float)
         tri = g.read(q["indices"])[:, 0].astype(int).reshape(-1, 3)
         c = g.read(a["COLOR_0"]).astype(float) if "COLOR_0" in a else np.tile([1.0, 0, 0, 1], (len(p), 1))
+        uv = g.read(a["TEXCOORD_0"]).astype(float)
+        if name in WHOLE:
+            p, of, tri = tailor.mended(p, tri)
+            n, ids, w0, c, uv = (v[of] for v in (n, ids, w0, c, uv))
         vest = np.zeros(len(p), bool)
         if name == "Jacket":                # (its own cloth first, and the vest under it second)
             c = c[:, [1, 0, 2, 3]]
@@ -437,13 +447,15 @@ def garment(sex: str, name: str, body: Body, order: tuple[str, ...]) -> list[dic
             p = longer(body, p, 0.085 if sex == "male" else 0.06)
         elif name == "Jacket":
             p = np.where(vest[:, None], longer(body, p, 0.10), p)
+        elif name == "Tee":                 # (it ended at the waistband, and opened at every step)
+            p = longer(body, p, 0.05 if sex == "male" else 0.025)
         limbs = tailor.shares(body, theirs, ids, w0)
         keep = np.zeros(len(p))
         if name in tailor.LIES:
             least, most = (np.full(len(p), v * cm) for v in tailor.LIES[name])
             if name == "Jacket":
                 least[vest], most[vest] = (v * cm for v in tailor.LIES["Vest"])
-            by, layers = np.ones(len(p)), np.ones(len(p))
+            by, layers = np.ones(len(p)), np.full(len(p), tailor.FOLDS.get(name, 1.0))
             if name in ("Hoodie", "Jacket"):        # (a hood and a collar stand as they were made)
                 keep = tailor.smooth((p[:, 1] - (top - 0.34)) / 0.04) * tailor.smooth((0.15 - np.abs(p[:, 0])) / 0.04) * ~vest
                 by = 1 - keep
@@ -454,15 +466,24 @@ def garment(sex: str, name: str, body: Body, order: tuple[str, ...]) -> list[dic
             if name == "LongSleeve" or vest.any():  # (and a close top goes into the waistband)
                 into = tailor.smooth((band + 0.005 - p[:, 1]) / 0.03) * (limbs[:, 1] + limbs[:, 2] < 0.5) * (vest if vest.any() else 1)
                 least, most = least * (1 - into) + 0.002 * into, most * (1 - into) + tailor.INTO * cm * into
-                layers = 1 - into
+                layers = layers * (1 - into)
+            if name == "LongSleeve":                # (its sleeves lay in rings over themselves)
+                one, near = tailor.welded(p, tri)
+                arm = np.minimum(limbs[:, 1:3].max(1), tailor.smooth((cKDTree(body.p[body.hand]).query(p)[0] - 0.05) / 0.06))
+                p = p + (tailor.evened(p, one, near, 40) - p) * tailor.evened(arm[:, None], one, near, 4)
             p = tailor.laid(skin, p, limbs, least, most, by, layers)
+            if name in ("Tee", "LongSleeve", "Sweater"):
+                p = tailor.ironed(p, tri, limbs)
             if name in ("Tee", "Sweater", "Hoodie", "Jacket"):
                 under = [q["p"] for b in ("Jeans", "Shorts", "Skirt") for q in garment(sex, b, body, order)]
                 q = tailor.over(skin, p, limbs, under, p[:, 1].min(), band + 0.02, tailor.OVER * cm)
                 p = np.where(vest[:, None], p, q)
             if name == "LongSleeve" or vest.any():
                 q = tailor.inside(skin, p, [q["p"] for b in ("Jeans", "Shorts") for q in garment(sex, b, body, order)], band)
-                p = np.where((vest if vest.any() else limbs[:, 1] + limbs[:, 2] < 0.5)[:, None], q, p)
+                mine = vest if vest.any() else limbs[:, 1] + limbs[:, 2] < 0.5
+                p = np.where(mine[:, None], q, p)
+                # (What is deep in the trousers nobody sees, and it came through them when one bent down.)
+                tri = tri[~((p[tri][:, :, 1].max(1) < band - tailor.DEEP * cm) & mine[tri].all(1))]
         elif name in HANGS:                         # (its waist only)
             at = tailor.smooth((p[:, 1] - (band - 0.07)) / 0.04) * (1 if name == "Skirt" else 0)
             p = tailor.laid(skin, p, limbs, np.full(len(p), tailor.BAND[0] * cm), np.full(len(p), tailor.BAND[1] * cm), at)
@@ -473,7 +494,23 @@ def garment(sex: str, name: str, body: Body, order: tuple[str, ...]) -> list[dic
             bones = on_order(theirs, list(order))[ids], w0
             if name in HANGS:
                 bones = eased(body, name, list(order), p, tri, *bones)
-        made.append({"p": p, "n": n, "uv": g.read(a["TEXCOORD_0"]).astype(float), "tri": tri, "bones": bones, "under": body.round(p, ids, w0, theirs), "colour": c})
+        c = c.copy()
+        c[:, 2] = 0
+        if name in tailor.LIES:
+            out = np.zeros_like(p)                  # (away from the limb each point is on)
+            main = limbs.argmax(1)
+            for k in np.unique(main):
+                if k in skin.of:
+                    out[main == k] = skin.under(p[main == k], k)[1]
+            if keep.any():                          # (blue: cloth whose inside is outside)
+                one, near = tailor.welded(p, tri)
+                c[:, 2] = (tailor.evened(tailor.lining_out(p, tri, out)[:, None], one, near, 6)[:, 0] > 0.35) & (keep > 0.05)
+            # (A sharp fold's far side, turned inside out where nothing lies over it, was a dark splinter on the back of a shirt.)
+            turned_, free = tailor.facing(p, tri, out)
+            wrong = (turned_ < -0.2) & free & (c[tri][:, :, 2].max(1) < 0.5)
+            tri = tri.copy()
+            tri[wrong] = tri[wrong][:, ::-1]
+        made.append({"p": p, "n": n, "uv": uv, "tri": tri, "bones": bones, "under": body.round(p, ids, w0, theirs), "colour": c})
     return made
 
 
@@ -679,8 +716,8 @@ def main(sex: str, want: list[str]) -> None:
         if seen.is_file():
             at, of = np.concatenate([skins[k][0] for k in ("human_skin", "human_body")]), np.load(seen)
             for kind in HIDES:
-                if kind in of and of[kind].any() and len(of[kind]) == len(at):
-                    tree = cKDTree(at[of[kind]])
+                if kind in of and (of[kind] > 0).any() and len(of[kind]) == len(at):
+                    tree = cKDTree(at[of[kind] > 0])
                     for mat in ("human_skin", "human_body"):
                         if (mat, kind) in hide:
                             hide[mat, kind] = np.minimum(hide[mat, kind], np.clip(tree.query(skins[mat][0])[0] / 0.05, 0, 1))

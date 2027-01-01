@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import numpy as np
 from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 #: The build everybody starts from: this much of two of the body's own sliders, and how thick arms and legs are beside Humanoit's:
@@ -16,9 +17,11 @@ BUILD = {"female": {"Weight": -0.20, "Muscle": 0.0, "arm": ((0.2, 1.0), (0.5, 1.
 #  front: Humanoit's man has a belly with nothing on. Between these two heights it is flat, but for so much (m) in the middle.
 
 #: How far off the skin each garment lies (cm): the least, and what its loosest folds come near to.
-LIES = {"Tee": (0.6, 1.4), "LongSleeve": (0.5, 1.0), "Sweater": (0.8, 1.8), "Hoodie": (0.8, 2.0), "Jacket": (1.3, 2.4), "Vest": (0.45, 0.8), "Jeans": (0.6, 3.0), "Shorts": (0.6, 3.2)}
-#: A waistband, and what goes over it, or into it (cm).
-BAND, OVER, INTO = (0.7, 1.0), 0.35, 0.25
+LIES = {"Tee": (0.6, 1.4), "LongSleeve": (0.5, 0.75), "Sweater": (0.8, 1.8), "Hoodie": (0.8, 2.0), "Jacket": (1.3, 2.4), "Vest": (0.45, 0.8), "Jeans": (0.6, 3.0), "Shorts": (0.6, 3.2)}
+#: How much of its own folds a close garment keeps: a long sleeve had a ridge round the upper arm, like a short one over it.
+FOLDS = {"Tee": 0.7, "LongSleeve": 0.2, "Sweater": 0.8}
+#: A waistband, what goes over it, or into it, and how far down in it that ends (cm).
+BAND, OVER, INTO, DEEP = (0.8, 1.1), 0.5, 0.35, 5.0
 
 
 def smooth(t):
@@ -77,6 +80,58 @@ def welded(p: np.ndarray, tri: np.ndarray):
     near = coo_matrix((np.ones(2 * len(a)), (np.r_[a, b], np.r_[b, a])), (n, n)).tocsr()
     near.data[:] = 1
     return one, near
+
+
+def facing(p: np.ndarray, tri: np.ndarray, out: np.ndarray):
+    """(how much each triangle faces away from the body, whether there is no more cloth outside it)."""
+    grid = np.array([(a, b, 3 - a - b) for a in range(4) for b in range(4 - a)]) / 3
+    mid, way = p[tri].mean(1), out[tri].mean(1)
+    way /= np.maximum(np.linalg.norm(way, axis=1, keepdims=True), 1e-9)
+    n = np.cross(p[tri[:, 1]] - p[tri[:, 0]], p[tri[:, 2]] - p[tri[:, 0]])
+    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+    tree, free = cKDTree(np.einsum("gk,tkc->tgc", grid, p[tri]).reshape(-1, 3)), np.ones(len(tri), bool)
+    for step in np.arange(0.006, 0.07, 0.006):
+        free &= tree.query(mid + way * step)[0] > 0.0045
+    return np.einsum("tc,tc->t", n, way), free
+
+
+def lining_out(p: np.ndarray, tri: np.ndarray, out: np.ndarray) -> np.ndarray:
+    """Which points belong to cloth whose inside is what one sees from outside: a hood that is down, a turned collar. There it is no darker."""
+    turned_, free = facing(p, tri, out)
+    mark = np.zeros(len(p))
+    np.add.at(mark, tri[(turned_ < -0.2) & free].ravel(), 1)
+    return mark / np.maximum(np.bincount(tri.ravel(), minlength=len(p)), 1)
+
+
+def mended(p: np.ndarray, tri: np.ndarray, across: float = 0.03):
+    """(where, from which point the rest, triangles) of a garment with its slits closed: where a rib had come loose from the cloth it was sewn
+    to one saw into the shirt. Its openings (neck, waist, sleeves) are round, and stay."""
+    near = cKDTree(p).query_pairs(5e-5, output_type="ndarray")
+    one = connected_components(coo_matrix((np.ones(len(near)), (near[:, 0], near[:, 1])), (len(p),) * 2), directed=False)[1]
+    sides = np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]])
+    _, back, many = np.unique(np.sort(one[sides], 1), axis=0, return_inverse=True, return_counts=True)
+    open_ = sides[many[back.ravel()] == 1]
+    ring = connected_components(coo_matrix((np.ones(len(open_)), (one[open_[:, 0]], one[open_[:, 1]])), (one.max() + 1,) * 2), directed=False)[1][one[open_[:, 0]]]
+    at, of, more = [], [], []
+    for r in np.unique(ring):
+        e = open_[ring == r]
+        a, b = p[e[:, 0]], p[e[:, 1]]
+        mid = a.mean(0)
+        round_, wide = np.linalg.norm(a - b, axis=1).sum(), np.linalg.norm(np.cross(a - mid, b - mid).sum(0)) / 2
+        if wide > 0.03 * round_ ** 2 and round_ > 0.06 or round_ > 0.5:
+            continue
+        corner = np.unique(one[e].ravel(), return_index=True)
+        who = e.ravel()[corner[1]]
+        for x, y in e:
+            v, u = p[who] - p[x], p[who] - p[y]
+            long_ = np.linalg.norm(v, axis=1) * np.linalg.norm(u, axis=1)
+            cos = np.where((one[who] == one[x]) | (one[who] == one[y]) | (np.linalg.norm(v, axis=1) > across), 2, np.einsum("ij,ij->i", v, u) / np.maximum(long_, 1e-12))
+            k = int(cos.argmin())                           # (the corner that sees the edge widest: no other lies inside that triangle)
+            if cos[k] < 1:
+                more.append((y, x, len(p) + len(at)))
+                at.append(p[who[k]])
+                of.append(x)
+    return np.concatenate([p, np.array(at).reshape(-1, 3)]), np.r_[np.arange(len(p)), np.array(of, int)], np.concatenate([tri, np.array(more, int).reshape(-1, 3)])
 
 
 class Together:
@@ -168,10 +223,19 @@ def laid(skin: Skin, p: np.ndarray, limbs: np.ndarray, least: np.ndarray, most: 
     return p + out * (np.maximum(least * 0.5 - far, 0) * by)[:, None]
 
 
+def ironed(p: np.ndarray, tri: np.ndarray, limbs: np.ndarray) -> np.ndarray:
+    """The armpits evened out: crumpled there with the arms held out, cloth turned inside out as they came down."""
+    one, near = welded(p, tri)
+    by = smooth((np.minimum(limbs[:, 0], limbs[:, 1] + limbs[:, 2]) - 0.03) / 0.15)
+    sharp = evened((by * smooth((np.median(p[by > 0.5][:, 1]) + 0.02 - p[:, 1]) / 0.05))[:, None], one, near, 3)      # (below the shoulder only)
+    return p + (evened(p, one, near, 12) - p) * sharp
+
+
 def over(skin: Skin, p: np.ndarray, limbs: np.ndarray, under: list[np.ndarray], low: float, high: float, clear: float) -> np.ndarray:
     """``p`` pushed out to lie ``clear`` m outside other garments between two heights, all its layers alike."""
     _, out, far = skin.under(p, 0)
     push = np.zeros(len(p))
+    clear = clear * (1 + 0.7 * smooth(-out[:, 2] / 0.6))                                   # (more behind: there it is drawn tight when one bends down)
     inner = far - 0.002 < np.sort(far[Together(p, limbs, 0.02).k[:, :16]], 1)[:, 1]        # (its innermost layer)
     for cloth in under:
         cloth = cloth[(cloth[:, 1] > low - 0.05) & (cloth[:, 1] < high + 0.05)]
@@ -179,7 +243,7 @@ def over(skin: Skin, p: np.ndarray, limbs: np.ndarray, under: list[np.ndarray], 
         to = cloth[k] - p[:, None]
         along = np.einsum("vkc,vc->vk", to, out)
         beside = np.linalg.norm(to - along[:, :, None] * out[:, None], axis=2)
-        push = np.maximum(push, np.where((beside < 0.018) & (np.abs(along) < 0.05), along + clear, 0).max(1))
+        push = np.maximum(push, np.where((beside < 0.018) & (np.abs(along) < 0.05), along + clear[:, None], 0).max(1))
     push *= smooth((high - p[:, 1]) / 0.03) * (limbs[:, 0] + limbs[:, 3] + limbs[:, 4] > 0.6) * inner
     together = Together(p, limbs, 0.014)
     push = np.where(together.w > 0.004, push[together.k], 0).max(1)

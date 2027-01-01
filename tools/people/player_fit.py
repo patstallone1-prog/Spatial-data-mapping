@@ -50,7 +50,7 @@ class Worn:
                 read = lambda k, a=a: g.read(a[k]).astype(float) if k in a else None  # noqa: E731
                 self.parts.append({"name": g.j["materials"][q["material"]]["name"], "p": read("POSITION"), "n": read("NORMAL"), "ids": g.read(a["JOINTS_0"]).astype(int), "w": read("WEIGHTS_0"),
                                    "tri": g.read(q["indices"])[:, 0].astype(int).reshape(-1, 3), "masks": np.c_[read("COLOR_0"), read("TEXCOORD_1"), read("TEXCOORD_2")[:, :1]] if "TEXCOORD_2" in a else None,
-                                   "shapes": {k: g.read(t["POSITION"]).astype(float) for k, t in zip(called, q.get("targets", []), strict=False)}})
+                                   "lining": read("COLOR_0")[:, 2] if "COLOR_0" in a else np.zeros(len(read("POSITION"))), "shapes": {k: g.read(t["POSITION"]).astype(float) for k, t in zip(called, q.get("targets", []), strict=False)}})
         self.clips = {}
         for h in [g, *(Glb(c) for c in clips if c.is_file())]:
             at = [bare(n.get("name", "")) for n in h.j["nodes"]]
@@ -297,18 +297,24 @@ class Wardrobe:
             cloth[n] = np.concatenate(at), np.concatenate(tri)
         return p, cloth
 
+    def laid(self, n: str, p: np.ndarray, tri: np.ndarray):
+        """A piece drawn: how far, which side (a hood's lining, seen from behind, is its outside), which point."""
+        far, face, who = draw(p, tri, 0)
+        lining = np.concatenate([q["lining"] for q in self.pieces[n].parts]) > 0.5
+        return far, np.where(lining[who], 1, face).astype("i1"), who
 
-def views(w: Wardrobe, clip, share, shapes, combos=None, eyes=EYES):
+
+def views(w: Wardrobe, clip, share, shapes, combos=None, eyes=EYES, frame=None, through=False):
     """For every way of looking and everything worn: (eye, worn, what one sees: 0 nothing 1 cloth 2 its inside 3 skin 4 a hole 5 skin come through, which point of the skin it is or was)."""
     p, cloth = w.stand(clip, share, shapes)
     lo, hi = p.min(0), p.max(0)
-    mid, tall = (lo + hi) / 2, max(1.25, np.linalg.norm(hi - lo) * 1.04)
+    mid, tall = frame or ((lo + hi) / 2, max(1.25, np.linalg.norm(hi - lo) * 1.04))
     combos = combos or combinations(w.sex)
     cuts = {c: w.cut(c) for c in combos}
     for eye in eyes:
         s = seen(p, mid, tall, eye)
         whole, _, who = draw(s, w.tri, 1)
-        on = {n: draw(seen(v, mid, tall, eye), t, 0) for n, (v, t) in cloth.items() if any(n in c for c in combos)}
+        on = {n: w.laid(n, seen(v, mid, tall, eye), t) for n, (v, t) in cloth.items() if any(n in c for c in combos)}
         for c in combos:
             far, face = np.full((HIGH, WIDE), FAR, "f4"), np.zeros((HIGH, WIDE), "i1")
             for n in c:
@@ -321,6 +327,8 @@ def views(w: Wardrobe, clip, share, shapes, combos=None, eyes=EYES):
             out[skin & (face > 0) & (far - kept < 0.012)] = 5
             gone = (whole < np.minimum(kept, far) - 1e-4) & ((out == 2) | (out == 0) | (out == 3) & (kept - whole > 0.02))
             out[gone] = 4
+            if through:                                     # (6: where the skin would come through if it were not cut)
+                out[(whole < far) & (far - whole < 0.012) & (face > 0) & (out == 1)] = 6
             yield eye, c, out, who
 
 
@@ -340,11 +348,12 @@ ENDS = [{k: v * (LEAN[k] if v < 0 else 1) for k, v in zip(LEAN, e, strict=True)}
 
 
 def reopen(sex: str, moves=MOVES, all_shapes=({}, *ENDS)) -> int:
-    """low/<sex>.open.npz: every point of the skin somebody could look at through an opening though it was cut away. The next build leaves it."""
+    """low/<sex>.open.npz: every point of the skin somebody could look at through an opening though it was cut away. The next build leaves it,
+    unless it came through the cloth more often than it was missed."""
     w, file = Wardrobe(sex), P / f"low/{sex}.open.npz"
     kinds = tuple(HIDES)
     old = np.load(file) if file.is_file() else {}
-    found = {k: np.array(old[k]) if k in old and len(old[k]) == len(w.masks) else np.zeros(len(w.masks), bool) for k in kinds}
+    found = {k: np.array(old[k], int) if k in old and len(old[k]) == len(w.masks) else np.zeros(len(w.masks), int) for k in kinds}
     columns, count = {"Tee": 0, "Long": 1, "Jeans": 2, "Shorts": 3, "Shoes": 5}, 0
     every = combinations(sex)
     few = [c for c in every if c[-1] == every[0][-1] or c[0] == every[0][0]]                 # (each top with each bottom, each bottom with each shoe)
@@ -352,12 +361,16 @@ def reopen(sex: str, moves=MOVES, all_shapes=({}, *ENDS)) -> int:
         for m, (clip, share) in enumerate(moves):
             if n and (m + n) % 3:                                                           # (a third of the moves at each end of the sliders)
                 continue
-            for _, c, im, who in views(w, clip, share, shapes, few, EYES if n == 0 else EYES[n % 2::2]):
-                at = np.unique(who[im == 4])
+            for _, c, im, who in views(w, clip, share, shapes, few, EYES if n == 0 else EYES[n % 2::2], through=True):
+                at, missed = np.unique(who[im == 4], return_counts=True)
+                sore, often = np.unique(who[(im == 5) | (im == 6)], return_counts=True)
                 count += int((im == 4).sum())
                 for kind, k in columns.items():
                     if any(x in HIDES[kind] for x in c):
-                        found[kind][at[w.masks[at, k] > 0.3]] = True
+                        m = w.masks[at, k] > 0.3
+                        found[kind][at[m]] += missed[m]
+                        m = w.masks[sore, k] > 0.02
+                        found[kind][sore[m]] -= often[m]
     np.savez_compressed(file, **found)
     return count
 
@@ -365,29 +378,33 @@ def reopen(sex: str, moves=MOVES, all_shapes=({}, *ENDS)) -> int:
 DYES = {"Jeans": (70, 88, 130), "Shorts": (150, 130, 100), "Skirt": (110, 60, 70), "HighTops": (200, 200, 200), "Runners": (200, 200, 200), "Boots": (90, 65, 45)}
 
 
-def picture(sex: str, worn: tuple[str, ...], stands, shapes: dict[str, float] = {}, high: int = 1) -> np.ndarray:  # noqa: B006
+def picture(sex: str, worn: tuple[str, ...], stands, shapes: dict[str, float] = {}, close: tuple[str, float] | None = None) -> np.ndarray:  # noqa: B006
     """The person as the count sees them, lit: cloth, its inside dark, holes red, skin come through yellow. Nothing worn: the bare body."""
     w, rows = Wardrobe(sex), []
     for clip, share, eyes in stands:
         p, cloth = w.stand(clip, share, shapes)
         lo, hi = p.min(0), p.max(0)
         mid, tall = (lo + hi) / 2, max(1.25, np.linalg.norm(hi - lo) * 1.04)
+        if close:                                       # (a joint, and how many metres round it)
+            by = w.body.skinning(w.body.bones(clip, share) if clip else {})[close[0]]
+            at = [w.body.names[j] for j in w.body.joints].index(close[0])
+            mid, tall = (by @ np.linalg.inv(w.body.back[at]))[:3, 3], close[1]
         row = []
         for eye in eyes:
             far, im = np.full((HIGH, WIDE), FAR), np.full((HIGH, WIDE, 3), 238.0)
-            parts = [(p, w.tri, 1, w.cut(worn) if worn else None, (222, 172, 142))] + [(*cloth[n], 0, None, DYES.get(n, (212, 208, 198))) for n in worn]
+            parts = [(p, w.tri, 1, w.cut(worn) if worn else None, (222, 172, 142))] + [(*cloth[n], n, None, DYES.get(n, (212, 208, 198))) for n in worn]
             for v, tri, way, cut, dye in parts:
                 one = np.unique(np.round(v / 1e-4).astype(int), axis=0, return_inverse=True)[1].ravel()
                 n = smooth_normals(v, tri, one)
                 n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
-                d, face, who = draw(seen(v, mid, tall, eye), tri, way, cut)
+                d, face, who = draw(seen(v, mid, tall, eye), tri, way, cut) if way == 1 else w.laid(way, seen(v, mid, tall, eye), tri)
                 k = d < far
                 a = np.radians(eye[0] + 40)
                 light = n[who[k]] @ (np.array([np.sin(a), 0.9, np.cos(a)]) / 1.345)
                 im[k] = np.array(dye) * np.where(face[k] > 0, 0.45 + 0.6 * np.clip(light, 0, 1), 0.22)[:, None]
                 far[k] = d[k]
             if worn:
-                _, _, out, _ = next(views(w, clip, share, shapes, [worn], [eye]))
+                _, _, out, _ = next(views(w, clip, share, shapes, [worn], [eye], (mid, tall)))
                 im[out == 4], im[out == 5] = (255, 0, 0), (255, 210, 0)
             row.append(im[:, 60:400])
         rows.append(np.concatenate(row, 1))
