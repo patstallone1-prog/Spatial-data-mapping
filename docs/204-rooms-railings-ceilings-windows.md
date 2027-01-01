@@ -30,5 +30,15 @@ house where the count is not right) and puts back what a wall panel had beyond t
 cut. A look straight through the new window must meet the same as through its neighbour, and no wall may stand close behind.
 Two windows through the same panel are not done yet.
 
+## Before anything is added to a square
+
+Railings, ceilings and windows are made from an export and laid beside what the map has. The map may have an OLDER export in
+that square. On 31 December ten squares still had the rooms of 25 December ("wallc"): mostly the same plans, but 10 to 20 cm
+higher or lower, up to 1.7 m, and the first railings there stood in the floor or in the air. Names, counts and checksums of the
+new folder do not show it. `tools/unreal/map_pieces.py` reads the faces out of the map's own files and compares them with the
+export; it has to say "only in the map 0, only in the export 0". Rooms written out again from those faces can be given to
+`stair_rails.mjs`. `lowered_ceilings.py --join` can take single homes out of a finished square, or keep only some of them and
+move each to the height of the map's rooms.
+
 Tests: `tests/stair_guards.test.mjs`, `tests/test_unreal_check_rooms.py`, `tests/test_unreal_lowered_ceilings.py`,
-`tests/test_unreal_window_openings.py`, `tests/house_fronts_fit.test.mjs`.
+`tests/test_unreal_window_openings.py`, `tests/test_unreal_map_pieces.py`, `tests/house_fronts_fit.test.mjs`.
