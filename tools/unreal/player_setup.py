@@ -77,8 +77,14 @@ float On = Hung > 0.02 && Hung + dot(Under, HideA) > HideAt ? 1.0 : 0.0;
 RoughOut = lerp(Rough, 0.9, On);
 return lerp(Base, Worn, On);
 """
-#: And it lies so much deeper there (cm), or hips came through a skirt at every step. (player_fit.py counts with the same: DEEPER)
-DEEPER_HLSL = "return -N * 2.5 * saturate(2.0 * max(More.x * HideB.r, Dress.x * HideB.b));"
+#: And it lies so much deeper there (cm), or hips came through a skirt at every step; half a centimeter under all else, or it came through
+#: waistbands and close sleeves in patches. Nothing at a hem, more the further in. (player_fit.py counts with the same: DEEPER)
+DEEPER_HLSL = r"""
+Under.rgb = Under.rgb <= 0.04045 ? Under.rgb / 12.92 : pow(max((Under.rgb + 0.055) / 1.055, 0.0001), 2.4);
+float4 By = Under * HideA;
+float H = max(max(max(By.r, By.g), max(By.b, By.a)), More.y * HideB.g);
+return -N * max(2.5 * saturate(2.0 * max(More.x * HideB.r, Dress.x * HideB.b)), 0.5 * saturate(4.0 * H));
+"""
 PIECE_HLSL = r"""
 float3 Dye = Whose.r >= Whose.g ? Main : Under;
 float3 C = Base * 1.38;
@@ -226,7 +232,7 @@ def master(kind: str, sample: dict):
         give(shorts, "RoughOut", prop.MP_ROUGHNESS)
         give(life, "R", prop.MP_AMBIENT_OCCLUSION)
         give(shown, "", prop.MP_OPACITY_MASK)
-        give(custom(DEEPER_HLSL, {"N": (node(unreal.MaterialExpressionVertexNormalWS), ""), "More": (more, ""), "Dress": (dress, ""), "HideB": (hide_b, "")}), "", prop.MP_WORLD_POSITION_OFFSET)
+        give(custom(DEEPER_HLSL, {"N": (node(unreal.MaterialExpressionVertexNormalWS), ""), "Under": (whole, ""), "HideA": (hide_a, "RGBA"), "More": (more, ""), "Dress": (dress, ""), "HideB": (hide_b, "")}), "", prop.MP_WORLD_POSITION_OFFSET)
         give(custom(SHINE_HLSL, {"N": (node(unreal.MaterialExpressionVertexNormalWS), ""), "V": (node(unreal.MaterialExpressionCameraVectorWS), "")}, "1"), "", prop.MP_SPECULAR)
     elif kind == "piece":
         life = tex("Life", "life")
