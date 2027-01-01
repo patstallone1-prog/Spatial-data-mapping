@@ -949,6 +949,19 @@ bool FKerbsideWhoTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("written"), UKerbsideWho::Keep(New, P));
     P = UKerbsideWho::FromFiles({ New, Old }, bAsk, bWrite);
     TestTrue(TEXT("and the next start reads the new one"), !bAsk && !bWrite && P.Name == TEXT("Robin"));
+    // Everybody begins again once: the person and the life go aside, whole, and the one after that is left alone.
+    FFileHelper::SaveStringToFile(TEXT("{}"), *(Dir / TEXT("new/state/world.json")));
+    FFileHelper::SaveStringToFile(TEXT("{}"), *(Dir / TEXT("new/homes/1.json")));
+    TestTrue(TEXT("Begun again"), UKerbsideWho::StartOver(Dir / TEXT("new"), Old, 1));
+    UKerbsideWho::FromFiles({ New, Old }, bAsk, bWrite);
+    TestTrue(TEXT("asked, with no life, and the plans of houses as they were"), bAsk && !Files.DirectoryExists(*(Dir / TEXT("new/state"))) && Files.FileExists(*(Dir / TEXT("new/homes/1.json"))));
+    TestTrue(TEXT("what was is kept"), Files.FileExists(*(Dir / TEXT("new/before 1/state/world.json"))) && Files.FileExists(*(Dir / TEXT("new/before 1/player.json"))) && Files.FileExists(*(Dir / TEXT("new/before 1/player-of-1.1.json"))));
+    TestTrue(TEXT("somebody new"), UKerbsideWho::Keep(New, P));
+    TestFalse(TEXT("is not sent back again"), UKerbsideWho::StartOver(Dir / TEXT("new"), Old, 1));
+    TestTrue(TEXT("and is still there"), Files.FileExists(*New));
+    Lay(nullptr, nullptr);
+    TestFalse(TEXT("Nobody to begin again"), UKerbsideWho::StartOver(Dir / TEXT("new"), Old, 1));
+    TestTrue(TEXT("and it is written down all the same"), Files.FileExists(*(Dir / TEXT("new/start.json"))));
     AddExpectedError(TEXT("cannot be read"), EAutomationExpectedErrorFlags::Contains, 0);
     Lay(TEXT("{\"v\":2,\"sex\":"), TEXT("{\"v\":1,\"look\":\"female_01\",\"name\":\"Robin\"}"));
     P = UKerbsideWho::FromFiles({ New, Old }, bAsk, bWrite);
