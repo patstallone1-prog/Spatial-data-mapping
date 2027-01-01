@@ -437,7 +437,7 @@ void UKerbsideWho::Pressed(const FString& What)
 /** Before you: all of you for the build and the clothes, half for the skin, the face for what is on it. You stand left of the panel. */
 float UKerbsideWho::FreeYaw(const FVector2D& At, float Yaw, float Arm, float Across, TConstArrayView<FVector> Trees, TFunctionRef<bool(float)> Walled)
 {
-    float Best = Yaw, Least = MAX_flt;
+    float Best = Yaw, Least = MAX_flt, AsYouStand = 0.f;
     for (int32 K = 0; K < 16; ++K)
     {
         // (As you stand, then further and further round to either side.)
@@ -448,20 +448,22 @@ float UKerbsideWho::FreeYaw(const FVector2D& At, float Yaw, float Arm, float Acr
         for (const FVector& T : Trees)
         {
             const FVector2D Tree(T.X, T.Y);
-            if (FMath::PointDistToSegmentSquared(FVector(Tree, 0.0), FVector(At, 0.0), FVector(Eye, 0.0)) < FMath::Square(T.Z)) Cost += 2.f;
+            // (By how much, not whether: under a tree its leaves are round you whichever way you stand, and behind you they do no harm.)
+            const double Off = FMath::Sqrt(FMath::PointDistToSegmentSquared(FVector(Tree, 0.0), FVector(At, 0.0), FVector(Eye, 0.0)));
+            Cost += 2.f * static_cast<float>(FMath::Max(0.0, 1.0 - Off / FMath::Max(T.Z, 1.0)));
         }
-        if (Cost < Least) { Least = Cost; Best = Way; }
+        if (K == 0) AsYouStand = Cost;
+        if (Cost < Least - .01f) { Least = Cost; Best = Way; }
         if (Least <= 0.f) break;
     }
-    return FRotator::NormalizeAxis(Best);
+    return FRotator::NormalizeAxis(AsYouStand - Least > .25f ? Best : Yaw);
 }
 
 /** Before anything is touched: the squares come in one after another, and a tree may stand between you and the camera only then. */
 void UKerbsideWho::FindView(float Dt)
 {
-    if (Who->IsWaiting()) ViewFor = 4.f;
-    if (ViewFor <= 0.f || Step != EStep::Sex || Turned != 0.f || !Holding.IsEmpty()) { ViewFor = 0.f; return; }
-    ViewFor -= Dt;
+    if (!bFinding) return;
+    bFinding = Step == EStep::Sex && Turned == 0.f && Holding.IsEmpty();
     if ((ViewNext -= Dt) > 0.f) return;
     ViewNext = .3f;
     const FVector At = Who->GetActorLocation();
@@ -500,7 +502,7 @@ void UKerbsideWho::Look(float Dt)
     const float To = Step == EStep::Face || Step == EStep::Hair ? 1.f : Step == EStep::Skin ? .8f : 0.f;
     if (!bPlaced)
     {
-        bPlaced = true; ViewFor = 4.f; ViewNext = 0.f; Near = To; BodyYaw = Mesh->GetRelativeRotation().Yaw;
+        bPlaced = bFinding = true; ViewNext = 0.f; Near = To; BodyYaw = Mesh->GetRelativeRotation().Yaw;
         View.Arm = Boom->TargetArmLength; View.Side = Boom->SocketOffset; View.Up = Boom->TargetOffset; View.Lens = Eye->FieldOfView;
         if (Who->IsFirstPerson()) Who->ToggleView();
         if (AKerbsideHUD* Hud = AKerbsideHUD::Of(Player)) Hud->FreeMouse(false);

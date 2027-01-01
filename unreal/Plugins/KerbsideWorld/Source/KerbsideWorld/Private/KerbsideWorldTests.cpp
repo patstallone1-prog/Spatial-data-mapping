@@ -904,6 +904,9 @@ bool FKerbsideWhoTest::RunTest(const FString& Parameters)
         const TArray<FVector> Tree = { FVector(100.0 + 200.0 * FMath::Cos(FMath::DegreesToRadians(30.0)), 200.0 + 200.0 * FMath::Sin(FMath::DegreesToRadians(30.0)), 100.0) };
         const float Way = UKerbsideWho::FreeYaw(Here, 30.f, 350.f, 60.f, Tree, Open), Round = FMath::Abs(FRotator::NormalizeAxis(Way - 30.f));
         TestTrue(TEXT("A tree in the way: turned past it"), Round >= 22.f && Round <= 90.f);
+        // The same with leaves so wide that you stand in them yourself: still not through the stem.
+        const float Under = FMath::Abs(FRotator::NormalizeAxis(UKerbsideWho::FreeYaw(Here, 30.f, 350.f, 60.f, { FVector(Tree[0].X, Tree[0].Y, 230.0) }, Open) - 30.f));
+        TestTrue(TEXT("Under a tree: turned from it"), Under >= 67.f);
         TestTrue(TEXT("Not at a wall"), FMath::Abs(FRotator::NormalizeAxis(UKerbsideWho::FreeYaw(Here, 30.f, 350.f, 60.f, {}, [](float W) { return FMath::Abs(FRotator::NormalizeAxis(W - 30.f)) < 50.f; }) - 30.f)) >= 50.f);
         TestEqual(TEXT("Walls all round: as you stand"), UKerbsideWho::FreeYaw(Here, 30.f, 350.f, 60.f, {}, [](float) { return true; }), 30.f);
     }

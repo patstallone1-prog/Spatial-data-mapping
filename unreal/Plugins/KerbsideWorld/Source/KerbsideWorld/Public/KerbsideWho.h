@@ -95,7 +95,8 @@ private:
     EStep Step = EStep::Sex;
     int32 Part = 0;
     float Told = 0.f, Near = 0.f, Turned = 0.f, NextBlink = 3.f, BodyYaw = 0.f;
-    float ViewFor = 0.f, ViewNext = 0.f;       // (how long a free view is still looked for, and when again)
+    float ViewNext = 0.f;       // (when a free view is looked for again,)
+    bool bFinding = false;      // (until the first thing is touched)
     struct { float Arm = 0.f, Lens = 0.f; FVector Side = FVector::ZeroVector, Up = FVector::ZeroVector; } View;
     TWeakObjectPtr<class UPointLightComponent> Lamp;
     bool bAsking = false, bEditing = false, bPlaced = false, bTold = false, bOwnBody = false, bBare = false;
