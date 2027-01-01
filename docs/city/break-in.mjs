@@ -4,7 +4,7 @@
 //   barOf(R, seed, value)     {stripes: [[from, to], ...] of 0..1, cross_s}: a dearer thing's line is quicker
 //   marksOf(stripes, holds)   how it went: the bar in pieces [{from, to, white, held}], and the shares
 //                             of the white held and of the black left alone
-//   judge(R, stripes, holds)  {white, black, ok, words, pieces}
+//   judge(R, stripes, holds)  {white, black, ok, words, pieces}; with the crossing's seconds, a hand's lateness forgiven
 //
 // The world's side: ``break_in`` books what a try came to -- nothing for a quiet miss, an offence
 // for getting in or for the alarm. Who sees it, and what comes of it, is the law's (law.mjs, police.mjs).
@@ -20,14 +20,17 @@ export function crossingS(R, value) {
   return Math.round((B.slow_s + (B.fast_s - B.slow_s) * k) * 100) / 100;
 }
 export function barOf(R, seed, value) {
-  const B = R.crime.break_in, u = (k) => (hash32(String(seed), String(k)) % 100003) / 100003;
-  const n = B.stripes[0] + Math.floor(u("n") * (B.stripes[1] - B.stripes[0] + 1));
-  const wide = Array.from({ length: n }, (_, i) => B.stripe[0] + u(`w${i}`) * (B.stripe[1] - B.stripe[0]));
-  // What is left is black, shared out unevenly, none of it too narrow to let go in.
-  const black = 1 - wide.reduce((a, b) => a + b, 0), least = Math.min(B.gap[0], black / (n + 1)), share = Array.from({ length: n + 1 }, (_, i) => 0.15 + u(`g${i}`)), all = share.reduce((a, b) => a + b, 0), spare = black - least * (n + 1);
+  const B = R.crime.break_in, u = (k) => (hash32(String(seed), String(k)) % 100003) / 100003, cross_s = crossingS(R, value);
+  // No stripe and no gap is over quicker than a hand can press and let go (least_s): on a quick line they are wider, and fewer.
+  const [white, black] = [Math.max(B.stripe[0], B.least_s[0] / cross_s), Math.max(B.gap[0], B.least_s[1] / cross_s)];
+  const n = Math.min(B.stripes[0] + Math.floor(u("n") * (B.stripes[1] - B.stripes[0] + 1)), Math.max(3, Math.floor((1 - black) / (white + black))));
+  const room = Math.max(0, 1 - n * white - (n + 1) * black), more = Math.min(Math.max(0, B.stripe[1] - white), (room * 0.6) / n);
+  const wide = Array.from({ length: n }, (_, i) => white + u(`w${i}`) * more);
+  // What is left is black, shared out unevenly.
+  const spare = 1 - wide.reduce((a, b) => a + b, 0) - black * (n + 1), share = Array.from({ length: n + 1 }, (_, i) => 0.15 + u(`g${i}`)), all = share.reduce((a, b) => a + b, 0);
   const stripes = []; let at = 0;
-  for (let i = 0; i < n; i += 1) { at += least + spare * share[i] / all; stripes.push([round(at), round(at + wide[i])]); at += wide[i]; }
-  return { stripes, cross_s: crossingS(R, value) };
+  for (let i = 0; i < n; i += 1) { at += black + (spare * share[i]) / all; stripes.push([round(at), round(at + wide[i])]); at += wide[i]; }
+  return { stripes, cross_s };
 }
 //: Holds as they were sent, made plain: inside the bar, in order, none over another.
 export function plainHolds(holds) {
@@ -45,8 +48,20 @@ export function marksOf(stripes, holds) {
   }
   return { white: sum.white ? sum.held / sum.white : 0, black: sum.black ? sum.left / sum.black : 1, pieces };
 }
-export function judge(R, stripes, holds) {
-  const B = R.crime.break_in, m = marksOf(stripes, holds), white = Math.round(m.white * 100), black = Math.round(m.black * 100);
+//: Nobody is told: what a hand, a keyboard and a picture on its way to the eye are late (or early) by is not counted. All of a try
+//: may be off by up to lag_s the same way, and each press and each letting go by pad_s more: that near a stripe's edge, it was on it.
+export function forgiven(R, stripes, holds, cross_s) {
+  const B = R.crime.break_in, H = plainHolds(holds); if (!(cross_s > 0) || !H.length) return H;
+  const pad = B.pad_s / cross_s, lag = B.lag_s / cross_s; let best = H, most = -1;
+  for (let k = -4; k <= 4; k += 1) {
+    const by = (lag * k) / 4, near = (x, side) => { let to = x - by, d = pad; for (const s of stripes) if (Math.abs(s[side] - (x - by)) < d) { d = Math.abs(s[side] - (x - by)); to = s[side]; } return to; };
+    const moved = plainHolds(H.map(([a, b]) => [near(a, 0), near(b, 1)])), m = marksOf(stripes, moved), good = Math.min(m.white / B.white, 1) + Math.min(m.black / B.black, 1) + (m.white + m.black) / 100 - Math.abs(k) / 1000;
+    if (good > most) { most = good; best = moved; }
+  }
+  return best;
+}
+export function judge(R, stripes, holds, cross_s = 0) {
+  const B = R.crime.break_in, m = marksOf(stripes, forgiven(R, stripes, holds, cross_s)), white = Math.round(m.white * 100), black = Math.round(m.black * 100);
   return { white, black, ok: white >= B.white * 100 && black >= B.black * 100, words: `${white}% on white, ${black}% on black`, pieces: m.pieces };
 }
 //: What a car is worth now (dollars): its model's price by its age, a few years as its plate has it.

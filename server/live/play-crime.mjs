@@ -94,7 +94,7 @@ export class LiveCrime {
     if (!b || b.n !== n || b.state !== "run") return { ok: false, error: "that bar has gone" };
     // (Sooner than the line can have crossed is no try at all.)
     if (P.now() - b.at < (b.count + b.cross_s) * 1000 * 0.8) return { ok: false, error: "the line is still crossing" };
-    const m = judge(this.R, b.stripes, holds);
+    const m = judge(this.R, b.stripes, holds, b.cross_s);
     b.marks = { ok: m.ok, words: m.words, pieces: m.pieces.map((p) => [Math.round(p.from * 1e4) / 1e4, Math.round(p.to * 1e4) / 1e4, p.white ? 1 : 0, p.held ? 1 : 0]) };
     b.state = "done"; b.until = P.now() + READ_MS;
     if (m.ok) { b.won = true; P.sounds.hear(b.what.kind === "door" ? "door" : "keys", b.what); }
