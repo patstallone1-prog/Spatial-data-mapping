@@ -8,7 +8,7 @@ namespace KerbsideClimbRule
 {
     using M = FKerbsideMoves;
     // (tools/moves/climb.py has the same numbers and says what each is; tests/test_body_moves.py holds the two together.)
-    constexpr float PALM = .068f, UNDER = .048f, APART = .21f, SOLE = .022f, TOE = .25f, HEEL = .08f, LEG = .12f, KNEE = .135f, CLEAR = .035f, GAP = .02f, FOOT = .058f;
+    constexpr float PALM = .068f, UNDER = .048f, APART = .21f, SOLE = .022f, TOE = .25f, HEEL = .08f, LEG = .12f, KNEE = .135f, CLEAR = .035f, GAP = .02f, FOOT = .058f, FACE = .08f, GRIPS = .34f;
     constexpr float SINK = .22f, HANGS = .40f, FOLD = .30f, RAISE = .18f, LIFT = .45f, NEARS = .10f, RUNG = .34f, STEPS = .4f;
     constexpr int32 GOES = 7;
     constexpr float PASSED[2][5] = { { .66f, .35f, .68f, .90f, 1.10f }, { .44f, 1.10f, 1.43f, 1.95f, 2.15f } };
@@ -141,16 +141,26 @@ namespace KerbsideClimbRule
             }
             Raised = Body;
         }
-        if (Hands <= .001) return;
+        const bool bBefore = Way == EWay::Climb || (Way == EWay::Vault && T < GRIPS);
+        if (Hands <= .001 && !bBefore) return;
         Look();
         for (int32 S = 0; S < 2; ++S)
         {
             // Flat on its top, the fingers over it; let go of when the arm is no longer long enough.
             const double Share = Hands * (1.0 - Smooth(Long - .012, Long + .25, (Wrist[S] - P[Limbs[S].Arm]).Size())), Q = Limbs[S].Side;
-            if (Share <= .001) continue;
-            Wear.Reach(Book, Pose, Limbs[S].Hand, FVector::ZeroVector, Wrist[S] - On, static_cast<float>(Share), 3.f);
-            const FQuat Flat = FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(14.0)) * FQuat(FMatrix(FVector(0, 0, Q), FVector(0, 1, 0), FVector(-Q, 0, 0), FVector::ZeroVector));
-            Pose.Q[Limbs[S].Hand] = FQuat::Slerp(Pose.Q[Limbs[S].Hand], Flat, Share).GetNormalized();
+            if (Share <= .001 && !bBefore) continue;
+            FVector At = FMath::Lerp(P[Limbs[S].Hand], Wrist[S], Share);
+            double Beside = 0.0;
+            if (bBefore)
+            {
+                // Up before its face and then over its top, never through it: the fingers up till they are there.
+                const double Top = Smooth(-.06, UNDER - .01, At.Y - Wrist[S].Y + UNDER);
+                Beside = (1.0 - Top) * Smooth(-.32, -.16, At.Z);
+                At.Z = FMath::Min(At.Z, -FACE + (Wrist[S].Z + FACE) * Top);
+            }
+            Wear.Reach(Book, Pose, Limbs[S].Hand, FVector::ZeroVector, At - On, 1.f, 3.f);
+            const FQuat Flat = FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(14.0 - 94.0 * Beside)) * FQuat(FMatrix(FVector(0, 0, Q), FVector(0, 1, 0), FVector(-Q, 0, 0), FVector::ZeroVector));
+            Pose.Q[Limbs[S].Hand] = FQuat::Slerp(Pose.Q[Limbs[S].Hand], Flat, FMath::Max(Share, Beside)).GetNormalized();
         }
     }
 }

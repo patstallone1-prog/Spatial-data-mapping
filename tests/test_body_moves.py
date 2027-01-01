@@ -98,7 +98,7 @@ def test_the_knees_bend_before_a_jump_and_the_feet_stay():
 def test_a_climb_is_fitted_by_the_rule_that_was_measured():
     climb = pytest.importorskip("climb", reason="numpy and scipy")
     fit = (CODE / "Private/KerbsideClimbFit.cpp").read_text()
-    for name in ("PALM", "UNDER", "APART", "SOLE", "TOE", "HEEL", "LEG", "KNEE", "CLEAR", "GAP", "FOOT", "SINK", "HANGS", "FOLD", "RAISE", "LIFT", "NEARS", "RUNG", "STEPS", "GOES"):
+    for name in ("PALM", "UNDER", "APART", "SOLE", "TOE", "HEEL", "LEG", "KNEE", "CLEAR", "GAP", "FOOT", "FACE", "GRIPS", "SINK", "HANGS", "FOLD", "RAISE", "LIFT", "NEARS", "RUNG", "STEPS", "GOES"):
         assert number(fit, name) == getattr(climb, name), name
 
     def table(name):
@@ -126,4 +126,5 @@ def test_hands_are_on_the_rail_and_legs_just_over_it_at_every_height(low):
             assert -0.025 < r["in"] and r["hand"] < 0.01, f"{who}: a palm {r['hand'] * 100:.1f} cm off the rail"
         assert r["deep"] > -0.03, f"{who}: a leg {-r['deep'] * 100:.1f} cm in the rail"
         assert r["through"] < 0.02, f"{who}: a leg {r['through'] * 100:.1f} cm through the fence"
+        assert r["hands through"] < 0.03, f"{who}: a hand {r['hands through'] * 100:.1f} cm through the fence"
         assert r["least"] < 0.13 and r["most"] < 0.19, f"{who}: the legs go {r['most'] * 100:.1f} cm over it"

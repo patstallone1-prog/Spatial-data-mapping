@@ -153,7 +153,7 @@ def bend(P, R, who, limb, to, share, side):
 # ---- made to fit this fence (KerbsideClimbFit.cpp has the same) ------------------------------------------------------
 #: The palm from the wrist, and its skin under it; how wide apart they hold; the sole under the ankle's height as it was bound; from
 #: the ankle ahead to the toes' end and back to the heel; how thick a leg in trousers is, and a knee beside the fence; what is left (m).
-PALM, UNDER, APART, SOLE, TOE, HEEL, LEG, KNEE, CLEAR, GAP, FOOT = .068, .048, .21, .022, .25, .08, .12, .135, .035, .02, .058
+PALM, UNDER, APART, SOLE, TOE, HEEL, LEG, KNEE, CLEAR, GAP, FOOT, FACE = .068, .048, .21, .022, .25, .08, .12, .135, .035, .02, .058, .08
 #: Over a low one each leg as high as it takes: how high the lowest of it passed in the capture (in legs), and when it is on its way
 #: up, over, and down again (s of StepOver).
 PASSED = {"Left": (.66, .35, .68, .90, 1.10), "Right": (.44, 1.10, 1.43, 1.95, 2.15)}
@@ -161,6 +161,8 @@ PASSED = {"Left": (.66, .35, .68, .90, 1.10), "Right": (.44, 1.10, 1.43, 1.95, 2
 SINKS, SINK, HANGS = {"FenceVault": (.16, .36, .44, .60), "FenceClimb": (.80, 1.00, 9., 10.)}, .22, .40
 #: When each leg goes over it: outside of this it is beside the fence, in it over it (s of the move: from, wholly, still, no longer).
 CROSS = {"FenceVault": {"Left": (.30, .46, .66, .76), "Right": (.26, .46, .62, .72)}, "StepOver": {"Left": (.45, .65, .85, 1.05), "Right": (.80, 1.15, 1.90, 2.10)}}
+#: Till then (s of the vault) the hands are on their way to it, and never through it.
+GRIPS = .34
 #: As near as an ankle comes to its hip (in legs); how far the body is raised for its legs (m), in so many goes.
 FOLD, RAISE, LIFT, GOES, NEARS = .30, .18, .45, 7, .10
 #: A rung for the feet up a high one (m), and for how much of it a foot is on its way to the next.
@@ -290,20 +292,28 @@ def fitted(P, R, who, fence, on, hands, move, when_=0.):
             body = max(body, over[s] * min(RAISE, up / max(over[s], .01) + b))
         up = body
     held = {}
+    before = move == "FenceClimb" or (move == "FenceVault" and when_ < GRIPS)
     for s, q in (("Left", 1), ("Right", -1)):
-        if hands <= .001:
+        if hands <= .001 and not before:
             continue
         # Flat on its top, the fingers over it; let go of when the arm is no longer long enough.
         a = PARENT[PARENT[I[s + "Hand"]]]
         share = hands * (1 - T.smooth(long - .012, long + .25, np.linalg.norm(wrist[s] - P[a])))
         held[s] = share
-        if share <= .001:
+        if share <= .001 and not before:
             continue
-        P, R = reach(P, R, who, s + "Hand", np.zeros(3), wrist[s], 3., share)
-        flat = np.array([[0, 0, -q], [0, 1, 0], [q, 0, 0]], float)
-        tilt = T.Rot.from_euler("x", 14, degrees=True).as_matrix()
         c = I[s + "Hand"]
-        R[c] = (T.Rot.from_rotvec(share * (T.Rot.from_matrix(tilt @ flat) * T.Rot.from_matrix(R[c]).inv()).as_rotvec()) * T.Rot.from_matrix(R[c])).as_matrix()
+        at = P[c] + (wrist[s] - P[c]) * share
+        beside = 0.
+        if before:
+            # Up before its face and then over its top, never through it: the fingers up till they are there.
+            top = T.smooth(-.06, UNDER - .01, at[1] - wrist[s][1] + UNDER)
+            beside = (1 - top) * T.smooth(-.32, -.16, at[2])
+            at[2] = min(at[2], -FACE + (wrist[s][2] + FACE) * top)
+        P, R = reach(P, R, who, s + "Hand", np.zeros(3), at, 3., 1.)
+        flat = np.array([[0, 0, -q], [0, 1, 0], [q, 0, 0]], float)
+        tilt = T.Rot.from_euler("x", 14 - 94 * beside, degrees=True).as_matrix()
+        R[c] = (T.Rot.from_rotvec(max(share, beside) * (T.Rot.from_matrix(tilt @ flat) * T.Rot.from_matrix(R[c]).inv()).as_rotvec()) * T.Rot.from_matrix(R[c])).as_matrix()
         P = joints(who, P[0], R)
     return P, R, held
 
@@ -349,6 +359,10 @@ def measured(book, who, fence, old=False, step=1 / 30):
                 g = np.where(q[:, 1] > 0, np.hypot(d, q[:, 1]), np.where(d > 0, d, -np.minimum(-q[:, 1], np.minimum(q[:, 2], th - q[:, 2]))))
                 out["hand"].append(float(g.min()))
         over = (v[:, 2] > .002) & (v[:, 2] < th - .002)
+        q = v[(palm["Left"] | palm["Right"]) & (v[:, 1] < -.06) & (v[:, 2] < .3), 2]
+        # (Fingers that are over its top hang down behind it: that is holding on to it.)
+        if fence.at(t)[0] < -20 and len(q) and max(hands.values(), default=0) < .6:
+            out["hands through"] = max(out.get("hands through", 0.), float(q.max()))
         q = v[over & legs & (v[:, 1] > -.3), 1]
         if len(q):
             out["deep"] = min(out["deep"], float(q.min()))
@@ -374,7 +388,7 @@ def tried(book, people, old=False, rises=range(32, 263, 10), low=0., cast=None):
         for r in rises:
             m = measured(book, who, Fence(r, low, old=old), old, 1 / 20)
             feet = [min(v) if v else np.nan for v in m["foot"].values()]
-            rows.append({"who": n, "rise": r, "hand": max(m["hand"]) if m["hand"] else np.nan, "in": min(m["hand"]) if m["hand"] else np.nan, "least": np.nanmin(feet), "most": np.nanmax(feet), "deep": m["deep"], "through": m["through"]})
+            rows.append({"who": n, "rise": r, "hand": max(m["hand"]) if m["hand"] else np.nan, "in": min(m["hand"]) if m["hand"] else np.nan, "least": np.nanmin(feet), "most": np.nanmax(feet), "deep": m["deep"], "through": m["through"], "hands through": m.get("hands through", 0.)})
     return rows
 
 
@@ -397,7 +411,7 @@ def main(argv):
     for r in sorted({r["rise"] for r in rows}):
         q = [x for x in rows if x["rise"] == r]
         f = lambda k, g: g([x[k] * 100 for x in q if not np.isnan(x[k])], default=float("nan"))  # noqa: E731
-        print(f"{r:3d} cm: palm off the rail at most {f('hand', max):5.1f}, in it {f('in', min):5.1f}; the lower leg over it at least {f('least', min):6.1f}, at most {f('most', max):5.1f}; any leg in its top {-f('deep', min):4.1f}, through its face {f('through', max):4.1f}")
+        print(f"{r:3d} cm: palm off the rail at most {f('hand', max):5.1f}, in it {f('in', min):5.1f}; the lower leg over it at least {f('least', min):6.1f}, at most {f('most', max):5.1f}; any leg in its top {-f('deep', min):4.1f}, through its face {f('through', max):4.1f}, a hand {f('hands through', max):4.1f}")
 
 
 if __name__ == "__main__":
