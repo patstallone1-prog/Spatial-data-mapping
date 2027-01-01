@@ -251,10 +251,12 @@ void KerbsideDresser::Dress(USkeletalMeshComponent* Body, const FKerbsidePerson&
         M->SetVectorParameterValue(TEXT("EyeColour"), Ink(P.Eyes));
         M->SetVectorParameterValue(TEXT("HairColour"), Slot.Contains(TEXT("lash")) ? Hair * .25f : Hair);
         M->SetVectorParameterValue(TEXT("BeardColour"), Beard);
-        M->SetScalarParameterValue(TEXT("Scalp"), P.Hair == TEXT("None") ? 0.f : P.Hair == TEXT("Shaved") ? .75f : .9f);
-        M->SetScalarParameterValue(TEXT("Beard"), P.bMale ? P.Beard == TEXT("Stubble") ? .55f : P.Beard.StartsWith(TEXT("Beard")) ? .5f : 0.f : 0.f);
-        M->SetScalarParameterValue(TEXT("Goatee"), P.bMale && P.Beard == TEXT("Goatee") ? .5f : 0.f);
-        M->SetScalarParameterValue(TEXT("Moustache"), P.bMale && (P.Beard == TEXT("Goatee") || P.Beard == TEXT("Moustache")) ? .5f : 0.f);
+        // (Hair grows on the head's picture only: the body's has none, and would be tinted whole.)
+        const bool bHead = !Slot.Contains(TEXT("body"));
+        M->SetScalarParameterValue(TEXT("Scalp"), !bHead || P.Hair == TEXT("None") ? 0.f : P.Hair == TEXT("Shaved") ? .75f : .9f);
+        M->SetScalarParameterValue(TEXT("Beard"), bHead && P.bMale ? P.Beard == TEXT("Stubble") ? .55f : P.Beard.StartsWith(TEXT("Beard")) ? .5f : 0.f : 0.f);
+        M->SetScalarParameterValue(TEXT("Goatee"), bHead && P.bMale && P.Beard == TEXT("Goatee") ? .5f : 0.f);
+        M->SetScalarParameterValue(TEXT("Moustache"), bHead && P.bMale && (P.Beard == TEXT("Goatee") || P.Beard == TEXT("Moustache")) ? .5f : 0.f);
     });
     const int32 Least = bOwn ? 0 : 1;
     Body->OverrideMinLOD(Least);

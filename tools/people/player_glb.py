@@ -388,15 +388,33 @@ def tucked(body: Body, p: np.ndarray, top: float) -> np.ndarray:
     return p + (under + out * 0.003 - p) * by[:, None]
 
 
-def over_waist(body: Body, p: np.ndarray, top: float) -> np.ndarray:
-    """A top hangs outside the waistband, which came through it."""
+def over_waist(sex: str, body: Body, p: np.ndarray, top: float) -> np.ndarray:
+    """A top hangs outside the trousers it goes over: a centimetre clear of them, wherever they are, and not only of the skin."""
     far, i = cKDTree(body.p).query(p, 8)
     near = 1 / np.maximum(far, 1e-3)
     under, out = (np.einsum("vk,vkc->vc", near / near.sum(1)[:, None], a[i]) for a in (body.p, body.n))
     out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9)
     gap = np.einsum("vc,vc->v", p - under, out)
-    want = 0.03 * np.clip((top + 0.06 - p[:, 1]) / 0.07, 0, 1) * (np.abs(p[:, 0]) < 0.26)
-    return p + out * np.maximum(want - gap, 0)[:, None]
+    mine = np.clip((top + 0.06 - p[:, 1]) / 0.05, 0, 1) * (np.abs(p[:, 0]) < 0.26)
+    push = np.maximum(0.016 - gap, 0)
+    for name in ("Jeans", "Shorts"):
+        f = P / f"low/{sex}-{name}.glb"
+        if f.is_file():
+            g = Glb(f)
+            cloth = np.concatenate([g.read(q["attributes"]["POSITION"]).astype(float) for _, _, q, _, _ in pieces_of(g)])
+            cloth = cloth[cloth[:, 1] > p[:, 1].min() - 0.03]
+            _, k = cKDTree(cloth).query(p, 24)
+            to = cloth[k] - p[:, None]
+            along = np.einsum("vkc,vc->vk", to, out)
+            beside = np.linalg.norm(to - along[:, :, None] * out[:, None], axis=2)
+            push = np.maximum(push, np.where((beside < 0.022) & (np.abs(along) < 0.07), along + 0.010, 0).max(1))
+    push *= mine
+    # (Evened over the cloth round it, and never less than it takes.)
+    d, k = cKDTree(p).query(p, 24)
+    for _ in range(3):
+        w = np.clip(1 - d / 0.035, 0, 1)
+        push = np.maximum(push, (push[k] * w).sum(1) / w.sum(1))
+    return p + out * push[:, None]
 
 
 def longer(body: Body, p: np.ndarray, by: float) -> np.ndarray:
@@ -506,6 +524,32 @@ def fixed_to_head(names: list[str], count: int):
     return ids, w
 
 
+#: Where the hair ends, from the side: how far forward (m) and how high, on the man's head: nape, behind and over the ear, temple, brow.
+HAIRLINE = ((-0.20, 1.612), (-0.055, 1.618), (-0.030, 1.650), (-0.016, 1.698), (0.000, 1.712), (0.026, 1.708), (0.040, 1.690), (0.052, 1.712), (0.072, 1.742), (0.092, 1.756), (0.118, 1.766), (0.20, 1.768))
+
+
+def scalp(sex: str, p: np.ndarray, uv: np.ndarray, tri: np.ndarray, size: int) -> np.ndarray:
+    """All of the scalp, as the head's picture has it. (Humanoit roots every hair along the parting and the crown, which says nothing of the rest.)"""
+    from skin_life import soft
+    of = {k: np.array(json.loads((P / f"raw/{k}.hair_at.json").read_text())["matrix"]).reshape(4, 4).T for k in (sex, "male")}
+    q = np.c_[p, np.ones(len(p))] @ (of["male"] @ np.linalg.inv(of[sex])).T
+    line = np.array(HAIRLINE)
+    over = q[:, 1] - np.interp(q[:, 2], *line.T)                # (m above the line)
+    im, rng = np.zeros((size, size), np.float32), np.random.default_rng(7)
+    for t in tri[(over[tri] > -0.01).any(1)]:
+        a, h = uv[t] * (size - 1), over[t]
+        lo, hi = np.floor(a.min(0)).astype(int), np.ceil(a.max(0)).astype(int) + 1
+        x, y = np.meshgrid(np.arange(max(lo[0], 0), min(hi[0], size - 1) + 1), np.arange(max(lo[1], 0), min(hi[1], size - 1) + 1))
+        e1, e2 = a[1] - a[0], a[2] - a[0]
+        det = e1[0] * e2[1] - e1[1] * e2[0]
+        if abs(det) < 1e-9:
+            continue
+        u, v = ((x - a[0, 0]) * e2[1] - (y - a[0, 1]) * e2[0]) / det, ((y - a[0, 1]) * e1[0] - (x - a[0, 0]) * e1[1]) / det
+        on = (u > -0.02) & (v > -0.02) & (u + v < 1.02)
+        im[y[on], x[on]] = np.maximum(im[y[on], x[on]], np.clip((h[0] + u[on] * (h[1] - h[0]) + v[on] * (h[2] - h[0]) + 0.003) / 0.012 + rng.uniform(-0.25, 0.25, on.sum()), 0, 1))
+    return soft(im, 2)
+
+
 def growth(sex: str, body: Body, skins: dict) -> None:
     """low/<sex>.growth.png: where hair grows, as the head's picture has it: red the scalp, green a whole beard, blue chin and lip, alpha the lip."""
     p, n, uv, tri = skins["human_skin"]
@@ -523,9 +567,7 @@ def growth(sex: str, body: Body, skins: dict) -> None:
         from skin_life import soft
         im = soft(im, r)
         out[:, :, channel] = np.maximum(out[:, :, channel], np.clip(im / (np.percentile(im[im > im.max() * 0.02], 50) * full), 0, 1))
-    roots = [np.fromfile(P / f"raw/{sex}-{h}.strands.bin", "<f4").reshape(-1, 24, 3)[:, 0] for h in ("Crop",) if (P / f"raw/{sex}-{h}.strands.bin").is_file()]
-    for r in roots:
-        splat(hair_place(sex, r.astype(float)), 0, 13, 0.45)
+    out[:, :, 0] = scalp(sex, p, uv, tri, size)
     if sex == "male":
         for name, channel in (("BeardShort", 1), ("Goatee", 2), ("Moustache", 3)):
             f = P / f"raw/{sex}-{name}.glb"
@@ -642,8 +684,8 @@ def main(sex: str, want: list[str]) -> None:
                 if name in SLIMMER:
                     p = slimmer(body, p, SLIMMER[name])
                 band = 1.09 if sex == "male" else 1.04
-                if name in ("Tee", "Sweater"):
-                    p = over_waist(body, p, band)
+                if name in ("Tee", "Sweater", "Hoodie"):
+                    p = over_waist(sex, body, p, band)
                 elif name == "LongSleeve":
                     p = tucked(body, p, band)
                 elif name == "Jacket":              # (the vest only)

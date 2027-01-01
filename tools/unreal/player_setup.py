@@ -56,6 +56,10 @@ RELIEF_HLSL = r"""
 float3 N = lerp(Young, Old, saturate(Age));
 return normalize(float3(N.xy, max(N.z, 0.05)));
 """
+#: The pores the city's people have; but what they add at the edge of a face is white, and showed as a rim on dark skin.
+PORES_EDGE = ("Down * 0.045 * lerp(Base, float3(1.0, 0.93, 0.86), 0.35)", "Down * 0.07 * Base")
+#: (The engine lets a surface this dull shine fully at its edge; below about 0.25 it does so less and less.)
+SHINE_HLSL = "return lerp(0.30, 0.05, pow(1.0 - saturate(dot(N, V)), 2.0));"
 #: The skin under a garment is let go of (its points say which garments cover it), so that no arm comes through a sleeve.
 HIDE_HLSL = r"""
 // (Three of the four come in as a colour does, bent; the last one straight.)
@@ -143,7 +147,8 @@ def master(kind: str, sample: dict):
     import people_setup
     import skins
     path = f"{LOOKS}/M_KerbsidePlayer_{kind}"
-    code = {"skin": SKIN_HLSL + RELIEF_HLSL + HIDE_HLSL + SHORTS_HLSL + people_setup.PORES_HLSL, "piece": PIECE_HLSL, "hair": HAIR_HLSL, "fuzz": HAIR_HLSL, "eyes": "3", "teeth": "1"}[kind] + VERSION
+    pores_hlsl = people_setup.PORES_HLSL.replace(*PORES_EDGE)
+    code = {"skin": SKIN_HLSL + RELIEF_HLSL + HIDE_HLSL + SHORTS_HLSL + pores_hlsl + SHINE_HLSL, "piece": PIECE_HLSL, "hair": HAIR_HLSL, "fuzz": HAIR_HLSL + "2", "eyes": "4", "teeth": "1"}[kind] + VERSION
     mark, found = hashlib.sha256(code.encode()).hexdigest()[:16], _load(path)
     if found and _lib().get_metadata_tag(found, SOURCE_TAG) == mark:
         return found
@@ -199,7 +204,7 @@ def master(kind: str, sample: dict):
         relief = custom(RELIEF_HLSL, {"Young": (tex("Young", "skin_young"), "RGB"), "Old": (tex("Old", "skin_old"), "RGB"), "Age": (age, "")})
         carried = node(unreal.MaterialExpressionVertexInterpolator)
         mel.connect_material_expressions(node(unreal.MaterialExpressionPreSkinnedPosition), "", carried, "")
-        pores = custom(people_setup.PORES_HLSL, {"Base": (tone, ""), "Relief": (relief, ""), "Life": (life, "RGB"), "P": (carried, ""), "UV": (uv, ""),
+        pores = custom(pores_hlsl, {"Base": (tone, ""), "Relief": (relief, ""), "Life": (life, "RGB"), "P": (carried, ""), "UV": (uv, ""),
                                                  "N": (node(unreal.MaterialExpressionVertexNormalWS), ""), "V": (node(unreal.MaterialExpressionCameraVectorWS), "")}, outputs={"NormalOut": "3", "RoughOut": "1"})
         under = node(unreal.MaterialExpressionVertexColor)
         whole = node(unreal.MaterialExpressionAppendVector)
@@ -215,7 +220,7 @@ def master(kind: str, sample: dict):
         give(shorts, "RoughOut", prop.MP_ROUGHNESS)
         give(life, "R", prop.MP_AMBIENT_OCCLUSION)
         give(shown, "", prop.MP_OPACITY_MASK)
-        constant(0.30, prop.MP_SPECULAR)
+        give(custom(SHINE_HLSL, {"N": (node(unreal.MaterialExpressionVertexNormalWS), ""), "V": (node(unreal.MaterialExpressionCameraVectorWS), "")}, "1"), "", prop.MP_SPECULAR)
     elif kind == "piece":
         life = tex("Life", "life")
         give(custom(PIECE_HLSL, {"Base": (tex("Picture", "c"), "RGB"), "Life": (life, "RGB"), "Whose": (node(unreal.MaterialExpressionVertexColor), ""),
@@ -238,10 +243,10 @@ def master(kind: str, sample: dict):
             strand = node(unreal.MaterialExpressionConstant3Vector, constant=unreal.LinearColor(.5, .5, .5, 1))
         give(custom(HAIR_HLSL, {"Strand": (strand, "RGB" if kind == "hair" else ""), "Point": (node(unreal.MaterialExpressionVertexColor), ""), "Colour": (colour("HairColour", .05, .03, .02, 1), "")}), "", prop.MP_BASE_COLOR)
         constant(0.55, prop.MP_ROUGHNESS)
-        constant(0.16, prop.MP_SPECULAR)
+        constant(0.16 if kind == "hair" else 0.06, prop.MP_SPECULAR)
     elif kind == "eyes":
         eye = tex("Picture", "eyes")
-        give(custom("return lerp(Eye.rgb, Eye.rgb * EyeColour * 2.6, Eye.a);", {"Eye": (eye, "RGBA"), "EyeColour": (colour("EyeColour", .25, .13, .06, 1), "")}), "", prop.MP_BASE_COLOR)
+        give(custom("return lerp(Eye.rgb * 0.6, Eye.rgb * EyeColour * 2.6, Eye.a);", {"Eye": (eye, "RGBA"), "EyeColour": (colour("EyeColour", .25, .13, .06, 1), "")}), "", prop.MP_BASE_COLOR)
         constant(0.10, prop.MP_ROUGHNESS)
         constant(0.45, prop.MP_SPECULAR)
     else:
