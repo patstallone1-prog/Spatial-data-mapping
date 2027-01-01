@@ -299,18 +299,20 @@ export class CityWorld {
     // Pay is for work done: a stretch with no task done earns nothing, and three in a row send you home.
     // (In a kitchen or a bay it is the hands that count, by the real second: careers.mjs handsBusy.)
     const windows = Math.max(1, Math.floor(span / every));
-    const worked = (p.clocked.done || 0) > 0 || this.handsBusy(p);
+    const worked = (p.clocked.done || 0) > 0 || this.handsBusy(p) || (Boolean(shift.game && shift.worked_at) && this.handsSpan(p, span, shift.paid_to) > 0);
     p.clocked.done = 0;
     p.clocked.idle = worked ? 0 : (p.clocked.idle || 0) + windows;
     let sentHome = false;
     if (!worked && this.idledOut(p)) { final = true; sentHome = true; }
-    let gross = worked ? Math.round(p.job.pay * span / 3_600_000) : 0;
+    // (In a place's game the time your hands were at it and a little after: a shift left open when the game was quit had paid for the days away.)
+    const paidFor = this.handsSpan(p, span, shift.paid_to);
+    let gross = worked ? Math.round(p.job.pay * paidFor / 3_600_000) : 0;
     if (gross > 0 && p.clocked.dock) { const d = Math.min(gross, p.clocked.dock); gross -= d; p.clocked.dock -= d; }
     p.clocked.paid_to = this.now;
     // The hours count towards better jobs and the milestones' bonuses (a long gap between steps as
     // no more than the idle stretches a shift allows).
-    if (worked) shift.worked = (shift.worked || 0) + span;
-    if (worked) this.workedTime(p, Math.min(span, every * this.R.work_tasks.idle_windows_to_dismiss));
+    if (worked) shift.worked = (shift.worked || 0) + paidFor;
+    if (worked) this.workedTime(p, Math.min(paidFor, every * this.R.work_tasks.idle_windows_to_dismiss));
     if (final) { p.clocked = null; if (sentHome) { p.sent_home = this.now; this.log("sent_home", { player: p.id }); } }
     if (gross <= 0) return null;
     const year = this.time.year;
@@ -330,7 +332,7 @@ export class CityWorld {
     const fee = p.job.fee_due?.left > 0 ? Math.min(p.job.fee_due.left, Math.floor(w.net / 2)) : 0;
     this.ledger.post([[employer, -gross], [p.account, w.net - fee], ...(fee ? [[p.job.fee_due.agency, fee]] : []), ["authority:irs", w.federal], ["authority:ftb", w.state],
       ["authority:ssa", w.social + w.medicare], ["authority:edd", w.disability]].filter(([, v]) => v !== 0),
-      { kind: "wage", memo: `${p.job.title}, ${(span / 60_000).toFixed(0)} min`, at: this.now });
+      { kind: "wage", memo: `${p.job.title}, ${(paidFor / 60_000).toFixed(0)} min`, at: this.now });
     if (fee) { p.job.fee_due.left -= fee; if (p.job.fee_due.left <= 0) delete p.job.fee_due; }
     p.ytd.wages += gross; p.ytd.withheld += w.total;
     shift.net = (shift.net || 0) + w.net - fee;

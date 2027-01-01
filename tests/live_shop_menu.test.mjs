@@ -85,6 +85,6 @@ test("a job at the counter: they get back to you on your phone, then the door as
   assert.match(P.snapshot().mail?.text || "", /you have the job/, "seen on the screen"); assert.deepEqual(P.snapshot().work.at, [DINER.id]);
   c.to(D.x - D.nx, D.z - D.nz); const door = { act: "ask_door", id: "door:1", building: DINER.id, kind: "shop", state: "opens", x: D.x, z: D.z }; P.choices.close();
   await P.act(door); assert.deepEqual(c.words(), ["Customer", "Employee"]); await P.act({ act: "choose", id: "customer" }); assert.equal(P.crime.open.id, "door:1"); assert.ok(!c.rec.player.clocked);
-  await P.act(door); await P.act({ act: "choose", id: "employee" }); assert.ok(c.rec.player.clocked?.floor, c.notes.join("; ")); assert.equal(String(c.rec.player.job.place.id), DINER.id); assert.equal(P.crime.open.n, 2); assert.deepEqual(P.snapshot().work.at, []);
+  await P.act(door); await P.act({ act: "choose", id: "employee" }); assert.ok(c.rec.player.clocked, c.notes.join("; ")); assert.ok(P.snapshot().kitchen?.tickets.length, "its kitchen, with a first order"); assert.equal(String(c.rec.player.job.place.id), DINER.id); assert.equal(P.crime.open.n, 2); assert.deepEqual(P.snapshot().work.at, []);
   await P.act(door); assert.equal(c.asked(), null, "at work: it just opens"); assert.equal(P.crime.open.n, 3);
 });

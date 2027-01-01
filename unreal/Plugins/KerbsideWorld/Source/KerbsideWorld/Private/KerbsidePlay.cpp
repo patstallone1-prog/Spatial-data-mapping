@@ -1,5 +1,6 @@
 #include "KerbsidePlay.h"
 
+#include "KerbsideKitchen.h"
 #include "KerbsideMenu.h"
 #include "KerbsideMoves.h"
 #include "Camera/CameraComponent.h"
@@ -326,6 +327,8 @@ void AKerbsidePlay::Note(const FString& Text)
 
 void AKerbsidePlay::Read(const TSharedPtr<FJsonObject>& Play)
 {
+    // (First: whoever takes you by the arm finds you in the room again, not at the kitchen under it.)
+    if (UKerbsideKitchen* Kitchen = UKerbsideKitchen::In(GetWorld())) Kitchen->Read(Obj(Play, TEXT("kitchen")));
     if (!Play.IsValid()) return;
     bCityHeard = true;
     const double Now = GetWorld()->GetRealTimeSeconds();
@@ -866,6 +869,7 @@ void AKerbsidePlay::Keys()
     // (A pop-up has the keys to itself: UKerbsideChoices.)
     if (const UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld()); Choices && Choices->IsOpen()) return;
     if (const UKerbsideMenu* Menu = UKerbsideMenu::In(GetWorld()); Menu && Menu->IsOpen()) return;
+    if (const UKerbsideKitchen* Kitchen = UKerbsideKitchen::In(GetWorld()); Kitchen && Kitchen->IsOpen()) return;
     // A pick, while there is one to make: its number (the words are on the screen).
     static const FKey Numbers[HintsMost] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six };
     const UKerbsideMoves* Shown = UKerbsideMoves::In(GetWorld());
@@ -987,7 +991,8 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
     if (const AKerbsideWalker* Who = Cast<AKerbsideWalker>(Hud->GetOwningPawn()); !(Who && Who->bShowControls))
     {
         const UKerbsideCrime* Lock = GetWorld()->GetSubsystem<UKerbsideCrime>();
-        const bool bMap = !IsPhoneOut() && MomentKind.IsEmpty() && !IsInCourt() && !(City && City->Hoops && City->Hoops->IsPlaying());
+        const UKerbsideMenu* Menu = UKerbsideMenu::In(GetWorld());   // (that has the middle of the screen, and part of the map's place)
+        const bool bMap = !IsPhoneOut() && MomentKind.IsEmpty() && !IsInCourt() && !(City && City->Hoops && City->Hoops->IsPlaying()) && !(Menu && Menu->IsOpen());
         Corner->DrawOn(Hud, Canvas, bMap, Lock && Lock->IsBusy() ? 1.f : FKerbsideCornerMap::Grows, Health, Stamina, bSpent);
     }
     FootTop = H - static_cast<float>(Corner->Reaches().Y) - 6.f;

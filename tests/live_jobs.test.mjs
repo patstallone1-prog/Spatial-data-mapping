@@ -32,7 +32,7 @@ function city() {
 const answered = (c) => { c.at.ms += 61_000; c.w.step(c.w.clock.after(c.w.now, 61_000)); };
 
 test("the list: only shops you can walk into in Unreal, the nearest first, each with its pay and none a player may not do", () => {
-  const c = city(), list = jobsNear(c.play); assert.ok(list.length >= 15, `${list.length}`); assert.ok(list.some((j) => j.role === "server"), "restaurants too");
+  const c = city(), list = jobsNear(c.play); assert.ok(list.length >= 15, `${list.length}`); assert.ok(list.some((j) => j.role === "cook"), "restaurants too");
   list.reduce((a, b) => { assert.ok(b.metres >= a.metres); return b; });
   for (const j of list) { assert.ok(j.can, j.why); assert.ok(R.jobs.player_jobs.includes(j.role), j.role); assert.ok(j.pay > 0 && j.title && j.place && !/;/.test(j.place), JSON.stringify(j)); assert.ok(Number.isFinite(j.x + j.z)); }
   assert.ok(list.some((j) => j.hiring)); assert.equal(myJob(c.play), null);
@@ -42,7 +42,7 @@ test("every one of them does take you on", async () => {
 });
 test("from the list to the wages: asked from afar, shown the way, taken on, told each task, paid, and done", async () => {
   const c = city(), P = c.play; let j = null;
-  for (const q of jobsNear(P)) { const f = c.work.front(c.live.roster.places.get(q.id)); if (f?.kerb && q.metres > 30 && c.work.spots(c.live.roster.places.get(q.id)).rubbish) { j = q; break; } } assert.ok(j);
+  for (const q of jobsNear(P).filter((o) => !P.kitchen.has(c.live.roster.places.get(o.id)))) { const f = c.work.front(c.live.roster.places.get(q.id)); if (f?.kerb && q.metres > 30 && c.work.spots(c.live.roster.places.get(q.id)).rubbish) { j = q; break; } } assert.ok(j);
   const far = await askForJob(P, j.id); assert.ok(far.ok && far.going); assert.match(far.said, /The way is marked/);
   let s = workInUnreal(P.snapshot().work).shift; assert.equal(s.on, false); assert.match(s.task, /^Go to /); assert.ok(Math.abs(s.x - j.x * 100) < 1, "the marker is at its door"); assert.equal(s.title, j.title);
   c.to({ x: j.x, z: j.z }); await c.step(6); assert.match(P.snapshot().work.sign, /^Hiring: .* an hour\. Ask at the counter$/);
@@ -57,10 +57,10 @@ test("from the list to the wages: asked from afar, shown the way, taken on, told
   const out = await c.work.clockOut(); assert.ok(out.ok); assert.equal(c.p.clocked, null); m = myJob(P); assert.equal(m.clocked, false); assert.match(m.next, /Go in as an employee/);
 });
 test("in every restaurant the counter takes you on with R, behind the door Unreal has there", async () => {
-  const c = city(); let n = 0, there = 0; for (const j of jobsNear(c.play).filter((q) => q.role === "server")) {
-    const d = c.work.doorOf(c.live.roster.places.get(j.id)), L = Math.hypot(d.nx, d.nz); there += 1; c.to({ x: d.x + d.nx / L * 2.2, z: d.z + d.nz / L * 2.2 }); await c.step(6); const w = c.prompt(); if (w?.id !== "work:shift") continue; assert.match(w.word, /^Ask for work: Server, /); assert.ok((await c.r()).applied); await c.step(6); assert.notEqual(c.prompt()?.id, "work:shift", "not asked twice"); answered(c); await c.step(6); assert.match(c.prompt().word, /^Start your shift: Server, /); const r = await c.r(); assert.ok(r.ok, r.error); assert.equal(String(c.p.job.place.id), j.id);
-    // What there is of it here: the pavement, the window and the rubbish. (The kitchen's own game is the web page's.)
-    assert.ok(["sweep", "rubbish"].every((a) => c.p.clocked.can.includes(a))); await c.work.clockOut(); n += 1; }
+  const c = city(); let n = 0, there = 0; for (const j of jobsNear(c.play).filter((q) => q.role === "cook")) {
+    const d = c.work.doorOf(c.live.roster.places.get(j.id)), L = Math.hypot(d.nx, d.nz); there += 1; c.to({ x: d.x + d.nx / L * 2.2, z: d.z + d.nz / L * 2.2 }); await c.step(6); const w = c.prompt(); if (w?.id !== "work:shift") continue; assert.match(w.word, /^Ask for work: [A-Z][a-z ]+, .[\d.]+ an hour/); assert.ok((await c.r()).applied); await c.step(6); assert.notEqual(c.prompt()?.id, "work:shift", "not asked twice"); answered(c); await c.step(6); assert.match(c.prompt().word, /^Start your shift: /); const r = await c.r(); assert.ok(r.ok, r.error); assert.equal(String(c.p.job.place.id), j.id);
+    // The work there is the restaurant's own game (play-kitchen.mjs): no broom.
+    assert.ok(c.play.kitchen.open, `${j.place} ${j.kind} ${j.id} ${c.play.record(j.id)?.keys} ${c.said()}`); assert.equal(c.p.clocked.game, "kitchen"); await c.work.clockOut(); n += 1; }
   assert.ok(there >= 8 && n === there, `${n} of ${there}`);
 });
 test("a player's own shop is not on it, and one you may not have says why", async () => {
