@@ -621,7 +621,9 @@ void UKerbsideChoices::DrawDot(AKerbsideHUD* Hud, UCanvas* Canvas)
     }
     if (Hud->IsMouseFree()) if (const AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld()); Play && Play->IsOnMap(Hud->PointerAt())) return;   // (the map's, not the street behind it)
     if (!Aim.IsThere() || Aim.Kind == Loose) return;   // (what lies about says it itself: UKerbsideGlass)
-    const FString Does = TEXT("Click: ") + Aim.Does;
+    // (Somebody close in front of you: what you could say comes up by itself.)
+    if (const APawn* Me = Hud->GetOwningPawn(); Aim.Kind == Person && !Hud->IsMouseFree() && Aim.Id != Faced && Me && FVector::Dist2D(Aim.At, Me->GetActorLocation()) < FaceCm) return;
+    const FString Does = (Hud->IsHeldOut() ? TEXT("Let go: ") : TEXT("Click: ")) + Aim.Does;
     const float A = Aim.Name.IsEmpty() ? 0.f : Wide(Aim.Name, 18.f * U, true), B = Wide(Does, 17.f * U), W = FMath::Max(A, B), Y = C.Y + 22.f * U, High = (Aim.Name.IsEmpty() ? 32.f : 56.f) * U;
     Box(Canvas, FBox2D(FVector2D(C.X - W * .5f - 12.f * U, Y), FVector2D(C.X + W * .5f + 12.f * U, Y + High)), FLinearColor(0.f, 0.f, 0.f, .6f));
     if (!Aim.Name.IsEmpty()) Say(Canvas, Aim.Name, C.X - A * .5f, Y + 5.f * U, 18.f * U, FLinearColor::White, true);

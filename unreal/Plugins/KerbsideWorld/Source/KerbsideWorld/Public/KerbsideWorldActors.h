@@ -382,6 +382,7 @@ public:
     static const FButton* ButtonAt(const TArray<FButton>& Among, const FVector2D& Where);
     /** (For a tour: a click at a share of the screen, or on the button of an id.) */
     void ClickOn(const TArray<FString>& Where);
+    void HoldFor(double Seconds, const FVector2D& Share);
 private:
     /** The help card: KerbsideKeys.h, by what you are doing. */
     void DrawControls();
@@ -393,7 +394,7 @@ private:
     FVector2D Pointer = FVector2D(-1.0, -1.0), LastSize = FVector2D::ZeroVector;
     double FreedAt = -100.0;
     bool bMouseFree = false, bPointerSet = false, bHeldOut = false;
-    double DownAt = -1.0;
+    double DownAt = -1.0, TourHoldTill = -1.0;
     uint64 TapFrame = 0;
 };
 

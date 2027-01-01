@@ -129,7 +129,7 @@ void AKerbsideHUD::HoldPointer(APlayerController* Player)
     // (Aiming, the button is the trigger's and nothing else's.)
     if (bMouseFree || (Arms && Arms->IsAiming())) { DownAt = -1.0; bHeldOut = false; return; }
     if (Player->WasInputKeyJustPressed(EKeys::LeftMouseButton)) DownAt = Now;
-    const bool bDown = Player->IsInputKeyDown(EKeys::LeftMouseButton);
+    const bool bDown = Player->IsInputKeyDown(EKeys::LeftMouseButton) || Now < TourHoldTill;
     if (bDown && DownAt >= 0.0 && !bHeldOut && Now - DownAt >= HoldS && LastSize.X > 0.0) { bHeldOut = true; Pointer = LastSize * .5; bPointerSet = false; }
     if (bHeldOut && Player->PlayerInput)
     {
@@ -864,6 +864,17 @@ static FAutoConsoleCommandWithWorldAndArgs GKerbsideClick(TEXT("Kerbside.Click")
 {
     if (AKerbsideHUD* Hud = AKerbsideHUD::Of(World ? World->GetFirstPlayerController() : nullptr)) Hud->ClickOn(Args);
 }));
+
+static FAutoConsoleCommandWithWorldAndArgs GKerbsideHoldClick(TEXT("Kerbside.HoldClick"), TEXT("Hold the button for [s] with the pointer at a share of the screen (x y), then let go"), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+{
+    if (AKerbsideHUD* Hud = AKerbsideHUD::Of(World ? World->GetFirstPlayerController() : nullptr); Hud && Args.Num() >= 3) Hud->HoldFor(FCString::Atod(*Args[0]), FVector2D(FCString::Atod(*Args[1]), FCString::Atod(*Args[2])));
+}));
+
+void AKerbsideHUD::HoldFor(double Seconds, const FVector2D& Share)
+{
+    const double Now = GetWorld()->GetRealTimeSeconds();
+    TourHoldTill = Now + Seconds; DownAt = Now - HoldS; bHeldOut = true; bMouseFree = false; Pointer = LastSize * Share;
+}
 
 void AKerbsideHUD::ClickOn(const TArray<FString>& Where)
 {

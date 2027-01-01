@@ -311,7 +311,7 @@ void FKerbsideCornerMap::DrawMap(AKerbsideHUD* Hud, UCanvas* Canvas, const APawn
     const bool bFree = Hud->IsMouseFree();
     const float LineY = Map.Max.Y - LineHigh, Size15 = 15.f;
     P.Box(Map.Min.X, LineY, Wd, LineHigh, Hex(0x0b0e12, .82f));
-    FString How = Lock.IsEmpty() ? (bFree ? TEXT("Click a place for the way there") : TEXT("Esc, then click a place")) : bFree ? TEXT("Click it again to stop") : TEXT("Esc: change");
+    FString How = Lock.IsEmpty() ? (bFree ? TEXT("Click a place for the way there") : TEXT("Hold the click, let go on a place")) : bFree ? TEXT("Click it again to stop") : TEXT("Hold the click to change it");
     if (!Lock.IsEmpty())
     {
         const FString Far = Left.IsEmpty() ? FString() : TEXT("  ") + Left;
