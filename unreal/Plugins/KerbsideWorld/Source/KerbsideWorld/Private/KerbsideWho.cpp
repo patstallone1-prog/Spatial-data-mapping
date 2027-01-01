@@ -2,11 +2,13 @@
 
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
 #include "EngineUtils.h"
 #include "Framework/Application/IInputProcessor.h"
 #include "Framework/Application/SlateApplication.h"
@@ -15,6 +17,7 @@
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
 #include "KerbsideGaitAnim.h"
+#include "KerbsideGrove.h"
 #include "KerbsideJson.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsidePen.h"
@@ -432,6 +435,64 @@ void UKerbsideWho::Pressed(const FString& What)
 }
 
 /** Before you: all of you for the build and the clothes, half for the skin, the face for what is on it. You stand left of the panel. */
+float UKerbsideWho::FreeYaw(const FVector2D& At, float Yaw, float Arm, float Across, TConstArrayView<FVector> Trees, TFunctionRef<bool(float)> Walled)
+{
+    float Best = Yaw, Least = MAX_flt, AsYouStand = 0.f;
+    for (int32 K = 0; K < 16; ++K)
+    {
+        // (As you stand, then further and further round to either side.)
+        const float Way = Yaw + ((K + 1) / 2) * 22.5f * (K % 2 ? 1.f : -1.f);
+        const FVector2D Ahead(FMath::Cos(FMath::DegreesToRadians(Way)), FMath::Sin(FMath::DegreesToRadians(Way)));
+        const FVector2D Eye = At + Ahead * Arm + FVector2D(Ahead.Y, -Ahead.X) * Across;
+        float Cost = Walled(Way) ? 1.f : 0.f;
+        for (const FVector& T : Trees)
+        {
+            const FVector2D Tree(T.X, T.Y);
+            // (By how much, not whether: under a tree its leaves are round you whichever way you stand, and behind you they do no harm.)
+            const double Off = FMath::Sqrt(FMath::PointDistToSegmentSquared(FVector(Tree, 0.0), FVector(At, 0.0), FVector(Eye, 0.0)));
+            Cost += 2.f * static_cast<float>(FMath::Max(0.0, 1.0 - Off / FMath::Max(T.Z, 1.0)));
+        }
+        if (K == 0) AsYouStand = Cost;
+        if (Cost < Least - .01f) { Least = Cost; Best = Way; }
+        if (Least <= 0.f) break;
+    }
+    return FRotator::NormalizeAxis(AsYouStand - Least > .25f ? Best : Yaw);
+}
+
+/** Before anything is touched: the squares come in one after another, and a tree may stand between you and the camera only then. */
+void UKerbsideWho::FindView(float Dt)
+{
+    if (!bFinding) return;
+    bFinding = Step == EStep::Sex && Turned == 0.f && Holding.IsEmpty();
+    if ((ViewNext -= Dt) > 0.f) return;
+    ViewNext = .3f;
+    const FVector At = Who->GetActorLocation();
+    const float Arm = static_cast<float>(Person->Height) * 2.05f, Across = Arm * FMath::Tan(FMath::DegreesToRadians(28.f)) * .34f;
+    TArray<FVector> Trees;
+    for (TActorIterator<AKerbsideGrove> Grove(GetWorld()); Grove; ++Grove)
+        for (const UInstancedStaticMeshComponent* Shape : Grove->Shapes)
+        {
+            if (!Shape || !Shape->GetStaticMesh()) continue;
+            const FBoxSphereBounds Bulk = Shape->GetStaticMesh()->GetBounds();
+            for (const int32 I : Shape->GetInstancesOverlappingSphere(At, Arm + 300.f, true))
+                if (FTransform Tree; Shape->GetInstanceTransform(I, Tree, true))
+                    Trees.Add(FVector(Tree.GetLocation().X, Tree.GetLocation().Y, FMath::Max(Bulk.BoxExtent.X, Bulk.BoxExtent.Y) * Tree.GetMaximumAxisScale() * .85 + 25.0));
+        }
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(KerbsideWhoView), false, Who.Get());
+    const auto Walled = [&](float To)
+    {
+        const FRotator Turn(0.f, To, 0.f);
+        const FVector Eye = At + Turn.Vector() * Arm * .8 - FRotationMatrix(Turn).GetUnitAxis(EAxis::Y) * Across;
+        FHitResult Hit;
+        return GetWorld()->LineTraceSingleByChannel(Hit, At + FVector(0, 0, 40), Eye + FVector(0, 0, 40), ECC_Visibility, Params);
+    };
+    const float Stands = Who->GetActorRotation().Yaw + Aside, Free = FreeYaw(FVector2D(At), Stands, Arm, Across, Trees, Walled);
+    if (FMath::Abs(FRotator::NormalizeAxis(Free - Stands)) < 1.f) return;
+    // (The camera and the body, not the walker: that one keeps a heading of its own, and turns back to it every frame.)
+    Aside = FRotator::NormalizeAxis(Free - Who->GetActorRotation().Yaw);
+    UE_LOG(LogTemp, Display, TEXT("Kerbside who: turned %.0f degrees for a free view, %d trees near"), FRotator::NormalizeAxis(Free - Stands), Trees.Num());
+}
+
 void UKerbsideWho::Look(float Dt)
 {
     APlayerController* Player = Cast<APlayerController>(Who->GetController());
@@ -442,7 +503,7 @@ void UKerbsideWho::Look(float Dt)
     const float To = Step == EStep::Face || Step == EStep::Hair ? 1.f : Step == EStep::Skin ? .8f : 0.f;
     if (!bPlaced)
     {
-        bPlaced = true; Near = To; BodyYaw = Mesh->GetRelativeRotation().Yaw;
+        bPlaced = bFinding = true; ViewNext = Aside = 0.f; Near = To; BodyYaw = Mesh->GetRelativeRotation().Yaw;
         View.Arm = Boom->TargetArmLength; View.Side = Boom->SocketOffset; View.Up = Boom->TargetOffset; View.Lens = Eye->FieldOfView;
         if (Who->IsFirstPerson()) Who->ToggleView();
         if (AKerbsideHUD* Hud = AKerbsideHUD::Of(Player)) Hud->FreeMouse(false);
@@ -453,6 +514,7 @@ void UKerbsideWho::Look(float Dt)
         Made->RegisterComponent();
         Lamp = Made;
     }
+    FindView(Dt);
     Near = FMath::FInterpTo(Near, To, Dt, 4.f);
     const float S = FMath::SmoothStep(0.f, 1.f, Near), Lens = FMath::Lerp(56.f, 30.f, S), Arm = FMath::Lerp(static_cast<float>(Person->Height) * 2.05f, 205.f, S);
     const double Feet = Who->GetActorLocation().Z - Who->GetCapsuleComponent()->GetScaledCapsuleHalfHeight(), Tall = Person->Height;
@@ -463,8 +525,8 @@ void UKerbsideWho::Look(float Dt)
     if (Lamp.IsValid()) Lamp->SetIntensity(5.5f * FMath::Square(Arm / 100.f));
     Boom->TargetArmLength = Arm; // (Its height here too: the arm's other offset is the walker's own, set again every frame.)
     Boom->SocketOffset = FVector(0.0, Across, Focus - Boom->GetComponentLocation().Z);
-    Player->SetControlRotation(FRotator(-1.5f, Who->GetActorRotation().Yaw + 180.f, 0.f));
-    Mesh->SetRelativeRotation(FRotator(0.f, BodyYaw + Turned, 0.f));
+    Player->SetControlRotation(FRotator(-1.5f, Who->GetActorRotation().Yaw + Aside + 180.f, 0.f));
+    Mesh->SetRelativeRotation(FRotator(0.f, BodyYaw + Aside + Turned, 0.f));
 }
 
 void UKerbsideWho::Tick(float Dt)
