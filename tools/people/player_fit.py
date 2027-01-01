@@ -24,6 +24,8 @@ READY = P / "ready"
 TOPS = {"female": ("Tee", "LongSleeve", "Sweater", "Hoodie"), "male": ("Tee", "LongSleeve", "Sweater", "Hoodie", "Jacket")}
 #: The masks of the skin, as the game's material reads them: (which of a point's, which pieces).
 MASKS = (("Tee",), ("LongSleeve", "Sweater", "Hoodie", "Jacket"), ("Jeans",), ("Shorts",), ("Skirt",), ("HighTops", "Runners", "Boots"), ("SummerDress",))
+#: How much deeper the skin lies under a skirt or a dress (m), as player_setup.py's DEEPER_HLSL has it.
+DEEPER = 0.025
 MOVES = (("Idle", .3), ("Walk", .1), ("Walk", .6), ("Run", .2), ("Run", .7), ("Sit", .5), ("Drive", .5), ("HandsUp", .5), ("ReachUp", .5), ("Vault", .35), ("Vault", .6), ("CrouchDown", .7),
          ("PickUpFloor", .5), ("CarryBox", .5), ("WallSpread", .5), ("Kneel", .5), ("FoldArms", .5), ("Call", .5), ("PunchCross", .5), ("Throw", .5), ("Cuffed", .5), ("LieHurt", .5))
 #: The masks of a top and of trousers were added up until 1.3.0; now the larger counts.
@@ -278,12 +280,23 @@ class Wardrobe:
             first += len(q["p"])
         self.tri = np.concatenate([q["tri"] + n for q, n in self.skin])
         self.masks = np.concatenate([q["masks"] for q in parts])
+        self.at = np.concatenate([q["p"] for q in parts])
         self.pieces = {n: Worn(READY / f"{sex}__{n}.glb") for n in {x for c in combinations(sex) for x in c}}
 
     def cut(self, worn: tuple[str, ...]) -> np.ndarray:
         """What is let go of. (Under a skirt or a dress nothing is: the game paints it as close shorts.)"""
         of = [self.masks[:, k] for k, of in enumerate(MASKS) if k not in (4, 6) and any(w in of for w in worn)]
         return np.sum(of, 0) if ADDED else np.max(of, 0)
+
+    def drawn_in(self, p: np.ndarray, worn: tuple[str, ...]) -> np.ndarray:
+        """Under what hangs the skin lies deeper (the game's material does it): what is drawn there is close shorts, and hips came through a skirt at every step."""
+        mask = max((self.masks[:, k] for k, of in ((4, "Skirt"), (6, "SummerDress")) if of in worn), key=lambda m: m.sum(), default=None)
+        if mask is None or not DEEPER:
+            return p
+        one = np.unique(np.round(self.at / 1e-4).astype(int), axis=0, return_inverse=True)[1].ravel()
+        n = smooth_normals(p, self.tri, one)
+        n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+        return p - n * (DEEPER * np.clip(mask * 2, 0, 1))[:, None]
 
     def stand(self, clip: str | None, share: float, shapes: dict[str, float]):
         by = self.body.skinning(self.body.bones(clip, share)) if clip else None
@@ -312,11 +325,16 @@ def views(w: Wardrobe, clip, share, shapes, combos=None, eyes=EYES, frame=None, 
     mid, tall = frame or ((lo + hi) / 2, max(1.25, np.linalg.norm(hi - lo) * 1.04))
     combos = combos or combinations(w.sex)
     cuts = {c: w.cut(c) for c in combos}
+    hangs = {c: w.drawn_in(p, c) for c in combos if {"Skirt", "SummerDress"} & set(c)}
     for eye in eyes:
-        s = seen(p, mid, tall, eye)
-        whole, _, who = draw(s, w.tri, 1)
+        bare_ = seen(p, mid, tall, eye)
+        flat = draw(bare_, w.tri, 1)
         on = {n: w.laid(n, seen(v, mid, tall, eye), t) for n, (v, t) in cloth.items() if any(n in c for c in combos)}
         for c in combos:
+            s, (whole, _, who) = bare_, flat
+            if c in hangs:
+                s = seen(hangs[c], mid, tall, eye)
+                whole, _, who = draw(s, w.tri, 1)
             far, face = np.full((HIGH, WIDE), FAR, "f4"), np.zeros((HIGH, WIDE), "i1")
             for n in c:
                 k = on[n][0] < far
@@ -397,7 +415,7 @@ def picture(sex: str, worn: tuple[str, ...], stands, shapes: dict[str, float] = 
         row = []
         for eye in eyes:
             far, im = np.full((HIGH, WIDE), FAR), np.full((HIGH, WIDE, 3), 238.0)
-            parts = [(p, w.tri, 1, w.cut(worn) if worn else None, (222, 172, 142))] + [(*cloth[n], n, None, DYES.get(n, (212, 208, 198))) for n in worn]
+            parts = [(w.drawn_in(p, worn), w.tri, 1, w.cut(worn) if worn else None, (222, 172, 142))] + [(*cloth[n], n, None, DYES.get(n, (212, 208, 198))) for n in worn]
             for v, tri, way, cut, dye in parts:
                 one = np.unique(np.round(v / 1e-4).astype(int), axis=0, return_inverse=True)[1].ravel()
                 n = smooth_normals(v, tri, one)
