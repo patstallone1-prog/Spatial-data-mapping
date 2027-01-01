@@ -15,6 +15,7 @@ test("modules are followed through every way of naming one, and a stranger's is 
   assert.deepEqual(modulesFrom(["a/one.mjs"], { root: "/r", read: (f) => files[f] }), ["a/four.mjs", "a/one.mjs", "a/two.mjs", "b/three.mjs"]);
   assert.throws(() => modulesFrom(["bad.mjs"], { root: "/r", read: (f) => files[f] }), /three/);
   assert.deepEqual(importsOf('// words from "somewhere"\n'), { still: [], later: [] });
+  assert.deepEqual(importsOf('import { a } from "./a.mjs";import { b } from "./b.mjs"; import "./c.mjs";\n').still, ["./a.mjs", "./b.mjs", "./c.mjs"]);
 });
 
 test("everything planned is here, and nothing of a player's, of the online server's or of a cache", () => {
