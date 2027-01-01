@@ -1,6 +1,6 @@
 """Bodies for a tour or a test, and the nine looks a player had until 1.2.0. Run inside UE.
 
-A player is a person of their own since (player_setup.py, docs/217-player.md) and is given none of these. Nobody from
+A player is a person of their own since (player_setup.py, docs/219-player.md) and is given none of these. Nobody from
 MetaHuman is among them where the app's own people are: Ada, the tenth, moved with none of the captured moves.
 
 Prebuilt, not made here, in order:

@@ -36,7 +36,7 @@ def blow(name, limb, hit, zone, what, **more):
 
 
 def seat(kind: str, take: str, down, sits, up, what: str, rate=1.2, **more) -> dict:
-    """The three moves of one kind of seat, cut out of one take: they share the pose on the seat (docs/211)."""
+    """The three moves of one kind of seat, cut out of one take: they share the pose on the seat (docs/213)."""
     src = {"src": f"{K}{take}.npz", "group": "seat", **more}
     return {f"Seat{kind}Down": {**src, "t": down, "rate": rate, "hold": True, "part": "down", "what": f"down on to {what}"},
             f"Seat{kind}Sits": {**src, "t": sits, "loop": True, "sway": True, "root": "still", "part": "sits", "what": f"sat on {what}"},

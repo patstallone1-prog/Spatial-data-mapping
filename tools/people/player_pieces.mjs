@@ -1,5 +1,5 @@
 // player_pieces.mjs <female|male> [piece…]: what a player can wear on the base of player_shapes.mjs: clothes, beards and hair, each
-// made by Humanoit on that body (docs/217-player.md). Writes raw/<sex>-<piece>.glb; for hair also raw/<sex>-<piece>.strands.bin.
+// made by Humanoit on that body (docs/219-player.md). Writes raw/<sex>-<piece>.glb; for hair also raw/<sex>-<piece>.strands.bin.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 const P = process.env.KERBSIDE_PLAYER || "/Volumes/HP P700 1/Kerbside/playtest-0101/person"; process.chdir(P);
 const { open, say, H } = await import(P + "/tools/hum.mjs"), { unzipSync } = await import(H + "/src/node_modules/fflate/esm/index.mjs");

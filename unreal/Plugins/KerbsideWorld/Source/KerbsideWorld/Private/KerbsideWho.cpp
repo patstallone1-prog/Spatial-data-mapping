@@ -14,6 +14,7 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
+#include "KerbsideGaitAnim.h"
 #include "KerbsideJson.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsidePen.h"
@@ -86,7 +87,7 @@ namespace
         { TEXT("Layers"), TEXT("Long, parted") }, { TEXT("Waves"), TEXT("Long, wavy") }, { TEXT("Straight"), TEXT("Long, straight") }, { TEXT("Ponytail"), TEXT("Ponytail") }, { TEXT("Bun"), TEXT("Bun") }, { TEXT("Braid"), TEXT("Braid") } };
     const FNames BeardNames = { { TEXT("None"), TEXT("None") }, { TEXT("Stubble"), TEXT("Stubble") }, { TEXT("Moustache"), TEXT("Moustache") }, { TEXT("Goatee"), TEXT("Goatee") }, { TEXT("BeardShort"), TEXT("Short") }, { TEXT("BeardFull"), TEXT("Full") } };
     const FNames BrowNames = { { TEXT("BrowsFine"), TEXT("Fine") }, { TEXT("BrowsNatural"), TEXT("Natural") }, { TEXT("BrowsThick"), TEXT("Thick") } };
-    const FNames Tops = { { TEXT("Tee"), TEXT("T-shirt") }, { TEXT("LongSleeve"), TEXT("Long sleeves") }, { TEXT("Sweater"), TEXT("Sweater") }, { TEXT("Hoodie"), TEXT("Hoodie") }, { TEXT("Jacket"), TEXT("Jacket") }, { TEXT("Dress"), TEXT("Slip dress") }, { TEXT("SummerDress"), TEXT("Summer dress") } };
+    const FNames Tops = { { TEXT("Tee"), TEXT("T-shirt") }, { TEXT("LongSleeve"), TEXT("Long sleeves") }, { TEXT("Sweater"), TEXT("Sweater") }, { TEXT("Hoodie"), TEXT("Hoodie") }, { TEXT("Jacket"), TEXT("Jacket") }, { TEXT("SummerDress"), TEXT("Dress") } };
     const FNames Bottoms = { { TEXT("Jeans"), TEXT("Trousers") }, { TEXT("Shorts"), TEXT("Shorts") }, { TEXT("Skirt"), TEXT("Skirt") } };
     const FNames ShoeNames = { { TEXT("HighTops"), TEXT("High-tops") }, { TEXT("Runners"), TEXT("Harness boots") }, { TEXT("Boots"), TEXT("Lace-up boots") } };
     const TArray<FString> Skins = { TEXT("#f3d6c0"), TEXT("#e8b996"), TEXT("#dba580"), TEXT("#c98e68"), TEXT("#b07a55"), TEXT("#8d5a3b"), TEXT("#6b4128"), TEXT("#4a2c1c"), TEXT("#331f15") };
@@ -194,6 +195,8 @@ void UKerbsideWho::Wear(bool bNewBody)
     USkeletalMeshComponent* Mesh = Who->GetMesh();
     if (bNewBody || Mesh->GetSkeletalMeshAsset() != Body) KerbsideDresser::Undress(Mesh);
     Who->WearBody(Body, FKerbsidePerson::BaseCm(Person->bMale), Person->Height, KerbsideDresser::SoleCm(Person->Shoes), Called);
+    // (Close to the body, and clear of wider hips.)
+    if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(Mesh->GetAnimInstance())) Gait->Hang = 2.5f + 4.5f * FMath::Max3(0.f, Person->Of(TEXT("Weight")), Person->Of(TEXT("Curves")));
     KerbsideDresser::Dress(Mesh, *Person, true, Tried_On.Num() ? &Tried_On : nullptr);
 }
 
@@ -446,18 +449,20 @@ void UKerbsideWho::Look(float Dt)
         // (At night too a colour can be seen for what it is.)
         UPointLightComponent* Made = NewObject<UPointLightComponent>(Who.Get());
         Made->SetupAttachment(Eye); Made->SetRelativeLocation(FVector(10.0, -70.0, 55.0));
-        Made->SetIntensityUnits(ELightUnits::Candelas); Made->SetIntensity(14.f); Made->SetAttenuationRadius(600.f); Made->SetSourceRadius(22.f); Made->SetLightColor(FLinearColor(1.f, .95f, .88f)); Made->SetCastShadows(false); Made->SetSpecularScale(.3f);
+        Made->SetIntensityUnits(ELightUnits::Candelas); Made->SetIntensity(14.f); Made->SetAttenuationRadius(1400.f); Made->SetSourceRadius(22.f); Made->SetLightColor(FLinearColor(1.f, .95f, .88f)); Made->SetCastShadows(false); Made->SetSpecularScale(.3f);
         Made->RegisterComponent();
         Lamp = Made;
     }
     Near = FMath::FInterpTo(Near, To, Dt, 4.f);
-    const float S = FMath::SmoothStep(0.f, 1.f, Near), Lens = FMath::Lerp(62.f, 30.f, S), Arm = FMath::Lerp(285.f, 165.f, S);
+    const float S = FMath::SmoothStep(0.f, 1.f, Near), Lens = FMath::Lerp(56.f, 30.f, S), Arm = FMath::Lerp(static_cast<float>(Person->Height) * 2.05f, 205.f, S);
     const double Feet = Who->GetActorLocation().Z - Who->GetCapsuleComponent()->GetScaledCapsuleHalfHeight(), Tall = Person->Height;
     const double Focus = Feet + FMath::Lerp(Tall * .5, Tall * .925, static_cast<double>(S));
     const double Across = Arm * FMath::Tan(FMath::DegreesToRadians(Lens * .5)) * (bBare ? 0.0 : .34);
     Eye->SetFieldOfView(Lens);
-    Boom->TargetArmLength = Arm; Boom->SocketOffset = FVector(0.0, Across, 0.0);
-    Boom->TargetOffset = FVector(0.0, 0.0, Focus - Boom->GetComponentLocation().Z);
+    // (As bright on you from far as from near: the sun may well stand behind you.)
+    if (Lamp.IsValid()) Lamp->SetIntensity(5.5f * FMath::Square(Arm / 100.f));
+    Boom->TargetArmLength = Arm; // (Its height here too: the arm's other offset is the walker's own, set again every frame.)
+    Boom->SocketOffset = FVector(0.0, Across, Focus - Boom->GetComponentLocation().Z);
     Player->SetControlRotation(FRotator(-1.5f, Who->GetActorRotation().Yaw + 180.f, 0.f));
     Mesh->SetRelativeRotation(FRotator(0.f, BodyYaw + Turned, 0.f));
 }
@@ -590,7 +595,7 @@ void UKerbsideWho::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
     case EStep::Sex:
         Key(TEXT("Woman"), L, Y + 8.f, (W - 12.f) * .5f, 86.f, TEXT("sex:f"), true, Me.bMale ? Field : Blue, 21.f);
         Key(TEXT("Man"), L + (W + 12.f) * .5f, Y + 8.f, (W - 12.f) * .5f, 86.f, TEXT("sex:m"), true, Me.bMale ? Blue : Field, 21.f);
-        P.Say(TEXT("Hold the mouse beside this and move it to turn round."), L, Y + 120.f, 15.f, Soft);
+        P.Say(TEXT("Drag to turn."), L, Y + 120.f, 15.f, Soft);
         if (!bEditing && bOwnBody) P.Say(TEXT("You can change all of it later, on your phone."), L, Y + 144.f, 15.f, Soft);
         break;
     case EStep::Skin:

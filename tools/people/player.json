@@ -1,5 +1,5 @@
 {
- "about": "The one person a player makes (docs/217-player.md): a female and a male base, and what each slider asks of Humanoit's own controls at its two ends. A slider runs from -1 to 1.",
+ "about": "The one person a player makes (docs/219-player.md): a female and a male base, and what each slider asks of Humanoit's own controls at its two ends. A slider runs from -1 to 1.",
  "bases": {
   "female": {
    "set": {
@@ -358,16 +358,6 @@
    ],
    "triangles": 4000,
    "pixels": 1024
-  },
-  "Dress": {
-   "only": "female",
-   "wears": [
-    [
-     "slipDress",
-     "#dcdcdc"
-    ]
-   ],
-   "triangles": 10000
   },
   "SummerDress": {
    "only": "female",

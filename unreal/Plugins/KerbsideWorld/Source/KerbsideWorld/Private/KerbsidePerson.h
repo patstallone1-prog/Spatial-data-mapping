@@ -8,7 +8,7 @@ class USkeletalMesh;
 class USkeletalMeshComponent;
 
 /**
- * A player's own person (docs/217-player.md): what was chosen, how it is kept, and how it is put on a body.
+ * A player's own person (docs/219-player.md): what was chosen, how it is kept, and how it is put on a body.
  *
  * One Humanoit body a sex (tools/people/player_glb.py, tools/unreal/player_setup.py) on the city's own joints, so every captured
  * move fits. A face is that body with Humanoit's sliders as shapes, each from -1 to 1; the tone, the years and the

@@ -13,7 +13,7 @@ class USkeletalMeshComponent;
 struct FKerbsidePerson;
 
 /**
- * Who you are (docs/217-player.md): one person, made a step at a time the first time the game is ever opened on a machine, and kept.
+ * Who you are (docs/219-player.md): one person, made a step at a time the first time the game is ever opened on a machine, and kept.
  * Gender, skin and age, face, hair, build, clothes, name; Next and Back. You stand before yourself: the button held beside the
  * panel turns you, and the camera comes to the face for what is on it. Kept in ``player.json`` beside the life it belongs to
  * (KerbsidePerson.h); whoever chose one of the nine looks of 1.2.0 is that person's nearest and is not asked. Later: "You" on the phone.

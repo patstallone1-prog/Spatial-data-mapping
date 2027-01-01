@@ -41,7 +41,7 @@ struct KERBSIDEWORLD_API FKerbsideSeatWarp
 };
 
 /**
- * Sitting down, being sat, and getting up (docs/211-body.md): a few steps of your own to where the captured way down begins, down on to
+ * Sitting down, being sat, and getting up (docs/213-body.md): a few steps of your own to where the captured way down begins, down on to
  * the seat as it really is, and up again on a side that is free. Before it, who or what is in the way: whoever can walk is given
  * the time to step aside; for what cannot, you are told, and stay as you are.
  */

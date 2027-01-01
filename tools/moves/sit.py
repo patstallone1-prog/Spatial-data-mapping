@@ -1,4 +1,4 @@
-"""Whether somebody sits on the seat: every kind of it, at its own heights, on small, tall and heavy people in their clothes (docs/211).
+"""Whether somebody sits on the seat: every kind of it, at its own heights, on small, tall and heavy people in their clothes (docs/213).
 
     sit.py <moves.bin> <people> [--rows]                 hips on the seat, soles on the floor, feet that stay where they are
     sit.py <moves.bin> <people> --obj <folder> <kind> <height cm> <person> [times]      the body as drawn, for a picture

@@ -1,4 +1,4 @@
-"""Sitting down on every kind of seat, and a jump's beginning (docs/211-body.md), measured on people of the city in their
+"""Sitting down on every kind of seat, and a jump's beginning (docs/213-body.md), measured on people of the city in their
 clothes: the hips come down on the seat at its own height, the soles stand on the floor, and a foot that stands stays. Needs
 the library and the people's own files (neither is in the repo: KERBSIDE_MOVES, KERBSIDE_HUMANS); without them, only that
 the game's rule and the measured one are the same."""

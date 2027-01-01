@@ -1,4 +1,4 @@
-"""How a fence is gone over, at every height: the hands on its top rail, the legs just over it (docs/211-body.md, docs/200-play.md).
+"""How a fence is gone over, at every height: the hands on its top rail, the legs just over it (docs/213-body.md, docs/200-play.md).
 
     climb.py <moves.bin> <people> [--old] [--rows] [--low <cm the far ground lies lower>]
     climb.py <moves.bin> <people> --obj <folder> <rise cm> <person> [seconds ...] [--old]

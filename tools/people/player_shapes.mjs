@@ -1,5 +1,5 @@
 // player_shapes.mjs <female|male> [shape…]: the base a player starts from, and what each slider does to it, as Humanoit
-// makes them (docs/217-player.md). Writes raw/<sex>.glb (the base, no clothes, no hair) and raw/<sex>-shapes/<name>.<p|n>.bin: every point of
+// makes them (docs/219-player.md). Writes raw/<sex>.glb (the base, no clothes, no hair) and raw/<sex>-shapes/<name>.<p|n>.bin: every point of
 // skin, eyes, teeth and joints at the slider's two ends. Humanoit's editor must be up (serve_humanoit.sh).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 const P = process.env.KERBSIDE_PLAYER || "/Volumes/HP P700 1/Kerbside/playtest-0101/person"; process.chdir(P);

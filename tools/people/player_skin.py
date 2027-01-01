@@ -1,4 +1,4 @@
-"""player_skin.py <female|male>: the skin a player's sliders run between (docs/217-player.md), from player_body.py's pictures.
+"""player_skin.py <female|male>: the skin a player's sliders run between (docs/219-player.md), from player_body.py's pictures.
 
 low/<sex>.skin_light.png and skin_deep.png: the same skin at the two ends of the scale every person of the city is on (skin_life.py);
 the game goes from one to the other. skin_young.png and skin_old.png: its relief, with the folds of somebody young and somebody old.
@@ -74,7 +74,7 @@ def painted(sex: str, part: str, was=None) -> dict:
         by = (want - was)[None, None] * skin[..., None] + 0
         by = by + blood[..., None] * np.array([-2.2, 5.5, 1.6]) * pale + tired[..., None] * np.array([-3.0, 1.0, -1.5]) * pale
         by = by + blot[..., None] * np.array([0.7, 0.8, 0.3]) + fine[..., None] * np.array([0.55, 0.25, 0.2])
-        lip_to = want + (np.array([-9.0, 9.0, -1.0]) if name == "light" else np.array([-2.0, 6.0, -5.0]))
+        lip_to = want + (np.array([-10.0, 12.0, 0.0]) if name == "light" else np.array([-1.0, 8.5, -4.0]))
         by = by * (1 - lips[..., None]) + (lip_to - smooth) * lips[..., None]
         # The detail between the two sizes stays as it was baked.
         out = np.empty_like(rgb)

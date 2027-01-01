@@ -9,7 +9,7 @@ struct FKerbsideLedge;
 struct FKerbsideClimbPose;
 
 /**
- * A captured climb made to fit this fence on this body (docs/211-body.md). The captures went over one fence of one height; how the
+ * A captured climb made to fit this fence on this body (docs/213-body.md). The captures went over one fence of one height; how the
  * body goes up and over (KerbsideClimb.cpp) is measured from the edge, and here the limbs are: the palms flat on its own top for as
  * long as the arms reach, the shoulders brought near enough for that, every foot and shin beside the fence till it crosses and then
  * as high over the top as it takes and no higher. The move stays the captured one: arms and legs are only bent further or less.

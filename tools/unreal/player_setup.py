@@ -1,4 +1,4 @@
-"""The player's own body and everything they can wear (docs/217-player.md), made by tools/people/player_glb.py.
+"""The player's own body and everything they can wear (docs/219-player.md), made by tools/people/player_glb.py.
 
 Imports, from the folder in ``KERBSIDE_PLAYER`` (ready/ and low/), into ``/Game/KerbsideRuntime/Player``:
 ``<sex>_player_01/Body`` with its movements beside it and its shapes, ``<sex>_player_01/P_<piece>`` each piece on the same
@@ -58,12 +58,15 @@ return normalize(float3(N.xy, max(N.z, 0.05)));
 """
 #: The skin under a garment is let go of (its points say which garments cover it), so that no arm comes through a sleeve.
 HIDE_HLSL = r"""
+// (Three of the four come in as a colour does, bent; the last one straight.)
+Under.rgb = Under.rgb <= 0.04045 ? Under.rgb / 12.92 : pow(max((Under.rgb + 0.055) / 1.055, 0.0001), 2.4);
 // (Added up: where a top's hem lies over a waistband each alone is near its edge, and both together cover.)
 float H = dot(Under, HideA) + More.y * HideB.g;
 return H > HideAt ? 0.0 : 1.0;
 """
 #: Under a skirt or a dress it stays, for one sees up it when its owner sits; but it is cloth there, close shorts.
 SHORTS_HLSL = r"""
+Under.rgb = Under.rgb <= 0.04045 ? Under.rgb / 12.92 : pow(max((Under.rgb + 0.055) / 1.055, 0.0001), 2.4);
 float Hung = max(More.x * HideB.r, Dress.x * HideB.b);
 float On = Hung > 0.02 && Hung + dot(Under, HideA) > HideAt ? 1.0 : 0.0;
 RoughOut = lerp(Rough, 0.9, On);
@@ -76,7 +79,7 @@ return lerp(C, C * Dye, saturate(Life.b * 1.02));
 """
 HAIR_HLSL = r"""
 float Each = saturate(Point.g * 1.05);
-float3 C = Colour * (0.30 + 1.45 * Each) * (0.62 + 0.80 * Strand.g);
+float3 C = Colour * (0.72 + 0.50 * Each) * (0.74 + 0.36 * Strand.g);
 return C;
 """
 
@@ -252,7 +255,7 @@ def master(kind: str, sample: dict):
     return mat
 
 
-VERSION = " 1"
+VERSION = " 2"
 
 
 def look(name: str, kind: str, sample: dict, textures: dict, colours: dict | None = None):
@@ -305,12 +308,8 @@ def bring(path: Path, folder: str, called: str, skeleton=None):
     if mesh and lib.get_metadata_tag(mesh, SOURCE_TAG) == mark:
         return mesh, False
     if mesh:
-        # (Held from here it stays in memory under its name, and the new one cannot have it.)
-        mesh = None
-        unreal.SystemLibrary.collect_garbage()
-        if not lib.delete_asset(f"{folder}/{called}") or lib.does_asset_exist(f"{folder}/{called}"):
-            raise RuntimeError(f"Kerbside player: the old {called} could not be taken away")
-        skeleton = skeleton or _load(f"{folder}/Skeleton")
+        raise RuntimeError(f"Kerbside player: an older {called} is there; run clear() before the editor")
+    skeleton = skeleton or _load(f"{folder}/Skeleton")
     assets = people_setup._engine("/Interchange/Pipelines/DefaultGLTFAssetsPipeline")
     common = assets.get_editor_property("common_skeletal_meshes_and_animations_properties")
     meshes = assets.get_editor_property("mesh_pipeline")
@@ -370,6 +369,30 @@ def settle(mesh, path: Path, kind: str) -> dict:
     return {"mesh": mesh.get_path_name(), "shapes": shapes, "levels": levels, "points": [system.get_num_verts(mesh, k) for k in range(levels)]}
 
 
+def note(source: Path, path: Path) -> None:
+    file = source / "in.json"
+    had = json.loads(file.read_text()) if file.is_file() else {}
+    file.write_text(json.dumps({**had, path.stem: _print(path)}, indent=1))
+
+
+def clear(source: Path, content: Path) -> None:
+    """Before the editor (python3 player_setup.py <source> <Content>): the files of pieces that are to come in anew. From inside, an old
+    mesh could not be taken away: it stays under its name."""
+    import shutil
+    had = json.loads((source / "in.json").read_text()) if (source / "in.json").is_file() else {}
+    for body in sorted((source / "ready").glob("*_player_01.glb")):
+        there = content / f"KerbsideRuntime/Player/{body.stem}"
+        if there.is_dir() and had.get(body.stem) != _print(body):        # (new joints: its moves hold the old ones' places)
+            shutil.rmtree(there)
+            print("all anew:", body.stem)
+    for glb in sorted((source / "ready").glob("*.glb")):
+        sex, piece = glb.stem.split("__") if "__" in glb.stem else (glb.stem.split("_")[0], "")
+        there = content / f"KerbsideRuntime/Player/{sex}_player_01/{'P_' + piece if piece else 'Body'}.uasset"
+        if there.is_file() and had.get(glb.stem) != _print(glb):
+            there.unlink()
+            print("anew:", glb.stem)
+
+
 def import_player(source: Path) -> dict:
     import people_setup
     book = json.loads((source / "player.json").read_text())
@@ -400,6 +423,7 @@ def import_player(source: Path) -> dict:
             dress(mesh, looks)
             lib.delete_directory(f"{folder}/In_Body")
             out[person] = settle(mesh, path, "body")
+            note(source, path)
         skeleton = mesh.get_editor_property("skeleton")
         for path in sorted(ready.glob(f"{sex}__*.glb")):
             _, piece = piece_of(path.stem)
@@ -416,6 +440,15 @@ def import_player(source: Path) -> dict:
             dress(part, worn)
             lib.delete_directory(f"{folder}/In_P_{piece}")
             out[path.stem] = settle(part, path, kind)
+            note(source, path)
+        # What is no longer in the book goes: a piece, its look, its pictures.
+        named = {k for group in ("clothes", "brows", "beards", "hair") for k in book[group]}
+        for where, start in ((folder, "P_"), (LOOKS, f"MI_{sex}_"), (PICTURES, f"T_{sex}_")):
+            for p in lib.list_assets(where, recursive=False):
+                called = p.rsplit("/", 1)[1].split(".")[0]
+                owner = called[len(start):].split("_")[0]
+                if called.startswith(start) and owner[:1].isupper() and owner not in named:
+                    lib.delete_asset(p.split(".")[0])
     # The moves the city's people were given later (crime_models.mjs clips, work), on the player's own joints.
     import crime_setup
     import work_setup
@@ -434,3 +467,5 @@ def import_player(source: Path) -> dict:
 
 if __name__ == "__main__" and unreal is not None:
     import_player(Path(os.environ["KERBSIDE_PLAYER"]))
+elif __name__ == "__main__":
+    clear(Path(sys.argv[1]), Path(sys.argv[2]))
