@@ -951,6 +951,8 @@ bool FKerbsideHomeFromAboveTest::RunTest(const FString&)
         TArray<FVector2D> Next = Room;
         for (FVector2D& P : Next) P += Up * 410.0;
         Sides.Append(FHome::Sides(Next, Up, false, true));
+        TestTrue(TEXT("The eye stands on the near wall's side"), FVector2D::Distance(FVector2D(S.Eye), Right * 300.0) < FVector2D::Distance(FVector2D(S.Eye), Right * 300.0 + Up * 400.0));
+        for (const FHome::FSide& One : FHome::Sides(Room, Up, true, true)) TestTrue(TEXT("A side faces into its room"), FHome::InRing(Room, (One.A + One.B) * .5 + One.In * 5.0));
         TestTrue(TEXT("The near wall"), FHome::IsOpen(Sides, Right * 300.0 - Up * 5.0));
         TestFalse(TEXT("The far wall"), FHome::IsOpen(Sides, Right * 300.0 + Up * 405.0));
         TestFalse(TEXT("A side wall"), FHome::IsOpen(Sides, Right * 605.0 + Up * 200.0));

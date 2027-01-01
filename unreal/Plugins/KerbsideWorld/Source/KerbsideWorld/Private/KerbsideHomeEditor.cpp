@@ -151,7 +151,7 @@ TArray<UKerbsideHomeEditor::FSide> UKerbsideHomeEditor::Sides(const TArray<FVect
         const FVector2D E = (S.B - S.A).GetSafeNormal();
         if (E.IsZero()) continue;
         S.In = FVector2D(-E.Y, E.X);
-        if (!InRing(Ring, (S.A + S.B) * .5 + S.In) != !bHole) S.In *= -1.0;
+        if (InRing(Ring, (S.A + S.B) * .5 + S.In) == bHole) S.In *= -1.0;      // (it points into the room; round a hole, out of the hole)
         const double Way = S.In | Up;      // (into the room and away from you: the wall towards you)
         S.Keep = Way > .3 ? -1 : Way < -.3 && bOwn && bAlone ? 1 : 0;
         Out.Add(S);
