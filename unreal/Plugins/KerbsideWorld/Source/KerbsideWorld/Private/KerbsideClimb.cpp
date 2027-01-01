@@ -594,24 +594,35 @@ void UKerbsideClimb::Show(AKerbsideWalker* Goes, const FKerbsideClimbPose& Pose,
     }
 }
 
+void UKerbsideClimb::Initialize(FSubsystemCollectionBase& Collection)
+{
+    Super::Initialize(Collection);
+    // (After everybody's tick, as it was: the pose of a frame was made for the place of the one before, and the hands rode up with the
+    // body by as much as it rises in a frame, 10 cm at 30 a second. Seen in the game, 1 January.)
+    Each = FWorldDelegates::OnWorldPreActorTick.AddWeakLambda(this, [this](UWorld* W, ELevelTick, float Dt) { if (W == GetWorld() && W->IsGameWorld() && !W->IsPaused()) Step(Dt); });
+}
+
+void UKerbsideClimb::Deinitialize() { FWorldDelegates::OnWorldPreActorTick.Remove(Each); Super::Deinitialize(); }
+
 void UKerbsideClimb::Tick(float Dt)
 {
     Super::Tick(Dt);
     if (!GetWorld()->IsGameWorld()) return;
-    if (How == EKerbsideClimb::None)
-    {
-        if (WantFor <= 0.f) return;
-        // In the air after a jump at it: whatever that brings you to is taken hold of, for as long as you are going at it.
-        WantFor -= Dt;
-        const APlayerController* PC = GetWorld()->GetFirstPlayerController();
-        AKerbsideWalker* By = PC ? Cast<AKerbsideWalker>(PC->GetPawn()) : nullptr;
-        if (!By || By->IsCarried() || By->IsHeldFast() || By->IsSat() || By->IsFlying()) { WantFor = 0.f; return; }
-        if (!By->GetCharacterMovement()->IsFalling()) { if (WantFor < .7f) WantFor = 0.f; return; }
-        FKerbsideLedge Found;
-        if ((By->GetVelocity().Size2D() > 60.f || !By->KeysHeld().IsNearlyZero()) && Look(By, 52.f, Found))
-            if (const EKerbsideClimb What = Decide(Found); What != EKerbsideClimb::None) Begin(By, Found, What);
-        return;
-    }
+    if (How != EKerbsideClimb::None || WantFor <= 0.f) return;
+    // In the air after a jump at it: whatever that brings you to is taken hold of, for as long as you are going at it.
+    WantFor -= Dt;
+    const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+    AKerbsideWalker* By = PC ? Cast<AKerbsideWalker>(PC->GetPawn()) : nullptr;
+    if (!By || By->IsCarried() || By->IsHeldFast() || By->IsSat() || By->IsFlying()) { WantFor = 0.f; return; }
+    if (!By->GetCharacterMovement()->IsFalling()) { if (WantFor < .7f) WantFor = 0.f; return; }
+    FKerbsideLedge Found;
+    if ((By->GetVelocity().Size2D() > 60.f || !By->KeysHeld().IsNearlyZero()) && Look(By, 52.f, Found))
+        if (const EKerbsideClimb What = Decide(Found); What != EKerbsideClimb::None) Begin(By, Found, What);
+}
+
+void UKerbsideClimb::Step(float Dt)
+{
+    if (How == EKerbsideClimb::None) return;
     AKerbsideWalker* Goes = Who.Get();
     // (Taken hold of, or put somewhere else: it is over.)
     if (!Goes || !Goes->IsCarried()) { End(false); return; }

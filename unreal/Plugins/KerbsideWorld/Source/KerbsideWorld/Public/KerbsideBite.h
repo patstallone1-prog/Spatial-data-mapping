@@ -15,6 +15,14 @@ struct KERBSIDEWORLD_API FKerbsideBite
     static const FVector Mouth;
     /** The place on the thing that meets it, seen from its middle (``Up`` its top's way): a cup's rim, or the side that is nearest. */
     static FVector Edge(const FVector& ToMouth, const FQuat& Thing, const FVector& Half, const FVector& Up, bool bCup);
+    /** Which way out of the hand (the world's) what is eaten goes in this move, to come to the mouth with that end: false for a cup, or
+     *  for any other move, which hold it as the hand does. The same all the move long: nothing turns in the fingers. */
+    static bool WayOut(const UKerbsideGaitAnim* Gait, const USkeletalMeshComponent* Body, FVector& Out);
+    /** A thing of that size turned so that its long side goes ``Out`` and its flat side is against the palm (``Flat``, across it). One that
+     *  stands nearly as tall as it is long goes out with its top: a sandwich's corner. Pure. */
+    static FQuat Turned(const FVector& Size, const FVector& Out, const FVector& Flat);
+    static int32 LongAxis(const FVector& Size) { const int32 L = Size.X > Size.Y ? 0 : 1; return Size.Z >= Size[L] * .6 ? 2 : L; }
+    static double Long(const FVector& Size) { return Size[LongAxis(Size)]; }
     /** The hand of ``Body`` told where to be for it: the thing is drawn at ``Thing``, ``Box`` its own. Every frame it is held. */
     static void Bring(UKerbsideGaitAnim* Gait, const USkeletalMeshComponent* Body, const FVector& Hand, const FTransform& Thing, const FBox& Box, const FVector& Up);
 };

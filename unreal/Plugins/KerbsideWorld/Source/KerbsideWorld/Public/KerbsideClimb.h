@@ -57,6 +57,8 @@ class KERBSIDEWORLD_API UKerbsideClimb : public UTickableWorldSubsystem
 {
     GENERATED_BODY()
 public:
+    virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+    virtual void Deinitialize() override;
     virtual void Tick(float DeltaTime) override;
     virtual TStatId GetStatId() const override;
 
@@ -91,6 +93,9 @@ public:
     static constexpr float HandsCm = 24.f, HandCm = 5.f, SideCm = 12.f;
 
 private:
+    /** On with it, before anyone's own tick: the body is moved and its pose made in the same frame. */
+    void Step(float DeltaTime);
+    FDelegateHandle Each;
     void Begin(AKerbsideWalker* Who, const FKerbsideLedge& Ledge, EKerbsideClimb How);
     void End(bool bLand);
     void Show(AKerbsideWalker* Who, const FKerbsideClimbPose& Pose, float DeltaTime);

@@ -34,6 +34,34 @@ FVector FKerbsideBite::Edge(const FVector& ToMouth, const FQuat& Thing, const FV
     return D * FMath::Max(.5, (Thing.UnrotateVector(D) * Half).Size() - 1.2);
 }
 
+FQuat FKerbsideBite::Turned(const FVector& Size, const FVector& Out, const FVector& Flat)
+{
+    const int32 A = LongAxis(Size), B = (A + 1) % 3, C = (A + 2) % 3, Thin = Size[B] < Size[C] ? B : C;
+    FVector Axis[3]; Axis[A] = Out.GetSafeNormal();
+    Axis[Thin] = (Flat - Axis[A] * (Flat | Axis[A])).GetSafeNormal();
+    if (Axis[Thin].IsNearlyZero()) Axis[Thin] = FVector::CrossProduct(Axis[A], FMath::Abs(Axis[A].Z) < .9 ? FVector::UpVector : FVector::ForwardVector).GetSafeNormal();
+    // (The third one so that they stay a turn and no mirror.)
+    if (Thin == B) Axis[C] = Axis[A] ^ Axis[B]; else Axis[B] = Axis[C] ^ Axis[A];
+    return FMatrix(Axis[0], Axis[1], Axis[2], FVector::ZeroVector).ToQuat();
+}
+
+bool FKerbsideBite::WayOut(const UKerbsideGaitAnim* Gait, const USkeletalMeshComponent* Body, FVector& Out)
+{
+    const KerbsideBiteRule::FWhen* When = Gait && Gait->Move ? KerbsideBiteRule::Of(Gait->Move->Id) : nullptr;
+    const FKerbsideMoves* Book = When && !When->bCup && Gait->Wear.IsValid() ? FKerbsideMoves::Get() : nullptr;
+    FKerbsidePose Now;
+    if (!Book || !Gait->Wear->Stood(Body, Now)) return false;
+    // (From the fingers to the mouth when the hand is up there, as the hand is turned then.)
+    FKerbsideTurns Then; FVector At[22];
+    Book->Sample(*Gait->Move, (When->There + When->Till) * .5f, Then); Gait->Wear->Places(*Book, Then, At);
+    const FQuat Hand = Then.Q[FKerbsideMoves::RightHand];
+    const FVector To = At[FKerbsideMoves::Head] + Then.Q[FKerbsideMoves::Head].RotateVector(Mouth) - At[FKerbsideMoves::RightHand] - Hand.RotateVector(FVector(-.09, 0.0, 0.0));
+    if (To.SizeSquared() < 1e-4) return false;
+    const FVector In = Now.Q[FKerbsideMoves::RightHand].RotateVector(Hand.UnrotateVector(To.GetSafeNormal()));
+    Out = Body->GetComponentTransform().TransformVectorNoScale(Gait->Wear->ToBody(In)).GetSafeNormal();
+    return true;
+}
+
 void FKerbsideBite::Bring(UKerbsideGaitAnim* Gait, const USkeletalMeshComponent* Body, const FVector& Hand, const FTransform& Thing, const FBox& Box, const FVector& Up)
 {
     const KerbsideBiteRule::FWhen* When = Gait && Gait->Move ? KerbsideBiteRule::Of(Gait->Move->Id) : nullptr;

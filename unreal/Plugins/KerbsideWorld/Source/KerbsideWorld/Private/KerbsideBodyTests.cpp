@@ -117,6 +117,11 @@ bool FKerbsideBiteTest::RunTest(const FString&)
     TestTrue(TEXT("The side that is nearest, a little of it in the mouth"), B::Edge(FVector(20.0, 0.0, 0.0), FQuat::Identity, Half, Up, false).Equals(FVector(4.8, 0.0, 0.0), .01) && B::Edge(FVector(0.0, 0.0, 9.0), FQuat::Identity, Half, Up, false).Equals(FVector(0.0, 0.0, 2.8), .01));
     const FVector Rim = B::Edge(FVector(10.0, 0.0, 3.0), FQuat::Identity, FVector(4.0, 4.0, 5.0), Up, true);
     TestTrue(TEXT("A cup by its rim, on the mouth's side"), Rim.X > 2.5 && Rim.X < 4.0 && Rim.Z > 4.5 && Rim.Z <= 5.0);
+    for (const FVector& Size : { FVector(12.0, 3.0, 10.0), FVector(9.0, 16.0, 4.0), FVector(14.0, 6.0, 5.0) })
+    {
+        const FQuat Q = B::Turned(Size, FVector(.6, 0.0, .8), FVector(0.0, 1.0, 0.0)); FVector Long = FVector::ZeroVector; Long[B::LongAxis(Size)] = 1.0;
+        TestTrue(TEXT("Its long side goes out to the mouth, and nothing is mirrored"), Q.RotateVector(Long).Equals(FVector(.6, 0.0, .8), .001) && FMath::IsNearlyEqual(Q.Size(), 1.0, .001));
+    }
     const FKerbsideMoves* Book = FKerbsideMoves::Get();
     for (const TCHAR* Id : { TEXT("EatStand"), TEXT("SitEat"), TEXT("DrinkStand"), TEXT("SitDrink") })
     {

@@ -35,6 +35,8 @@ namespace KerbsideBodyLook
     FVector Feet(const AKerbsideWalker& Who) { return Who.GetActorLocation() - FVector(0.0, 0.0, Who.GetSimpleCollisionHalfHeight()); }
     float Told(const TArray<FString>& Args, int32 I, float Else) { return Args.IsValidIndex(I) ? FCString::Atof(*Args[I]) : Else; }
 
+    FVector BenchSeen(1e9);
+
     /** Something done every frame till it says it is over. */
     class FGoing : public FTickableGameObject
     {
@@ -93,6 +95,7 @@ namespace KerbsideBodyLook
                         if (Skip-- > 0) break;
                         const float Yaw = static_cast<float>(FRotator::NormalizeAxis(Deg + 180.0));
                         UE_LOG(LogTemp, Display, TEXT("Kerbside near bench: %s, %.0f m off, its seat %.0f high, at %.0f %.0f, you look %.0f"), *A->GetName(), FVector2D::Distance(Seat, FVector2D(Here)) / 100.0, On.ImpactPoint.Z - Floor, X, Y, Yaw);
+                        BenchSeen = On.ImpactPoint;
                         Who->StandIn(FVector(At, Floor + 2.0), Yaw);
                         if (AController* C = Who->GetController()) C->SetControlRotation(FRotator(-45.f, Yaw, 0.f));
                         return;
@@ -118,7 +121,7 @@ namespace KerbsideBodyLook
                 UE_LOG(LogTemp, Display, TEXT("Kerbside sit: %s %s, %.0f cm off, its seat %.0f over the floor, of %d"), *Seats[I].Name, *Seats[I].Id, FVector::Dist2D(Seats[I].At, Here), Seats[I].At.Z - Feet(*Who).Z, Seats.Num());
                 Play->Act(TEXT("use"), FString::Printf(TEXT("\"id\":\"%s\""), *Seats[I].Id.ReplaceCharWithEscapedChar()));
             }
-            else if (!Choices->UseAimed()) UE_LOG(LogTemp, Warning, TEXT("Kerbside sit: no seat here, and none is looked at"));
+            else if (!Choices->UseAimed() && !(FVector::Dist2D(BenchSeen, Here) < 200.0 && Choices->SitOnBench(Who, Here + FVector(0.0, 0.0, 65.0), BenchSeen))) UE_LOG(LogTemp, Warning, TEXT("Kerbside sit: no seat here, and none is looked at"));
         }));
 
     FAutoConsoleCommandWithWorldAndArgs Block(TEXT("Kerbside.Block"), TEXT("Kerbside.Block [cm ahead] [cm aside]: a box of half a metre stood there; nothing: away with them"),

@@ -417,11 +417,14 @@ void UKerbsideWork::Carry(AKerbsideWalker* Who)
     if (bBite && Bone(Body, TEXT("RightHandIndex1"), Fore) && Bone(Body, TEXT("RightHandPinky1"), Small))
     {
         // A cup or a sandwich: in the fingers by its middle, its top the thumb's way, so that it tips as the hand does.
-        const FVector Up = (Fore - Small).GetSafeNormal();
-        const FVector Middle = Box.GetCenter(); const FQuat Way = FRotationMatrix::MakeFromZX(Up, Along).ToQuat() * FRotator(0.f, Turn, 0.f).Quaternion();
-        const FTransform Lies(Way, At + Along * 9.0 + Palm * (2.0 + Box.GetSize().Y * .4) - Way.RotateVector(Middle));
+        FVector Up = (Fore - Small).GetSafeNormal(), Out;
+        UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(Body->GetAnimInstance());
+        FQuat Way = FRotationMatrix::MakeFromZX(Up, Along).ToQuat() * FRotator(0.f, Turn, 0.f).Quaternion(); FVector Lie = At + Along * 9.0 + Palm * (2.0 + Box.GetSize().Y * .4);
+        // (What is eaten comes out of the fingers towards the mouth, held by its other end: sitting, the thumb's side is the far one.)
+        if (FKerbsideBite::WayOut(Gait, Body, Out)) { Way = FKerbsideBite::Turned(Box.GetSize(), Out, Up ^ Along); Lie = At + Along * 9.0 + Palm * (2.0 + Box.GetSize().GetMin() * .4) + Out * FKerbsideBite::Long(Box.GetSize()) * .22; }
+        const FTransform Lies(Way, Lie - Way.RotateVector(Box.GetCenter()));
         C->SetWorldTransform(Lies);
-        FKerbsideBite::Bring(Cast<UKerbsideGaitAnim>(Body->GetAnimInstance()), Body, At, Lies, Box, Up);
+        FKerbsideBite::Bring(Gait, Body, At, Lies, Box, Up);
         return;
     }
     if (Tall > Box.GetSize().X * 1.5 && Bone(Body, TEXT("RightHandIndex1"), Fore) && Bone(Body, TEXT("RightHandPinky1"), Small))
