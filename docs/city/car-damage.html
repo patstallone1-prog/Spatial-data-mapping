@@ -11,6 +11,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import * as V from "./vehicles.mjs";
 import { ROW, rowOf } from "./car-dents.mjs";
+import { longestOf, split } from "./car-splits.mjs";
 const HLSL = window.__HLSL || await (await fetch("../../tools/unreal/car_damage.hlsl")).text();
 const AS_GLSL = `
 #define float2 vec2
@@ -39,7 +40,7 @@ function hurt(material, kind, table) {
     s.uniforms.kdT = { value: table };
     s.vertexShader = s.vertexShader.replace("#include <common>", `#include <common>\n${AS_GLSL}\nuniform sampler2D kdT; varying vec3 vKp, vKn;\n${HLSL}`)
       .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nvKp = (modelMatrix * vec4(position, 1.0)).xyz; vKn = normalize(mat3(modelMatrix) * normal);")
-      .replace("#include <begin_vertex>", kind === "wheel" ? "#include <begin_vertex>" : "vec3 transformed = (inverse(modelMatrix) * vec4(vKp + KdMove(kdT, vKp, 0.0), 1.0)).xyz;");
+      .replace("#include <begin_vertex>", kind === "wheel" ? "#include <begin_vertex>" : `vec3 transformed = (inverse(modelMatrix) * vec4(vKp + (${kind === "other" ? "abs(vKp.x) < KdLine(kdT, 0.0, 0.0).x * 0.93 && abs(vKp.z) < KdLine(kdT, 0.0, 0.0).z * 0.7" : "false"} ? KdInner(kdT, vKp, 0.0) : KdMove(kdT, vKp, 0.0)), 1.0)).xyz;`);
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\n${AS_GLSL}\nuniform sampler2D kdT; varying vec3 vKp, vKn;\n${HLSL}`)
       .replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>\nvec3 kN = normalize(vKn); ${kind === "paint" ? `vec4 kd = KdPaint(kdT, vKp, kN, 0.0);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.37, 0.38), kd.x); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.62, 0.63), kd.y); diffuseColor.rgb *= 1.0 - kd.z * 0.98;
@@ -65,6 +66,9 @@ async function shoot({ id = "civic", damage = null, paint = 0.37, colour = null,
     // (The wheels that share a part with the body are told apart by the page's own rig: left as they were.)
     if (damage) mat = hurt(mat, kind, table);
     const g = part.geometry.clone(); for (const k of Object.keys(g.attributes)) if (!["position", "normal", "uv", "color"].includes(k)) g.deleteAttribute(k);
+    // (As fine as Unreal has them: tools/unreal/car_fine.mjs.)
+    const fine = damage && kind !== "wheel" ? split(Object.fromEntries(Object.entries(g.attributes).map(([n, a]) => [n, { size: a.itemSize, array: Float32Array.from({ length: a.count * a.itemSize }, (_, i) => a[["getX", "getY", "getZ", "getW"][i % a.itemSize]](Math.floor(i / a.itemSize))) }])), g.index ? g.index.array : Array.from({ length: g.attributes.position.count }, (_, i) => i), longestOf(dims[2])) : null;
+    if (fine) { for (const [n, a] of Object.entries(fine.attrs)) g.setAttribute(n, new THREE.BufferAttribute(a.array, a.size)); g.setIndex(new THREE.BufferAttribute(fine.index, 1)); }
     const mesh = new THREE.Mesh(g, mat); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; scene.add(mesh); info.push(`${name}:${kind}:${Math.round((g.index ? g.index.count : g.attributes.position.count) / 3)}`);
   }
   const [w, h, l] = dims, R = l * 0.95, SET = { front: [[-R * 0.62, 1.35, -R * 0.98], [0, 0.55, -l * 0.18]], side: [[R * 0.98, 1.3, -R * 0.25], [0, 0.6, 0]], high: [[-R * 0.45, 2.7, -R * 0.75], [0, 0.5, -l * 0.2]], rear: [[R * 0.6, 1.4, R * 0.95], [0, 0.6, l * 0.2]], close: [[-w * 0.35, 1.0, -l / 2 - 1.3], [0, 0.6, -l / 2 + 0.5]], flank: [[w / 2 + 1.5, 1.0, -0.5], [w / 2, 0.75, 0.1]], street: [[-7.5, 1.7, -9], [0, 0.6, 0]] };

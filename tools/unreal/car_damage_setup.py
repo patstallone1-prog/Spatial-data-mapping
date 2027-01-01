@@ -38,6 +38,7 @@ FACES = "float3 M = normalize(N.xzy);\n"
 #: node: (what it gives back: floats, more outputs {name: floats}, inputs after P, T and Row, its code)
 CODE = {
     "move": ("3", {}, (), PLACE + "return K.KdMove(T, TSampler, Q, Row).xzy * 100.0;"),
+    "inner_move": ("3", {}, (), PLACE + "return K.KdInner(T, TSampler, Q, Row).xzy * 100.0;"),
     "face": ("3", {}, ("N", "Side"), PLACE + FACES + "return normalize(K.KdFace(T, TSampler, Q, M, Row).xzy) * (Side < 0.0 ? -1.0 : 1.0);"),
     "paint_face": ("3", {}, ("N", "Side"), PLACE + FACES + "return normalize((K.KdFace(T, TSampler, Q, M, Row) + K.KdHoles(T, TSampler, Q, M, Row)).xzy) * (Side < 0.0 ? -1.0 : 1.0);"),
     "glass_face": ("3", {}, ("N", "Side"), PLACE + FACES + "float2 Tip = K.KdGlass(T, TSampler, Q, M, Row).zw;\nreturn normalize((K.KdFace(T, TSampler, Q, M, Row) + float3(Tip.x, Tip.y, Tip.x)).xzy) * (Side < 0.0 ? -1.0 : 1.0);"),
@@ -139,13 +140,13 @@ class Hurt:
     def world(self, node):
         return self._turned(node, unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL, unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
 
-    def bent(self, face: str) -> list[tuple]:
+    def bent(self, face: str, move: str = "move") -> list[tuple]:
         """The pins that bend it: where its vertices go, and the way it faces then."""
-        return [(self.world(self.node(face)), "", "Normal"), (self.world(self.node("move")), "", "WorldPositionOffset")]
+        return [(self.world(self.node(face)), "", "Normal"), (self.world(self.node(move)), "", "WorldPositionOffset")]
 
 
 def hurt_pins(material, folder: str, kind: str, pins: list[tuple]) -> list[tuple]:
-    """The pins (source, its output, pin) of a twin of a material that has ``pins`` (source, pin). ``kind``: paint, part or glass."""
+    """The pins (source, its output, pin) of a twin of a material that has ``pins`` (source, pin). ``kind``: paint, part, inner (the seats and door cards) or glass."""
     of, has = Hurt(material, folder), {pin: source for source, pin in pins}
     if kind == "glass":
         node = of.node("glass", {"Base": has["BaseColor"], "R": has["Roughness"]})
@@ -155,7 +156,7 @@ def hurt_pins(material, folder: str, kind: str, pins: list[tuple]) -> list[tuple
         node = of.node("paint", {"Base": has["BaseColor"], "R": has["Roughness"], "Mt": has["Metallic"], "Ct": has.get("ClearCoat", zero), "CtR": has.get("ClearCoatRoughness", zero)})
         new = {"BaseColor": "", "Roughness": "Rough", "Metallic": "Metal", **({"ClearCoat": "Coat", "ClearCoatRoughness": "CoatRough"} if "ClearCoat" in has else {})}
     out = [(node, pin_from, pin) for pin, pin_from in new.items()] + [(source, "", pin) for source, pin in pins if pin not in new]
-    return out + of.bent({"glass": "glass_face", "paint": "paint_face"}.get(kind, "face"))
+    return out + of.bent({"glass": "glass_face", "paint": "paint_face"}.get(kind, "face"), "inner_move" if kind == "inner" else "move")
 
 
 def _finish(material, usages=("nanite",)):
@@ -257,11 +258,11 @@ def ensure_smoke(folder: str):
 def twins(meshes: list[str], folder: str) -> dict:
     """Every material the vehicles' ``meshes`` wear has its twin: {material: twin}. Wheels wear the others' and are never dressed."""
     import live_city_setup as live
-    masters = {"paint": live.ensure_material(live.PAINT_MATERIAL, True, hurt="paint"), "part": live.ensure_material(live.VERTEX_MATERIAL, False, hurt="part"),
+    masters = {"paint": live.ensure_material(live.PAINT_MATERIAL, True, hurt="paint"), "part": live.ensure_material(live.VERTEX_MATERIAL, False, hurt="part"), "inner": live.ensure_material(live.VERTEX_MATERIAL, False, hurt="inner"),
                "glass": live.ensure_material(live.VERTEX_MATERIAL, False, hurt="glass"), "lamp": live.ensure_lamp(hurt=True)}
     for kind in live.PARTS:
         if kind != "lamp":
-            live.ensure_part(kind, masters["glass" if kind == "glass" else "part"], suffix=SUFFIX)
+            live.ensure_part(kind, masters[{"glass": "glass", "interior": "inner"}.get(kind, "part")], suffix=SUFFIX)
     ensure_smoke(folder)
     done = {}
     for path in meshes:

@@ -258,10 +258,10 @@ def part_kind(slot: str) -> str:
 def ensure_material(name: str, paint: bool, hurt: str = ""):
     """A material that shows a mesh's vertex colours (glTF COLOR_0), and with ``paint`` multiplies
     them by the car's paint, read from the component's custom primitive data 0-2, under a coat.
-    ``hurt`` (paint, part, glass): its twin with a crash in it (car_damage_setup.py)."""
+    ``hurt`` (paint, part, inner, glass): its twin with a crash in it (car_damage_setup.py)."""
     if hurt:
         import car_damage_setup as damage
-        name = (name if hurt != "glass" else "M_KerbsideLivePane") + damage.SUFFIX
+        name = {"glass": "M_KerbsideLivePane", "inner": "M_KerbsideLiveInner"}.get(hurt, name) + damage.SUFFIX
     tag, made = (damage.MADE_TAG, f"{MADE}.{damage.MADE}") if hurt else (MADE_TAG, MADE)
     path = f"{MATERIALS}/{name}"
     found = unreal.EditorAssetLibrary.load_asset(path) if _exists(path) else None
@@ -461,7 +461,7 @@ UNPACKED = ROOT / "build/unreal-models"
 
 
 #: What an unpacked copy is made by: one older than any of these is of an earlier making.
-UNPACKED_BY = ("unpack_models.mjs", "car_wheels.mjs", "car_lenses.mjs", "car_wells.mjs", "car_lamps.mjs", "bike_parts.mjs", "../../docs/city/vehicles.mjs")
+UNPACKED_BY = ("unpack_models.mjs", "car_wheels.mjs", "car_lenses.mjs", "car_wells.mjs", "car_lamps.mjs", "car_fine.mjs", "../../docs/city/car-splits.mjs", "bike_parts.mjs", "../../docs/city/vehicles.mjs")
 
 
 def unpacked(source: Path) -> Path:

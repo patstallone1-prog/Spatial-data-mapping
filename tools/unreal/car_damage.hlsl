@@ -34,7 +34,7 @@ float KdNoise(float3 P)
 // Where a place of the body has gone. The sheet folds where it is shortened, outwards and in, across the way it was pushed: its
 // length has to go somewhere (Open Road's Deformer, MIT). By where the place is alone, never by the way its corner faces: two
 // corners at one place go together, and no seam opens.
-float KdFold(float S, float U, float3 P)
+float KdFold(float S, float U, float3 P)   // (P: where it has gone to, or the folds are as many times too fine as it is shortened)
 {
     // Few and uneven: a broad fold or two with a sharp crest, and small creases across their flanks.
     float Warp = (KdNoise(P * 2.3) - 0.5) * 1.9 + 0.5 * sin(U * 3.1 + 0.7), Broad = 1.0 - 2.0 * abs(sin(S * 7.5 + Warp)), Small = 1.0 - 2.0 * abs(sin(S * 15.0 + U * 13.0 + Warp * 2.1));
@@ -49,10 +49,18 @@ float4 KdBend(KD_TEX, float3 P, float Row)
     float C = min(F.w, 0.85), Amp = min(0.06, 0.07 * sqrt(max(0.0, 1.0 / (1.0 - C) - 1.0))) * saturate(Far * 10.0);
     float3 Way = F.xyz / Far, Q = (P - float3(0.0, Half.y * 0.45, 0.0)) / float3(Half.x, Half.y * 0.55, Half.z);
     float3 Out = normalize(Q * Q * Q + Way * 0.001); Out = normalize(Out - Way * dot(Out, Way) * 0.9 + 0.0001);
-    float Fold = KdFold(dot(P + F.xyz * 0.8, Way), dot(P, cross(Way, Out)), P);
+    float Fold = KdFold(dot(P + F.xyz * 0.8, Way), dot(P, cross(Way, Out)), P + F.xyz * 0.9);
     return float4(F.xyz + Out * Amp * Fold, Fold * saturate(C * 3.0));
 }
 float3 KdMove(KD_TEX, float3 P, float Row) { return KdBend(KD_ARG, P, Row).xyz; }
+// What is inside (seats, door cards): as far as the sheet in front of it, and a little more, or a dented door has them coming through it.
+float3 KdInner(KD_TEX, float3 P, float Row)
+{
+    float3 F = KdField(KD_ARG, P, Row).xyz, Half = KdLine(KD_ARG, Row, 0.0).xyz, Q = P / float3(Half.x, Half.y, Half.z);
+    for (int I = 1; I < 4; I++) { float3 A = P; if (abs(Q.x) > 0.25) A.x += sign(P.x) * 0.07 * float(I); A = clamp(A, -Half, Half); float3 G = KdField(KD_ARG, A, Row).xyz; if (dot(G, G) > dot(F, F)) F = G; }
+    float Far = length(F);
+    return Far > 0.0005 ? F * (1.0 + 0.06 * saturate(Far * 12.0) / Far) : float3(0.0, 0.0, 0.0);
+}
 
 // The way the bent body faces at P, which faced N.
 float3 KdFace(KD_TEX, float3 P, float3 N, float Row)
@@ -62,7 +70,10 @@ float3 KdFace(KD_TEX, float3 P, float3 N, float Row)
     float3 M = KdMove(KD_ARG, P, Row);
     float3 X = T * E + KdMove(KD_ARG, P + T * E, Row) - M, Y = B * E + KdMove(KD_ARG, P + B * E, Row) - M;
     float3 R = cross(X, Y); float L = length(R);
-    return L > 1e-9 ? (dot(R, N) < -0.2 * L ? -R / L : R / L) : N;
+    if (L < 1e-9) return N;
+    R /= L; float Out = dot(R, N); R -= N * min(0.0, Out) * 2.0;
+    // (A sheet pressed together stands on edge in every fold, black and white in turn: leant back to how it lay, as the eye has the whole of a fold.)
+    return normalize(R + N * 1.15);
 }
 
 // The paint at P: how much of it is down to the primer, how much to the steel, how much is a hole, and how dulled it is.
