@@ -45,7 +45,8 @@ def test_the_bars_like_the_viewer() -> None:
     assert evening["stamina"] == pytest.approx(90 - 12 * 4.5)
     morning = cr.vitals_step(R, evening, WED_8 + 23 * cr.HOUR_MS, home=True)
     assert morning["stamina"] > 95
-    assert 18.5 < morning["strength"] < 20
+    # (Strength is an attribute now: one night takes nothing from it; it fades a little only after days unused, in the world.)
+    assert morning["strength"] == 20
     spent = cr.vitals_step(R, {**v, "stamina": 5}, WED_8 + 10 * cr.HOUR_MS)
     assert spent["stamina"] == 0 and spent["health"] < 90
     assert cr.apply_use(R, {**v, "stamina": 40}, R["items"]["meal"]["use"])["stamina"] == 80
