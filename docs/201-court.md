@@ -149,5 +149,5 @@ The owner pressed "Next" over and over before the verdict. Cause: `next()` did n
 * The jury stays in its box. Between your last word and the verdict is one step: "Has the jury decided?" (`beatsOf`). `juryFile` is gone.
 * Every press stops whoever speaks and brings the next page in the same moment (`next`, talk-bar `hush`). Somebody going back to their
   seat is not waited for. No page is empty, and no sentence comes twice: two who were harmed are called once, and say different things.
-* `tests/city_court_session.test.mjs` presses through ten kinds of case, with and without a lawyer and an earlier conviction: 26 presses at most,
+* `tests/city_court_session.test.mjs` presses through nine kinds of case, with and without a lawyer and an earlier conviction: 26 presses at most,
   each with something new.
