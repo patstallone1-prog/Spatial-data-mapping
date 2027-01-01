@@ -21,7 +21,7 @@ The owner: at the door of a place you work in, "employee ... puts you into the r
 - A shift in a place's game that was left open when the game was quit is paid up to two minutes after your hands stopped. It had been
   paid for the whole time away (seven hours away: about 2,470 in wages). Begun again, the shift is closed and no customer is held against you.
 - `start_work` with `role` and `game: true` is the kitchen's work whatever you were taken on as there: a server from a 1.2.0 save cooks, with the same title and pay.
-- Restaurants take you on as a cook (the first rung is "Dishwasher and prep cook") and no longer as a server.
+- Restaurants take you on as a cook (the first rung is "Dishwasher and prep cook") and no longer as a server; a deli too. Only a cook, baker, barista or server works the kitchen: a shop assistant in the same building does not.
 
 ## Without a kitchen
 A bar has none in the rules, so a bartender's shift stays an ordinary one. Giving bars one would also change which rooms are behind their

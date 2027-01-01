@@ -72,6 +72,10 @@ test("somebody taken on as a server before there was a kitchen works it under th
   const c = await city(null), j = await hired(c), pl = c.live.roster.places.get(j.id); const r = await c.play.crime.work.clockIn({ role: "server", place: pl }); assert.ok(r.ok, r.error); assert.equal(c.me().job.role, "server"); assert.ok(c.snap()); assert.equal(c.me().clocked.portal, true); await c.step(40, 1000); assert.equal(c.me().clocked.task, null, "no broom in between"); await c.play.crime.work.clockOut(); assert.equal(c.snap(), null);
   const s = await hired(c, (q) => !["cook", "server", "barista", "baker"].includes(q.role)), o = await c.play.crime.work.clockIn({ role: s.role, place: c.live.roster.places.get(s.id) }); assert.ok(o.ok, o.error); assert.equal(c.snap(), null); assert.equal(c.me().clocked.floor, true);
 });
+test("who sells clothes in a house with a restaurant in it is not sent to the stove; a deli takes you on as its cook", async () => {
+  const c = await city(null), all = jobsNear(c.play, 300).map((q) => ({ q, pl: c.live.roster.places.get(q.id) })), both = all.filter((o) => c.K.has(o.pl) && o.q.role === "clerk"); assert.ok(both.length, "there is such a house"); for (const o of both) assert.equal(c.K.cooks(o.q.role, o.pl), false, o.q.place);
+  const deli = all.filter((o) => o.pl.shops[0] === "deli" && c.K.has(o.pl)); for (const o of deli) assert.equal(o.q.role, "cook", o.q.place); c.to(both[0].q); await c.step(8, 10_000); const r = await c.play.crime.work.clockIn({ role: "clerk", place: both[0].pl }); assert.ok(r.ok, r.error); assert.equal(c.snap(), null); assert.equal(c.me().clocked.floor, true);
+});
 test("taken by the police at the stove: the shift ends and is paid, and you are theirs", async () => {
   const c = await city(null), j = await hired(c); assert.ok((await c.play.crime.work.clockIn({ role: j.role, place: c.live.roster.places.get(j.id) })).ok); await c.step(2); await cook(c); await c.act("kitchen_serve");
   c.play.hold = "arrest"; c.K.step(); await c.K.ending; await c.step(1); assert.equal(c.snap(), null); assert.equal(c.me().clocked, null);

@@ -208,7 +208,7 @@ export class LiveWork {
   //: (Only a trade the rules let a player have: a pharmacy's and a bank's were offered here and then refused.
   //: And only one the world's own record of the place has: it goes by that, and some shops are another kind there.)
   //: (A cook only where there is a kitchen to work: a bar that serves food besides has none of its own.)
-  trade(place) { const own = new Set((place.shops || []).map((s) => `shop:${s}`)), first = `shop:${place.shops?.[0]}`, J = this.R.jobs.roles, keys = this.play.record?.(String(place.id))?.keys, there = keys && new Set(keys), T = TRADES.filter((r) => this.R.jobs.player_jobs.includes(r) && (r !== "cook" || this.play.kitchen?.has(place)) && (!there || J[r].at.some((k) => there.has(k)))); return T.find((r) => J[r].at.includes(first)) || T.find((r) => J[r].at.some((k) => own.has(k))) || null; }
+  trade(place) { const own = new Set((place.shops || []).map((s) => `shop:${s}`)), first = `shop:${place.shops?.[0]}`, J = this.R.jobs.roles, keys = this.play.record?.(String(place.id))?.keys, there = keys && new Set(keys), T = TRADES.filter((r) => this.R.jobs.player_jobs.includes(r) && (r !== "cook" || this.play.kitchen?.has(place)) && (!there || J[r].at.some((k) => there.has(k)))); return (T.includes("cook") && J.cook.at.includes(first) ? "cook" : null) || T.find((r) => J[r].at.includes(first)) || T.find((r) => J[r].at.some((k) => own.has(k))) || null; }
   //: Where what you carry goes, if you are there.
   drop() {
     const L = this.load, at = this.play.at; if (!L) return null;
@@ -318,7 +318,7 @@ export class LiveWork {
   }
   //: (A place with a kitchen: the work is its own game, play-kitchen.mjs.)
   async clockIn({ role, place, quiet = false }) {
-    const P = this.play; if (P.kitchen?.has(place)) return P.kitchen.start({ role, place, quiet });
+    const P = this.play; if (P.kitchen?.cooks(role, place)) return P.kitchen.start({ role, place, quiet });
     const spots = this.spots(place), r = await P.send("start_work", { place: { id: String(place.id), x: place.x, z: place.z }, role, floor: true, spots, can: Object.keys(spots).filter((k) => k !== "counter") });
     if (!r.ok) { if (!quiet) P.notify(r.error); return r; }
     this.began = P.now(); P.jobGoal = null; const said = `You are at work: ${r.job?.title || this.R.jobs.roles[role].title}, ${this.R.fmt(r.job?.pay ?? this.R.jobs.roles[role].pay)} an hour. Your first task is on its way: follow the gold arrow and hold R there.`;

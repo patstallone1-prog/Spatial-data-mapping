@@ -15,12 +15,17 @@ import { platesOf, spotsOf, stageOf } from "./kitchen-stage.mjs";
 //: How often the world is asked how the kitchen does (ms): new customers, and those who left.
 const ASK_MS = 3000;
 export const FIRST = ["Orders come in along the top. Serve each before its time runs out.", "Press a number, or click it, to do that step.", "Take food off when it says so. Left too long, it burns.", "With everything on the plate, serve it."];
+//: Who works in a kitchen: those the rules have there (careers.mjs), and a server, who was taken on before there was one here.
+const FOOD = new Set(["cook", "baker", "barista", "server"]);
 const SOUND = { chop: "chop", plate: "dishes", serve: "dishes", bin: "bag" };
 
 export class LiveKitchen {
   constructor(play) { Object.assign(this, { play, R: play.R, up: null, n: 0, starting: false, ending: null }); }
   get open() { return Boolean(this.up); }
   has(place) { const P = this.play, w = P.world(), rec = P.record?.(String(place?.id)) || place; return Boolean(rec && w?.gameAt && w.gameAt({ ...rec, id: String(rec.id), keys: rec.keys ? [...rec.keys] : (rec.shops || []).map((s) => `shop:${s}`) })?.kind === "kitchen"); }
+
+  //: Whether that job there is the kitchen's: a shop assistant in the same building as a restaurant is not sent to its stove.
+  cooks(role, place) { return FOOD.has(role) && this.has(place); }
 
   async start({ role, place, quiet = false }) {
     const P = this.play, id = String(place.id); if (this.starting) return { ok: false, error: "one moment" }; if (this.up) return { ok: false, error: "you are at work already" };
