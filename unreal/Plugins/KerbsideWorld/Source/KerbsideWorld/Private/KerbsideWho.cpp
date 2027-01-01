@@ -451,13 +451,13 @@ void UKerbsideWho::Look(float Dt)
         Lamp = Made;
     }
     Near = FMath::FInterpTo(Near, To, Dt, 4.f);
-    const float S = FMath::SmoothStep(0.f, 1.f, Near), Lens = FMath::Lerp(62.f, 30.f, S), Arm = FMath::Lerp(285.f, 165.f, S);
+    const float S = FMath::SmoothStep(0.f, 1.f, Near), Lens = FMath::Lerp(56.f, 30.f, S), Arm = FMath::Lerp(static_cast<float>(Person->Height) * 2.05f, 205.f, S);
     const double Feet = Who->GetActorLocation().Z - Who->GetCapsuleComponent()->GetScaledCapsuleHalfHeight(), Tall = Person->Height;
     const double Focus = Feet + FMath::Lerp(Tall * .5, Tall * .925, static_cast<double>(S));
     const double Across = Arm * FMath::Tan(FMath::DegreesToRadians(Lens * .5)) * (bBare ? 0.0 : .34);
     Eye->SetFieldOfView(Lens);
-    Boom->TargetArmLength = Arm; Boom->SocketOffset = FVector(0.0, Across, 0.0);
-    Boom->TargetOffset = FVector(0.0, 0.0, Focus - Boom->GetComponentLocation().Z);
+    Boom->TargetArmLength = Arm; // (Its height here too: the arm's other offset is the walker's own, set again every frame.)
+    Boom->SocketOffset = FVector(0.0, Across, Focus - Boom->GetComponentLocation().Z);
     Player->SetControlRotation(FRotator(-1.5f, Who->GetActorRotation().Yaw + 180.f, 0.f));
     Mesh->SetRelativeRotation(FRotator(0.f, BodyYaw + Turned, 0.f));
 }

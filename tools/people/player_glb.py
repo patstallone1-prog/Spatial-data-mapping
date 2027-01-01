@@ -27,7 +27,9 @@ CROWD = Path(os.environ.get("KERBSIDE_CROWD_OUTFITS", "/Users/elialbukerk/Projec
 BOOK = json.loads((Path(__file__).parent / "player.json").read_text())
 #: What of the skin each kind of clothes hides, in the order the skin's points say it: colour r g b a, then the second uvs and the third.
 HIDES = {"Tee": ("Tee",), "Long": ("LongSleeve", "Sweater", "Hoodie", "Jacket"), "Jeans": ("Jeans",), "Shorts": ("Shorts",), "Skirt": ("Skirt",), "Shoes": ("HighTops", "Runners", "Boots"), "Dress": ("Dress", "SummerDress")}
-SHAPES = [*BOOK["shapes"], "Blink"]
+SHAPES = [*BOOK["shapes"], "Blink", "Ease"]
+#: How much of a smile a face has at rest: without one Humanoit's mouth hangs at its corners, and everybody looks cross. (It goes into the points, it is no shape.)
+EASE = 0.24
 LEAST = 0.00015     # (m: a shape smaller than this on a piece is left out of it)
 
 
@@ -120,6 +122,11 @@ class Body:
             both[a:a + b] = moved(f, part, "eyeBlinkLeft") + moved(f, part, "eyeBlinkRight")
         self.raw["Blink"], self.moves["Blink"] = both, both[s:s + c]
         self.turns["Blink"] = smooth_normals(self.p + self.moves["Blink"], tri, self.same) - self.n
+        ease = np.zeros_like(base)
+        for part, (a, b) in self.at.items():
+            ease[a:a + b] = (moved(f, part, "mouthSmileLeft") + moved(f, part, "mouthSmileRight")) * EASE + (moved(f, part, "browInnerUp")) * 0.06
+        self.raw["Ease"], self.moves["Ease"] = ease, ease[s:s + c]
+        self.turns["Ease"] = smooth_normals(self.p + self.moves["Ease"], tri, self.same) - self.n
         d = moved(f, "Fitted body", "jawOpen")
         m = np.linalg.norm(d, axis=1)
         full = m.max()
@@ -217,6 +224,10 @@ class Maker:
         return len(self.j["accessors"]) - 1
 
     def part(self, material: str, p, n, uv, tri, ids, weights, shapes, colour=None, more=(), two_sided=False):
+        shapes = dict(shapes)
+        if (ease := shapes.pop("Ease", None)) is not None:
+            p, n = p + ease[0], n + ease[1]
+            n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
         order = np.argsort(-weights, axis=1)[:, :4]
         ids, weights = np.take_along_axis(ids, order, 1), np.take_along_axis(weights, order, 1)
         weights = weights / np.maximum(weights.sum(1, keepdims=True), 1e-9)
@@ -332,6 +343,9 @@ def collared(body: Body, p: np.ndarray) -> np.ndarray:
     far, i = cKDTree(body.p).query(p)
     by = np.clip((p[:, 1] - (body.p[:, 1].max() - 0.37)) / 0.05, 0, 1) * np.clip((0.15 - np.hypot(p[:, 0], p[:, 2] * 0.8)) / 0.05, 0, 1) * np.clip((far - 0.007) / 0.004, 0, 1) * np.clip((np.abs(p[:, 0]) - 0.035) / 0.035, 0, 1)
     want = 0.007 + 0.4 * (far - 0.007)
+    # (And the shoulders: cut wide, they stood up like pads once the arms hang.)
+    sides = np.clip((p[:, 1] - (body.p[:, 1].max() - 0.50)) / 0.10, 0, 1) * np.clip((np.abs(p[:, 0]) - 0.09) / 0.05, 0, 1) * np.clip((0.40 - np.abs(p[:, 0])) / 0.10, 0, 1) * np.clip((far - 0.007) / 0.006, 0, 1)
+    by = np.maximum(by, sides)
     return p + (body.p[i] - p) * (by * (1 - want / np.maximum(far, 1e-6)))[:, None]
 
 
