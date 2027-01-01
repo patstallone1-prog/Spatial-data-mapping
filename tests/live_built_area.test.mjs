@@ -15,7 +15,7 @@ import { loadCity } from "../server/city/http.mjs";
 
 const HERE = mkdtempSync(join(tmpdir(), "kerbside-built-")), CACHE = join(HERE, "district.json");
 let ms = Date.UTC(2026, 11, 17, 21);
-const start = (area, state = null) => new LiveSidecar({ cachePath: CACHE, state, economy: Boolean(state), area, now: () => ms, log: () => {} }).load();
+const start = (area, state = null, more = {}) => new LiveSidecar({ cachePath: CACHE, state, economy: Boolean(state), area, now: () => ms, log: () => {}, ...more }).load();
 //: One street in each part that was empty: Gough at Union and up the hill, Broadway, upper Fillmore, Lafayette Park, Ghirardelli, North Point.
 const PARTS = { "Gough and Union": [-679, -93], "Pacific and Gough": [-669, 377], Broadway: [-1155, 346], "upper Fillmore": [-1302, 650], "by Lafayette Park": [-601, 566], Ghirardelli: [-365, -907], "North Point": [-132, -886] };
 
@@ -50,7 +50,8 @@ test("a save from the Marina's days opens in the larger city: the same home, mon
 });
 
 test("in each new part people walk and cars drive, on the ground as it is drawn", () => {
-  const side = start("built"), C = side.city, ground = readGround(GROUND_DIR, C.F);
+  // (No allowance of real time for new routes: with the game's own 15 ms a step a machine five times slower planned a fifth of the cars, 31 December 2026.)
+  const side = start("built", null, { planMs: null }), C = side.city, ground = readGround(GROUND_DIR, C.F);
   for (let i = 0; i < 4320 && Math.abs((C.fleetAt(ms).gameMinute / 60) % 24 - 13) > 0.1; i += 1) ms += 1000;   // (One o'clock by the game's clock: at night a street has two people in it.)
   let all = 0, walls = 0;
   const [x0, z0] = PARTS["Gough and Union"]; for (let i = 0; i < 300; i += 1) { ms += 100; C.setPlayer({ x: x0, z: z0, y: null, yaw: 0, speed: 0, driving: false }); side.step(); }   // (Half a minute for the first cars to come.)
