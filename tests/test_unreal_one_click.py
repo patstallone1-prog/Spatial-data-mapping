@@ -274,8 +274,9 @@ def test_the_walker_swims_in_kerbside_water():
     assert "WaterVolume->bWaterVolume = true;" in body and "UpdatedComponent->SetPhysicsVolume(WaterVolume, true);" in body
     assert "NavAgentProps.bCanSwim = true;" in body and "Buoyancy = 1.1f;" in body
     assert "SetDefaultSubobjectClass<UKerbsideMovement>(ACharacter::CharacterMovementComponentName)" in actors
-    # Swimming, the walker goes where the view looks (Steer): down dives, up surfaces.
-    assert "const float Pitch = Move->IsSwimming() ? Controller->GetControlRotation().Pitch : 0.f;" in actors
+    # Swimming, the walker goes where the view looks (Steer): down dives, up surfaces; out of breath (Able.bSink) only up.
+    assert "Move->IsSwimming() ? FRotator::NormalizeAxis(Controller->GetControlRotation().Pitch) : 0.f" in actors
+    assert "Pitch = Able.bSink ? Look : FMath::Max(0.f, Look);" in actors
 
 
 def test_water_setup_makes_the_bay_an_ocean_with_waves_and_ponds_lakes():
