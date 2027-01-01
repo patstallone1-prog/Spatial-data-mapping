@@ -207,7 +207,8 @@ export class LiveWork {
   }
   //: (Only a trade the rules let a player have: a pharmacy's and a bank's were offered here and then refused.
   //: And only one the world's own record of the place has: it goes by that, and some shops are another kind there.)
-  trade(place) { const own = new Set((place.shops || []).map((s) => `shop:${s}`)), first = `shop:${place.shops?.[0]}`, J = this.R.jobs.roles, keys = this.play.record?.(String(place.id))?.keys, there = keys && new Set(keys), T = TRADES.filter((r) => this.R.jobs.player_jobs.includes(r) && (!there || J[r].at.some((k) => there.has(k)))); return T.find((r) => J[r].at.includes(first)) || T.find((r) => J[r].at.some((k) => own.has(k))) || null; }
+  //: (A cook only where there is a kitchen to work: a bar that serves food besides has none of its own.)
+  trade(place) { const own = new Set((place.shops || []).map((s) => `shop:${s}`)), first = `shop:${place.shops?.[0]}`, J = this.R.jobs.roles, keys = this.play.record?.(String(place.id))?.keys, there = keys && new Set(keys), T = TRADES.filter((r) => this.R.jobs.player_jobs.includes(r) && (r !== "cook" || this.play.kitchen?.has(place)) && (!there || J[r].at.some((k) => there.has(k)))); return T.find((r) => J[r].at.includes(first)) || T.find((r) => J[r].at.some((k) => own.has(k))) || null; }
   //: Where what you carry goes, if you are there.
   drop() {
     const L = this.load, at = this.play.at; if (!L) return null;

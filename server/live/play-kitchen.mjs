@@ -10,7 +10,7 @@
 // thing where it lies, kitchen_choose {id | "next"}, kitchen_bin {n}, kitchen_serve, kitchen_read (the first lines), kitchen_end (asks, and
 // with ``sure`` ends), kitchen_stay, kitchen_stage {} the kitchen itself to be stood up (kitchen-stage.mjs).
 import { KitchenLine } from "../../docs/city/kitchen-line.mjs";
-import { spotsOf, stageOf } from "./kitchen-stage.mjs";
+import { platesOf, spotsOf, stageOf } from "./kitchen-stage.mjs";
 
 //: How often the world is asked how the kitchen does (ms): new customers, and those who left.
 const ASK_MS = 3000;
@@ -77,6 +77,6 @@ export class LiveKitchen {
   }
   snapshot() {
     const U = this.up; if (!U) return null; const T = U.line.told(), stations = U.line.k.stations.map((s) => s.id);
-    return { n: U.n, ...T, things: spotsOf(this.R, stations, T), first: U.first ? FIRST : [], ask: U.ask ? "End your shift?" : null, shut: !T.busy && !T.tickets.length, did: U.did };
+    return { n: U.n, ...T, things: spotsOf(this.R, stations, T, (U.stage ||= stageOf(stations))), plates: platesOf(T), first: U.first ? FIRST : [], ask: U.ask ? "End your shift?" : null, shut: !T.busy && !T.tickets.length, did: U.did };
   }
 }

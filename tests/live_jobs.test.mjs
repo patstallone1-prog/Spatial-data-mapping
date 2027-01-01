@@ -60,7 +60,7 @@ test("in every restaurant the counter takes you on with R, behind the door Unrea
   const c = city(); let n = 0, there = 0; for (const j of jobsNear(c.play).filter((q) => q.role === "cook")) {
     const d = c.work.doorOf(c.live.roster.places.get(j.id)), L = Math.hypot(d.nx, d.nz); there += 1; c.to({ x: d.x + d.nx / L * 2.2, z: d.z + d.nz / L * 2.2 }); await c.step(6); const w = c.prompt(); if (w?.id !== "work:shift") continue; assert.match(w.word, /^Ask for work: [A-Z][a-z ]+, .[\d.]+ an hour/); assert.ok((await c.r()).applied); await c.step(6); assert.notEqual(c.prompt()?.id, "work:shift", "not asked twice"); answered(c); await c.step(6); assert.match(c.prompt().word, /^Start your shift: /); const r = await c.r(); assert.ok(r.ok, r.error); assert.equal(String(c.p.job.place.id), j.id);
     // The work there is the restaurant's own game (play-kitchen.mjs): no broom.
-    assert.ok(c.play.kitchen.open); assert.equal(c.p.clocked.game, "kitchen"); await c.work.clockOut(); n += 1; }
+    assert.ok(c.play.kitchen.open, `${j.place} ${j.kind} ${j.id} ${c.play.record(j.id)?.keys} ${c.said()}`); assert.equal(c.p.clocked.game, "kitchen"); await c.work.clockOut(); n += 1; }
   assert.ok(there >= 8 && n === there, `${n} of ${there}`);
 });
 test("a player's own shop is not on it, and one you may not have says why", async () => {
