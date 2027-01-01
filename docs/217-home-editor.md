@@ -27,15 +27,21 @@ are put away at home only with no chase on (`server/live/play-robbery.mjs`).
 
 Opened from the last question, or from the phone: Home & things, Change the furniture.
 
-You look down at it from 62 degrees over the floor, along the house's walls, from whichever side hides least of the room (`side` in
-`home-editor.mjs`). Nothing above 2.7 m over the floor is seen, so the ceiling and the floors over it are cut away. The walls towards you
-are left out above a hand's height. In a room, the rooms round it are plain gray and out of reach; arrows go to the room beside it and to
-the floor over or under it. Ceiling lights are not drawn in here; they stay in the home.
+You look down at it from 51 degrees over the floor, along the house's walls, from whichever side hides least of the room (`side` in
+`server/live/home-editor.mjs`); **Turn view** goes a quarter round. It is a doll's house: the walls behind the room in hand stand whole,
+with what hangs on them, and every other wall ends at 20 cm. A wall that would hide part of the room itself (the side of a stairwell it
+goes round) ends low too. What hangs on a low wall is seen after turning the view. In a room, the rooms round it are plain gray and out of
+reach; the arrows go to the room beside it and to the floors. On a floor as a whole all walls are low. Ceiling
+lights are not drawn in here; they stay in the home.
 
-It is done with a camera that looks straight down through a lens moved to the side, as for photographs of buildings. So the plane the house
-is cut open at stays level, and what is under the pointer can be worked out exactly at any height (`ToWorld`, `Meets`). Which wall goes and
-what is gray the rooms' own masters decide, from the sides of the floor's rooms (`HOME_HLSL` in `surfaces_setup.py`). The street, the
-house's front and the neighbours' rooms are not drawn while it is open.
+The camera looks straight down through a shifted lens, so that the cut at 2.7 m stays level and the pointer hits what it is on. What is
+drawn of the walls, and what is gray, the rooms' own masters decide from the sides of the floor's rooms (`HOME_HLSL` in
+`surfaces_setup.py`). The outer walls' inner faces are the house's shell (`house_shell`). A cut wall is hollow, so a solid block stands in
+each low one and behind each whole one (`Build`), from the plan's walls (`wallsOf`).
+
+The light is the editor's own, the same at every hour: three lamps without shadows and an even light from all round, which alone is
+darker where things meet; the eye is held still. The city's sun and lamps shine on no channel meanwhile and the sky's light is out
+(`Light`); all are put back on leaving. The street, the house's front and the neighbours' rooms are not drawn.
 
 Only furniture and decoration can be changed; `changeable` in `home-editor.mjs` is the one list. Small things, a mug or a remote, cannot be
 picked and are not offered. They go with the piece they stand on, and are gone with it, or when what takes its place has no top. Small
@@ -66,7 +72,7 @@ Walls, floors, stairs and doors stay the map's. Until every model is in, and whe
     KERBSIDE_HOME_PIECES=<folder> UnrealEditor-Cmd <project> -run=pythonscript -script=tools/unreal/home_pieces_setup.py
 
 The first writes the models (502, 128 MB) and `tools/unreal/home-pieces.json`, the list with each maker and licence. The second makes the cards, the third
-brings them into `/Game/KerbsideRuntime/Home`, and makes the masters that leave boxes out (`M_KerbsideHome2`, `M_KerbsideHomeBoards2`, `M_KerbsideHomeCut2`; those without the 2 are from 1.3.0) and `M_KerbsideHomeGray`. A run cut short goes on where it stopped.
+brings them into `/Game/KerbsideRuntime/Home`, and makes the masters that leave boxes out (`M_KerbsideHome3`, `M_KerbsideHomeBoards3`, `M_KerbsideHomeCut3`; those without the 2 are from 1.3.0) and `M_KerbsideHomeGray`. A run cut short goes on where it stopped.
 
 ### To look at it
 

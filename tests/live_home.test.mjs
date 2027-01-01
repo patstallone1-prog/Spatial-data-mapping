@@ -142,3 +142,15 @@ test("a room is looked at from the side that hides least, and along its house's 
   const ring = [[0, 0], [6, 0], [6, 4], [0, 4], [0, 0]], tall = (z) => ({ room_id: "r", role: "wardrobe", position_m: [3, 0, z], size_m: [5, 2, 0.6], support: { kind: "floor" } }), s = (z) => ({ rooms: [{ id: "r", polygon: { coordinates: [ring] } }], objects: [tall(z)] }), E = play().edit;
   assert.ok(E.side(s(0.3), { id: "r", polygon: { coordinates: [ring] } })[1] > 0.99, "the wardrobe at the south wall is behind"); assert.ok(E.side(s(3.7), { id: "r", polygon: { coordinates: [ring] } })[1] < -0.99, "the one at the north wall too");
 });
+
+test("the walls the editor stands up: along the rooms' sides, none across a room, and a way where a door is", async () => {
+  const c = play(), E = c.edit; c.P.room = B; const o = await ask(E, { op: "open" }); let ways = 0;
+  const off = (q, a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), t = Math.max(0, Math.min(1, ((q[0] - a[0]) * (b[0] - a[0]) + (q[1] - a[1]) * (b[1] - a[1])) / (L * L || 1))); return Math.hypot(q[0] - a[0] - t * (b[0] - a[0]), q[1] - a[1] - t * (b[1] - a[1])); };
+  for (const f of o.floors) {
+    assert.ok(f.walls.length > 8, `floor ${f.level}`); const sides = f.rooms.flatMap((r) => r.ring.map((a, i) => [a, r.ring[(i + 1) % r.ring.length]]));
+    for (const [ax, ay, bx, by, half, way] of f.walls) { ways += way; assert.ok([ax, ay, bx, by].every(Number.isFinite) && half > 2 && half < 20); const m = [(ax + bx) / 2, (ay + by) / 2]; assert.ok(Math.min(...sides.map(([a, b]) => off(m, a, b))) < 17, `a wall at ${m} is beside no room`); }
+    // Every room that can be edited has wall on most of its way round, or is open to the next.
+    for (const r of f.rooms) assert.ok(f.walls.some(([ax, ay, bx, by]) => r.ring.some((a, i) => off([(ax + bx) / 2, (ay + by) / 2], a, r.ring[(i + 1) % r.ring.length]) < 17)), r.name);
+  }
+  assert.ok(ways > 0);
+});

@@ -934,7 +934,7 @@ bool FKerbsideHomeFromAboveTest::RunTest(const FString&)
         for (const FVector& P : Points) Got += FHome::ToScreen(S, P);
         TestTrue(TEXT("The room is in the picture, and fills it"), Free.ExpandBy(1.0).IsInside(Got) && (Got.GetSize().X > Free.GetSize().X * .98 || Got.GetSize().Y > Free.GetSize().Y * .98));
         const FVector Mid((Right * 300.0 + Up * 200.0).X, (Right * 300.0 + Up * 200.0).Y, 1000.0);
-        TestEqual(TEXT("From 62 degrees over the floor"), FMath::RadiansToDegrees(FMath::Atan2(S.Eye.Z - Mid.Z, FVector2D::Distance(FVector2D(S.Eye), FVector2D(Mid)))), 62.0, .1);
+        TestEqual(TEXT("From 51 degrees over the floor"), FMath::RadiansToDegrees(FMath::Atan2(S.Eye.Z - Mid.Z, FVector2D::Distance(FVector2D(S.Eye), FVector2D(Mid)))), 51.0, .1);
         TestTrue(TEXT("What is further off is higher in the picture, and what is high leans that way"), FHome::ToScreen(S, FVector(Up * 400.0, 1000.0)).Y < FHome::ToScreen(S, FVector(Up * 0.0, 1000.0)).Y && FHome::ToScreen(S, Mid + FVector(0.0, 0.0, 200.0)).Y < FHome::ToScreen(S, Mid).Y);
         // (The ray itself, from the eye through that point of the picture, and where it goes through the floor.)
         for (double X = 200.0; X < 1400.0; X += 150.0) for (double Y = 120.0; Y < 560.0; Y += 70.0)
@@ -947,25 +947,31 @@ bool FKerbsideHomeFromAboveTest::RunTest(const FString&)
         TestEqual(TEXT("Its top is met at its top"), FHome::Meets(S, FHome::ToScreen(S, Mid + FVector(0.0, 0.0, 180.0)), Box, 1000.0, 1180.0), 1180.0, .01);
         TestEqual(TEXT("Its front half way up"), FHome::Meets(S, FHome::ToScreen(S, FVector(FVector2D(Mid) - Up * 30.0, 1090.0)), Box, 1000.0, 1180.0), 1090.0, .01);
         TestTrue(TEXT("The floor before it is not it"), FHome::Meets(S, FHome::ToScreen(S, FVector(FVector2D(Mid) - Up * 45.0, 1000.0)), Box, 1000.0, 1180.0) < 1000.0);
-        // The wall towards you is left out, the one behind stays though the next room begins there; that room's own is left out too.
+        // The wall behind the room in hand stands whole, with what hangs on it; every other ends low, those of the next room too.
         TArray<FHome::FSide> Sides = FHome::Sides(Room, Up, true, true);
         TArray<FVector2D> Next = Room;
         for (FVector2D& P : Next) P += Up * 410.0;
         Sides.Append(FHome::Sides(Next, Up, false, true));
         TestTrue(TEXT("The eye stands on the near wall's side"), FVector2D::Distance(FVector2D(S.Eye), Right * 300.0) < FVector2D::Distance(FVector2D(S.Eye), Right * 300.0 + Up * 400.0));
         for (const FHome::FSide& One : FHome::Sides(Room, Up, true, true)) TestTrue(TEXT("A side faces into its room"), FHome::InRing(Room, (One.A + One.B) * .5 + One.In * 5.0));
-        TestTrue(TEXT("The near wall"), FHome::IsOpen(Sides, Right * 300.0 - Up * 5.0));
-        TestFalse(TEXT("The far wall"), FHome::IsOpen(Sides, Right * 300.0 + Up * 405.0));
-        TestFalse(TEXT("A side wall"), FHome::IsOpen(Sides, Right * 605.0 + Up * 200.0));
-        TestTrue(TEXT("The whole floor: no wall between its rooms"), FHome::IsOpen([&] { TArray<FHome::FSide> All = FHome::Sides(Room, Up, true, false); All.Append(FHome::Sides(Next, Up, true, false)); return All; }(), Right * 300.0 + Up * 405.0));
-        // A toilet in the middle of an office: its walls belong to both, and what is in it is not in the office.
+        TestFalse(TEXT("The near wall ends low"), FHome::IsWhole(Sides, Right * 300.0 - Up * 5.0));
+        TestTrue(TEXT("The far wall is whole"), FHome::IsWhole(Sides, Right * 300.0 + Up * 405.0) && FHome::IsWhole(Sides, Right * 300.0 + Up * 396.0));
+        TestFalse(TEXT("A side wall ends low"), FHome::IsWhole(Sides, Right * 605.0 + Up * 200.0));
+        TestFalse(TEXT("The next room's far wall ends low"), FHome::IsWhole(Sides, Right * 300.0 + Up * 812.0));
+        TestFalse(TEXT("The whole floor: all of them end low"), FHome::IsWhole(FHome::Sides(Room, Up, true, false), Right * 300.0 + Up * 405.0));
+        for (const FHome::FSide& One : FHome::Sides(Room, Up, false, true, false, true)) TestEqual(TEXT("Stairs are left beside their walls"), One.Keep, -1);
+        // A toilet in the middle of an office: the wall of it that would hide the office behind ends low, yet what hangs there is shown; in
+        // the toilet itself its far wall is whole.
         const TArray<FVector2D> Small = { Right * 200.0 + Up * 150.0, Right * 300.0 + Up * 150.0, Right * 300.0 + Up * 250.0, Right * 200.0 + Up * 250.0 };
         TestTrue(TEXT("One room in another"), FHome::IsWithin(Small, Room) && !FHome::IsWithin(Room, Small) && !FHome::IsWithin(Next, Room));
         TArray<FHome::FSide> Both = FHome::Sides(Room, Up, false, true);
         Both.Append(FHome::Sides(Small, Up, false, true, true)); Both.Append(FHome::Sides(Small, Up, true, true));
-        TestFalse(TEXT("Its far wall stays while it is in hand"), FHome::IsOpen(Both, Right * 250.0 + Up * 247.0));
-        for (FHome::FSide& One : Both) { One.bOwn = true; One.Keep = FMath::Min(One.Keep, 0); }
-        TestTrue(TEXT("And goes where the whole floor is looked at"), FHome::IsOpen(Both, Right * 250.0 + Up * 255.0));
+        TestTrue(TEXT("Its far wall is whole while it is in hand"), FHome::IsWhole(Both, Right * 250.0 + Up * 247.0));
+        const TArray<FVector2D> Bent = { Up * 0.0, Right * 600.0, Right * 600.0 + Up * 600.0, Up * 600.0, Up * 400.0, Right * 400.0 + Up * 400.0, Right * 400.0 + Up * 150.0, Up * 150.0 };
+        const TArray<FHome::FSide> Round = FHome::Sides(Bent, Up, true, true);
+        TestFalse(TEXT("A room that goes round a stairwell is not hidden by it"), FHome::IsWhole(Round, Right * 200.0 + Up * 150.0));
+        TestTrue(TEXT("What hangs there is to be got at"), FHome::IsWhole(Round, Right * 200.0 + Up * 150.0, true));
+        TestTrue(TEXT("Its outer wall is whole"), FHome::IsWhole(Round, Right * 200.0 + Up * 600.0));
         TestEqual(TEXT("The outline round eight corners"), FHome::Round({ { 0, 0 }, { 4, 0 }, { 4, 4 }, { 0, 4 }, { 1, 1 }, { 2, 2 } }).Num(), 4);
     }
     TestTrue(TEXT("In its foot"), UKerbsideHomeEditor::InRing(L, FVector2D(80.0, 20.0)));
