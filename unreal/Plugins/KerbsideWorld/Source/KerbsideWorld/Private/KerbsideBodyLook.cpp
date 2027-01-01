@@ -1,5 +1,7 @@
 // For the picture tour (AKerbsideWalker::TakeTour): a seat walked up to and sat on, something put in its way, a jump over what lies
 // ahead, and where every joint of your own body is meanwhile. Pictures and measuring only: none of it is in a shipped build.
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -20,6 +22,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Tickable.h"
+#include "TimerManager.h"
 
 #if !UE_BUILD_SHIPPING
 namespace KerbsideBodyLook
@@ -125,6 +128,39 @@ namespace KerbsideBodyLook
             Put.Add(A);
         }));
 
+    FAutoConsoleCommandWithWorldAndArgs After(TEXT("Kerbside.After"), TEXT("Kerbside.After <seconds> <command...>: put to the console then (a burst takes a moment to begin)"),
+        FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+        {
+            if (!World || Args.Num() < 2) return;
+            FString Line; for (int32 I = 1; I < Args.Num(); ++I) Line += (I > 1 ? TEXT(" ") : TEXT("")) + Args[I];
+            FTimerHandle Handle;
+            World->GetTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(World, [World, Line] { if (GEngine) GEngine->Exec(World, *Line); }), FMath::Max(.01f, Told(Args, 0, 0.f)), false);
+        }));
+
+    FAutoConsoleCommandWithWorldAndArgs Side(TEXT("Kerbside.Side"), TEXT("Kerbside.Side <x> <y> <yaw> <degrees round> <cm away> <height over your floor of the eye> [and of what it looks at, 60] [how wide, 60]: seen from beside a place, from the side with more room; nothing: back"),
+        FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+        {
+            static TWeakObjectPtr<ACameraActor> Eye;
+            AKerbsideWalker* Who = Me(World); APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+            if (!Who) return;
+            if (Eye.IsValid()) Eye->Destroy();
+            if (Args.Num() < 6) { PC->SetViewTarget(Who); return; }
+            const double Floor = Feet(*Who).Z; const FVector At(Told(Args, 0, 0.f), Told(Args, 1, 0.f), Floor + Told(Args, 6, 60.f));
+            FCollisionQueryParams Params(SCENE_QUERY_STAT(KerbsideSide), false, Who);
+            FVector Best = At; double Most = -1.0;
+            for (const float S : { 1.f, -1.f })
+            {
+                const FVector To = FVector(At.X, At.Y, Floor + Told(Args, 5, 90.f)) + FRotator(0.f, Told(Args, 2, 0.f) + Told(Args, 3, 90.f) * S, 0.f).Vector() * Told(Args, 4, 250.f);
+                FHitResult Hit; const FVector High(At.X, At.Y, Floor + 130.0);
+                const double Room = World->SweepSingleByChannel(Hit, High, FVector(To.X, To.Y, High.Z), FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(10.f), Params) ? Hit.Distance : 1e6;
+                if (Room > Most) { Most = Room; Best = Room > 1e5 ? To : FVector(High + (FVector(To.X, To.Y, High.Z) - High).GetSafeNormal() * FMath::Max(40.0, Room - 12.0)); if (Room <= 1e5) Best.Z = To.Z; }
+            }
+            ACameraActor* Camera = World->SpawnActor<ACameraActor>(Best, (At - Best).Rotation());
+            if (!Camera) return;
+            Camera->GetCameraComponent()->SetFieldOfView(Told(Args, 7, 60.f)); Camera->GetCameraComponent()->bConstrainAspectRatio = false;
+            Eye = Camera; PC->SetViewTarget(Camera);
+        }));
+
     FAutoConsoleCommandWithWorldAndArgs Joints(TEXT("Kerbside.Joints"), TEXT("Kerbside.Joints <name> [seconds, 4]: where every joint of your own body is, frame by frame, written beside the pictures"),
         FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
         {
@@ -147,7 +183,9 @@ namespace KerbsideBodyLook
                         const int32 B = Gait->Wear->BoneOf[J]; const FVector P = Bones.IsValidIndex(B) ? Who->GetMesh()->GetComponentTransform().TransformPosition(Bones[B].GetLocation()) : FVector::ZeroVector;
                         *Text += FString::Printf(TEXT(",%.1f,%.1f,%.1f"), P.X, P.Y, P.Z);
                     }
-                    *Text += TEXT("\n");
+                    // (Last, how high the body's own floor is and the ground under it.)
+                    float Ground = 0.f; AKerbsideLiveCity::FindGround(Who->GetWorld(), FVector(F.X, F.Y, F.Z + 30.0), 120.f, Ground);
+                    *Text += FString::Printf(TEXT(",%.1f,%.1f\n"), Who->GetMesh()->GetComponentLocation().Z, Ground);
                 }
                 if (*T < For) return true;
                 FFileHelper::SaveStringToFile(*Text, *File);
@@ -171,16 +209,22 @@ namespace KerbsideBodyLook
             if (bTo) if (AController* C = Who->GetController()) C->SetControlRotation(FRotator(-10.f, FMath::RadiansToDegrees(FMath::Atan2(To.Y - From.Y, To.X - From.X)), 0.f));
             const auto Key = [PC](const FKey& K, EInputEvent E) { PC->InputKey(FInputKeyEventArgs::CreateSimulated(K, E, E == IE_Pressed ? 1.f : 0.f)); };
             Key(EKeys::W, IE_Pressed); if (bRun) Key(EKeys::LeftShift, IE_Pressed);
-            TSharedRef<float> Since = MakeShared<float>(-1.f), T = MakeShared<float>(0.f); const TWeakObjectPtr<UWorld> In(World);
+            TSharedRef<float> Since = MakeShared<float>(-1.f), T = MakeShared<float>(0.f); TSharedRef<bool> bSeen = MakeShared<bool>(false); const TWeakObjectPtr<UWorld> In(World);
             Runs = MakeUnique<FGoing>(World, [=](float Dt)
             {
                 const AKerbsideWalker* Now = Me(In.Get());
                 if (!Now) return false;
                 *T += Dt; const FVector2D At(Now->GetActorLocation());
+                // (The pictures begin half a second's way before it: beginning them takes a moment.)
+                if (const double Left = bTo ? FVector2D::Distance(At, To) - Cm : Cm - FVector2D::Distance(At, From); GEngine && !*bSeen && Left < FMath::Max(40.0, Now->GetVelocity().Size2D() * .55))
+                {
+                    *bSeen = true; const FVector2D Way = bTo ? (To - From).GetSafeNormal() : FVector2D(Now->GetActorForwardVector()), Mid = bTo ? To - Way * 30.0 : At + Way * (Left + 90.0);
+                    GEngine->Exec(In.Get(), *FString::Printf(TEXT("Kerbside.Side %.0f %.0f %.0f 90 430 70 75 62"), Mid.X, Mid.Y, FMath::RadiansToDegrees(FMath::Atan2(Way.Y, Way.X))));
+                    GEngine->Exec(In.Get(), bRun ? TEXT("Kerbside.Burst jump-run 24 0 .066") : TEXT("Kerbside.Burst jump-walk 24 0 .066"));
+                }
                 if (*Since < 0.f && (*T > 20.f || (bTo ? FVector2D::Distance(At, To) < Cm : FVector2D::Distance(At, From) > Cm)))
                 {
                     *Since = 0.f; Key(EKeys::SpaceBar, IE_Pressed);
-                    if (GEngine) { GEngine->Exec(In.Get(), TEXT("Kerbside.Still 90 430 0 60")); GEngine->Exec(In.Get(), bRun ? TEXT("Kerbside.Burst jump-run 22 0 .06") : TEXT("Kerbside.Burst jump-walk 22 0 .06")); }
                     UE_LOG(LogTemp, Display, TEXT("Kerbside run-up: Space at %.0f, %.0f, %.0f cm/s, %.0f cm from it"), At.X, At.Y, Now->GetVelocity().Size2D(), FVector2D::Distance(At, To));
                 }
                 else if (*Since >= 0.f) { if (*Since < .1f && *Since + Dt >= .1f) Key(EKeys::SpaceBar, IE_Released); *Since += Dt; }

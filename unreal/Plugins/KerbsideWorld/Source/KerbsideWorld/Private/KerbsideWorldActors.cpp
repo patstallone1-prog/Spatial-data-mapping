@@ -1478,7 +1478,7 @@ void AKerbsideWalker::KerbsideWind()
 }
 
 // (On a tour nobody is at the keys, which say 0 every frame: the walk of it was never taken.)
-void AKerbsideWalker::MoveForward(float Value) { ForwardHeld = Tour.Num() ? TourWalk : UKerbsideChoices::TakesArrows(GetWorld()) ? 0.f : Value; }
+void AKerbsideWalker::MoveForward(float Value) { ForwardHeld = Tour.Num() && FMath::Abs(Value) < .1f ? TourWalk : UKerbsideChoices::TakesArrows(GetWorld()) ? 0.f : Value; }
 void AKerbsideWalker::MoveRight(float Value) { RightHeld = UKerbsideChoices::TakesArrows(GetWorld()) ? 0.f : Value; }
 void AKerbsideWalker::LookYaw(float Value)
 {

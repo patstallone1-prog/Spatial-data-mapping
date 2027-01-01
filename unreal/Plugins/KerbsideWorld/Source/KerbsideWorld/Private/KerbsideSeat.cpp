@@ -158,7 +158,11 @@ bool FKerbsideSeating::IsClear(AKerbsideWalker* Me, const FVector2D& A, const FV
     TArray<FHitResult> Hits;
     World->SweepMultiByChannel(Hits, FVector(A, Z), FVector(B, Z), FQuat::Identity, ECC_Pawn, Shape, Params);
     // (What they stand against already does not hold them: they walk away from it.)
-    return !Hits.ContainsByPredicate([](const FHitResult& H) { return H.bBlockingHit && !H.bStartPenetrating; });
+    const FHitResult* In = Hits.FindByPredicate([](const FHitResult& H) { return H.bBlockingHit && !H.bStartPenetrating; });
+#if !UE_BUILD_SHIPPING
+    if (In) UE_LOG(LogTemp, Verbose, TEXT("Kerbside seat: from %.0f, %.0f to %.0f, %.0f: %s at %s"), A.X, A.Y, B.X, B.Y, *GetNameSafe(In->GetComponent()), *In->ImpactPoint.ToCompactString());
+#endif
+    return !In;
 }
 
 FKerbsideSeating::EFound FKerbsideSeating::LookAt(AKerbsideWalker* Me, const FStart& To, bool bWalks)
@@ -189,7 +193,13 @@ FKerbsideSeating::EFound FKerbsideSeating::LookAt(AKerbsideWalker* Me, const FSt
         for (const FVector2D& P : Round) Long += FVector2D::Distance(Was, P), Was = P;
         if (Long >= Best) continue;
         Was = Here;
-        for (const FVector2D& P : Round) { if (!IsClear(Me, Was, P, static_cast<float>(BodyCm))) { bFree = false; break; } Was = P; }
+        // (The last of them to where the body is free to stand, which was looked at: the place itself is with the calves at the seat's
+        // edge. Looked for there, a sofa was in the way of itself: "You cannot get to that seat", 1 January 2027.)
+        for (int32 I = 0; I < Round.Num() && bFree; ++I)
+        {
+            const FVector2D P = I + 1 < Round.Num() ? Round[I] : Feet;
+            bFree = IsClear(Me, Was, P, static_cast<float>(BodyCm)); Was = P;
+        }
         if (bFree) { Best = Long; Path.Reset(); Path.Append(Round); }
     }
     return Path.IsEmpty() ? EFound::Reach : EFound::Free;
@@ -202,7 +212,11 @@ bool FKerbsideSeating::RoomFor(const FString& Person, FVector2D& Middle, float& 
     return true;
 }
 
-void FKerbsideSeating::Refuse(AKerbsideWalker* Me, const TCHAR* Because) { Why = Because; Drop(Me); }
+void FKerbsideSeating::Refuse(AKerbsideWalker* Me, const TCHAR* Because)
+{
+    UE_LOG(LogTemp, Display, TEXT("Kerbside seat: not sat down (%s), from %.0f, %.0f on to %.0f, %.0f"), Because, At.X, At.Y, Seat.At.X, Seat.At.Y);
+    Why = Because; Drop(Me);
+}
 
 // ---- sitting down ------------------------------------------------------------------------------------------
 
@@ -213,7 +227,7 @@ bool FKerbsideSeating::Sit(AKerbsideWalker* Me, const FKerbsideSeatPlace& Where)
     if (!Gait || !Book || !Gait->CanWear() || !Book->Find(MoveFor(Where, EWay::Front, EPart::Down)) || !Book->Find(TEXT("SeatRightDown"))) return false;
     if (Now != EStep::None) Drop(Me);
     Seat = Where; Now = EStep::Asks; Why.Reset(); Movers.Reset(); Path.Reset(); Move = Extra = nullptr; Warp = FKerbsideSeatWarp();
-    For = Waited = 0.f; Since = 1.f; bKeysUp = bUp = false; EyesGo = EyesAhead = 0.f;
+    For = Waited = 0.f; Since = 1.f; bKeysUp = bUp = bReady = false; EyesGo = EyesAhead = 0.f;
     Eyes = static_cast<float>(Me->Camera->GetRelativeLocation().Z);
     Unit = Gait->Wear->Leg * Me->GetMesh()->GetComponentScale().Z * 100.f;
     Under = Book->UnderOf(Me->GetMesh()->GetSkeletalMeshAsset());
@@ -315,6 +329,16 @@ bool FKerbsideSeating::Step(AKerbsideWalker* Me, float Dt, bool bKeys)
     // (The key you walked up with is no wish to get up.)
     if (!bKeys) bKeysUp = true;
     const bool bWish = bKeys && bKeysUp;
+    // On the last steps they come to stand as the captured way down begins: it came in over a stride half done, and both feet slid
+    // 45 cm in a tenth of a second (1 January 2027).
+    const auto Ready = [&](double Left, float Off)
+    {
+        const float Want = FMath::Min(1.f - static_cast<float>(Left) / ReadyCm, 1.f - FMath::Abs(Off) / 60.f);
+        if (Want <= 0.f) return;
+        if (!bReady) { const float Was = For; Begin(Me, Gait, EPart::Down, .16f); if (Now == EStep::None) return; For = Was; bReady = true; }
+        Gait->MoveTime = 0.f;
+        Gait->MoveShare = FMath::Max(Gait->MoveShare, FMath::Min(Gait->MoveShare + Dt * 5.f, SeatSmooth(0.f, 1.f, Want)));
+    };
     Gait->Speed = Gait->Turning = 0.f;
     For += Dt;
     if (Now == EStep::Asks || Now == EStep::Comes || Now == EStep::Turns)
@@ -325,10 +349,13 @@ bool FKerbsideSeating::Step(AKerbsideWalker* Me, float Dt, bool bKeys)
     }
     if (Now == EStep::Comes)
     {
+        if (!bReady && Move && Gait->Move == Move) Gait->MoveShare = FMath::Max(0.f, Gait->MoveShare - Dt * 5.f);
         // Each on their own feet, at a walk; the last of it turned to where it is sat down from.
         double Left = 0.0; FVector2D Was = At;
         for (const FVector2D& P : Path) Left += FVector2D::Distance(Was, P), Was = P;
-        double Go = FMath::Min<double>(StepCm, 60.0 + Left * 2.5) * FMath::Min(1.f, For * 6.f) * Dt;
+        // (Turned toward it first: nobody walks sideways or backward to a chair they could turn to.)
+        const float Away = Left > 50.0 && !Path.IsEmpty() ? FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw, static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Path[0].Y - At.Y, Path[0].X - At.X))))) : 0.f;
+        double Go = FMath::Min<double>(StepCm, 60.0 + Left * 2.5) * FMath::Min(1.f, For * 6.f) * (1.f - .8f * SeatSmooth(35.f, 110.f, Away)) * Dt;
         FVector2D To = At; const double Gone = Go;
         while (!Path.IsEmpty() && Go > 0.0)
         {
@@ -336,11 +363,13 @@ bool FKerbsideSeating::Step(AKerbsideWalker* Me, float Dt, bool bKeys)
             if (D <= Go) { To = Path[0]; Go -= D; Path.RemoveAt(0); } else { To += (Path[0] - To) / D * Go; Go = 0.0; }
         }
         const FVector2D By = To - At;
-        const float Want = Left > 50.0 && By.Size() > .1 ? static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(By.Y, By.X))) : Start.Yaw;
+        const float Want = Left > 50.0 && By.Size() > .01 ? static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(By.Y, By.X))) : Start.Yaw;
         const float Turn = FMath::Clamp(FMath::FindDeltaAngleDegrees(Yaw, Want), -330.f * Dt, 330.f * Dt);
         if (float Z = 0.f; AKerbsideLiveCity::FindGround(Me->GetWorld(), FVector(To, FloorZ + 60.0), 160.f, Z) && FMath::Abs(Z - FloorZ) < 30.f) FloorZ = FMath::FInterpTo(FloorZ, Z, Dt, 14.f);
         Put(Me, To, Yaw + Turn, Dt);
         Gait->Speed = Dt > 0.f ? static_cast<float>(FMath::Min(Gone, By.Size())) / Dt : 0.f; Gait->Turning = Dt > 0.f ? Turn / Dt : 0.f;
+        Ready(FMath::Max(0.0, Left - Gone), FMath::FindDeltaAngleDegrees(Yaw, Start.Yaw));
+        if (Now == EStep::None) return false;
         if (Path.IsEmpty()) { Now = EStep::Turns; For = 0.f; }
     }
     else if (Now == EStep::Turns)
@@ -348,13 +377,15 @@ bool FKerbsideSeating::Step(AKerbsideWalker* Me, float Dt, bool bKeys)
         const float Off = FMath::FindDeltaAngleDegrees(Yaw, Start.Yaw), Turn = FMath::Clamp(Off, -300.f * Dt, 300.f * Dt);
         Put(Me, At, Yaw + Turn, Dt);
         Gait->Turning = Dt > 0.f ? Turn / Dt : 0.f;
+        Ready(0.0, Off - Turn);
+        if (Now == EStep::None) return false;
         // (Somebody came in between meanwhile: asked again.)
-        if (FMath::Abs(Off - Turn) < 2.f)
+        if (FMath::Abs(Off - Turn) < 2.f && Gait->MoveShare > .9f)
         {
             const EFound Found = LookAt(Me, Start, true);
-            if (Seat.bMust || Found == EFound::Free || Found == EFound::Reach) { Now = EStep::Down; Begin(Me, Gait, EPart::Down, .16f); }
+            if (Seat.bMust || Found == EFound::Free || Found == EFound::Reach) { Now = EStep::Down; For = 0.f; }
             else if (Found == EFound::Taken) Refuse(Me, TEXT("taken"));
-            else { Now = EStep::Asks; Waited = FMath::Max(Waited, WaitsS * .4f); }
+            else { Now = EStep::Asks; bReady = false; Waited = FMath::Max(Waited, WaitsS * .4f); }
         }
     }
     else if (Now == EStep::Down || Now == EStep::Up)
