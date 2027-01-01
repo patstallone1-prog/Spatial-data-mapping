@@ -203,7 +203,7 @@ def test_a_hem_beside_the_hips_is_told_from_the_leg_it_hangs_at(maker):
     import player_tailor as tailor
 
     trunk, n, tri = cylinder(np, 0.10)
-    leg = trunk + [0.17, 0, 0]
+    leg = trunk + np.array([0.17, 0, 0])
     p, limb = np.concatenate([trunk, leg]), np.repeat([0, 1], len(trunk))
     body = types.SimpleNamespace(p=p, n=np.concatenate([n, n]), tri=np.concatenate([tri, tri + len(trunk)]), ids=np.c_[limb, limb], weights=np.tile([1.0, 0.0], (len(p), 1)), limb=np.array([0, 3]))
     at = leg + n * 0.012
