@@ -465,7 +465,7 @@ def garment(sex: str, name: str, body: Body, order: tuple[str, ...]) -> list[dic
                 by = tailor.smooth((p[:, 1] - 0.28) / 0.16)     # (and as wide as it was made where it goes over a shoe)
             if name == "LongSleeve" or vest.any():  # (and a close top goes into the waistband)
                 into = tailor.smooth((band + 0.005 - p[:, 1]) / 0.03) * (limbs[:, 1] + limbs[:, 2] < 0.5) * (vest if vest.any() else 1)
-                least, most = least * (1 - into) + 0.002 * into, most * (1 - into) + tailor.INTO * cm * into
+                least, most = least * (1 - into) + 0.003 * into, most * (1 - into) + tailor.INTO * cm * into
                 layers = layers * (1 - into)
             if name == "LongSleeve":                # (its sleeves lay in rings over themselves)
                 one, near = tailor.welded(p, tri)
@@ -485,8 +485,8 @@ def garment(sex: str, name: str, body: Body, order: tuple[str, ...]) -> list[dic
                 p = np.where(mine[:, None], q, p)
                 # (What is deep in the trousers nobody sees, and it came through them when one bent down.)
                 tri = tri[~((p[tri][:, :, 1].max(1) < band - tailor.DEEP * cm) & mine[tri].all(1))]
-        elif name in HANGS:                         # (its waist only)
-            at = tailor.smooth((p[:, 1] - (band - 0.07)) / 0.04) * (1 if name == "Skirt" else 0)
+        elif name in HANGS:                         # (close round the hips, or every top stood off as far as its pleats)
+            at = tailor.smooth((p[:, 1] - (band - 0.20)) / 0.08) * (1 if name == "Skirt" else 0)
             p = tailor.laid(skin, p, limbs, np.full(len(p), tailor.BAND[0] * cm), np.full(len(p), tailor.BAND[1] * cm), at)
         n = tailor.turned(was, p, n, tri, smooth_normals)
         if name in tailor.LIES:

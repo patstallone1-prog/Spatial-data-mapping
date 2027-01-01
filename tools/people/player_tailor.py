@@ -21,7 +21,7 @@ LIES = {"Tee": (0.6, 1.4), "LongSleeve": (0.5, 0.75), "Sweater": (0.8, 1.8), "Ho
 #: How much of its own folds a close garment keeps: a long sleeve had a ridge round the upper arm, like a short one over it.
 FOLDS = {"Tee": 0.7, "LongSleeve": 0.2, "Sweater": 0.8}
 #: A waistband, what goes over it, or into it, and how far down in it that ends (cm).
-BAND, OVER, INTO, DEEP = (0.8, 1.1), 0.5, 0.35, 5.0
+BAND, OVER, INTO, DEEP = (0.75, 1.0), 0.35, 0.35, 5.0
 
 
 def smooth(t):
@@ -134,7 +134,7 @@ def mended(p: np.ndarray, tri: np.ndarray, across: float = 0.03):
         a, b = p[e[:, 0]], p[e[:, 1]]
         mid = a.mean(0)
         round_, wide = np.linalg.norm(a - b, axis=1).sum(), np.linalg.norm(np.cross(a - mid, b - mid).sum(0)) / 2
-        if wide > 0.03 * round_ ** 2 and round_ > 0.06 or round_ > 0.5:
+        if (wide > 0.03 * round_ ** 2 and round_ > 0.06) or round_ > 0.5:
             continue
         corner = np.unique(one[e].ravel(), return_index=True)
         who = e.ravel()[corner[1]]
@@ -199,6 +199,17 @@ class Skin:
         return at, out, np.where(np.einsum("vc,vc->v", p - at, out) < 0, -far, far)
 
 
+    def hips(self, p: np.ndarray):
+        """The same, of trunk or legs, whichever is nearer: beside the hips the trunk's own skin is a hand's breadth away."""
+        at, out, far = self.under(p, 0)
+        for g in (3, 4):
+            if g in self.of:
+                a, o, f = self.under(p, g)
+                k = np.abs(f) < np.abs(far)
+                at, out, far = np.where(k[:, None], a, at), np.where(k[:, None], o, out), np.where(k, f, far)
+        return at, out, far
+
+
 def shares(body, names: list[str], ids: np.ndarray, weights: np.ndarray) -> np.ndarray:
     """How much of each point goes with each limb."""
     limb, out = np.array([body.group(n) for n in names]), np.zeros((len(ids), 6))
@@ -230,7 +241,7 @@ def laid(skin: Skin, p: np.ndarray, limbs: np.ndarray, least: np.ndarray, most: 
         _, out, far = off(p)
         mean = together(far[:, None], 4)[:, 0]                      # (how far off the cloth is here, its folds and layers aside)
         deep = np.maximum(mean, 0)
-        want = np.where(deep < least, least, least + (most - least) * (1 - np.exp(-(deep - least) / np.maximum(most - least, 1e-4)))) if turn == 0 else mean
+        want = np.where(deep < least, least, least + (most - least) * (1 - np.exp(-(deep - least) / np.maximum(most - least, 1e-4)))) if turn == 0 else np.minimum(mean, most)
         fold = (far - mean) * (layers if turn == 0 else 1)
         move = np.maximum(want + fold, least * 0.7) - far
         p = p + together(out * (move * by)[:, None], 2 if turn < 3 else 1)
@@ -257,18 +268,18 @@ def ironed(p: np.ndarray, tri: np.ndarray, limbs: np.ndarray, times: int, wide: 
 
 
 def over(skin: Skin, p: np.ndarray, limbs: np.ndarray, under: list[np.ndarray], low: float, high: float, clear: float, behind: float = 0.7) -> np.ndarray:
-    """``p`` pushed out to lie ``clear`` m outside other garments between two heights, all its layers alike."""
-    _, out, far = skin.under(p, 0)
-    push = np.zeros(len(p))
+    """``p`` pushed out to lie ``clear`` m outside other garments between two heights, all its layers alike: told by how far off the skin each is."""
+    at, out, far = skin.hips(p)
+    together = Together(p, limbs, 0.02)
+    inner = far - 0.002 < np.sort(far[together.k[:, :16]], 1)[:, 1]                         # (its innermost layer)
     clear = clear * (1 + behind * smooth(-out[:, 2] / 0.6))                                   # (more behind: there it is drawn tight when one bends down)
-    inner = far - 0.002 < np.sort(far[Together(p, limbs, 0.02).k[:, :16]], 1)[:, 1]        # (its innermost layer)
+    push = np.zeros(len(p))
     for cloth in under:
         cloth = cloth[(cloth[:, 1] > low - 0.05) & (cloth[:, 1] < high + 0.05)]
-        _, k = cKDTree(cloth).query(p, 32)
-        to = cloth[k] - p[:, None]
-        along = np.einsum("vkc,vc->vk", to, out)
-        beside = np.linalg.norm(to - along[:, :, None] * out[:, None], axis=2)
-        push = np.maximum(push, np.where((beside < 0.018) & (np.abs(along) < 0.05), along + clear[:, None], 0).max(1))
+        there, _, high_ = skin.hips(cloth)
+        d, k = cKDTree(there).query(at, 12)
+        most = np.where(d < 0.014, high_[k], 0).max(1)
+        push = np.maximum(push, np.where(most > 0, most + clear - far, 0))
     push *= smooth((high - p[:, 1]) / 0.03) * (limbs[:, 0] + limbs[:, 3] + limbs[:, 4] > 0.6) * inner
     together = Together(p, limbs, 0.014)
     push = np.where(together.w > 0.004, push[together.k], 0).max(1)
@@ -277,7 +288,7 @@ def over(skin: Skin, p: np.ndarray, limbs: np.ndarray, under: list[np.ndarray], 
 
 def inside(skin: Skin, p: np.ndarray, over_: list[np.ndarray], band: float) -> np.ndarray:
     """What is tucked in lies a good millimetre inside the trousers it goes into, and never under the skin."""
-    _, out, far = skin.under(p, 0)
+    _, out, far = skin.hips(p)
     room = np.full(len(p), 1.0)
     for cloth in over_:
         cloth = cloth[cloth[:, 1] > p[:, 1].min() - 0.06]
