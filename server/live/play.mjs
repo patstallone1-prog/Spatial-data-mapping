@@ -292,7 +292,7 @@ export class LivePlay {
     const crimes = bookedFor(booked.fines);
     lines.push(crimes ? `Booked for ${crimes}` : "Booked and held until arraignment");
     for (const e of (c?.events || []).slice(0, 4)) lines.push(`Day ${e.day}: ${String(e.text || "").replace(/^Day \d+:\s*/, "")}`);
-    if (c) lines.push(`Health ${Math.round(c.after.health)}, stamina ${Math.round(c.after.stamina)}, strength ${Math.round(c.after.strength)}`);
+    if (c) lines.push(`Health ${Math.round(c.after.health)}, energy ${Math.round(c.after.stamina)}, strength ${Math.round(c.after.strength)}`);
     lines.push(`Fines owed: ${F(booked.total || 0)}`);
     this.card("arrested", c ? `Released after ${c.days} day${c.days === 1 ? "" : "s"} in custody` : "Released from Northern Station", lines, [{ id: "ok", word: "Continue", run: () => this.send("acknowledge_custody", {}) }]);
     this.overYou("officer:desk", "police", "letting_go", 44);

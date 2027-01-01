@@ -37,7 +37,7 @@ export function waresOf(R) {
   WARES.set(R, list);
   return list;
 }
-export const useLine = (it) => Object.entries(it?.use || {}).filter(([k]) => ["health", "stamina", "strength"].includes(k)).map(([k, v]) => `${v > 0 ? "+" : ""}${v} ${k}`).join(", ");
+export const useLine = (it) => Object.entries(it?.use || {}).filter(([k]) => ["health", "stamina", "strength"].includes(k)).map(([k, v]) => `${v > 0 ? "+" : ""}${v} ${k === "stamina" ? "energy" : k}`).join(", ");
 export const itemsText = (R, list) => clip((list || []).map((i) => (R.items[i.item || i.id || i]?.name || "").toLowerCase()).filter(Boolean).join(", "), 60);
 const purse = (o) => (o.player && o.world?.ledger ? purseOf(o.world.ledger, o.player.account) : null);
 const planOf = (o, total) => { const u = purse(o); return u ? payPlan(o.R, u, total) : { enough: false, total, from: null, fee: 0 }; };

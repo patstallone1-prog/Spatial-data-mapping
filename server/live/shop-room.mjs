@@ -116,7 +116,7 @@ export function garmentsIn(plan, sells, seed = 0) {
   return out;
 }
 
-//: What a thing does for you, in words: "+8 stamina", or nothing.
+//: What a thing does for you, in words: "+8 energy", or nothing.
 export function effectText(item) {
   return Object.entries(item?.use || {}).filter(([, v]) => v).map(([k, v]) => `${v > 0 ? "+" : ""}${v} ${k}`).join(", ");
 }
