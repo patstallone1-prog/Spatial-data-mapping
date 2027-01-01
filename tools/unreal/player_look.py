@@ -1,6 +1,8 @@
 """Pictures of the player's person in different choices, without the game: for the eye, after player_setup.py.
 
 ``KERBSIDE_PEOPLE``: a folder of player.json files; ``KERBSIDE_PICTURES``: where the pictures go (<name>_face, _side, _body).
+A file may also name a move and a moment of it (``"clip": "Kneel", "moment": 1.5``) and close views instead of the three
+(``"close": {"waist": [at what share of the height, from where round (degrees, 0: in front), how many cm high]}``).
 Does by hand what KerbsidePerson.cpp does in the game; only to look at.
 
 Run:  UnrealEditor-Cmd Kerbside.uproject -run=pythonscript -script=player_look.py -AllowCommandletRendering
@@ -98,7 +100,7 @@ class Stage:
         if p.get("hat"):
             b = _load(f"{folder}/P_Beanie").get_imported_bounds()
             hat = b.origin.z - b.box_extent.z + 2.5
-        idle = _load(f"{folder}/Idle")
+        idle, moment = _load(f"{folder}/{p.get('clip', 'Idle')}"), float(p.get("moment", 0.4))
         hide_a = unreal.LinearColor(top == "Tee", top in LONG, bottom == "Jeans", bottom == "Shorts")
         hide_b = unreal.LinearColor(bottom == "Skirt", shoes != "None", dress, 0)
         for name, colour in [("Body", None), *pieces]:
@@ -111,10 +113,10 @@ class Stage:
             c.set_skinned_asset_and_update(mesh)
             a.set_actor_scale3d(unreal.Vector(scale, scale, scale))
             c.set_forced_lod(1)
-            c.override_animation_data(idle, False, False, 0.4, 1.0)
+            c.override_animation_data(idle, False, False, moment, 1.0)
             for k, v in [*p.get("shape", {}).items(), ("Aged", age)]:
                 c.set_morph_target(k, v, False)
-            c.override_animation_data(idle, False, False, 0.4, 1.0)
+            c.override_animation_data(idle, False, False, moment, 1.0)
             for i, slot in enumerate(c.get_material_slot_names()):
                 m = c.create_dynamic_material_instance(i)
                 for k, v in {"Tone": tone, "HideA": hide_a, "HideB": hide_b, "EyeColour": linear(p.get("eyes", "#4a2f1c")), "BeardColour": brow, "Main": linear(colour) if colour else tone, "Worn": linear(p.get("topColour", "#d9d2c3")) * .8 if dress else linear(p.get("bottomColour", "#3b4a63")) * .8, "Under": unreal.LinearColor(.72, .70, .66, 1),
@@ -134,6 +136,12 @@ def main():
         p = json.loads(f.read_text())
         tall = stage.person(p)
         head = tall * .925
+        for name, (share, turn, high) in p.get("close", {}).items():
+            a, far = math.radians(turn), high / 2 / math.tan(math.radians(10))
+            stage.picture(out / f"{f.stem}_{name}.png", (far * math.cos(a), far * math.sin(a), tall * share + far * .06), (0, 0, tall * share), 20, 900, 900)
+        if "close" in p:
+            unreal.log(f"KERBSIDE LOOK {f.stem}")
+            continue
         stage.picture(out / f"{f.stem}_face.png", (150, -38, head + 2), (0, 0, head), 16, 1000, 1100)
         stage.picture(out / f"{f.stem}_side.png", (60, -140, head + 4), (0, 0, head), 17, 1000, 1100)
         stage.picture(out / f"{f.stem}_body.png", (400, -110, tall * .55), (0, 0, tall * .5), 27, 800, 1200)

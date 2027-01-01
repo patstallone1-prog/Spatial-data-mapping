@@ -455,6 +455,11 @@ def garment(sex: str, name: str, body: Body, order: tuple[str, ...]) -> list[dic
             least, most = (np.full(len(p), v * cm) for v in tailor.LIES[name])
             if name == "Jacket":
                 least[vest], most[vest] = (v * cm for v in tailor.LIES["Vest"])
+            arms = np.clip(limbs[:, 1] + limbs[:, 2], 0, 1)
+            most = np.maximum(most * (1 - 0.3 * arms), least)       # (sleeves closer than the rest, or the arm that comes out of one looked thin)
+            if name == "LongSleeve":                # (room in the fold before the arm: with the arm hanging the chest came through it)
+                least = least + 0.5 * cm * tailor.smooth((np.minimum(limbs[:, 0], arms) - 0.01) / 0.12)
+                most = np.maximum(most, least + 0.15 * cm)
             by, layers = np.ones(len(p)), np.full(len(p), tailor.FOLDS.get(name, 1.0))
             if name in ("Hoodie", "Jacket"):        # (a hood and a collar stand as they were made)
                 keep = tailor.smooth((p[:, 1] - (top - 0.34)) / 0.04) * tailor.smooth((0.15 - np.abs(p[:, 0])) / 0.04) * ~vest
@@ -534,6 +539,25 @@ def flatter(body: Body, p: np.ndarray, name: str) -> np.ndarray:
         close = 1 - np.where(d < 0.008, d, 0.008 + 0.25 * (d - 0.008)) / np.maximum(d, 1e-4)
         by = np.maximum(by, close * ease((p[:, 2] + 0.05) / 0.04) * ease((p[:, 1] - (body.p[:, 1].max() - 0.2)) / 0.03))
     return p + (under - p) * by[:, None]
+
+
+def combed_out(body: Body, p: np.ndarray, name: str) -> np.ndarray:
+    """The studio's short haircuts lay inside the skull behind, and one saw a bald head: what is there comes out over the scalp, its locks in their order."""
+    near = body.p[:, 1] > body.p[:, 1].max() - 0.20
+    at, out = body.p[near], body.n[near]
+    far, i = cKDTree(at).query(p, 8)
+    by = 1 / np.maximum(far, 1e-4)
+    by /= by.sum(1)[:, None]
+    n = np.einsum("vk,vkc->vc", by, out[i])
+    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+    high = np.einsum("vc,vc->v", p - np.einsum("vk,vkc->vc", by, at[i]), n)
+    low, full = 0.004, 0.014                                  # (from 3 cm under the skin to 14 mm over it: now from 4 to 14)
+    want = np.where(high < full, full - (full - low) * np.clip((full - high) / (full + 0.03), 0, 1), high)
+    ease = lambda t: np.clip(t, 0, 1) ** 2 * (3 - 2 * np.clip(t, 0, 1))  # noqa: E731
+    ear = body.joints["Head"][2, 3]
+    behind = ease((ear - 0.01 - p[:, 2]) / 0.03) * ease((p[:, 1] - (body.p[:, 1].max() - 0.19)) / 0.02)
+    behind = np.maximum(behind, ease((ear + 0.06 - p[:, 2]) / 0.03) * ease((p[:, 1] - (body.p[:, 1].max() - 0.085)) / 0.02))      # (and over the crown)
+    return p + n * ((want - high) * behind)[:, None]
 
 
 def round_tail(body: Body, p: np.ndarray, n: np.ndarray, tri: np.ndarray):
@@ -800,7 +824,7 @@ def main(sex: str, want: list[str]) -> None:
                 for _k, (_, mat, q, _, world) in enumerate(pieces_of(g)):
                     a = q["attributes"]
                     p = np.c_[g.read(a["POSITION"]).astype(float), np.ones(len(g.read(a["POSITION"])))] @ world[:3].T
-                    p = flatter(body, hair_place(sex, p, True), name)
+                    p = combed_out(body, flatter(body, hair_place(sex, p, True), name), name)
                     n = g.read(a["NORMAL"]).astype(float) @ world[:3, :3].T
                     tri = g.read(q["indices"])[:, 0].astype(int).reshape(-1, 3)
                     if name in TIED:

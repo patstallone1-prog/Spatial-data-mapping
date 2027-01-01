@@ -213,3 +213,37 @@ def test_a_hem_beside_the_hips_is_told_from_the_leg_it_hangs_at(maker):
     limbs = np.eye(6)[np.zeros(len(at), int)]
     out = tailor.over(tailor.Skin(body), at, limbs, [leg + n * 0.010], 0.0, 0.6, 0.0035)
     assert np.linalg.norm(out - at, axis=1)[outer].max() < 0.006
+
+
+def test_hair_behind_comes_out_over_the_scalp_in_its_order(monkeypatch):
+    """Two haircuts lay inside the skull behind, and the person was bald from there."""
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("scipy")
+    import player_glb
+
+    i = np.arange(4000) + 0.5
+    turn, up = np.pi * (1 + 5**0.5) * i, 1 - 2 * i / 4000
+    n = np.c_[np.cos(turn) * np.sqrt(1 - up**2), up, np.sin(turn) * np.sqrt(1 - up**2)]
+    head = np.eye(4)
+    head[:3, 3] = (0, 1.63, 0.01)
+    body = types.SimpleNamespace(p=n * 0.10 + [0, 1.70, 0.01], n=n, joints={"Head": head})
+    back = np.array([0.0, 0.0, -1.0])
+    hair = np.array([0, 1.70, 0.01]) + back * np.array([0.085, 0.095, 0.103, 0.13])[:, None]
+    far = np.linalg.norm(player_glb.combed_out(body, hair, "Crop") - [0, 1.70, 0.01], axis=1) - 0.10
+    assert far.min() > 0.003 and (np.diff(far) > 0).all() and abs(far[-1] - 0.03) < 0.001
+    brow = np.array([[0, 1.70, 0.01 + 0.098]])
+    assert np.allclose(player_glb.combed_out(body, brow, "Crop"), brow)
+
+
+def test_the_build_lets_the_shoulders_down():
+    np = pytest.importorskip("numpy")
+    import player_tailor as tailor
+
+    def at(*v):
+        m = np.eye(4)
+        m[:3, 3] = v
+        return m
+    body = types.SimpleNamespace(joints={"LeftArm": at(0.18, 1.45, 0), "LeftForeArm": at(0.33, 1.25, 0), "RightArm": at(-0.18, 1.45, 0), "RightForeArm": at(-0.33, 1.25, 0)})
+    p = np.array([[0.19, 1.52, 0], [-0.19, 1.52, 0], [0.04, 1.52, 0], [0.12, 1.30, 0]])
+    d = tailor.capped(body, p, 0.70, 0.88)
+    assert (d[:2, 1] < -0.015).all() and np.allclose(d[0] * [-1, 1, 1], d[1]) and np.abs(d[2:]).max() < 0.002
