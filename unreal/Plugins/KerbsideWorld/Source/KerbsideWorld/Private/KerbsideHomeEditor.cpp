@@ -142,7 +142,7 @@ TArray<FVector2D> UKerbsideHomeEditor::Round(TArray<FVector2D> P)
     return Out;
 }
 
-TArray<UKerbsideHomeEditor::FSide> UKerbsideHomeEditor::Sides(const TArray<FVector2D>& Ring, const FVector2D& Up, bool bOwn, bool bAlone)
+TArray<UKerbsideHomeEditor::FSide> UKerbsideHomeEditor::Sides(const TArray<FVector2D>& Ring, const FVector2D& Up, bool bOwn, bool bAlone, bool bHole)
 {
     TArray<FSide> Out;
     for (int32 I = 0; I < Ring.Num(); ++I)
@@ -151,12 +151,19 @@ TArray<UKerbsideHomeEditor::FSide> UKerbsideHomeEditor::Sides(const TArray<FVect
         const FVector2D E = (S.B - S.A).GetSafeNormal();
         if (E.IsZero()) continue;
         S.In = FVector2D(-E.Y, E.X);
-        if (!InRing(Ring, (S.A + S.B) * .5 + S.In)) S.In *= -1.0;
+        if (!InRing(Ring, (S.A + S.B) * .5 + S.In) != !bHole) S.In *= -1.0;
         const double Way = S.In | Up;      // (into the room and away from you: the wall towards you)
         S.Keep = Way > .3 ? -1 : Way < -.3 && bOwn && bAlone ? 1 : 0;
         Out.Add(S);
     }
     return Out;
+}
+
+bool UKerbsideHomeEditor::IsWithin(const TArray<FVector2D>& Ring, const TArray<FVector2D>& Other)
+{
+    const FVector2D M = MiddleOf(Ring);
+    for (const FVector2D& P : Ring) if (!InRing(Other, FMath::Lerp(P, M, .03))) return false;
+    return Ring.Num() > 2;
 }
 
 bool UKerbsideHomeEditor::IsOpen(const TArray<FSide>& All, const FVector2D& At)
@@ -365,6 +372,13 @@ void UKerbsideHomeEditor::Look(bool bOn)
 
 double UKerbsideHomeEditor::CutZ() const { const FFloor* F = Here(); return FloorZ + (F ? F->Z + FMath::Min(F->High - 25.0, CutCm) : CutCm); }
 const UKerbsideHomeEditor::FRoom* UKerbsideHomeEditor::Room() const { const FFloor* F = Here(); return F && !RoomId.IsEmpty() ? F->Rooms.FindByPredicate([this](const FRoom& R) { return R.Id == RoomId; }) : nullptr; }
+const UKerbsideHomeEditor::FRoom* UKerbsideHomeEditor::RoomAt(const FVector2D& At) const
+{
+    // (Of two of which one lies in the other, the inner.)
+    const FRoom* Best = nullptr;
+    if (const FFloor* F = Here()) for (const FRoom& R : F->Rooms) if (InRing(R.Ring, At) && (!Best || IsWithin(R.Ring, Best->Ring))) Best = &R;
+    return Best;
+}
 const UKerbsideHomeEditor::FItem* UKerbsideHomeEditor::Picked() const { return PickedId.IsEmpty() ? nullptr : Items.FindByPredicate([this](const FItem& I) { return I.Id == PickedId; }); }
 
 void UKerbsideHomeEditor::Aim(float Dt, bool bNow)
@@ -482,7 +496,7 @@ void UKerbsideHomeEditor::Pressed(const FString& Act, const FString& Id, const F
     if (RoomId.IsEmpty())
     {
         if (const FFloor* F = Here())
-            for (const FRoom& R : F->Rooms) if (InRing(R.Ring, ToWorld(View, At, FloorZ + F->Z))) { if (R.bCan) Enter(R.Id); else Tell(TEXT("The stairs stay as they are.")); return; }
+            if (const FRoom* R = RoomAt(ToWorld(View, At, FloorZ + F->Z))) { if (R->bCan) Enter(FString(R->Id)); else Tell(TEXT("The stairs stay as they are.")); }
         return;
     }
     // The handles of what is picked, else what is seen under the pointer.
@@ -857,7 +871,12 @@ void UKerbsideHomeEditor::Dress()
     Seen.Reset();
     if (bUp && F)
     {
-        for (const FRoom& R : F->Rooms) Seen.Append(Sides(R.Ring, Up, !In || &R == In, In != nullptr));
+        for (const FRoom& R : F->Rooms)
+        {
+            const bool bOwn = !In || &R == In;
+            Seen.Append(Sides(R.Ring, Up, bOwn, In != nullptr));
+            for (const FRoom& Q : F->Rooms) if (&Q != &R && IsWithin(Q.Ring, R.Ring)) Seen.Append(Sides(Q.Ring, Up, bOwn, In != nullptr, true));
+        }
         // Two pixels a side: its ends; whether it is of the room in hand, whether its wall stays, and which way is in.
         SidesMap = UTexture2D::CreateTransient(2, FMath::Max(1, Seen.Num()), PF_A32B32G32R32F);
         SidesMap->SRGB = false; SidesMap->Filter = TF_Nearest; SidesMap->NeverStream = true; SidesMap->CompressionSettings = TC_HDR;
@@ -891,7 +910,7 @@ void UKerbsideHomeEditor::Dress()
         // what is high and stands out of reach before the room in hand.
         bool bGone = bUp && P.On == TEXT("ceiling");
         if (bUp && !bGone && P.On == TEXT("wall")) bGone = bOut || (!In && IsOpen(Seen, FVector2D(P.At)));
-        if (bOut && !bGone) for (double Z = 40.0; Z <= P.High && !bGone; Z += 20.0) bGone = InRing(In->Ring, FVector2D(P.At) + Up * (Z * Slant));
+        if (bOut && !bGone) for (double Z = 40.0; Z <= P.High && !bGone; Z += 20.0) bGone = RoomAt(FVector2D(P.At) + Up * (Z * Slant)) == In;
         C->SetVisibility(!bGone);
         C->SetCullDistance(bUp ? 0.f : 6000.f);
         if (bOut && Gray) for (int32 M = 0; M < C->GetNumMaterials(); ++M) C->SetMaterial(M, Gray);
@@ -1073,10 +1092,11 @@ void UKerbsideHomeEditor::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
     // ---- the whole floor
     if (!In)
     {
+        const FRoom* Lit = Dragging ? nullptr : RoomAt(ToWorld(View, Mouse, Ground));
         for (const FRoom& R : F->Rooms)
         {
             const TArray<FVector2D> S = Shape(R.Ring, Ground);
-            const bool bOn = R.bCan && !Dragging && InRing(R.Ring, ToWorld(View, Mouse, Ground)) && Mouse.X < (Wide - 120.f) * U;
+            const bool bOn = R.bCan && &R == Lit && Mouse.X < (Wide - 120.f) * U;
             if (bOn)
             {
                 FBox2D B(ForceInit);

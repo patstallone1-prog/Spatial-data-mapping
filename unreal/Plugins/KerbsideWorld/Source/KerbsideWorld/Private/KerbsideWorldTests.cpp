@@ -911,6 +911,14 @@ bool FKerbsideHomeFromAboveTest::RunTest(const FString&)
         TestFalse(TEXT("The far wall"), FHome::IsOpen(Sides, Right * 300.0 + Up * 405.0));
         TestFalse(TEXT("A side wall"), FHome::IsOpen(Sides, Right * 605.0 + Up * 200.0));
         TestTrue(TEXT("The whole floor: no wall between its rooms"), FHome::IsOpen([&] { TArray<FHome::FSide> All = FHome::Sides(Room, Up, true, false); All.Append(FHome::Sides(Next, Up, true, false)); return All; }(), Right * 300.0 + Up * 405.0));
+        // A toilet in the middle of an office: its walls belong to both, and what is in it is not in the office.
+        const TArray<FVector2D> Small = { Right * 200.0 + Up * 150.0, Right * 300.0 + Up * 150.0, Right * 300.0 + Up * 250.0, Right * 200.0 + Up * 250.0 };
+        TestTrue(TEXT("One room in another"), FHome::IsWithin(Small, Room) && !FHome::IsWithin(Room, Small) && !FHome::IsWithin(Next, Room));
+        TArray<FHome::FSide> Both = FHome::Sides(Room, Up, false, true);
+        Both.Append(FHome::Sides(Small, Up, false, true, true)); Both.Append(FHome::Sides(Small, Up, true, true));
+        TestFalse(TEXT("Its far wall stays while it is in hand"), FHome::IsOpen(Both, Right * 250.0 + Up * 247.0));
+        for (FHome::FSide& One : Both) { One.bOwn = true; One.Keep = FMath::Min(One.Keep, 0); }
+        TestTrue(TEXT("And goes where the whole floor is looked at"), FHome::IsOpen(Both, Right * 250.0 + Up * 255.0));
         TestEqual(TEXT("The outline round eight corners"), FHome::Round({ { 0, 0 }, { 4, 0 }, { 4, 4 }, { 0, 4 }, { 1, 1 }, { 2, 2 } }).Num(), 4);
     }
     TestTrue(TEXT("In its foot"), UKerbsideHomeEditor::InRing(L, FVector2D(80.0, 20.0)));
