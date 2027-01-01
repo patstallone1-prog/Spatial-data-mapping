@@ -30,7 +30,7 @@ const SCRAPS = [["litter_can", 0.55], ["litter_pack", 1], ["imp_newspaper", 0.8]
 const SIGN_MS = 8000;
 const BAG = "imp_trash_bag", BOX = "ph_cardboard_box_01";
 //: The trades a shop takes on over its counter, the plainest first.
-const TRADES = ["clerk", "grocer", "pharmacy_tech", "stylist", "laundry_attendant", "teller", "attendant", "server", "barista", "baker", "bartender"];
+const TRADES = ["clerk", "grocer", "pharmacy_tech", "stylist", "laundry_attendant", "teller", "attendant", "cook", "server", "barista", "baker", "bartender"];
 //: What of a shop's goods can be put back on a shelf: four of a kind and more standing on one, so that some are left when a gap is made.
 export function fillable(S) {
   const n = {}; S.goods.forEach((g, k) => { if (g.how === "shelf" && !S.gone.has(k)) n[g.sku] = (n[g.sku] || 0) + 1; });
@@ -315,8 +315,10 @@ export class LiveWork {
     if (S && String(S.id) === String(place.id) && fillable(S).length) out.stock = { x: this.play.at.x, z: this.play.at.z };
     out.counter = { x: this.play.at.x, z: this.play.at.z }; return out;
   }
+  //: (A place with a kitchen: the work is its own game, play-kitchen.mjs.)
   async clockIn({ role, place, quiet = false }) {
-    const P = this.play, spots = this.spots(place), r = await P.send("start_work", { place: { id: String(place.id), x: place.x, z: place.z }, role, floor: true, spots, can: Object.keys(spots).filter((k) => k !== "counter") });
+    const P = this.play; if (P.kitchen?.has(place)) return P.kitchen.start({ role, place, quiet });
+    const spots = this.spots(place), r = await P.send("start_work", { place: { id: String(place.id), x: place.x, z: place.z }, role, floor: true, spots, can: Object.keys(spots).filter((k) => k !== "counter") });
     if (!r.ok) { if (!quiet) P.notify(r.error); return r; }
     this.began = P.now(); P.jobGoal = null; const said = `You are at work: ${r.job?.title || this.R.jobs.roles[role].title}, ${this.R.fmt(r.job?.pay ?? this.R.jobs.roles[role].pay)} an hour. Your first task is on its way: follow the gold arrow and hold R there.`;
     if (!quiet) P.notify(said); await P.fresh?.(); return { ...r, said };
@@ -327,7 +329,7 @@ export class LiveWork {
     const spots = this.spots(pl), can = Object.keys(spots).filter((k) => k !== "counter"); if (can.every((k) => p.clocked.can?.includes(k))) return;
     await P.send("start_work", { place: { id: String(id), x: pl.x, z: pl.z }, role: p.job.role, floor: true, spots, can }); await P.fresh?.();
   }
-  async clockOut() { const P = this.play, r = await P.send("clock_out", {}); if (!r.ok) { P.notify(r.error); return r; } P.notify(r.net > 0 ? `Your shift is over. Paid ${this.R.fmt(r.net)}.` : "Your shift is over."); this.van = this.van && { ...this.van, leaves: true }; await P.fresh?.(); return r; }
+  async clockOut() { const P = this.play; if (P.kitchen?.open) return P.kitchen.end(); const r = await P.send("clock_out", {}); if (!r.ok) { P.notify(r.error); return r; } P.notify(r.net > 0 ? `Your shift is over. Paid ${this.R.fmt(r.net)}.` : "Your shift is over."); this.van = this.van && { ...this.van, leaves: true }; await P.fresh?.(); return r; }
   //: What to do next on a shift, in words: what, how far, and which key.
   nextWord() {
     const c = this.shift(); if (!c) return this.p()?.clocked ? "You are at work" : null;

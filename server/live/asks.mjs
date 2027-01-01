@@ -288,7 +288,7 @@ export class LiveAsks {
     const P = this.play, now = P.now(), due = (this.due || []).filter((q) => q.t <= now); if (due.length) { this.due = this.due.filter((q) => q.t > now); for (const q of due) q.run(); }
     if (this.seat && (P.hold || P.car.active || P.moment || (now - this.seat.t > 3000 && Math.hypot(P.at.x - this.seat.x, P.at.z - this.seat.z) > 2.5))) this.stand();
     this.list = this.uses();
-    const busy = P.choices.open || P.menus.open || P.screen || P.shopping.now?.card || P.bar.talkingTo || P.crime.bar || P.crime.busyWith() || P.crime.robbery.busy || P.crime.robbery.armed() || P.police.chase?.on || P.crime.work.busyHands() || P.car.active || P.hold || P.moment; if (busy) return;
+    const busy = P.choices.open || P.menus.open || P.kitchen?.open || P.screen || P.shopping.now?.card || P.bar.talkingTo || P.crime.bar || P.crime.busyWith() || P.crime.robbery.busy || P.crime.robbery.armed() || P.police.chase?.on || P.crime.work.busyHands() || P.car.active || P.hold || P.moment; if (busy) return;
     const m = this.meal(); if (m && !m.told) { this.eats.served(m); return; }
     if (this.seat) return;
     // Come up to whoever serves, and stood there: asked once a visit, and again each time you come back with something to pay for.
