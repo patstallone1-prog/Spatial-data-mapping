@@ -18,6 +18,7 @@ import {
   strikeWear, tollAmount, transferTax, vehicleFees, vitalsStep, withholding,
 } from "./core.mjs";
 import { clockOf } from "./clock.mjs";
+import { shadeFor } from "./cars.mjs";
 import { homePrices, mortgageTerms, neighbourhoodAt } from "./market.mjs";
 import { hash32 as hash, rng } from "./people.mjs";
 import { injuryFor, vehicleDamage, vehicleState } from "./fleet.mjs";
@@ -749,9 +750,10 @@ export class CityWorld {
   }
 
   // ---- vehicles -------------------------------------------------------------------------------
-  cmd_buy_vehicle(pid, { model, used_years = 0 }) {
-    const spec = this.R.vehicles.models[model];
-    if (!spec || ["bus", "patrol"].includes(model)) throw new CityError("the dealership does not sell that");
+  //: ``model``: a kind (its first car), or one car of the table by its own name ("sedan.civic": cars.mjs).
+  cmd_buy_vehicle(pid, { model: which, used_years = 0, paint = null }) {
+    const id = this.R.vehicles.models[which]?.car ?? which, spec = this.R.vehicles.cars[id], model = String(id).split(".")[0];
+    if (!spec || spec.sold === false) throw new CityError("the dealership does not sell that");
     const p = this.player(pid);
     const here = this.where(p);
     let share = 1;
@@ -761,7 +763,7 @@ export class CityWorld {
     const fees = vehicleFees(this.R, price);
     const vid = this.id(`vehicle:${model}`);
     this.registry.register(vid, "vehicle", "business:dealership", { model, value: price, year: this.time.year - used_years,
-      plate: plate(vid), odometer_km: used_years * 14000, fuel_l: 30, registered_until: this.now + 365 * DAY, x: p.x, z: p.z }, this.now);
+      plate: plate(vid), shade: shadeFor(id, Number.isFinite(paint) ? paint : rng(vid, "paint")()), odometer_km: used_years * 14000, fuel_l: 30, registered_until: this.now + 365 * DAY, x: p.x, z: p.z }, this.now);
     let paid;
     try {
       paid = this.planPay(p, price + tax + fees.total);
@@ -1136,7 +1138,7 @@ export class CityWorld {
       const v = p.driving ? this.registry.get(p.driving.vehicle) : null;
       if (!v) throw new CityError("not driving");
       const model = this.R.vehicles.models[v.attrs.model];
-      const cap = 0.5 * (VEHICLE_KG[model.kind] || 1500) * (model.top_kmh / 3.6) ** 2;
+      const cap = 0.5 * (model.kg || VEHICLE_KG[model.kind] || 1500) * (model.top_kmh / 3.6) ** 2;
       tool = "vehicle"; joules = Math.min(Number(energy) || 0, cap);
     } else {
       const blow = this.blowWith(p);

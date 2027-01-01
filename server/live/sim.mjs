@@ -22,6 +22,7 @@ import { DrawnNav } from "../../docs/city/drawn-nav.mjs";
 import { BIKE_LANE, DRIVE_LANE, SPEED_MS, alongRoute, hash32, setDrawnNav, setLaneIslands } from "../../docs/city/people.mjs";
 import { SERVICE, lagFor, letOn, paceFor, wayAhead } from "../../docs/city/service-traffic.mjs";
 import { buildLines, busesAt, prepareBusTracks } from "../../docs/city/transit.mjs";
+import { carId } from "../../docs/city/cars.mjs";
 import { VEHICLE_DIMS, bodyOf, paintOf } from "../../docs/city/vehicles.mjs";
 import { tell } from "./told.mjs";
 import { Watch } from "../../docs/city/watch.mjs";
@@ -649,12 +650,12 @@ export class LiveCity {
       const body = v.model === "bike" ? { source: "fleet", id: "bike", kind: "bike" } : bodyOf(v.model, v.shade);
       const moving = Boolean(v.moving);
       vehicles.push({ id: v.id, x: round(v.x), y: null, z: round(v.z), yaw: round(wrapYaw(v.yaw || 0), 1000), speed: round(v.speed || 0), moving, parked: Boolean(v.parked),
-        kind: v.model, model: body.id, paint: paintHex(v.model, v.shade), plate: v.plate,
+        kind: v.model, model: body.id, car: v.model === "bike" ? null : carId(v.model, v.shade), paint: paintHex(v.model, v.shade), plate: v.plate,
         lights: { head: night && !v.parked, brake: Boolean(v.braking) || (moving && (v.speed || 0) < 0.5), signal: v.signal || 0, reverse: Boolean(v.reversing), ...(v.siren ? { siren: true } : {}) } });
     }
     for (const b of this.buses) {
       vehicles.push({ id: b.id, x: round(b.x), y: null, z: round(b.z), yaw: round(wrapYaw(b.yaw || 0), 1000), speed: round(b.speed || 0), moving: Boolean(b.moving && (b.speed || 0) > 0.05), parked: false,
-        kind: "bus", model: "bus", paint: null, plate: null, route: b.route, sign: b.sign, stop: b.dwelling ? b.stopName : null, next: b.nextName || null,
+        kind: "bus", model: "bus", car: "bus.bus", paint: null, plate: null, route: b.route, sign: b.sign, stop: b.dwelling ? b.stopName : null, next: b.nextName || null,
         lights: { head: night, brake: Boolean(b.dwelling) || Boolean(b.heldBy), signal: 0, reverse: false } });
     }
     // (Half the list for either kind, the nearest first; what is yours always: told.mjs.)

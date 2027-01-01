@@ -6,6 +6,7 @@
 // (rules taxes.vehicle) and its fuel at the use rules.json phone.car_km_month assumes; a home's
 // property tax (taxes.property) or its rent; a business's wages and rent from its last week.
 
+import { carOf } from "../cars.mjs";
 import { fuelPrice, propertyTax, vehicleFees } from "../core.mjs";
 import { homePrices, neighbourhoodAt } from "../market.mjs";
 
@@ -24,10 +25,12 @@ export function usedShare(R, age) {
   return t[t.length - 1][1];
 }
 
+//: Which car it is: its own row of the table where it has a number (``shade``), else its kind's.
+const specOf = (R, attrs) => (Number.isFinite(attrs?.shade) ? carOf(R, attrs.model, attrs.shade) : null) || R.vehicles?.models?.[attrs?.model];
 //: What a car would sell for now: its model's new price at its age, less for more than the usual
 //: kilometres a year (and more for fewer), and less for damage (attrs.condition, 0-100).
 export function carValue(R, attrs, year) {
-  const spec = R.vehicles?.models?.[attrs?.model];
+  const spec = specOf(R, attrs);
   if (!spec) return Math.max(0, Math.round(attrs?.value || 0));
   const age = Math.max(0, (year ?? attrs.year ?? 0) - (attrs.year ?? year ?? 0));
   const usual = (P(R).car_km_year ?? 14000) * Math.max(0.5, age);
@@ -45,7 +48,7 @@ export function assetBook(R, st, { chain = ["city:san-francisco"], year = 2026, 
   const out = [];
   const fuel = fuelPrice(R, chain, laws);
   for (const a of st.vehicles || []) {
-    const spec = R.vehicles?.models?.[a.attrs?.model] || {};
+    const spec = specOf(R, a.attrs) || {};
     const value = carValue(R, a.attrs, year), next = carValue(R, { ...a.attrs, year: (a.attrs?.year ?? year) - 1, odometer_km: (a.attrs?.odometer_km ?? 0) + (P(R).car_km_year ?? 14000) }, year);
     const fees = vehicleFees(R, value);
     const km = P(R).car_km_year ?? 14000;

@@ -31,6 +31,7 @@ import { VEHICLE_DIMS } from "../../docs/city/vehicles.mjs";
 import { createCourtSession } from "../../docs/city/court-session.mjs";
 import { courtChairs } from "../../docs/city/courthouse.mjs";
 import { courtAct, courtPeople, courtTold } from "./play-court.mjs";
+import { drivenBy } from "../../docs/city/cars.mjs";
 import { crashScenes } from "../../docs/city/crash-scene.mjs";
 import { witnessOf, seesIt } from "../../docs/city/enforcement.mjs";
 import { DRIVE_LANE, SPEED_MS, alongRoute, hash32 } from "../../docs/city/people.mjs";
@@ -453,6 +454,8 @@ export class LivePlay {
       case "blow": return this.fight.blow(body);
       case "scene": return this.fight.scene(body);
       case "car": return this.takeCar(body);
+      // (What each car of the table does, once: Unreal drives by it. docs/220-cars.md.)
+      case "cars": return { ok: true, cars: drivenBy(this.R) };
       case "out": { const was = this.car.vehicle; this.car.vehicle = null; this.car.plate = null; if (was) await this.cars.leave(was); return { ok: true }; }
       case "ride": return this.ride(body);
       case "hear": { const at = Number.isFinite(body.x) ? { x: body.x, z: body.z } : null; return { ok: this.sounds.hear(String(body.kind), at) }; }
