@@ -172,7 +172,8 @@
    "drops": [
     "cargo",
     "jeans"
-   ]
+   ],
+   "triangles": 8000
   },
   "LongSleeve": {
    "wears": [
@@ -189,7 +190,8 @@
    "drops": [
     "cargo",
     "jeans"
-   ]
+   ],
+   "triangles": 8500
   },
   "Sweater": {
    "wears": [
@@ -205,7 +207,8 @@
    "drops": [
     "cargo",
     "jeans"
-   ]
+   ],
+   "triangles": 9000
   },
   "Hoodie": {
    "wears": [
@@ -222,7 +225,8 @@
    "drops": [
     "cargo",
     "jeans"
-   ]
+   ],
+   "triangles": 11000
   },
   "Shirt": {
    "wears": [
@@ -239,7 +243,8 @@
    "drops": [
     "cargo",
     "jeans"
-   ]
+   ],
+   "triangles": 9500
   },
   "Jacket": {
    "wears": [
@@ -260,7 +265,9 @@
    "drops": [
     "cargo",
     "jeans"
-   ]
+   ],
+   "triangles": 15000,
+   "rough": 0.5
   },
   "Jeans": {
    "wears": [
@@ -268,7 +275,8 @@
      "cargo",
      "#dcdcdc"
     ]
-   ]
+   ],
+   "triangles": 10000
   },
   "Shorts": {
    "wears": [
@@ -276,7 +284,8 @@
      "cutoff",
      "#dcdcdc"
     ]
-   ]
+   ],
+   "triangles": 7000
   },
   "Skirt": {
    "only": "female",
@@ -285,7 +294,8 @@
      "plaidMini",
      null
     ]
-   ]
+   ],
+   "triangles": 6000
   },
   "HighTops": {
    "wears": [
@@ -301,7 +311,9 @@
    "drops": [
     "cargo",
     "jeans"
-   ]
+   ],
+   "triangles": 9000,
+   "rough": 0.6
   },
   "Runners": {
    "wears": [
@@ -317,7 +329,9 @@
    "drops": [
     "cargo",
     "jeans"
-   ]
+   ],
+   "triangles": 9000,
+   "rough": 0.6
   },
   "Boots": {
    "wears": [
@@ -333,7 +347,9 @@
    "drops": [
     "cargo",
     "jeans"
-   ]
+   ],
+   "triangles": 10000,
+   "rough": 0.6
   },
   "Glasses": {
    "wears": [
@@ -341,7 +357,10 @@
      "glasses",
      null
     ]
-   ]
+   ],
+   "triangles": 2500,
+   "pixels": 1024,
+   "rough": 0.3
   },
   "Beanie": {
    "wears": [
@@ -349,7 +368,29 @@
      "beanie",
      "#dcdcdc"
     ]
-   ]
+   ],
+   "triangles": 4000,
+   "pixels": 1024
+  },
+  "Dress": {
+   "only": "female",
+   "wears": [
+    [
+     "slipDress",
+     "#dcdcdc"
+    ]
+   ],
+   "triangles": 10000
+  },
+  "SummerDress": {
+   "only": "female",
+   "wears": [
+    [
+     "plaidDress",
+     null
+    ]
+   ],
+   "triangles": 10000
   }
  },
  "beards": {

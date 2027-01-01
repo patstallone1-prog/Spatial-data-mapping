@@ -63,7 +63,7 @@ for (const [name, piece] of all) {
       const z = await page.evaluate(async () => { const { packageHair } = await import("/src/hair-studio/locks/package.js"); return K.b64((await packageHair(K.c, "hair", null, undefined, { target: "console", animation: "shake" })).bytes); });
       const files = unzipSync(new Uint8Array(Buffer.from(z, "base64"))); say(name, Object.entries(files).map(([k, v]) => k + " " + (v.length / 1048576).toFixed(1)).join(", "));
       const m = JSON.parse(Buffer.from(files["manifest.json"]).toString()); say(JSON.stringify(m.levels.map((l) => [l.id, l.vertices, l.triangles])));
-      writeFileSync(`${P}/raw/${sex}-${name}.glb`, files[(m.levels[0].id) + ".glb"]);
+      writeFileSync(`${P}/raw/${sex}-${name}.glb`, files[(m.levels[0].id) + ".glb"]); writeFileSync(`${P}/raw/${sex}-${name}-near.glb`, files["near.glb"]);
       const shot = await page.evaluate(() => K.shot("head", 1500, 560)); if (shot) writeFileSync(`${P}/pics/hair-${sex}-${name}.png`, Buffer.from(shot.replace(/^data:[^,]*,/, ""), "base64"));
     }
   } catch (e) { say(name, "FAILED", e.message.slice(0, 400)); } finally { await close(); }

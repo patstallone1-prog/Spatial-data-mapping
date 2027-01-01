@@ -6,7 +6,10 @@ const P = process.env.KERBSIDE_PLAYER || "/Volumes/HP P700 1/Kerbside/playtest-0
 const { open, say } = await import(P + "/tools/hum.mjs");
 const book = JSON.parse(readFileSync(new URL("player.json", import.meta.url), "utf8")), [sex, ...only] = process.argv.slice(2), base = book.bases[sex].set;
 mkdirSync(`${P}/raw/${sex}-shapes`, { recursive: true });
-const { page, close } = await open();
+const { page, close } = await open(undefined, async (page) => {
+  // (Bare, Humanoit draws the seams of its fitting set on the skin; a player always wears clothes, and wants none on arms and neck.)
+  await page.route(/studio\/fabric\.js/, async (r) => { const a = await r.fetch(), t = await a.text(), to = t.replace(/seam\*=suit;/, "suit=0.;seam=0.;"); if (to === t) console.log("the fitting set's seams were not found"); await r.fulfill({ response: a, body: to }); });
+});
 const KIND = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array }, WIDE = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
 function points(glb) {
   const n = glb.readUInt32LE(12), j = JSON.parse(glb.subarray(20, 20 + n)), bin = glb.subarray(28 + n), out = {};
@@ -16,17 +19,21 @@ function points(glb) {
   return { out, joints: j.nodes.map((nd, i) => ({ name: nd.name, over: over[i] ?? -1, t: nd.translation || [0, 0, 0], r: nd.rotation || [0, 0, 0, 1], s: nd.scale || [1, 1, 1], joint: j.skins[0].joints.includes(i) })) };
 }
 const take = async (pixels) => Buffer.from(await page.evaluate(async (pixels) => {
-  const { glb } = await import("/src/studio/rig-export.js"), { neutralState } = await import("/src/rig/schema.js"), c = K.c, state = neutralState(c.snapshot());
+  const { glb } = await import("/src/studio/rig-export.js"), { neutralState } = await import("/src/rig/schema.js"), c = K.c, state = neutralState(c.snapshot()); state.look.clothing = true;
   const m = c.fitIdentity(false, state); c.stage.update(m, { ...state.look, shade: "studio" }, false);
   try { return K.b64(await glb(c.stage, "person", pixels, { state, game: { profile: "mixamoColon" } }, {})); } finally { c.draw(); c.repaint(); }
 }, pixels), "base64");
 try {
   say(JSON.stringify(await page.evaluate(async (base) => {
     let v = await K.call("list_outfit", {}); for (const l of v.layers || v.items || []) v = await K.call("remove_garment", { id: l.id, version: v.version });
-    await K.settle(); K.c.edit((s) => { s.look.clothing = false; }, "commit", { panel: true }); await K.settle(); const notes = await K.set(base);
+    await K.settle(); const notes = await K.set(base);
     K.was = {}; for (const [id, e] of K.catalog()) if (/^(body|face)\./.test(id)) K.was[id] = e.info.value;
     return { notes, left: K.c.s.wardrobe?.items.length, hair: K.c.s.look.hair, groom: !!K.c.s.look.groom };
   }, base)));
+  // (Hair is made in a frame of its own; where the base's head has that frame.)
+  const at = await page.evaluate(() => { const g = K.c.stage.figure.portrait.group; g.updateWorldMatrix(true, false); return { matrix: g.matrixWorld.toArray(), origin: [0, 1.61, 0.01] }; });
+  writeFileSync(`${P}/raw/${sex}.hair_at.json`, JSON.stringify(at));
+  if (only[0] === "hair_at") { say(JSON.stringify(at)); await close(); process.exit(0); }
   if (!only.length) { const b = await take(4096); writeFileSync(`${P}/raw/${sex}.glb`, b); const q = points(b); say("base", (b.length / 1048576).toFixed(1), "MB", JSON.stringify(Object.fromEntries(Object.entries(q.out).map(([k, v]) => [k, v.length / 3])))); }
   for (const [name, by] of [["Base", {}], ...Object.entries(book.shapes)]) {
     if (only.length && !only.includes(name)) continue;

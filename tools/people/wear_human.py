@@ -578,8 +578,12 @@ def wear(outfit: Path, slim: Path, out: Path, posture: str = "easy", look: int =
             if "COLOR_0" in a:
                 c = new.read(a["COLOR_0"]).astype("<f4")
                 into["COLOR_0"] = number_list(c, f"VEC{c.shape[1]}", 5126, 34962)
+            if "TEXCOORD_1" in a:
+                into["TEXCOORD_1"] = number_list(new.read(a["TEXCOORD_1"]).astype("<f4"), "VEC2", 5126, 34962)
             accessors.append({"bufferView": put(ids.tobytes(), 34963), "componentType": 5125, "count": len(ids), "type": "SCALAR"})
-            parts.append({"attributes": into, "indices": len(accessors) - 1, "material": prim["material"]})
+            # (The player's shapes, player_glb.py: a shape goes on as it is, the body's points being where they were.)
+            shapes = [{k: number_list(new.read(v).astype("<f4"), "VEC3", 5126, 34962, k == "POSITION") for k, v in t.items()} for t in prim.get("targets", [])]
+            parts.append({"attributes": into, "indices": len(accessors) - 1, "material": prim["material"], **({"targets": shapes} if shapes else {})})
     extra = [(*c, "Head") for c in caps]
     shield = badge(new, stands) if duty == "police" else None
     if shield:
@@ -603,7 +607,7 @@ def wear(outfit: Path, slim: Path, out: Path, posture: str = "easy", look: int =
             n.pop(gone, None)
     j["nodes"][wearer].update(mesh=0, skin=0)
     made = {"asset": {"version": "2.0", "generator": "Kerbside wear_human.py", **({"copyright": new.j["asset"]["copyright"]} if "copyright" in new.j["asset"] else {})},
-            "scene": j.get("scene", 0), "scenes": j["scenes"], "nodes": j["nodes"], "skins": [keep], "meshes": [{"name": "body", "primitives": parts}],
+            "scene": j.get("scene", 0), "scenes": j["scenes"], "nodes": j["nodes"], "skins": [keep], "meshes": [{"name": "body", "primitives": parts, **{k: v for k, v in new.j["meshes"][0].items() if k in ("extras", "weights")}}],
             "materials": materials, "textures": new.j.get("textures", []), "samplers": new.j.get("samplers", []), "images": images,
             **({"animations": clips} if clips else {}), "accessors": accessors, "bufferViews": views, "buffers": [{"byteLength": len(blob)}],
             **({"extensionsUsed": new.j["extensionsUsed"]} if "extensionsUsed" in new.j else {})}

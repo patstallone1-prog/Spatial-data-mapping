@@ -1,0 +1,448 @@
+"""player_glb.py <female|male> [piece…]: the player's body and everything they can wear, each with the sliders it follows.
+
+Takes player_body.py's and player_wear.py's meshes and Humanoit's hair, brows and beards, and the samples of player_shapes.mjs,
+and writes ready/<sex>_player_01.glb (on the city's joints, with the 33 movements) and ready/<sex>__<piece>.glb (the same joints).
+A slider's shape on the skin is Humanoit's own; what is worn goes with the skin nearest to it that moves with the same joints, so
+nothing comes apart at a slider's end. Where a body's joints move with a slider they are brought back to the base's:
+one skeleton, so every captured move fits every player.
+"""
+from __future__ import annotations
+
+import io
+import json
+import os
+import struct
+import sys
+import tempfile
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+from scipy.spatial import cKDTree
+
+from wear_human import Glb, bare, turn_of, wear
+
+P = Path(os.environ.get("KERBSIDE_PLAYER", "/Volumes/HP P700 1/Kerbside/playtest-0101/person"))
+CROWD = Path(os.environ.get("KERBSIDE_CROWD_OUTFITS", "/Users/elialbukerk/Projects/Applications/kerbside-ground-weather-1220/build/unreal-crowd"))
+BOOK = json.loads((Path(__file__).parent / "player.json").read_text())
+#: What of the skin each kind of clothes hides, in the order the skin's points say it: colour r g b a, then the second uvs.
+HIDES = {"Tee": ("Tee",), "Long": ("LongSleeve", "Sweater", "Hoodie", "Shirt", "Jacket"), "Jeans": ("Jeans",), "Shorts": ("Shorts",), "Skirt": ("Skirt",), "Shoes": ("HighTops", "Runners", "Boots")}
+LEAST = 0.00015     # (m: a shape smaller than this on a piece is left out of it)
+
+
+def joints_of(listed: list[dict]) -> dict[str, np.ndarray]:
+    out: dict[int, np.ndarray] = {}
+
+    def world(i: int) -> np.ndarray:
+        if i not in out:
+            n = listed[i]
+            m = np.eye(4)
+            m[:3, :3], m[:3, 3] = turn_of(n["r"]) * np.array(n["s"]), n["t"]
+            out[i] = (world(n["over"]) if n["over"] >= 0 else np.eye(4)) @ m
+        return out[i]
+    return {bare(n["name"]): world(i) for i, n in enumerate(listed) if n["joint"]}
+
+
+def smooth_normals(p: np.ndarray, tri: np.ndarray, same: np.ndarray) -> np.ndarray:
+    """Normals across the seams of the picture (``same``: which point each point really is)."""
+    n = np.cross(p[tri[:, 1]] - p[tri[:, 0]], p[tri[:, 2]] - p[tri[:, 0]])
+    s = np.zeros((same.max() + 1, 3))
+    for c in range(3):
+        np.add.at(s, same[tri[:, c]], n)
+    s /= np.maximum(np.linalg.norm(s, axis=1, keepdims=True), 1e-20)
+    return s[same]
+
+
+class Body:
+    """Humanoit's whole body, and what each slider does to each of its points."""
+    def __init__(self, sex: str):
+        g = Glb(P / f"raw/{sex}.glb")
+        self.parts = {}
+        for n in g.j["nodes"]:
+            if "mesh" in n:
+                q = g.j["meshes"][n["mesh"]]["primitives"][0]
+                skin = g.j["skins"][n["skin"]] if "skin" in n else None
+                names = [bare(g.j["nodes"][i]["name"]) for i in skin["joints"]] if skin else None
+                self.parts[n["name"]] = (g.read(q["indices"])[:, 0].astype(int).reshape(-1, 3), g.read(q["attributes"]["JOINTS_0"]).astype(int) if skin else None, g.read(q["attributes"]["WEIGHTS_0"]).astype(float) if skin else None, names)
+        load = lambda n: (json.loads((P / f"raw/{sex}-shapes/{n}.p.json").read_text()), np.fromfile(P / f"raw/{sex}-shapes/{n}.p.bin", "<f4").reshape(-1, 3).astype(float))  # noqa: E731
+        told, base = load("Base")
+        self.at, self.base = told["parts"], base
+        self.joints = joints_of(told["joints"])
+        tri, self.ids, self.weights, self.names = self.parts["Fitted body"]
+        s, c = self.at["Fitted body"]
+        self.p, self.tri = base[s:s + c], tri
+        self.same = np.unique(np.round(self.p * 2e5).astype(np.int64), axis=0, return_inverse=True)[1].ravel()
+        self.n = smooth_normals(self.p, tri, self.same)
+        self.moves, self.turns, self.raw = {}, {}, {}
+        for name in BOOK["shapes"]:
+            j, v = load(name)
+            theirs = joints_of(j["joints"])
+            d = v - base
+            if max(np.abs(theirs[k] - self.joints[k]).max() for k in theirs) > 1e-4:
+                back = np.stack([self.joints[k] @ np.linalg.inv(theirs[k]) for k in self.names])
+                q = np.c_[v[s:s + c], np.ones(c)]
+                d[s:s + c] = np.einsum("vk,vkab,vb->va", self.weights, back[self.ids][:, :, :3], q) - self.p
+                head = self.joints["Head"] @ np.linalg.inv(theirs["Head"])
+                for part, (a, b) in told["parts"].items():
+                    if part != "Fitted body":
+                        d[a:a + b] = np.c_[v[a:a + b], np.ones(b)] @ head[:3].T - base[a:a + b]
+            self.raw[name] = d
+            self.moves[name] = d[s:s + c]
+            self.turns[name] = smooth_normals(self.p + self.moves[name], tri, self.same) - self.n
+        self.tree = cKDTree(self.p)
+        self.limb = np.array([self.group(n) for n in self.names])
+
+    @staticmethod
+    def group(n: str) -> int:
+        """What moves together, roughly: the trunk, each arm, each leg, the head."""
+        side = 1 if n.startswith("Left") else 2 if n.startswith("Right") else 0
+        return 0 if not side and n != "Head" else 5 if n == "Head" else side if "Arm" in n or "Hand" in n else 0 if "Shoulder" in n else side + 2
+
+    def nearest(self, p: np.ndarray, n: np.ndarray | None):
+        """(points, shares) of the skin each of ``p`` is: itself where it is one of them, else the few round it that face its way."""
+        d, i = self.tree.query(p, 12)
+        w = 1 / np.maximum(d, 1e-7) ** 2
+        if n is not None:
+            w *= np.clip(np.einsum("vkc,vc->vk", self.n[i], n) - 0.1, 1e-6, None)
+        w[:, 6:] *= np.where(d[:, :6].max(1, keepdims=True) > 0.006, 1, 1e-3)
+        exact = d[:, 0] < 2e-5
+        w[exact] = np.where(d[exact] < 2e-5, np.maximum(w[exact], 1e-9) * (np.einsum("vkc,vc->vk", self.n[i[exact]], n[exact]) > 0.5 if n is not None else 1) + 1e-12, 0)
+        return i, w / w.sum(1, keepdims=True)
+
+    def round(self, p: np.ndarray, ids: np.ndarray, weights: np.ndarray, names: list[str], many: int = 48):
+        """(points, shares) of the skin under something worn at ``p``: those near that move with the same joints."""
+        d, i = self.tree.query(p, many)
+        mine = np.zeros((len(p), 6))
+        limb = np.array([self.group(n) for n in names])
+        for k in range(ids.shape[1]):
+            np.add.at(mine, (np.arange(len(p)), limb[ids[:, k]]), weights[:, k])
+        theirs = np.zeros((len(self.p), 6))
+        for k in range(4):
+            np.add.at(theirs, (np.arange(len(self.p)), self.limb[self.ids[:, k]]), self.weights[:, k])
+        w = np.exp(-((d - d[:, :1]) / (0.006 + d[:, :1] * 0.8)) ** 2) * (np.einsum("vkg,vg->vk", theirs[i], mine) + 1e-4)
+        return i, w / w.sum(1, keepdims=True)
+
+
+def shapes_at(body: Body, i: np.ndarray, w: np.ndarray, turn: bool, only: set[str] | None = None) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+    out = {}
+    for name in BOOK["shapes"]:
+        if only is not None and name not in only:
+            continue
+        d = np.einsum("vk,vkc->vc", w, body.moves[name][i])
+        if np.abs(d).max() < LEAST:
+            continue
+        out[name] = (d, np.einsum("vk,vkc->vc", w, body.turns[name][i]) if turn else np.zeros_like(d))
+    return out
+
+
+class Maker:
+    """A GLB with one skin and parts that have shapes."""
+    def __init__(self, like: Glb):
+        self.j = {k: like.j[k] for k in ("asset", "scene", "scenes")} | {"nodes": [dict(n) for n in like.j["nodes"]], "meshes": [], "materials": [], "accessors": [], "bufferViews": [], "buffers": []}
+        self.blob = bytearray()
+        skin = like.j["skins"][0]
+        self.names = [bare(like.j["nodes"][i]["name"]) for i in skin["joints"]]
+        self.j["skins"] = [{"joints": skin["joints"], "inverseBindMatrices": self.put(like.read(skin["inverseBindMatrices"]).astype("<f4"), "MAT4", 5126)}]
+        for n in self.j["nodes"]:
+            for k in ("mesh", "skin", "weights"):
+                n.pop(k, None)
+        self.prims, self.shapes = [], []
+
+    def put(self, a: np.ndarray, kind: str, component: int, bounds: bool = False) -> int:
+        while len(self.blob) % 4:
+            self.blob.append(0)
+        self.j["bufferViews"].append({"buffer": 0, "byteOffset": len(self.blob), "byteLength": a.nbytes})
+        self.blob.extend(np.ascontiguousarray(a).tobytes())
+        self.j["accessors"].append({"bufferView": len(self.j["bufferViews"]) - 1, "componentType": component, "count": len(a), "type": kind,
+                                    **({"min": a.min(0).astype(float).tolist(), "max": a.max(0).astype(float).tolist()} if bounds else {})})
+        return len(self.j["accessors"]) - 1
+
+    def part(self, material: str, p, n, uv, tri, ids, weights, shapes, colour=None, uv2=None, two_sided=False):
+        order = np.argsort(-weights, axis=1)[:, :4]
+        ids, weights = np.take_along_axis(ids, order, 1), np.take_along_axis(weights, order, 1)
+        weights = weights / np.maximum(weights.sum(1, keepdims=True), 1e-9)
+        ids = np.where(weights > 0, ids, 0)
+        a = {"POSITION": self.put(p.astype("<f4"), "VEC3", 5126, True), "NORMAL": self.put(n.astype("<f4"), "VEC3", 5126), "TEXCOORD_0": self.put(uv.astype("<f4"), "VEC2", 5126),
+             "JOINTS_0": self.put(ids.astype("<u2"), "VEC4", 5123), "WEIGHTS_0": self.put(weights.astype("<f4"), "VEC4", 5126)}
+        if uv2 is not None:
+            a["TEXCOORD_1"] = self.put(uv2.astype("<f4"), "VEC2", 5126)
+        if colour is not None:
+            a["COLOR_0"] = self.put(colour.astype("<f4"), f"VEC{colour.shape[1]}", 5126)
+        self.j["materials"].append({"name": material, "doubleSided": two_sided, "pbrMetallicRoughness": {"metallicFactor": 0, "roughnessFactor": 0.7}})
+        self.prims.append({"attributes": a, "indices": self.put(tri.reshape(-1, 1).astype("<u4"), "SCALAR", 5125), "material": len(self.j["materials"]) - 1})
+        self.shapes.append((len(p), shapes))
+
+    def save(self, path: Path) -> None:
+        names = [n for n in BOOK["shapes"] if any(n in s for _, s in self.shapes)]
+        for prim, (count, shapes) in zip(self.prims, self.shapes, strict=True):
+            prim["targets"] = []
+            for n in names:
+                d, t = shapes.get(n, (np.zeros((count, 3)),) * 2)
+                prim["targets"].append({"POSITION": self.put(d.astype("<f4"), "VEC3", 5126, True), "NORMAL": self.put(t.astype("<f4"), "VEC3", 5126)})
+            if not names:
+                prim.pop("targets")
+        self.j["meshes"] = [{"name": "body", "primitives": self.prims, **({"extras": {"targetNames": names}, "weights": [0] * len(names)} if names else {})}]
+        self.j["nodes"].append({"name": "body", "mesh": 0, "skin": 0})
+        self.j["scenes"][0]["nodes"] = [*self.j["scenes"][0]["nodes"], len(self.j["nodes"]) - 1]
+        self.j["buffers"] = [{"byteLength": len(self.blob)}]
+        text = json.dumps(self.j, separators=(",", ":")).encode()
+        text += b" " * (-len(text) % 4)
+        self.blob.extend(b"\0" * (-len(self.blob) % 4))
+        path.write_bytes(struct.pack("<4sIIII", b"glTF", 2, 28 + len(text) + len(self.blob), len(text), 0x4E4F534A) + text + struct.pack("<II", len(self.blob), 0x004E4942) + bytes(self.blob))
+
+
+def pieces_of(g: Glb):
+    """Each part of a GLB: (node's name, material's name, its primitive, the names of its joints, its own place in the world)."""
+    from wear_human import worlds
+    world, _ = worlds(g.j)
+    for i, n in enumerate(g.j["nodes"]):
+        if "mesh" in n:
+            names = [bare(g.j["nodes"][k]["name"]) for k in g.j["skins"][n["skin"]]["joints"]] if "skin" in n else None
+            for q in g.j["meshes"][n["mesh"]]["primitives"]:
+                yield n["name"], g.j["materials"][q["material"]]["name"] if "material" in q else "", q, names, np.eye(4) if names else world[i]
+
+
+def on_order(names: list[str], order: list[str]) -> np.ndarray:
+    return np.array([order.index(n) if n in order else 0 for n in names])
+
+
+def covered(body: Body, p: np.ndarray, n: np.ndarray, cloth: list[tuple[np.ndarray, np.ndarray]], edge: float = 0.016) -> np.ndarray:
+    """How sure each point of the skin is under this cloth, 0 to 1 (half: where the skin is let go of), well inside its hems."""
+    grid = np.array([(a, b, 5 - a - b) for a in range(6) for b in range(6 - a)]) / 5
+    over = cKDTree(np.concatenate([np.einsum("gk,tkc->tgc", grid, q[t]).reshape(-1, 3) for q, t in cloth]))
+    hit = np.zeros(len(p), bool)
+    for out in np.arange(0.0, 0.10, 0.006):
+        hit |= over.query(p + n * out, distance_upper_bound=0.0085)[0] < 0.0085
+    near = cKDTree(p).query_ball_point(p, 0.016)
+    bare_ = np.array([not hit[i] and np.mean(~hit[k]) >= 0.5 for i, k in enumerate(near)])
+    if not bare_.any():
+        return np.ones(len(p))
+    return np.clip(cKDTree(p[bare_]).query(p)[0] / (2 * edge), 0, 1)
+
+
+def ribbons(g: Glb, keep: int, wide: float, steps: int):
+    """Humanoit's single hairs, fewer and a little wider: points, normals, uvs (v: root to tip), triangles, colours."""
+    out = [[], [], [], [], []]
+    at = 0
+    rng = np.random.default_rng(7)
+    parts = [q for _, _, q, _, _ in pieces_of(g)]
+    total = sum(len(g.read(q["attributes"]["POSITION"])) for q in parts)
+    for q in parts:
+        a = q["attributes"]
+        p, c = g.read(a["POSITION"]).astype(float), g.read(a["COLOR_0"]).astype(float)
+        tri = g.read(q["indices"])[:, 0].astype(int).reshape(-1, 3)
+        # (Each hair is a run of points joined to each other and to nothing else.)
+        ends = np.zeros(len(p) + 1, int)
+        np.maximum.at(ends, tri.min(1), tri.max(1))
+        reach = np.maximum.accumulate(ends[:-1])
+        cuts = np.nonzero(reach[:-1] < np.arange(1, len(p)))[0] + 1
+        runs = np.split(np.arange(len(p)), cuts)
+        runs = [r for r in runs if len(r) >= 4]
+        pick = rng.permutation(len(runs))[:max(1, round(keep * len(p) / total))]
+        for k in sorted(pick):
+            r = runs[k]
+            m = len(r) // 2
+            left, right = p[r[0:2 * m:2]], p[r[1:2 * m:2]]
+            mid, half = (left + right) / 2, (right - left) / 2
+            s = np.linspace(0, m - 1, steps + 1)
+            lo = np.minimum(s.astype(int), m - 2)
+            f = (s - lo)[:, None]
+            mid = mid[lo] * (1 - f) + mid[lo + 1] * f
+            side = half[lo] * (1 - f) + half[lo + 1] * f
+            way = np.linalg.norm(side, axis=1, keepdims=True)
+            side = side / np.maximum(way, 1e-9) * np.maximum(way * wide, 0.00003)
+            along = np.gradient(mid, axis=0)
+            nrm = np.cross(side, along)
+            nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-12)
+            pts = np.stack([mid - side, mid + side], 1).reshape(-1, 3)
+            out[0].append(pts)
+            out[1].append(np.repeat(nrm, 2, 0))
+            out[2].append(np.stack([np.tile([0.0, 1.0], steps + 1), np.repeat(np.linspace(0, 1, steps + 1), 2)], 1))
+            n = np.arange(steps) * 2 + at
+            out[3].append(np.stack([n, n + 1, n + 3, n, n + 3, n + 2], 1).reshape(-1, 3))
+            out[4].append(np.repeat(c[r[:1], :3], len(pts), 0))
+            at += len(pts)
+    return [np.concatenate(v) for v in out]
+
+
+def fixed_to_head(names: list[str], count: int):
+    ids, w = np.zeros((count, 4), int), np.zeros((count, 4))
+    ids[:, 0], w[:, 0] = names.index("Head"), 1
+    return ids, w
+
+
+def growth(sex: str, body: Body, skins: dict) -> None:
+    """low/<sex>.growth.png: where hair grows, as the head's picture has it: red the scalp, green a whole beard, blue chin and lip, alpha the lip."""
+    p, n, uv, tri = skins["human_skin"]
+    tree, size = cKDTree(p), 1024
+    out = np.zeros((size, size, 4), np.float32)
+
+    def splat(roots: np.ndarray, channel: int, r: int, full: float):
+        d, i = tree.query(roots, 3)
+        w = 1 / np.maximum(d, 1e-5)
+        near = np.ptp(uv[i], axis=1).max(1) < 0.05
+        at = np.where(near[:, None], np.einsum("vk,vkc->vc", w / w.sum(1, keepdims=True), uv[i]), uv[i[:, 0]])
+        im = np.zeros((size, size), np.float32)
+        x, y = np.clip((at * (size - 1)).round().astype(int), 0, size - 1).T
+        np.add.at(im, (y, x), 1)
+        from skin_life import soft
+        im = soft(im, r)
+        out[:, :, channel] = np.maximum(out[:, :, channel], np.clip(im / (np.percentile(im[im > im.max() * 0.02], 50) * full), 0, 1))
+    roots = [np.fromfile(P / f"raw/{sex}-{h}.strands.bin", "<f4").reshape(-1, 24, 3)[:, 0] for h in ("Crop",) if (P / f"raw/{sex}-{h}.strands.bin").is_file()]
+    for r in roots:
+        splat(hair_place(sex, r.astype(float)), 0, 5, 0.9)
+    if sex == "male":
+        for name, channel in (("BeardShort", 1), ("Goatee", 2), ("Moustache", 3)):
+            f = P / f"raw/{sex}-{name}.glb"
+            if f.is_file():
+                g = Glb(f)
+                starts = []
+                for _, _, q, _, _ in pieces_of(g):
+                    v = g.read(q["attributes"]["POSITION"]).astype(float)
+                    t = g.read(q["indices"])[:, 0].astype(int).reshape(-1, 3)
+                    first = np.ones(len(v), bool)
+                    ends = np.zeros(len(v) + 1, int)
+                    np.maximum.at(ends, t.min(1), t.max(1))
+                    reach = np.maximum.accumulate(ends[:-1])
+                    starts.append(v[np.r_[0, np.nonzero(reach[:-1] < np.arange(1, len(v)))[0] + 1]])
+                splat(np.concatenate(starts), channel, 4, 0.8)
+    Image.fromarray((out[::-1] * 255 + 0.5).astype(np.uint8)).save(P / f"low/{sex}.growth.png")
+
+
+def hair_place(sex: str, p: np.ndarray, from_head: bool = False) -> np.ndarray:
+    """Hair as its studio has it (``from_head``: as it was exported, from the middle of the skull) to where the base's head is."""
+    told = json.loads((P / f"raw/{sex}.hair_at.json").read_text())
+    m = np.array(told["matrix"]).reshape(4, 4).T
+    return np.c_[p + (np.array(told["origin"]) if from_head else 0), np.ones(len(p))] @ m[:3].T
+
+
+def main(sex: str, want: list[str]) -> None:
+    body = Body(sex)
+    low = Glb(P / f"low/{sex}.glb")
+    (P / "ready").mkdir(exist_ok=True)
+    outfit = CROWD / f"{sex}_01.glb"
+    skins = {}
+    names = Maker(low).names
+    told = {}
+    for _, mat, q, theirs, _ in pieces_of(low):
+        a = q["attributes"]
+        p = low.read(a["POSITION"]).astype(float)
+        tri = low.read(q["indices"])[:, 0].astype(int).reshape(-1, 3)
+        skins[mat] = (p, low.read(a["NORMAL"]).astype(float), low.read(a["TEXCOORD_0"]).astype(float), tri)
+        skins[mat + " bones"] = (on_order(theirs, names)[low.read(a["JOINTS_0"]).astype(int)], low.read(a["WEIGHTS_0"]).astype(float))
+    if not want or "body" in want:
+        m = Maker(low)
+        hide = {}
+        for kind, pieces in HIDES.items():
+            for piece in pieces:
+                f = P / f"low/{sex}-{piece}.glb"
+                if not f.is_file():
+                    continue
+                g = Glb(f)
+                cloth = [(g.read(q["attributes"]["POSITION"]).astype(float), g.read(q["indices"])[:, 0].astype(int).reshape(-1, 3)) for _, _, q, _, _ in pieces_of(g)]
+                for mat in ("human_skin", "human_body"):
+                    p, n, _, _ = skins[mat]
+                    c = covered(body, p, n, cloth)
+                    # (Shared by several: only what every one of them covers.)
+                    hide[mat, kind] = np.minimum(hide.get((mat, kind), 1), c)
+        for mat in ("human_skin", "human_body"):
+            p, n, uv, tri = skins[mat]
+            i, w = body.nearest(p, n)
+            nn = np.einsum("vk,vkc->vc", w, body.n[i])
+            nn /= np.maximum(np.linalg.norm(nn, axis=1, keepdims=True), 1e-9)
+            told[mat] = {"furthest from Humanoit's own points mm": round(float(body.tree.query(p)[0].max() * 1000), 2)}
+            h = [hide.get((mat, k), np.zeros(len(p))) for k in HIDES]
+            m.part(mat, p, nn, uv, tri, *skins[mat + " bones"], shapes_at(body, i, w, True), np.stack(h[:4], 1), np.stack(h[4:], 1))
+        for mat, parts in (("human_teeth", ("Teeth",)), ("human_eyes", ("Left eye", "Right eye"))):
+            p, n, uv, tri = skins[mat]
+            shapes = {}
+            own = np.concatenate([np.arange(body.at[k][0], sum(body.at[k])) for k in parts])
+            i = own[cKDTree(body.base[own]).query(p)[1]]
+            for name in BOOK["shapes"]:
+                d = body.raw[name][i]
+                if np.abs(d).max() > LEAST:
+                    shapes[name] = (d, np.zeros_like(d))
+            m.part(mat, p, n, uv, tri, *skins[mat + " bones"], shapes)
+        # Lashes: every second of Humanoit's own, as blades.
+        g = Glb(P / f"raw/{sex}.glb")
+        for name, _, q, theirs, _ in pieces_of(g):
+            if "lash" not in name.lower():
+                continue
+            p = g.read(q["attributes"]["POSITION"]).astype(float)
+            s, c = body.at[name]
+            tri = g.read(q["indices"])[:, 0].astype(int).reshape(-1, 3)
+            use, tri = np.unique(tri, return_inverse=True)
+            tri = tri.reshape(-1, 3)
+            bones = (on_order(theirs, names)[g.read(q["attributes"]["JOINTS_0"]).astype(int)][use], g.read(q["attributes"]["WEIGHTS_0"]).astype(float)[use])
+            m.part("human_lash", p[use], g.read(q["attributes"]["NORMAL"]).astype(float)[use], np.zeros((len(use), 2)), tri, *bones, {k: (body.raw[k][s:s + c][use], np.zeros((len(use), 3))) for k in BOOK["shapes"] if np.abs(body.raw[k][s:s + c]).max() > LEAST}, two_sided=True)
+        t = Path(tempfile.gettempdir()) / f"{sex}_player.glb"
+        m.save(t)
+        told["body"] = wear(outfit, t, P / f"ready/{sex}_player_01.glb")
+        told["body"].pop("moved_cm")
+        print(sex, json.dumps(told), flush=True)
+    face = {n for n, s in BOOK["shapes"].items() if any(k.startswith("face.") for k in s)}
+    for name, rule in {**BOOK["clothes"], **BOOK["brows"], **BOOK["beards"], **BOOK["hair"]}.items():
+        if want and name not in want or rule.get("only", sex) != sex:
+            continue
+        made = []
+        if "wears" in rule:
+            f = P / f"low/{sex}-{name}.glb"
+            if not f.is_file():
+                continue
+            g = Glb(f)
+            m = Maker(low)
+            for _, _, q, theirs, _ in pieces_of(g):
+                a = q["attributes"]
+                p, ids = g.read(a["POSITION"]).astype(float), g.read(a["JOINTS_0"]).astype(int)
+                w0 = g.read(a["WEIGHTS_0"]).astype(float)
+                i, w = body.round(p, ids, w0, theirs)
+                c = g.read(a["COLOR_0"]).astype(float) if "COLOR_0" in a else np.tile([1.0, 0, 0, 1], (len(p), 1))
+                m.part("human_piece", p, g.read(a["NORMAL"]).astype(float), g.read(a["TEXCOORD_0"]).astype(float), g.read(q["indices"])[:, 0].astype(int).reshape(-1, 3), on_order(theirs, names)[ids], w0, shapes_at(body, i, w, False), c, two_sided=True)
+            made.append((m, name))
+        elif "beard" in rule:
+            f = P / f"raw/{sex}-{name}.glb"
+            if not f.is_file():
+                continue
+            brow = name.startswith("Brows")
+            for tail, keep, wide, steps in (("", 1100 if brow else 4200, 1.15 if brow else 1.5, 2 if brow else 3), ("-near", 260 if brow else 700, 2.6 if brow else 4.0, 1)):
+                p, n, uv, tri, c = ribbons(Glb(f), keep, wide, steps)
+                m = Maker(low)
+                i, w = body.nearest(p[(np.arange(len(p)) // (2 * steps + 2)) * (2 * steps + 2)], None)      # (the whole hair goes with its root)
+                g = Glb(P / f"raw/{sex}.glb")
+                ids, w0 = body.ids[i[:, 0]], body.weights[i[:, 0]]
+                m.part("human_fuzz", p, n, uv, tri, on_order(body.names, names)[ids], w0, shapes_at(body, i, w, False), np.c_[c / max(c.mean(), 1e-6) * 0.5, np.ones(len(c))], two_sided=True)
+                made.append((m, name + tail))
+        else:
+            for tail in ("", "-near"):
+                f = P / f"raw/{sex}-{name}{tail}.glb"
+                if not f.is_file():
+                    continue
+                g = Glb(f)
+                m = Maker(low)
+                for k, (_, mat, q, _, world) in enumerate(pieces_of(g)):
+                    a = q["attributes"]
+                    p = np.c_[g.read(a["POSITION"]).astype(float), np.ones(len(g.read(a["POSITION"])))] @ world[:3].T
+                    p = hair_place(sex, p, True)
+                    n = g.read(a["NORMAL"]).astype(float) @ world[:3, :3].T
+                    tri = g.read(q["indices"])[:, 0].astype(int).reshape(-1, 3)
+                    c = g.read(a["COLOR_0"]).astype(float)
+                    c = np.c_[c[:, :3] / max(c[:, :3].mean(), 1e-6) * 0.5, np.ones(len(c))]
+                    roots = np.clip(p[:, 1], body.joints["Head"][1, 3] + 0.02, None)          # (a long end goes with the head it hangs from, not the chest)
+                    i, w = body.round(np.c_[p[:, 0], roots, p[:, 2]], *fixed_to_head(names, len(p)), names, 24)
+                    m.part(f"human_hair{'_strands' if 'strand' in mat.lower() else ''}", p, n, g.read(a["TEXCOORD_0"]).astype(float), tri, *fixed_to_head(names, len(p)), shapes_at(body, i, w, False, face), c, two_sided=True)
+                made.append((m, name + tail))
+                if not tail:
+                    for im in g.j.get("images", []):
+                        if im.get("name") == "Fitted fibers":
+                            Image.open(io.BytesIO(g.view(im["bufferView"]))).convert("RGBA").resize((2048, 2048), Image.LANCZOS).save(P / f"low/{sex}-{name}.hair.png")
+        for m, called in made:
+            t = Path(tempfile.gettempdir()) / f"{sex}_{called}.glb"
+            m.save(t)
+            r = wear(outfit, t, P / f"ready/{sex}__{called.replace('-', '_')}.glb", "easy", 2)
+            print(sex, called, r["triangles"], "triangles", round(r["bytes"] / 1048576, 1), "MB", flush=True)
+    if not want or "growth" in want:
+        growth(sex, body, skins)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1], sys.argv[2:])
