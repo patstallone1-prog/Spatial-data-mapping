@@ -23,6 +23,11 @@ export function courtAct(q, knows = has) {
   return id || (q.gesture?.kind === "sit" ? "Sit" : null);
 }
 
+//: How high what they sit on in court is (m; courthouse.mjs: a chair's seat is .42 to .52, a pew's .42 to .48), and the moves for it.
+//: The gallery's pews are the public's, the witnesses' who wait, and the harmed's behind the first of them.
+export const COURT_CHAIR_H = 0.52, COURT_PEW_H = 0.48;
+export const courtSeat = (id) => (/^court:(public|witness):|^court:harmed:[1-9]/.test(String(id)) ? { h: COURT_PEW_H, kind: "bench" } : { h: COURT_CHAIR_H, kind: "chair" });
+
 const FOR = { judge: (p) => p.age >= 45, bailiff: (p) => p.age >= 25 && p.age < 60, prosecution: (p) => p.age >= 28 && p.age < 65, defence: (p) => p.age >= 28 && p.age < 70 };
 export function courtPeople(play) {
   let pool = null, of = null;

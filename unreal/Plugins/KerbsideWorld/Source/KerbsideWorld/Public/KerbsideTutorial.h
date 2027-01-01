@@ -39,6 +39,9 @@ public:
 
     static constexpr double StepCm = 25.0;
 
+    /** Where the planks lie, and whether they do. */
+    bool PlanksLie(FVector2D& OutAt) const { OutAt = PlanksAt; return bPlanksPut; }
+
 private:
     bool LayLine(const FVector& Feet);
     void PutPlanks(const FVector& Feet);

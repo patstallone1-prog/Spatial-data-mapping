@@ -31,6 +31,7 @@ import { SolidStreet } from "./solid-street.mjs";
 import { Knots } from "./knots.mjs";
 import { into, intoBoxes, outline } from "../../docs/city/way-through.mjs";
 import { LIVERY } from "./models.mjs";
+import { courtSeat } from "./play-court.mjs";
 import { bagCarried } from "./street-bags.mjs";
 import { Walkers } from "./walkers.mjs";
 
@@ -633,7 +634,9 @@ export class LiveCity {
       // (A guest at a table: the captured move has the hips behind the feet's point, so forward by that, as AKerbsideWalker::SitAt does.)
       // (In court too, up as well as down: they stand before their chair, not in it.)
       const feet = feetOf(pos, (act === "Sit" && pos.activity === "at a table") || pos.chair);
-      return { id: pos.extra ? pos.id : p.id, x: round(feet.x), y: Number.isFinite(pos.at_y) ? round(pos.at_y) : null, ...(act ? { act } : {}), ...(bag !== null ? { bag: round(bag) } : {}), ...(pos.lift ? { lift: round(pos.lift) } : {}), ...(Number.isFinite(mouth) && mouth > 0.02 ? { mouth: round(mouth) } : {}), z: round(feet.z), yaw: round(wrapYaw(pos.yaw || 0), 1000),
+      // (What they sit on, for the captured way of sitting to fit it: only the court has people who sit, 1 January 2027.)
+      const on = pos.chair ? courtSeat(pos.id) : null;
+      return { id: pos.extra ? pos.id : p.id, ...(on ? { seat_h: on.h, seat: on.kind } : {}), x: round(feet.x), y: Number.isFinite(pos.at_y) ? round(pos.at_y) : null, ...(act ? { act } : {}), ...(bag !== null ? { bag: round(bag) } : {}), ...(pos.lift ? { lift: round(pos.lift) } : {}), ...(Number.isFinite(mouth) && mouth > 0.02 ? { mouth: round(mouth) } : {}), z: round(feet.z), yaw: round(wrapYaw(pos.yaw || 0), 1000),
         speed: moving ? round(pos.speed ?? pos.walk?.pace ?? p.pace ?? 1.3) : 0, moving, kind: pos.down ? "down" : pos.gesture?.kind === "sit" ? "sit" : moving ? "walk" : "stand",
         turn: round(pos.turning || 0, 100), activity: pos.activity || null, look: { seed: hash32(p.id, "look") % 1000, sex: p.sex || null, age: p.age ?? null, height: round(p.height ?? 1.72), clothes: p.uniform || null },
         role: p.visitor ? (p.kind || "visitor") : p.role || null };

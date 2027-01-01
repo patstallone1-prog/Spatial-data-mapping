@@ -23,6 +23,7 @@ import { storesAt } from "../../docs/city/core.mjs";
 import { HomePlans, diningSeats, forward, freeSeat, homeSeats, shopSeats } from "./seats.mjs";
 import { asksOf, talkTo, whoIsNear } from "./play-talk.mjs";
 import { LiveEats } from "./play-eat.mjs";
+import { COURT_CHAIR_H } from "./play-court.mjs";
 import { diningBehind, effectText, outOf } from "./shop-room.mjs";
 
 //: The other parts of the game a pop-up leads to, where they are in this build (jobs.mjs, phone.mjs openPhone).
@@ -54,7 +55,7 @@ export class LiveAsks {
       case "ask_person": return this.person(body.id === undefined ? null : String(body.id), Boolean(body.auto));
       case "use": return this.use(String(body.id));
       case "sit_at": return this.sit({ id: "bench", name: String(body.name || "Bench").slice(0, 20), x: body.x, z: body.z, floor: this.play.at.y, yaw: this.play.at.yaw, h: Math.min(0.8, Math.max(0.2, Number(body.h) || 0.45)), kind: "bench", found: true });
-      case "court_sit": { const c = this.play.courtroom.chair; return c ? this.sit({ id: "court", name: "Your chair", x: c.x, z: c.z, floor: c.y, yaw: c.yaw, h: c.h, kind: "chair", table: true, court: true }) : { ok: false, error: "not now" }; }
+      case "court_sit": { const c = this.play.courtroom.chair; return c ? this.sit({ id: "court", name: "Your chair", x: c.x, z: c.z, floor: c.y, yaw: c.yaw, h: COURT_CHAIR_H, kind: "chair", front: 0.26, table: true, court: true }) : { ok: false, error: "not now" }; }
       case "stand": if (this.seat && WHY[body.why]) this.play.notify(WHY[body.why]); return this.stand();
       case "home_in": return this.homeIn(body);
       default: return null;

@@ -211,6 +211,7 @@ void UKerbsideTutorial::PutPlanks(const FVector& Feet)
     }
     Lay(FVector(22.0, WideAll * .5 + 9.0, High * .42), 14.f, 2.f, 38.f, 118.f);
     Lay(FVector(-15.0, -WideAll * .5 - 15.0, Thick * .6), -23.f, 0.f, 0.f, 92.f);
+    UE_LOG(LogTemp, Display, TEXT("Kerbside tutorial: planks %.0f cm high, %.0f deep"), High, WideAll);
     // (What is jumped over: it is not stepped up on, and goes no further than the wood does.)
     UBoxComponent* Solid = NewObject<UBoxComponent>(A);
     Solid->SetMobility(EComponentMobility::Movable); Solid->SetupAttachment(A->GetRootComponent());
