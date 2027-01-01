@@ -30,6 +30,10 @@ Only the court has any: nobody of the live city is drawn indoors, and nothing ev
 sends how high each one's chair or pew is (`seat_h`, `seat`; `play-court.mjs courtSeat`, 52 and 48 cm as the building is drawn), and
 within 25 m they sit in the captured moves made to fit it, and go down and get up by them. Your own chair there was told as 45 cm; it is 52.
 
+A street bench is a model that knows nothing of its seat: its long way is found from the heights under a net of points, its back from
+which side is higher, and its arms are kept clear of (`UKerbsideChoices::BenchSeat`). Before a seat there has to be room for the body
+from 51 cm up and, thinner, for the shins: a sofa with its table 44 cm off is sat on.
+
 ## Eating and drinking
 
 `EatStand`, `DrinkStand`, `SitEat`, `SitDrink`. The hand is at the mouth (s): 2.10–2.43, 1.00–1.93, 1.17–1.73, 0.47–2.03. Sat down,
