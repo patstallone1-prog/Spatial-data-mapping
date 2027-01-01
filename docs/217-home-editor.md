@@ -27,8 +27,21 @@ are put away at home only with no chase on (`server/live/play-robbery.mjs`).
 
 Opened from the last question, or from the phone: Home & things, Change the furniture.
 
-The camera looks straight down and sees nothing above 2.7 m over the floor, so the ceiling and the floors over it are cut away. The arrows
-are bright only where there is a floor that way. A room picked fills the view. Under it are ten things for that kind of room, every kind
+You look down at it from 62 degrees over the floor, along the house's walls, from whichever side hides least of the room (`side` in
+`home-editor.mjs`). Nothing above 2.7 m over the floor is seen, so the ceiling and the floors over it are cut away. The walls towards you
+are left out above a hand's height. In a room, the rooms round it are plain gray and out of reach; arrows go to the room beside it and to
+the floor over or under it. Ceiling lights are not drawn in here; they stay in the home.
+
+It is done with a camera that looks straight down through a lens moved to the side, as for photographs of buildings. So the plane the house
+is cut open at stays level, and what is under the pointer can be worked out exactly at any height (`ToWorld`, `Meets`). Which wall goes and
+what is gray the rooms' own masters decide, from the sides of the floor's rooms (`HOME_HLSL` in `surfaces_setup.py`). The street, the
+house's front and the neighbours' rooms are not drawn while it is open.
+
+Only furniture and decoration can be changed; `changeable` in `home-editor.mjs` is the one list. Small things, a mug or a remote, cannot be
+picked and are not offered. They go with the piece they stand on, and are gone with it, or when what takes its place has no top. Small
+things on the floor step aside for furniture.
+
+The arrows are bright only where there is a floor that way. A room picked fills the view. Under it are ten things for that kind of room, every kind
 of furniture, and a search: type and the ten are the best matches. A thing in the room can be dragged, turned by its handle, replaced,
 removed, and a rug made larger or smaller. The room's own kinds come first. Where a thing is the only one of its kind, Replace also offers
 what could stand there instead. In your own home real pictures hang where the kit's empty frames are in the rest of the city. Furniture is free: no rule puts a price on it.
@@ -53,7 +66,7 @@ Walls, floors, stairs and doors stay the map's. Until every model is in, and whe
     KERBSIDE_HOME_PIECES=<folder> UnrealEditor-Cmd <project> -run=pythonscript -script=tools/unreal/home_pieces_setup.py
 
 The first writes the models (502, 128 MB) and `tools/unreal/home-pieces.json`, the list with each maker and licence. The second makes the cards, the third
-brings them into `/Game/KerbsideRuntime/Home`, and makes the three masters that leave boxes out. A run cut short goes on where it stopped.
+brings them into `/Game/KerbsideRuntime/Home`, and makes the masters that leave boxes out (`M_KerbsideHome2`, `M_KerbsideHomeBoards2`, `M_KerbsideHomeCut2`; those without the 2 are from 1.3.0) and `M_KerbsideHomeGray`. A run cut short goes on where it stopped.
 
 ### To look at it
 
