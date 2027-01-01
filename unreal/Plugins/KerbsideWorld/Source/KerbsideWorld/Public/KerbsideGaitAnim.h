@@ -5,6 +5,7 @@
 #include "Animation/AnimInstanceProxy.h"
 #include "KerbsideLimbs.h"
 #include "KerbsideMoves.h"
+#include "KerbsideSeat.h"
 #include "KerbsideGaitAnim.generated.h"
 
 class UAnimSequence;
@@ -86,6 +87,7 @@ private:
     FKerbsideTurns Pose, Was;
     FKerbsideTouch Touch;
     TArray<FKerbsideTouch, TInlineAllocator<4>> Holds;
+    FKerbsideSeatWarp Seat;
     float MoveTime = 0.f, MoveShare = 0.f, Mix = 1.f, MixFor = .16f, Curl = .3f;
     int32 MoveNumber = 0;
     bool bPosed = false;
@@ -166,6 +168,8 @@ public:
     bool bMoveJoined = false;
     int32 MoveNumber = 0;
     FKerbsideTouch Touch;
+    /** The seat a move of sitting is made to fit (KerbsideSeat.h). */
+    FKerbsideSeatWarp Seat;
     /** What the hands and feet hold on to for as long as it is so (a bicycle's grips and pedals): FKerbsideWear::Hold. */
     TArray<FKerbsideTouch, TInlineAllocator<4>> Holds;
     TSharedPtr<const FKerbsideWear, ESPMode::ThreadSafe> Wear;

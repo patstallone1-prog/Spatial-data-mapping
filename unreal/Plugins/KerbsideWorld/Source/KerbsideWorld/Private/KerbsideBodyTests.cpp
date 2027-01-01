@@ -1,5 +1,7 @@
+#include "KerbsideChoices.h"
 #include "KerbsideJump.h"
 #include "KerbsideMoves.h"
+#include "KerbsideSeat.h"
 #include "KerbsideWorldActors.h"
 #include "Misc/AutomationTest.h"
 
@@ -30,6 +32,46 @@ bool FKerbsideJumpTest::RunTest(const FString&)
     if (const FKerbsideMoves* Book = FKerbsideMoves::Get(); Book && Book->Find(TEXT("JumpStand")))
         for (const TCHAR* Id : { TEXT("JumpStand"), TEXT("JumpLeft"), TEXT("JumpRight") })
             if (const FKerbsideMove* Q = Book->Find(Id); TestNotNull(Id, Q)) TestTrue(TEXT("Off, at the top, down, and then some"), Q->JumpOff > .1f && Q->JumpTop > Q->JumpOff && Q->JumpDown > Q->JumpTop && Q->Seconds > Q->JumpDown + .2f);
+    return true;
+}
+
+/** A seat: which ways on to it, round it, and where one stands before the captured way down for the hips to end on it. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideSeatTest, "Kerbside.Seat", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FKerbsideSeatTest::RunTest(const FString&)
+{
+    using S = FKerbsideSeating; using EPart = FKerbsideSeatWarp::EPart;
+    TestTrue(TEXT("From before it first"), S::WaysFor(false, S::EWay::Front)[0] == S::EWay::Front && S::WaysFor(false, S::EWay::Front).Num() == 3);
+    TestTrue(TEXT("Never through a table"), !S::WaysFor(true, S::EWay::Left).Contains(S::EWay::Front) && S::WaysFor(true, S::EWay::Left)[0] == S::EWay::Left);
+    FKerbsideSeatPlace Seat; Seat.At = FVector(1000.0, 500.0, 0.0); Seat.Yaw = 90.f; Seat.Kind = TEXT("stool"); Seat.HighCm = 75.f;
+    TestEqual(TEXT("A stool's own way"), S::MoveFor(Seat, S::EWay::Front, EPart::Down), FName(TEXT("SeatStoolDown")));
+    TestEqual(TEXT("From the side, any seat's"), S::MoveFor(Seat, S::EWay::Left, EPart::Up), FName(TEXT("SeatLeftUp")));
+    for (const auto& Round : S::RoundFor(Seat, FVector2D(1000.0, 534.0))) TestTrue(TEXT("Every way round ends where it is sat down from"), Round.Last().Equals(FVector2D(1000.0, 534.0)));
+    // A bench along x with its back to the north (y 25), 43 high, its edge at y -25: the hips off its back, or back from its edge.
+    TArray<FVector> Tops;
+    for (int32 X = -6; X <= 6; ++X) for (int32 Y = -2; Y <= 3; ++Y) Tops.Emplace(X * 10.0, Y * 10.0, Y >= 2 ? 85.0 : 43.0);
+    FVector2D At(0.0, -5.0); float High = 0.f, Front = 0.f;
+    UKerbsideChoices::BenchShape(Tops, -90.f, At, High, Front);
+    TestTrue(TEXT("As high as it is"), FMath::IsNearlyEqual(High, 43.f, .1f));
+    TestTrue(TEXT("Hips a hand before its back, legs over its edge"), FMath::Abs(At.X) < .1 && At.Y < 2.0 && At.Y > -9.1 && Front >= 15.9f && Front <= 28.1f);
+    const FKerbsideMoves* Book = FKerbsideMoves::Get();
+    if (!Book || !Book->Find(TEXT("SeatChairDown"))) { AddInfo(TEXT("The library is not in this project yet: the rest is not looked at.")); return true; }
+    Seat.Kind = TEXT("chair"); Seat.HighCm = 45.f;
+    const double Unit = 86.0;
+    const FVector2D F(0.0, 1.0), R(-1.0, 0.0);       // the way it looks (south), and to the right of that
+    {
+        const S::FStart A = S::StartFor(*Book, *Book->Find(S::MoveFor(Seat, S::EWay::Front, EPart::Down)), Seat, Unit); const FVector2D D = A.At - FVector2D(Seat.At);
+        TestTrue(TEXT("Before it, a foot's length and a half, looking as it looks"), (D | F) > 25.0 && (D | F) < 45.0 && FMath::Abs(D | R) < 8.0 && FMath::Abs(FMath::FindDeltaAngleDegrees(A.Yaw, 90.f)) < 8.f);
+    }
+    for (const S::EWay W : { S::EWay::Right, S::EWay::Left })
+    {
+        const double Side = W == S::EWay::Right ? 1.0 : -1.0;
+        const S::FStart A = S::StartFor(*Book, *Book->Find(S::MoveFor(Seat, W, EPart::Down)), Seat, Unit), B = S::EndFor(*Book, *Book->Find(S::MoveFor(Seat, W, EPart::Up)), Seat, Unit);
+        for (const S::FStart& Q : { A, B })
+        {
+            const FVector2D D = Q.At - FVector2D(Seat.At);
+            TestTrue(TEXT("Beside it, looking away from it"), (D | R) * Side > 28.0 && (D | R) * Side < 50.0 && FMath::Abs(D | F) < 12.0 && FMath::Abs(FMath::FindDeltaAngleDegrees(Q.Yaw, 90.f + static_cast<float>(Side) * 90.f)) < 10.f);
+        }
+    }
     return true;
 }
 

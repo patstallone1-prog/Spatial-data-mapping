@@ -96,6 +96,9 @@ public:
     /** How thick each of the city's people is, by the name of their mesh; one nobody measured is as thick as most. */
     FKerbsideGirth GirthOf(const class USkeletalMesh* Mesh) const;
     TMap<FString, FKerbsideGirth> Girths;
+    /** From what somebody sits on up to the middle of their hips (m, their own size): touch.py --under. */
+    float UnderOf(const class USkeletalMesh* Mesh) const;
+    TMap<FString, float> Unders;
     /** The height of the captures' ankle, in legs. */
     float Ankle = .09f;
     void Name() { ByName.Reset(); for (int32 I = 0; I < Moves.Num(); ++I) ByName.Add(Moves[I].Id, I); }

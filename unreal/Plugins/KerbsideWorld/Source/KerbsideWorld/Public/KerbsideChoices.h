@@ -82,6 +82,9 @@ public:
     static TArray<FBox2D> Layout(const FVector2D& Screen, float Wide, float Head, const TArray<float>& Rows, float Left, float Foot, FBox2D& OutPanel);
     /** The place on a bench that was looked at: ``Tops`` is what lies under a net of points about it (Z over your feet). False where nothing is a seat's height. Pure. */
     static bool BenchSeat(const TArray<FVector>& Tops, const FVector2D& LookedAt, const FVector2D& Me, FVector2D& OutSeat, float& OutYaw);
+    /** And how it is for whoever sits there, looking along ``Yaw``: how high (cm), where the hips come to be (``InOutSeat`` moved there, off its
+     *  back or back from its edge, as server/live/seats.mjs has it for a chair), and how far before them it ends. Pure. */
+    static void BenchShape(const TArray<FVector>& Tops, float Yaw, FVector2D& InOutSeat, float& OutHigh, float& OutFront);
 
 private:
     void Gather(AKerbsideWalker* Me);
@@ -105,7 +108,7 @@ private:
     TArray<FKerbsideTarget> Uses, Around;
     FKerbsideTarget Aim, Bench;
     FVector BenchFeet = FVector::ZeroVector;
-    float BenchYaw = 0.f, SinceGather = 1.f, SinceHome = 0.f;
+    float BenchYaw = 0.f, BenchHigh = 45.f, BenchFront = 20.f, SinceGather = 1.f, SinceHome = 0.f;
     bool bDot = false;
     double PressedAt = -100.0;
 
@@ -117,6 +120,8 @@ private:
     int32 SitNumber = 0, SatNumber = 0;
     FString SitId;
     FVector SitFeet = FVector::ZeroVector;
-    float SitYaw = 0.f, SitHigh = 45.f;
+    float SitYaw = 0.f, SitHigh = 45.f, SitFront = 20.f;
+    FName SitKind;
+    bool bSitTable = false;
     bool bSitting = false;
 };

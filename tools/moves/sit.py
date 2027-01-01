@@ -25,11 +25,13 @@ UNDER = (.13, .172)
 PALM, ON, OFF = .068, .17, .26
 #: A foot goes up on the rung: the left as they come down, the right once they sit; and down again, right and left, before they get up (s).
 RUNG = {"down": (.45, .1), "sits": (.0, .35), "upR": (.0, .25), "upL": (.1, .4)}
+#: From what height on the feet go up on the rung (m), and how high that is at least.
+RUNG_FROM, RUNG_LEAST = .58, .12
 #: From the hips' middle down to the thighs' joints in the captures (in legs), and from the ankle as it was bound down to the floor under the sole (m).
 DROP, SOLE, TOE = .0581, .022, .13
 KINDS = ("Chair", "Chair2", "Sofa", "Bench", "Stool", "Right", "Left")
 #: The heights each is tried at (m), from server/live/seat-shapes.json.
-HEIGHTS = {"Chair": (.25, .39, .45, .52), "Chair2": (.39, .45, .52), "Sofa": (.37, .41, .47, .54), "Bench": (.38, .45, .56, .66), "Stool": (.69, .75, .80), "Right": (.39, .45, .52), "Left": (.39, .52)}
+HEIGHTS = {"Chair": (.25, .39, .45, .52), "Chair2": (.39, .45, .52), "Sofa": (.37, .41, .47, .54), "Bench": (.38, .45, .56, .66), "Stool": (.69, .75, .80), "Right": (.39, .45, .52, .75), "Left": (.39, .52)}
 
 
 def joints(who, hips, R):
@@ -58,7 +60,8 @@ def warped(book, who, under, kind, part, t, high, sat=0.0):
     P = P + [0, own, 0]
     stood, low = Stood[0, 1] + own, Sat[0, 1] + own
     share = 1.0 if part == "Sits" else np.clip((stood - P[0, 1]) / (stood - low), 0, 1)
-    to = high + np.clip(under, *UNDER) - low
+    # (Sat is sat, whichever of the sat moves it is: no step from one into the next.)
+    to = high + np.clip(under, *UNDER) - (P[0, 1] if part == "Sits" else low)
     # The soles on the floor: as far over it as they were lifted in the capture over where they stood, and no lower.
     feet = []
     for s in ("Left", "Right"):
@@ -68,11 +71,11 @@ def warped(book, who, under, kind, part, t, high, sat=0.0):
         # (On the ball of the foot the heel is up: the ankle is as much higher as the toes reach down.)
         down = -(R[I[s + "Foot"]] @ [0, 0, 1])[1] * TOE
         feet.append(np.array([at[0], who.ankle + SOLE + max(rise, down), at[2]]))
-    if kind == "Stool" and to > .06:
+    if high > RUNG_FROM:
         end = m["seconds"]
         up = {"Down": (smooth(end - RUNG["down"][0], end - RUNG["down"][1], t), 0.0), "Sits": (1.0, smooth(*RUNG["sits"], sat)), "Up": (1 - smooth(*RUNG["upL"], t), 1 - smooth(*RUNG["upR"], t))}[part]
         for k in (0, 1):
-            feet[k][1] = feet[k][1] * (1 - up[k]) + (who.ankle + SOLE + max(to, .12)) * up[k]
+            feet[k][1] = feet[k][1] * (1 - up[k]) + (who.ankle + SOLE + max(to, RUNG_LEAST)) * up[k]
     Q = joints(who, P[0] + [0, to * share, 0], R)
     hands = []
     for s in ("Left", "Right"):
@@ -119,7 +122,7 @@ def tried(book, people, kinds=KINDS, step=3):
                         v = who.drawn(P, R)
                         L = soles(who, v)
                         low = [x[:, 1].min() * s for x in L]
-                        sole.append(min(low) if kind != "Stool" or part != "Sits" else 0.0)
+                        sole.append(min(low) if high <= RUNG_FROM else max(0.0, min(low)))
                         if part == "Sits":
                             gap.append(seat_gap(who, P, v, high) * s)
                         # (How far a foot on the floor goes over it from picture to picture.)

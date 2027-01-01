@@ -170,6 +170,7 @@ bool FKerbsideMoves::Read(TConstArrayView<uint8> Bytes, FKerbsideMoves& Out)
             FKerbsideGirth& Of = Out.Girths.Add(FString(P.Key));
             for (int32 I = 0; I < FKerbsideGirth::Num; ++I) Of.M[I] = FMath::Clamp(static_cast<float>((*M)[I]->AsNumber()), .03f, .4f);
         }
+    if (const TSharedPtr<FJsonObject> U = Obj(Root, TEXT("under")); U.IsValid()) for (const auto& P : U->Values) if (P.Value.IsValid() && P.Value->Type == EJson::Number) Out.Unders.Add(FString(P.Key), static_cast<float>(P.Value->AsNumber()));
     Out.Frames.Append(Bytes.GetData() + 16 + Head[1], Head[2] * Stride);
     return Out.Moves.Num() > 0;
 }
@@ -182,6 +183,14 @@ FKerbsideGirth FKerbsideMoves::GirthOf(const USkeletalMesh* Mesh) const
     if (Name.Split(TEXT("__"), &Rest, nullptr)) Name = Rest;
     const FKerbsideGirth* G = Girths.Find(Name);
     return G ? *G : FKerbsideGirth();
+}
+
+float FKerbsideMoves::UnderOf(const USkeletalMesh* Mesh) const
+{
+    FString Name = Mesh ? Mesh->GetName() : FString(), Rest;
+    if (Name.Split(TEXT("__"), &Rest, nullptr)) Name = Rest;
+    const float* U = Unders.Find(Name);
+    return U ? *U : .16f;
 }
 
 const FKerbsideMoves* FKerbsideMoves::Get()

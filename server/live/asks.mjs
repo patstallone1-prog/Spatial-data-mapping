@@ -14,7 +14,7 @@
 //   basket {n, total} | null                 what you carry in a shop and have not paid for
 //
 // Acts: {act: "ask_door", id, building, kind: "home"|"shop", state, x, z}, {act: "ask_car", id}, {act: "ask_bike", id}, {act: "ask_clerk"}, {act: "ask_person", id | none: whom you face},
-// {act: "use", id}, {act: "sit_at", name, x, z} (a seat Unreal found by itself: a bench), {act: "stand"},
+// {act: "use", id}, {act: "sit_at", name, x, z} (a seat Unreal found by itself: a bench), {act: "stand", why?} (up again, or not sat down at all: why),
 // {act: "home_in", id, door}.
 import { addressOf } from "./phone-parts.mjs";
 import { splitOrder } from "../../docs/city/food.mjs";
@@ -34,6 +34,8 @@ const SEAT_M = 2.4, SEATS_MOST = 14, COUNTER_M = 2.7, HELLO_MS = 1100, STILL_MS 
 //: How long the food takes to come (ms), how long somebody takes to come to their door, and it is remembered who was in.
 const COOK_MS = 4500, ANSWER_MS = 2200, KNOWN_MS = 5 * 60_000;
 const MENU_PAGE = 4, WATCHED_M = 16;
+//: Why you did not sit down after all, as Unreal finds it (KerbsideSeat.cpp).
+const WHY = { taken: "Somebody sits there.", person: "Somebody is in the way.", thing: "Something is in the way.", reach: "You cannot get to that seat." };
 const capital = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s), first = (name) => String(name || "Somebody").split(" ")[0];
 
 export class LiveAsks {
@@ -50,9 +52,9 @@ export class LiveAsks {
       case "ask_clerk": return this.counter();
       case "ask_person": return this.person(body.id === undefined ? null : String(body.id));
       case "use": return this.use(String(body.id));
-      case "sit_at": return this.sit({ id: "bench", name: String(body.name || "Bench").slice(0, 20), x: body.x, z: body.z, floor: this.play.at.y, yaw: Number.isFinite(body.yaw) ? body.yaw : this.play.at.yaw, h: Math.min(0.8, Math.max(0.2, Number(body.h) || 0.45)), kind: "bench", found: true });
-      case "court_sit": { const c = this.play.courtroom.chair; return c ? this.sit({ id: "court", name: "Your chair", x: c.x, z: c.z, floor: c.y, yaw: c.yaw, h: c.h, court: true }) : { ok: false, error: "not now" }; }
-      case "stand": return this.stand();
+      case "sit_at": return this.sit({ id: "bench", name: String(body.name || "Bench").slice(0, 20), x: body.x, z: body.z, floor: this.play.at.y, yaw: this.play.at.yaw, h: Math.min(0.8, Math.max(0.2, Number(body.h) || 0.45)), kind: "bench", found: true });
+      case "court_sit": { const c = this.play.courtroom.chair; return c ? this.sit({ id: "court", name: "Your chair", x: c.x, z: c.z, floor: c.y, yaw: c.yaw, h: c.h, kind: "chair", table: true, court: true }) : { ok: false, error: "not now" }; }
+      case "stand": if (this.seat && WHY[body.why]) this.play.notify(WHY[body.why]); return this.stand();
       case "home_in": return this.homeIn(body);
       default: return null;
     }
