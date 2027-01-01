@@ -5,8 +5,8 @@
 
 FVector UKerbsideBoom::BlendLocations(const FVector& Desired, const FVector& Hit, bool bHit, float)
 {
-    FVector At = bHit ? Hit : Desired;
     const FVector From = GetComponentLocation() + TargetOffset;
+    FVector At = Under(From, bHit ? Hit : Desired, Top);
     FCollisionQueryParams Params(SCENE_QUERY_STAT(KerbsideBoom), false, GetOwner());
     // (From the camera back to you, and on from each thing met: the last is the nearest to you. A few: a storey, its floor, the roof.)
     for (int32 I = 0; I < 6; ++I)

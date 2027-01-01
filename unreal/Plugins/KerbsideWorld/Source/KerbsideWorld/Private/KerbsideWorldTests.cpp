@@ -1778,6 +1778,16 @@ bool FKerbsideBoomTest::RunTest(const FString&)
     TestTrue(TEXT("Not up from the ground"), UKerbsideBoom::Pitched(60.f, false) == UKerbsideBoom::UpMost && 142.0 + 14.0 - UKerbsideBoom::OwnCm * FMath::Sin(FMath::DegreesToRadians(UKerbsideBoom::UpMost)) > 50.0);
     TestTrue(TEXT("Down as before"), FMath::IsNearlyEqual(UKerbsideBoom::Pitched(330.f, false), -30.f, .01f));
     TestTrue(TEXT("Through your own eyes up to the roofs"), UKerbsideBoom::Pitched(70.f, true) == 70.f);
+    // At home, under a ceiling nothing meets, 2.95 m up: from every steepness under it, along the same way; in the street as it was.
+    const FVector Shoulder(0.0, 0.0, 142.0);
+    for (const double Down : { 8.0, 35.0, 45.0, 60.0, 70.0, 80.0 })
+    {
+        const FVector Way = FRotator(-Down, 30.0, 0.0).Vector(), Far = Shoulder - Way * 342.0, At = UKerbsideBoom::Under(Shoulder, Far, UKerbsideBoom::RoomCm);
+        TestTrue(FString::Printf(TEXT("Under the ceiling, looking down %.0f"), Down), At.Z <= 277.01 && FVector::Dist(At, Shoulder) >= FMath::Min(342.0, 130.0));
+        TestTrue(TEXT("still looking at you"), FVector::Coincident((Shoulder - At).GetSafeNormal(), Way, .9999f));
+    }
+    const FVector High = Shoulder + FVector(-100.0, 0.0, 300.0);
+    TestTrue(TEXT("In the street as it was"), UKerbsideBoom::Under(Shoulder, High, TNumericLimits<double>::Max()) == High);
     return true;
 }
 

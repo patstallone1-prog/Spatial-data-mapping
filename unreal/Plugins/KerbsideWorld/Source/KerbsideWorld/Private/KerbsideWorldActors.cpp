@@ -17,6 +17,7 @@
 #include "KerbsideTutorial.h"
 #include "KerbsideWho.h"
 #include "KerbsideBoom.h"
+#include "KerbsideShopFloor.h"
 #include "KerbsideKitchen.h"
 #include "KerbsideMenu.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -663,6 +664,11 @@ void AKerbsideWalker::LookFrom()
 {
     const UKerbsideDoorways* Rooms = GetWorld()->GetSubsystem<UKerbsideDoorways>();
     bRoofOver = Rooms && Rooms->IsIndoors();
+    // (On a tour too: what it sees is what you would.)
+    const UKerbsideShopFloor* Shop = UKerbsideShopFloor::In(GetWorld());
+    const AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
+    if (UKerbsideBoom* Arm = Cast<UKerbsideBoom>(Boom)) Arm->Top = bRoofOver && !bFlying && !bAtBall && !(Shop && Shop->GoodsShown() > 0) && !(Play && Play->IsInCourt())
+        ? GetActorLocation().Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + UKerbsideBoom::RoomCm : TNumericLimits<double>::Max();
     // (A tour, a game of basketball, the flight and the water have views of their own.)
     if (Tour.Num() || bAtBall || bFlying || !Controller || !Boom || GetCharacterMovement()->IsSwimming()) return;
     if (const UKerbsideWho* Me = UKerbsideWho::In(GetWorld()); Me && Me->IsAsking()) return;

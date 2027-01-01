@@ -18,6 +18,9 @@ highest window or door of the room. Where a window is higher still it stops 0.9 
 ceiling. Shops, halls, stairwells and garages without furniture stay as they are, and rooms where less than 1.5 m would be left.
 `--scan` looks from every 0.6 m of each room, 1.7 m over its floor, 180 ways up and round, for a look that gets over it.
 The web page does not have these ceilings: there the storeys are as high as before.
+Nothing meets a lowered ceiling (`HOLDS_YOU` in `patch_tiles.py` has the rooms' structure and the railings only, and some of the ceilings are
+joined with furniture into one model). In 1.3.0 the camera went through them into the hollow above: from about 30 degrees down one saw
+only grey. Since then the camera's arm stays 2.77 m over your feet indoors, except in shops and the courthouse (`UKerbsideBoom::Top`).
 
 Often the storeys are counted one too few: the front has a garage storey and three rows of windows, and three storeys are counted.
 522 of 2,587 photographed fronts are so. To put that right the 318 with a stored plan have to be planned again.
