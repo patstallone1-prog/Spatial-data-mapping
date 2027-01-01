@@ -265,6 +265,8 @@ def twins(meshes: list[str], folder: str) -> dict:
         if kind != "lamp":
             live.ensure_part(kind, masters[{"glass": "glass", "interior": "inner"}.get(kind, "part")], suffix=SUFFIX)
     ensure_smoke(folder)
+    # (Its twins there already stay and hang on it: it is made anew itself.)
+    picture_master(folder)
     done = {}
     for path in meshes:
         mesh = unreal.EditorAssetLibrary.load_asset(path)
