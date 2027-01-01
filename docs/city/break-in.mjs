@@ -9,6 +9,7 @@
 // The world's side: ``break_in`` books what a try came to -- nothing for a quiet miss, an offence
 // for getting in or for the alarm. Who sees it, and what comes of it, is the law's (law.mjs, police.mjs).
 // Pure but for the command (tests/city_break_in.test.mjs).
+import { carOf } from "./cars.mjs";
 import { hash32 } from "./people.mjs";
 
 export const BREAK_IN_COMMANDS = ["break_in"];
@@ -64,9 +65,10 @@ export function judge(R, stripes, holds, cross_s = 0) {
   const B = R.crime.break_in, m = marksOf(stripes, forgiven(R, stripes, holds, cross_s)), white = Math.round(m.white * 100), black = Math.round(m.black * 100);
   return { white, black, ok: white >= B.white * 100 && black >= B.black * 100, words: `${white}% on white, ${black}% on black`, pieces: m.pieces };
 }
-//: What a car is worth now (dollars): its model's price by its age, a few years as its plate has it.
-export function carValue(R, model, plate) {
-  const V = R.vehicles, m = V.models[model] || V.models.sedan, age = hash32(String(plate || model), "age") % 13; let share = 1;
+//: What a car is worth now (dollars): the price of that very car (cars.mjs, by its number ``shade``; without one, its kind's) by its
+//: age, a few years as its plate has it.
+export function carValue(R, model, plate, shade = null) {
+  const V = R.vehicles, m = (shade === null ? null : carOf(R, model, shade)) || V.models[model] || V.models.sedan, age = hash32(String(plate || model), "age") % 13; let share = 1;
   const S = V.used_share_by_age; for (let i = 0; i + 1 < S.length; i += 1) if (age >= S[i][0]) { const k = clamp((age - S[i][0]) / (S[i + 1][0] - S[i][0]), 0, 1); share = S[i][1] + (S[i + 1][1] - S[i][1]) * k; }
   return Math.round(m.price / (R.money?.(1) || 1) * share / 100) * 100;   // (the rules keep prices in cents once loaded)
 }

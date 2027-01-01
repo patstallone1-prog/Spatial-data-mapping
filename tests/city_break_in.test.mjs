@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { barOf, carValue, crossingS, judge, lockOf } from "../docs/city/break-in.mjs";
+import { forSale, shadeFor } from "../docs/city/cars.mjs";
 import { loadCity } from "../server/city/http.mjs";
 
 const { R } = loadCity(), B = R.crime.break_in;
@@ -23,6 +24,9 @@ test("a dearer car's line is quicker", () => {
   assert.ok(crossingS(R, 20000) > crossingS(R, 60000));
   assert.ok(crossingS(R, lockOf(R, "home")) > crossingS(R, lockOf(R, "shop")));
   for (const m of Object.keys(R.vehicles.models)) { const v = carValue(R, m, "7ABC123"); assert.ok(v > 0 && v <= R.vehicles.models[m].price); }
+  // The car itself and not its kind: a dearer body of the same kind is quicker to cross.
+  const two = forSale(R), low = two[0], high = two[two.length - 1], of = (c) => carValue(R, c.id.split(".")[0], "7ABC123", shadeFor(c.id));
+  assert.ok(of(high) > of(low) * 3 && crossingS(R, of(high)) < crossingS(R, of(low)));
 });
 test("held on the white and let go on the black wins; anything else does not", () => {
   const S = [[0.1, 0.2], [0.4, 0.5], [0.6, 0.7], [0.8, 0.9]];

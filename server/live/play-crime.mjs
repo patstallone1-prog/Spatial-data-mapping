@@ -73,7 +73,7 @@ export class LiveCrime {
       const owner = v.vehicle?.owner || null, model = kind === "cycle" ? "bicycle" : this.R.vehicles.models[v.model]?.name || "car";
       if (this.free(v.id, owner)) return this.let(what);
       Object.assign(what, { x: v.x, z: v.z, plate: v.plate || null, model: v.model, owner, ownerName: owner ? P.live.roster.people.get(owner)?.name || null : null, name: `a ${model.toLowerCase()}` });
-      if (kind === "cycle") value = CYCLE_LOCK; else what.value = value = carValue(this.R, v.model, v.plate || v.id);
+      if (kind === "cycle") value = CYCLE_LOCK; else what.value = value = carValue(this.R, v.model, v.plate || v.id, v.shade ?? null);
     }
     if (this.free(what.id)) return this.let(what);
     if (Number.isFinite(what.x) && Math.hypot(P.at.x - what.x, P.at.z - what.z) > B.reach_m + 3) return { ok: false, error: "too far" };
