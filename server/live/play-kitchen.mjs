@@ -4,12 +4,14 @@
 //   start({role, place})      to work there (play-work.mjs clockIn sends every way of starting here: the door, the counter, the phone)
 //   end()                     clocked out and paid; also by itself when you are arrested, hurt, chased, sent home or let go
 //   snapshot()                ``play.kitchen``: null, or {n, at (when it was so, ms), kind, name, tickets, order, things, result, said, tips, served, walked (kitchen-line.mjs told),
-//                             first: [lines] on a first shift, ask: "End your shift?" or null, shut, did {n, did, station, proc}}
+//                             first: [lines] on a first shift, ask: "End your shift?" or null, shut, did {n, did, station, proc},
+//                             cook: {post, errand} where you stand and what your hands do (kitchen-cook.mjs)}
 //
 // Acts, each answered with {ok, error, kitchen: the snapshot after it}: kitchen_press {n} a step of the chosen order, kitchen_touch {id} a
 // thing where it lies, kitchen_choose {id | "next"}, kitchen_bin {n}, kitchen_serve, kitchen_read (the first lines), kitchen_end (asks, and
 // with ``sure`` ends), kitchen_stay, kitchen_stage {} the kitchen itself to be stood up (kitchen-stage.mjs).
 import { KitchenLine } from "../../docs/city/kitchen-line.mjs";
+import { errandOf, postOf } from "./kitchen-cook.mjs";
 import { platesOf, spotsOf, stageOf } from "./kitchen-stage.mjs";
 
 //: How often the world is asked how the kitchen does (ms): new customers, and those who left.
@@ -57,7 +59,7 @@ export class LiveKitchen {
       if (!STATES.includes(state)) { if (this.up?.sample) this.close(); return { ok: true, kitchen: null }; }
       this.up = { n: (this.n += 1), id: null, sample: true, line: await sampleLine(this.R, state, this.R.kitchen.kitchens[body.kind] ? String(body.kind) : "american"), first: state === "first", ask: state === "end", did: null, dids: 0 }; return { ok: true, kitchen: this.snapshot() };
     }
-    const P = this.play, U = this.up, L = U?.line; if (!U) return { ok: false, error: "that is gone", kitchen: null }; let r = null;
+    const P = this.play, U = this.up, L = U?.line; if (!U) return { ok: false, error: "that is gone", kitchen: null }; let r = null; const was = this.things(U);
     switch (body.act) {
       case "kitchen_press": r = await L.press(Number(body.n)); break;
       case "kitchen_touch": r = await L.touch(Number(body.id)); break;
@@ -67,10 +69,10 @@ export class LiveKitchen {
       case "kitchen_read": U.first = false; r = { ok: true }; break;
       case "kitchen_stay": U.ask = false; r = { ok: true }; break;
       case "kitchen_end": if (body.sure) { await this.end(); r = { ok: true }; } else { U.ask = true; r = { ok: true }; } break;
-      case "kitchen_stage": return { ok: true, stage: stageOf(L.k.stations.map((s) => s.id)) };
+      case "kitchen_stage": return { ok: true, stage: this.stage(U) };
       default: return { ok: false, error: "no such act" };
     }
-    if (r.ok && r.did && this.up === U) { U.did = { n: (U.dids += 1), did: r.did, ...(r.proc ? { proc: r.proc } : {}) }; const s = r.proc === "brew" ? "espresso" : SOUND[r.did]; if (s && P.clips?.[s]) P.sounds.hear(s); }
+    if (r.ok && r.did && this.up === U) { U.did = { n: (U.dids += 1), did: r.did, ...(r.proc ? { proc: r.proc } : {}) }; U.errand = errandOf(this.stage(U), was, this.things(U), r, U.dids) || U.errand; const s = r.proc === "brew" ? "espresso" : SOUND[r.did]; if (s && P.clips?.[s]) P.sounds.hear(s); }
     return { ok: Boolean(r.ok), ...(r.error ? { error: r.error } : {}), kitchen: this.snapshot() };
   }
 
@@ -89,8 +91,10 @@ export class LiveKitchen {
       L.turn(() => L.refresh()).then(() => L.tidy()).catch((e) => P.log(`kerbside kitchen: ${e.message}`)).finally(() => { U.asking = false; });
     }
   }
+  stage(U) { return (U.stage ||= stageOf(U.line.k.stations.map((s) => s.id))); }
+  things(U, T = U.line.told()) { return T ? spotsOf(this.R, U.line.k.stations.map((s) => s.id), T, this.stage(U)) : []; }
   snapshot() {
-    const U = this.up; if (!U) return null; const T = U.line.told(), stations = U.line.k.stations.map((s) => s.id);
-    return { n: U.n, at: this.play.now(), ...T, result: T.result && { ...T.result, tip_word: T.result.tip > 0 ? `${this.R.fmt(T.result.tip)} tip` : "No tip" }, things: spotsOf(this.R, stations, T, (U.stage ||= stageOf(stations))), plates: platesOf(T), first: U.first ? FIRST : [], ask: U.ask ? "End your shift?" : null, shut: !T.busy && !T.tickets.length, did: U.did };
+    const U = this.up; if (!U) return null; const T = U.line.told(), things = this.things(U, T);
+    return { n: U.n, at: this.play.now(), ...T, result: T.result && { ...T.result, tip_word: T.result.tip > 0 ? `${this.R.fmt(T.result.tip)} tip` : "No tip" }, things, cook: { post: postOf(this.stage(U), things), errand: U.errand || null }, plates: platesOf(T), first: U.first ? FIRST : [], ask: U.ask ? "End your shift?" : null, shut: !T.busy && !T.tickets.length, did: U.did };
   }
 }
