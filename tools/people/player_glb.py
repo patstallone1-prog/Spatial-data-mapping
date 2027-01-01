@@ -467,6 +467,25 @@ def flatter(body: Body, p: np.ndarray, name: str) -> np.ndarray:
     return p + (under - p) * by[:, None]
 
 
+def round_tail(body: Body, p: np.ndarray, n: np.ndarray, tri: np.ndarray):
+    """A bun, a tail or a braid is round in itself: Humanoit turns its hairs away from the head, and the sun never reached the top of a bun."""
+    far = cKDTree(body.p).query(p)[0]
+    off = np.nonzero((far > 0.015) & (p[:, 2] < body.joints["Head"][2, 3] - 0.06))[0]
+    if len(off) < 50:
+        return n, tri
+    tree, n = cKDTree(p[off]), n.copy()
+    mid = np.stack([p[off][k].mean(0) for k in tree.query_ball_point(p[off], 0.05)])
+    out = p[off] - mid
+    out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-6)
+    by = np.clip((far[off] - 0.015) / 0.015, 0, 1)[:, None] * 0.8
+    n[off] = n[off] * (1 - by) + out * by
+    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+    wrong = np.einsum("ij,ij->i", np.cross(p[tri[:, 1]] - p[tri[:, 0]], p[tri[:, 2]] - p[tri[:, 0]]), n[tri].mean(1)) < 0
+    tri = tri.copy()
+    tri[wrong] = tri[wrong][:, ::-1]
+    return n, tri
+
+
 def ribbons(g: Glb, keep: int, wide: float, steps: int):
     """Humanoit's single hairs, fewer and a little wider: points, normals, uvs (v: root to tip), triangles, colours."""
     out = [[], [], [], [], []]
@@ -535,8 +554,8 @@ def scalp(sex: str, p: np.ndarray, uv: np.ndarray, tri: np.ndarray, size: int) -
     q = np.c_[p, np.ones(len(p))] @ (of["male"] @ np.linalg.inv(of[sex])).T
     line = np.array(HAIRLINE)
     over = q[:, 1] - np.interp(q[:, 2], *line.T)                # (m above the line)
-    im, rng = np.zeros((size, size), np.float32), np.random.default_rng(7)
-    for t in tri[(over[tri] > -0.01).any(1)]:
+    im, drawn, rng = np.zeros((size, size), np.float32), np.zeros((size, size), np.float32), np.random.default_rng(7)
+    for t in tri[(over[tri] > -0.03).any(1)]:
         a, h = uv[t] * (size - 1), over[t]
         lo, hi = np.floor(a.min(0)).astype(int), np.ceil(a.max(0)).astype(int) + 1
         x, y = np.meshgrid(np.arange(max(lo[0], 0), min(hi[0], size - 1) + 1), np.arange(max(lo[1], 0), min(hi[1], size - 1) + 1))
@@ -546,8 +565,10 @@ def scalp(sex: str, p: np.ndarray, uv: np.ndarray, tri: np.ndarray, size: int) -
             continue
         u, v = ((x - a[0, 0]) * e2[1] - (y - a[0, 1]) * e2[0]) / det, ((y - a[0, 1]) * e1[0] - (x - a[0, 0]) * e1[1]) / det
         on = (u > -0.02) & (v > -0.02) & (u + v < 1.02)
+        drawn[y[on], x[on]] = 1
         im[y[on], x[on]] = np.maximum(im[y[on], x[on]], np.clip((h[0] + u[on] * (h[1] - h[0]) + v[on] * (h[2] - h[0]) + 0.003) / 0.012 + rng.uniform(-0.25, 0.25, on.sum()), 0, 1))
-    return soft(im, 2)
+    # (Only what is drawn counts: at the edge of a piece of the picture the nothing beside it made a pale ring.)
+    return np.where(soft(drawn, 3) > 0.02, soft(im, 3) / np.maximum(soft(drawn, 3), 0.02), 0)
 
 
 def growth(sex: str, body: Body, skins: dict) -> None:
@@ -726,6 +747,8 @@ def main(sex: str, want: list[str]) -> None:
                     p = flatter(body, hair_place(sex, p, True), name)
                     n = g.read(a["NORMAL"]).astype(float) @ world[:3, :3].T
                     tri = g.read(q["indices"])[:, 0].astype(int).reshape(-1, 3)
+                    if name in TIED:
+                        n, tri = round_tail(body, p, n, tri)
                     c = g.read(a["COLOR_0"]).astype(float)
                     c = np.c_[c[:, :3] / max(c[:, :3].mean(), 1e-6) * 0.5, np.ones(len(c))]
                     roots = np.clip(p[:, 1], body.joints["Head"][1, 3] + 0.02, None)          # (a long end goes with the head it hangs from, not the chest)
