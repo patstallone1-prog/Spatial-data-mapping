@@ -4,7 +4,7 @@
 // struck (docs/city/impact-motion.mjs). What is on a car is told as a number, ``dmg``: Unreal asks for the rest once (car_damage).
 //
 //   act crash {n, what: "wall" | "post" | "car", id, at: [x, z, up], way: [x, z] (the way you were pushed, a unit), v (m/s together),
-//              slip: [x, z] (you along it, m/s), me: [x, z, yaw], own (m/s)}            {ok, dmg, row?}
+//              slip: [x, z] (you along it, m/s), me: [x, z, yaw], own (m/s), them: [x, z, yaw] (a car you left)}   {ok, dmg, row?}
 //   act car_damage {id}   {ok, dmg, row: base64 of 288 x 9 x 4 halves (car-dents.mjs rowOf)}
 //   drive()               {dmg, pace, pull, smoke} of the one you are in, for the snapshot
 import { readFileSync } from "node:fs";
@@ -39,6 +39,8 @@ export class CarCrashes {
   }
   //: A vehicle as it is drawn now, whoever's it is.
   find(id) { const P = this.play; return P.shownVehicles?.find((v) => v.id === id) || P.live.vehicles.find((v) => v.id === id) || P.live.buses?.find((b) => b.id === id && ((b.model = "bus"), true)) || null; }
+  //: The one you ran into: a car you left is where Unreal has it (``them``: [x, z, yaw]), which alone has moved it.
+  met(id, them) { const q = this.find(id) || (this.play.had?.get(id) ? { id, ...this.play.had.get(id), parked: true } : null); return q && Array.isArray(them) && finite(...them) ? { ...q, x: them[0], z: them[1], yaw: them[2], speed: 0, parked: true } : q && finite(q.x, q.z) ? q : null; }
   you() { const c = this.play.car, had = this.play.had?.get(c.vehicle), own = this.play.world()?.registry?.assets?.get(c.vehicle)?.attrs; return { id: c.vehicle, model: own?.model || had?.model || c.model, shade: own?.shade ?? had?.shade ?? 0, plate: c.plate, own: Boolean(own) }; }
   drive() { const c = this.play.car; if (!c.active || !c.vehicle) return null; const r = this.record(c.vehicle), a = ailsOf(r?.damage, r?.condition ?? 100); return { dmg: this.dmg(c.vehicle), ...a }; }
 
@@ -48,10 +50,10 @@ export class CarCrashes {
   }
 
   // ---- a blow ----------------------------------------------------------------------------------------
-  async crash({ n = 0, what = "wall", id = null, at = [], way = [], v = 0, slip = [0, 0], me = [], own = 0 }) {
+  async crash({ n = 0, what = "wall", id = null, at = [], way = [], v = 0, slip = [0, 0], me = [], own = 0, them = null }) {
     const P = this.play, c = P.car; if (!c.active || !finite(...at, ...way, ...me, v)) return { ok: false, error: "not driving" };
     const hard = Math.max(0, Math.min(45, v)), L = Math.hypot(way[0], way[1]) || 1, w = { x: way[0] / L, z: way[1] / L }, mine = this.you(), A = this.body(mine), a = { x: me[0], z: me[1], yaw: me[2] }, met = { x: at[0], z: at[1], y: at[2] ?? 0.55 }, s = { x: Number(slip[0]) || 0, z: Number(slip[1]) || 0 };
-    const [nx, nz] = wayInCar(a, w.x, w.z), za = zoneOfWay(nx, nz), q = what === "car" ? this.find(String(id)) : null, rub = Math.hypot(s.x, s.z);
+    const [nx, nz] = wayInCar(a, w.x, w.z), za = zoneOfWay(nx, nz), q = what === "car" ? this.met(String(id), them) : null, rub = Math.hypot(s.x, s.z);
     if (hard < CRUSH.touch_ms && rub < 1.5) return { ok: true, dmg: this.dmg(mine.id) };
     const lost = { mine: hard, other: 0 }; let where, other = null, B = null, zb = null, deep = [0, 0];
     if (q) {

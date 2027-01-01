@@ -23,6 +23,7 @@
 #include "KerbsideArms.h"
 #include "KerbsideChoices.h"
 #include "KerbsideBike.h"
+#include "KerbsideCarMarks.h"
 #include "KerbsideCornerMap.h"
 #include "KerbsideCourt.h"
 #include "KerbsideCrime.h"
@@ -106,6 +107,8 @@ void AKerbsideCar::Wear(const AKerbsideLiveCity::FTaken& Of, UMaterialInterface*
     Stands = FTransform(FRotator(0.f, Of.Turn, 0.f), FVector(0.f, 0.f, -(Under + Half)));
     Wheels = Of.Wheels;
     Drive = Of.Drive;
+    Dmg = Of.Dmg;
+    Bonnet = AKerbsideLiveCity::BonnetOf(Of.Box) * Stands;
     for (UStaticMesh* Mesh : Of.Meshes)
     {
         UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(this);
@@ -118,6 +121,118 @@ void AKerbsideCar::Wear(const AKerbsideLiveCity::FTaken& Of, UMaterialInterface*
         Parts.Add(Part);
     }
     AKerbsideLiveCity::Letter(this, Body, Stands, Of, LetterMaterial, Letters);
+    Dress();
+}
+
+void AKerbsideCar::Dress()
+{
+    AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
+    if (UKerbsideCarMarks* Marks = UKerbsideCarMarks::In(GetWorld()))
+    {
+        Marks->Show(Play ? Play->City.Get() : nullptr, Id, Dmg, Parts, [this](int32 I) { return Wheels.IsValidIndex(I) && Wheels[I].Radius > 0.f; }, Shown);
+        Marks->Smoke(Body, Bonnet, Smoking, Puffs);
+    }
+}
+
+void AKerbsideCar::Ail(int32 InDmg, float InPace, float InPull, float InSmoke)
+{
+    Dmg = InDmg; Pace = FMath::Clamp(InPace, .2f, 1.f); Pull = FMath::Clamp(InPull, -.4f, .4f); Smoking = InSmoke;
+    Dress();
+}
+
+FKerbsideBody2D AKerbsideCar::Lies() const
+{
+    FKerbsideBody2D Out;
+    Out.At = FVector2D(GetActorLocation()); Out.Ahead = FVector2D(GetActorForwardVector()).GetSafeNormal(); Out.Velocity = Out.Ahead * Speed + Knocked;
+    Out.Spin = Spinning; Out.Kg = Drive.Kg; Out.HalfLong = HalfLong; Out.HalfWide = HalfWide;
+    return Out;
+}
+
+void AKerbsideCar::Struck(const FKerbsideBody2D& After)
+{
+    const FVector2D Ahead = FVector2D(GetActorForwardVector()).GetSafeNormal();
+    Speed = static_cast<float>(FVector2D::DotProduct(After.Velocity, Ahead));
+    Knocked = After.Velocity - Ahead * Speed;
+    Spinning = FMath::Clamp(After.Spin, -3.2, 3.2);
+    SinceLook = 2.f;
+}
+
+void AKerbsideCar::Met(const FHitResult& Hit, const FVector2D& Going)
+{
+    const double Now = GetWorld()->GetTimeSeconds();
+    const UPrimitiveComponent* What = Hit.GetComponent();
+    FVector2D Into = FVector2D(Hit.ImpactNormal).GetSafeNormal();
+    // (A ramp, a kerb: it is ridden up, not run into.)
+    if (Into.IsNearlyZero() || FMath::Abs(Hit.ImpactNormal.Z) > .7) { Speed *= .9f; return; }
+    if (FVector2D::DotProduct(Into, FVector2D(GetActorLocation()) - FVector2D(Hit.ImpactPoint)) < 0.0) Into = -Into;
+    AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
+    AKerbsideLiveCity* City = Play ? Play->City.Get() : nullptr;
+    FKerbsideBody2D Me = Lies(), Them;
+    Me.Velocity = Going;
+    AKerbsideCar* Other = Cast<AKerbsideCar>(Hit.GetActor());
+    const FString Which = Other ? Other->Id : City ? City->VehicleOf(What, Them) : FString();
+    if (Other) Them = Other->Lies();
+    Them.bFixed = Which.IsEmpty();
+    const FVector2D Right(-Me.Ahead.Y, Me.Ahead.X);
+    // Where on it: the middle of what of its front is on the other, not whichever corner the sweep found first.
+    FVector2D Where(Hit.ImpactPoint);
+    const double Face = FVector2D::DotProduct(Into, Me.Ahead);
+    if (FMath::Abs(Face) > .8)
+    {
+        double Lo = -Me.HalfWide, Hi = Me.HalfWide;
+        if (!Them.bFixed)
+        {
+            const double C = FVector2D::DotProduct(Them.At - Me.At, Right), R = Them.HalfLong * FMath::Abs(FVector2D::DotProduct(Them.Ahead, Right)) + Them.HalfWide * FMath::Abs(FVector2D::CrossProduct(Them.Ahead, Right));
+            Lo = FMath::Max(Lo, C - R); Hi = FMath::Min(Hi, C + R);
+        }
+        else if (FMath::Abs(Face) < .985) { const double Side = FVector2D::DotProduct(Into, Right) > 0.0 ? Lo : Hi; Lo = Hi = Side; }   // (at a slant a wall is met by a corner)
+        Where = Me.At - Me.Ahead * FMath::Sign(Face) * Me.HalfLong + Right * ((Lo + Hi) * .5);
+    }
+    // A pole or a wall: a wall goes on to both sides of where it was met.
+    bool bPost = false;
+    if (Them.bFixed)
+    {
+        bPost = true;
+        const FVector2D Along(-Into.Y, Into.X);
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(KerbsideCarMet), false, this);
+        FCollisionObjectQueryParams Of(ECC_WorldStatic); Of.AddObjectTypesToQuery(ECC_WorldDynamic);
+        for (const double Side : { -38.0, 38.0 })
+        {
+            FHitResult Beside;
+            const FVector2D P = FVector2D(Hit.ImpactPoint) + Along * Side;
+            if (GetWorld()->LineTraceSingleByObjectType(Beside, FVector(P + Into * 40.0, Hit.ImpactPoint.Z), FVector(P - Into * 45.0, Hit.ImpactPoint.Z), Of, Params)) { bPost = false; break; }
+        }
+        if (bPost) Where = FVector2D(Hit.ImpactPoint);
+    }
+    const FVector2D Rel = Me.Velocity - Them.Velocity;
+    double Closing = 0.0;
+    // (Against the same thing still, a moment on: it is leant on, not struck again.)
+    const bool bSame = MetWhat.Get() == What && Now - MetAt < .5;
+    if (!UKerbsideCarMarks::Blow(Me, Them, Where, Into, Closing)) return;
+    if (bSame && Closing < 350.0 && !Them.bFixed) return;
+    const FVector2D Slip = Rel - Into * FVector2D::DotProduct(Rel, Into);
+    Struck(Me); Foot.Gas *= .3f;
+    if (!Which.IsEmpty() && Closing > 60.0) { if (Other) Other->Struck(Them); else if (City) City->Shove(Which, Them); }
+    MetWhat = What;
+    const bool bNew = !bSame || Closing > 250.0 || (Slip.Size() > 150.0 && Now - ToldAt > .5);
+    MetAt = Now;
+    if (!bNew || (Closing < 80.0 && Slip.Size() < 150.0) || !City || !GetController()) return;
+    ToldAt = Now;
+    const double Turned = FMath::DegreesToRadians(static_cast<double>(GetActorRotation().Yaw));
+    const float Foot0 = static_cast<float>(GetActorLocation().Z) - 42.f - Body->GetUnscaledBoxExtent().Z;
+    TWeakObjectPtr<AKerbsideCar> Self(this);
+    FString Theirs;
+    if (Other) { const double Y = FMath::DegreesToRadians(static_cast<double>(Other->GetActorRotation().Yaw)); Theirs = FString::Printf(TEXT(",\"them\":[%.3f,%.3f,%.4f]"), Other->GetActorLocation().X / 100.0, Other->GetActorLocation().Y / 100.0, FMath::Atan2(-FMath::Cos(Y), -FMath::Sin(Y))); }
+    City->Ask(FString::Printf(TEXT("{\"act\":\"crash\",\"n\":%d,\"what\":\"%s\",\"id\":%s,\"at\":[%.3f,%.3f,%.3f],\"way\":[%.4f,%.4f],\"v\":%.3f,\"slip\":[%.3f,%.3f],\"me\":[%.3f,%.3f,%.4f],\"own\":%.2f%s}"), ++Blows,
+        Which.IsEmpty() ? bPost ? TEXT("post") : TEXT("wall") : TEXT("car"), *Quoted(Which), Where.X / 100.0, Where.Y / 100.0, FMath::Clamp((Hit.ImpactPoint.Z - Foot0) / 100.0, .35, 1.0), Into.X, Into.Y, Closing / 100.0, Slip.X / 100.0, Slip.Y / 100.0,
+        Me.At.X / 100.0, Me.At.Y / 100.0, FMath::Atan2(-FMath::Cos(Turned), -FMath::Sin(Turned)), Going.Size() / 100.0, *Theirs),
+        [Self](const TSharedPtr<FJsonObject>& Told)
+        {
+            if (!Self.IsValid() || !Told.IsValid()) return;
+            const int32 Now = static_cast<int32>(Num(Told, TEXT("dmg")));
+            if (UKerbsideCarMarks* Marks = UKerbsideCarMarks::In(Self->GetWorld())) Marks->Take(Self->Id, Now, Str(Told, TEXT("row")));
+            if (Now) { Self->Dmg = Now; Self->Dress(); }
+        });
 }
 
 // The page's pedals and wheel (docs/city/car-control.mjs, docs/57), its numbers where nothing else is said.
@@ -215,14 +330,20 @@ void AKerbsideCar::Tick(float DeltaSeconds)
             && AKerbsideWalker::IsComingAhead(GetWorld(), GetActorLocation(), FVector2D(GetActorForwardVector()) * Way, AKerbsideWorldEdge::StoppingCm(FMath::Abs(Speed)))) bHand = true;
     }
     // (Left standing it looks once a second: a street that came in after it, or was changed, had it sunk for good.)
-    else if (bStood && Speed == 0.f) { if ((SinceLook += Dt) < 1.f) return; SinceLook = 0.f; }
-    Steering = NextWheel(Steering, Steer, Speed, Dt, Drive);
-    Pedals(Foot, Speed, Throttle, Brake, bHand, TurnRate(Speed, Steering, HalfLong * 1.2f, Drive) * Speed, Dt, Drive);
-    float Yaw = GetActorRotation().Yaw + FMath::RadiansToDegrees(TurnRate(Speed, Steering, HalfLong * 1.2f, Drive)) * Dt;
+    else if (bStood && Speed == 0.f && Knocked.IsNearlyZero(1.0) && FMath::Abs(Spinning) < .02) { if ((SinceLook += Dt) < 1.f) return; SinceLook = 0.f; }
+    // (What is wrong with it: less of its speed and its pull, and the wheel has to be held against the side that was hit.)
+    FKerbsideCarDrive Does = Drive; Does.TopCm *= Pace; Does.PushCm *= Pace; Does.PowerCm *= Pace;
+    Steering = NextWheel(Steering, Steer, Speed, Dt, Does);
+    const float Held = FMath::Clamp(Steering + Pull * FMath::Clamp(FMath::Abs(Speed) / 800.f, 0.f, 1.f), -1.f, 1.f);
+    Pedals(Foot, Speed, Throttle, Brake, bHand, TurnRate(Speed, Held, HalfLong * 1.2f, Does) * Speed, Dt, Does);
+    float Yaw = GetActorRotation().Yaw + FMath::RadiansToDegrees(TurnRate(Speed, Held, HalfLong * 1.2f, Does) + static_cast<float>(Spinning)) * Dt;
+    // Its tires take hold of it again: sideways hard, and out of its spin.
+    if (const double Aside = Knocked.Size(); Aside > 0.0) Knocked *= FMath::Max(0.0, Aside - 780.0 * Dt) / Aside;
+    Spinning = FMath::Sign(Spinning) * FMath::Max(0.0, FMath::Abs(Spinning) - 4.5 * Dt);
     const FVector2D Ahead(FMath::Cos(FMath::DegreesToRadians(Yaw)), FMath::Sin(FMath::DegreesToRadians(Yaw))), Right(-Ahead.Y, Ahead.X);
     // Turned about its back wheels, and on.
     const FVector2D Was(GetActorLocation()), OldAhead(FVector2D(GetActorForwardVector()).GetSafeNormal());
-    const FVector2D At = Was - OldAhead * HalfLong * .6f + Ahead * HalfLong * .6f + Ahead * Speed * Dt;
+    const FVector2D At = Was - OldAhead * HalfLong * .6f + Ahead * HalfLong * .6f + (Ahead * Speed + Knocked) * Dt;
     // On its four wheels: up and down with the street, its nose and sides with it.
     const float Deep = 42.f + Body->GetUnscaledBoxExtent().Z, Feet = GetActorLocation().Z - Deep;
     const auto Under = [&](const FVector2D& P, float Up = 160.f) { float Found = 0.f; return AKerbsideLiveCity::FindGround(GetWorld(), FVector(P, Feet + Up), Up + 260.f, Found) ? TOptional<float>(Found) : TOptional<float>(); };
@@ -265,7 +386,13 @@ void AKerbsideCar::Tick(float DeltaSeconds)
     FHitResult Hit;
     const FVector Before = GetActorLocation();
     SetActorLocationAndRotation(FVector(At, Z + Deep), FRotator(Pitch, Yaw, Roll), true, &Hit);
-    if (Hit.bBlockingHit && !Hit.bStartPenetrating) { Speed *= FMath::Abs(FVector::DotProduct(Hit.ImpactNormal, GetActorForwardVector())) > .5 ? -.12f : .7f; Foot.Gas *= .3f; }
+    if (Hit.bBlockingHit && !Hit.bStartPenetrating)
+    {
+        Met(Hit, Ahead * Speed + Knocked);
+        // (On along it with what is left of this frame: a wall met at a slant is scraped along, not stuck to.)
+        const FVector2D Left = (FVector2D(At) - FVector2D(Before)) * (1.0 - Hit.Time), N = FVector2D(Hit.ImpactNormal).GetSafeNormal(), On2 = Left - N * FVector2D::DotProduct(Left, N) + N * .4;
+        SetActorLocation(GetActorLocation() + FVector(On2, 0.0), true);
+    }
     else if (Hit.bStartPenetrating && Hit.Component.IsValid())
         // (Begun against something -- a car parked nose to tail with it: let go of it, not held for good.)
         SetActorLocationAndRotation(FVector(At, Z + Deep), FRotator(Pitch, Yaw, Roll), false);
@@ -275,6 +402,7 @@ void AKerbsideCar::Tick(float DeltaSeconds)
     const float Over = AKerbsideLiveCity::SteerFor(FMath::RadiansToDegrees(TurnRate(FMath::Max(300.f, FMath::Abs(Speed)), Steering, HalfLong * 1.2f, Drive)), FMath::Max(300.f, FMath::Abs(Speed)), HalfLong * 1.2f);
     for (int32 I = 0; I < Wheels.Num() && I < Parts.Num(); ++I)
         if (Wheels[I].Radius > 0.f && Parts[I]) Parts[I]->SetRelativeTransform(AKerbsideLiveCity::WheelTurn(Wheels[I], FMath::Fmod(Rolled / Wheels[I].Radius, UE_TWO_PI), Over) * Stands);
+    Body->SetCollisionObjectType(Player ? ECC_Pawn : ECC_WorldDynamic);   // (one left standing is run into; people and you meet it as before)
     Body->ComponentVelocity = Dt > 0.f ? (GetActorLocation() - Before) / Dt : FVector::ZeroVector;
     for (UStaticMeshComponent* Part : Parts) if (Part) Part->SetCustomPrimitiveDataFloat(4, Foot.Brake > 0.f || bHand ? 1.f : 0.f);
 }
@@ -382,6 +510,9 @@ void AKerbsidePlay::Read(const TSharedPtr<FJsonObject>& Play)
     ReadCourt(Obj(Play, TEXT("court")));
     if (UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld())) Moves->Read(Obj(Play, TEXT("fight")));
     ReadYou(Obj(Play, TEXT("you")));
+    // What the car you are in has been through.
+    if (const TSharedPtr<FJsonObject> Ails = Obj(Play, TEXT("drive")); Ails.IsValid() && Driving.IsValid())
+        Driving->Ail(static_cast<int32>(Num(Ails, TEXT("dmg"))), Float(Ails, TEXT("pace"), 1.f), Float(Ails, TEXT("pull")), Float(Ails, TEXT("smoke")));
     ReadSounds(Obj(Play, TEXT("sounds")));
     TellSelf();
     ReadVoices(Play);
