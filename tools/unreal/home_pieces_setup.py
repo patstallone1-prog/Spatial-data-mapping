@@ -38,6 +38,14 @@ def wanted(folder: Path, listed: Path = LIST) -> tuple[list[dict], list[str]]:
     return here, [n for n in names if not (folder / f"{n}.glb").is_file()]
 
 
+def marked() -> dict[str, str]:
+    """The masters whose kinds of mesh have to be written into them for a packaged game (material_flags.py)."""
+    from live_city_setup import MATERIALS
+    from play_setup import BOX_MATERIAL
+    import surfaces_setup
+    return {BOX_MATERIAL: f"{MATERIALS}/{BOX_MATERIAL}", **{name: f"{FOLDER}/{name}" for name in surfaces_setup.HOME_MASTERS}}
+
+
 def bring_in(entry: dict, surfaces) -> bool:
     """One model. False: it was there."""
     import surfaces_setup
@@ -68,6 +76,7 @@ def bring_in(entry: dict, surfaces) -> bool:
 
 
 def main() -> None:
+    import material_flags
     import skins
     import surfaces_setup
     folder = Path(os.environ["KERBSIDE_HOME_PIECES"])
@@ -88,6 +97,7 @@ def main() -> None:
             done["failed"].append(f"{entry['mesh']}: {problem}"[:200])
         if n % 40 == 39:
             unreal.SystemLibrary.collect_garbage()
+    done["marked"] = [name for name, path in marked().items() if material_flags.mark(unreal.load_asset(path), material_flags.usages_for(path))]
     unreal.log_warning(f"Kerbside home: {json.dumps(done)}")
 
 

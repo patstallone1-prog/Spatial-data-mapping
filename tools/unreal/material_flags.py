@@ -33,6 +33,8 @@ FLAGS = (
     ("/Water/M_KerbsideSeawall", ("nanite", "instanced_static_meshes")),
     ("/Water/", ("instanced_static_meshes",)),
     ("/Live/Materials/M_KerbsideSignal", ("instanced_static_meshes",)),
+    # (The dashes of the line to your home, KerbsideTutorial.cpp, are instances of one square.)
+    ("/Live/Materials/M_KerbsidePlayBox", ("nanite", "instanced_static_meshes")),
     ("/Live/", ("nanite",)),
     # (A tile's shut doors are instances of their leaves, KerbsideDoors.cpp: every shut shop door was grey squares, docs/172.)
     ("/Doors", ("nanite", "instanced_static_meshes")),

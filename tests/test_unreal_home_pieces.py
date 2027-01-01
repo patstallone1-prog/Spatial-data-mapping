@@ -28,3 +28,10 @@ def test_the_plugin_looks_where_they_are_put_and_a_packaged_game_has_them():
     assert masters == {was: name for name, (was, _, _) in surfaces_setup.HOME_MASTERS.items()}
     assert surfaces_setup.HOME_FOLDER == home_pieces_setup.FOLDER
     assert home_pieces_setup.FOLDER in play_setup.COOK and home_pieces_setup.FOLDER in package_app.BY_NAME
+
+
+def test_the_line_on_the_ground_is_not_grey_in_a_packaged_game():
+    import material_flags
+    where = home_pieces_setup.marked()
+    assert "instanced_static_meshes" in material_flags.usages_for(where[play_setup.BOX_MATERIAL])
+    assert all("nanite" in material_flags.usages_for(path) for path in where.values())
