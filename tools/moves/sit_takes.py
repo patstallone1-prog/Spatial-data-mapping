@@ -48,10 +48,23 @@ TAKES = {
     "SeatBed": seat("sits down on the edge of a bed behind them, both hands going down on the mattress beside the hips.",
                     "sits on the edge of a bed, both hands flat on the mattress beside the hips, head a little down.",
                     "sitting on the edge of a bed pushes off with both hands beside the hips and stands up."),
+    # (Asked again: the first stools stood for five seconds first, the first low ones sat on the floor.)
+    "SeatStoolHop": seat("hops up backwards on to a high bar stool and sits on it with both feet off the ground.",
+                         "sits upright on a high bar stool, both feet resting on its foot rest off the ground, hands on the thighs.",
+                         "sitting on a high bar stool slides forward off it and lands standing on both feet."),
+    "SeatStep": seat("sits down on a low step behind them, knees up high, feet flat on the ground in front.",
+                     "sits on a low step, knees high, leaning forward with the forearms resting on the knees.",
+                     "sitting on a low step leans far forward over the feet and stands up."),
     # A chair pushed in under a table, a booth: in from the side, the legs swung round after.
     "SeatSide": seat("stands beside a chair and sits down on it sideways, then turns on the seat to the left and swings both legs round to the front.",
                      "sits upright on a chair, feet flat on the floor, hands resting on the thighs.",
                      "sitting on a chair turns on the seat to the right, swings both legs out to the side and stands up.", n=4),
+    # (Those stepped round the corner and stood up straight into the table. Sat down facing sideways, and turned on the seat.)
+    "SeatTurn": {"kind": "once", "blend": "pick", "dur": 9.0, "travel": True, "prompts": ["turned on the seat"] * 5, "segs": [
+        (P + "stands still and then sits down on a chair behind them.", 2.4),
+        (P + "sitting on a chair turns to the left on the seat, stepping both feet round to the left, until the whole body faces left.", 2.4),
+        (P + "sits upright on a chair, feet flat on the floor, hands resting on the thighs.", 1.2),
+        (P + "sitting on a chair turns to the right on the seat, stepping both feet round to the right, until the whole body faces right, then stands up.", 4.0)]},
     # A bite and a drink (the coordinator's, under R).
     "EatStand": once(2.6, "standing still lifts a sandwich in the right hand to the mouth, takes a bite, lowers the hand and chews.", "standing still eats a snack with the right hand: the hand up to the mouth, a bite, the hand down again.",
                      "stands and takes one bite of food held in the right hand.", hand="right"),

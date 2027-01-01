@@ -9,6 +9,10 @@ captured together), ``t`` (from, to: seconds of the take), ``what`` in plain wor
     rate   played this much faster than captured (a reaction written gently is taken harder)
     loop   goes round
     root   "still": kept on the spot; else the body goes as the captured one went
+    mirror the same with left and right changed over
+    skip   (from, to): this much in the middle is left out (they sat and waited); ``back``: played backwards; ``sway``: forth and back, for a loop
+    over   while they have not turned yet, so much further to the side they face (m): on to the middle of the seat and not its far edge
+    mouth  the right hand to the mouth: when it is there is measured and said
     send   sent this much further back than captured, over the first half second (m): a fall that a blow starts
     early  the player may break off from so long before its end (s)
 """
@@ -29,6 +33,23 @@ def whose(src) -> dict:
 
 def blow(name, limb, hit, zone, what, **more):
     return {"src": f"{A}{name}.bvh", "group": "blow", "limb": limb, "hit": hit, "zone": zone, "what": what, "early": 0.25, **more}
+
+
+def seat(kind: str, take: str, down, sits, up, what: str, rate=1.2, **more) -> dict:
+    """The three moves of one kind of seat, cut out of one take: they share the pose on the seat (docs/211)."""
+    src = {"src": f"{K}{take}.npz", "group": "seat", **more}
+    return {f"Seat{kind}Down": {**src, "t": down, "rate": rate, "hold": True, "part": "down", "what": f"down on to {what}"},
+            f"Seat{kind}Sits": {**src, "t": sits, "loop": True, "sway": True, "root": "still", "part": "sits", "what": f"sat on {what}"},
+            f"Seat{kind}Up": {**src, "t": up, "rate": rate, "part": "up", "early": 0.4, "what": f"up from {what}"}}
+
+
+def turned(side: str, **more) -> dict:
+    """On to a chair pushed in under a table: from beside it, sat down facing out, and turned on the seat; up again the same way back."""
+    src = {"src": f"{K}SeatTurn~5.npz", "group": "seat", **more}
+    way = {**src, "t": (0.35, 4.95), "skip": (1.85, 3.1), "rate": 1.3, "turns": True, "over": 0.17}
+    return {f"Seat{side}Down": {**way, "hold": True, "part": "down", "what": f"on to a chair at a table from its {side.lower()}: sat down facing out, then turned on the seat"},
+            f"Seat{side}Sits": {**src, "t": (5.1, 7.05), "loop": True, "sway": True, "root": "still", "part": "sits", "what": "sat on a chair at a table"},
+            f"Seat{side}Up": {**way, "rate": 1.45, "back": True, "part": "up", "early": 0.35, "what": f"turned on the seat to its {side.lower()}, and up"}}
 
 
 MOVES = {
@@ -123,6 +144,21 @@ MOVES = {
     "StandUp": {"src": f"{C}114_04.bvh", "t": (0.7, 2.7), "group": "sit", "what": "up from a chair, hands on the knees"},
     "StandUpSlow": {"src": f"{C}111_09.bvh", "t": (2.2, 4.1), "group": "sit", "what": "up from a chair, leaning well forward"},
     "SitStill": {"src": f"{C}114_05.bvh", "t": (0.1, 1.3), "loop": True, "root": "still", "group": "sit", "what": "sat on a chair, hands on the knees"},
+    # (Each kind of seat its own, played by KerbsideSeat.cpp, which brings the hips to the height this seat really has.)
+    **seat("Chair", "SeatChair~3", (1.9, 4.3), (4.5, 7.05), (7.5, 9.4), "an upright chair, hands on the thighs"),
+    **seat("Chair2", "SeatChair~2", (2.0, 4.15), (4.5, 7.05), (7.35, 9.2), "an upright chair, a second way"),
+    **seat("Sofa", "SeatBench~3", (1.85, 4.3), (4.55, 7.05), (8.2, 9.75), "a sofa or an armchair, leant back in it"),
+    **seat("Bench", "SeatBench~1", (2.05, 4.3), (4.9, 7.05), (7.85, 9.65), "a bench, the hands beside on it"),
+    **seat("Stool", "SeatStool~2", (4.45, 6.1), (6.15, 7.05), (7.5, 9.3), "a high stool, a foot after the other on its rung"),
+    **seat("Low", "SeatLow~3", (1.8, 4.9), (5.1, 7.05), (7.4, 9.1), "something low, the knees over the hips", rate=1.35),
+    **seat("Bed", "SeatBed~3", (2.25, 4.35), (5.8, 6.95), (7.25, 9.5), "the edge of a bed, both hands beside on it"),
+    **turned("Right"),
+    **turned("Left", mirror=True),
+    # (A bite and a drink: the food is in the right hand. Feet and hips stay.)
+    "EatStand": {"src": f"{K}EatStand~3.npz", "t": (0.0, 4.0), "rate": 1.4, "group": "eat", "root": "still", "mouth": True, "early": 0.6, "what": "a bite of what is in the right hand, standing"},
+    "DrinkStand": {"src": f"{K}DrinkStand~2.npz", "t": (0.4, 3.8), "rate": 1.25, "group": "eat", "root": "still", "mouth": True, "early": 0.6, "what": "a drink from what is in the right hand, standing"},
+    "SitEat": {"src": f"{K}SitEat~3.npz", "t": (0.1, 3.4), "rate": 1.2, "group": "eat", "root": "still", "mouth": True, "early": 0.6, "what": "a bite of what is in the right hand, sat on a chair"},
+    "SitDrink": {"src": f"{K}SitDrink~2.npz", "t": (0.5, 4.0), "rate": 1.2, "group": "eat", "root": "still", "mouth": True, "early": 0.6, "what": "a drink from what is in the right hand, sat on a chair"},
     "WitnessRises": {"src": f"{K}WitnessRises~1.npz", "t": (0.9, 3.0), "group": "sit", "root": "still", "what": "up from a chair, unhurried, and stood still"},
     "WitnessSpeaks": {"src": f"{K}WitnessSpeaks~1.npz", "t": (1.2, 7.0), "group": "sit", "root": "still", "what": "standing and speaking, one open hand and then the other", "early": 2.0},
     "SpeakUp": {"src": f"{C}80_14.bvh", "group": "sit", "loop": True, "root": "still", "best": 3.0, "what": "standing and speaking to a room, one hand explaining"},

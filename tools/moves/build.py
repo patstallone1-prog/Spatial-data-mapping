@@ -163,12 +163,35 @@ def placed(m: dict, body: Body) -> tuple[np.ndarray, np.ndarray]:
     return P, R
 
 
+def mirrored(c: dict) -> dict:
+    """The same done with the other side: left and right changed over."""
+    other = [I[n.replace("Left", "#").replace("Right", "Left").replace("#", "Right")] for n in J]
+    M = np.diag([-1.0, 1.0, 1.0])
+    return {**c, "hips": c["hips"] * [-1, 1, 1], "R": np.einsum("ab,tjbc,cd->tjad", M, c["R"][:, other], M)}
+
+
+def spliced(c: dict, a: float, b: float) -> dict:
+    """What is between ``a`` and ``b`` (s) left out, the two ends run into each other over a sixth of a second."""
+    f = c["fps"]
+    i, j, n = int(a * f), int(b * f), max(2, int(f / 6))
+    hips, R = np.concatenate([c["hips"][:i], c["hips"][j:]]), np.concatenate([c["R"][:i], c["R"][j:]])
+    for q in range(n):
+        k = (q + 1) / (n + 1)
+        x, y = i - n + q, min(j - n + q, len(c["hips"]) - 1)
+        hips[x] = c["hips"][x] * (1 - k) + c["hips"][y] * k
+        for m in range(len(J)):
+            R[x, m] = Slerp([0, 1], Rot.from_matrix(np.stack([c["R"][x, m], c["R"][y, m]])))([k]).as_matrix()[0]
+    return {**c, "hips": hips, "R": R}
+
+
 def rounded(v, n=3):
     return [round(float(x), n) for x in np.ravel(v)]
 
 
 def one(name: str, m: dict, src: Path, body: Body) -> tuple[dict, dict | None]:
     raw = C.load(m["src"] if m["src"].startswith("take:") else src / m["src"])
+    if m.get("mirror"):
+        raw = mirrored(raw)
     P = body.stand(raw["hips"], raw["R"])
     f, rate, end = raw["fps"], m.get("rate", 1.0), len(raw["hips"]) / raw["fps"]
     said = {"id": name, "what": m["what"], "group": m["group"], "people": 1}
@@ -220,6 +243,9 @@ def one(name: str, m: dict, src: Path, body: Body) -> tuple[dict, dict | None]:
         if m["group"] == "guard" and name not in ("GuardUp", "GuardDown") or name == "LeapBack":
             # (Side on to the other: they face where they look.)
             face0 = float(np.arctan2(*(raw["R"][k0, I["Head"]] @ [0, 0, 1])[[0, 2]]))
+        if m["group"] == "seat" and not m.get("turns") and m["part"] != "up":
+            # (Faced as they sit: that is the way the seat looks.)
+            face0 = float(face[min(len(face), int(span[1] * f)) - 1])
         if m["group"] == "up":
             face0 = float(face[min(len(face), int(span[1] * f)) - 1])
         if m["group"] in ("climb",):
@@ -232,8 +258,20 @@ def one(name: str, m: dict, src: Path, body: Body) -> tuple[dict, dict | None]:
     said |= {"file": file, "stretch_s": rounded(span, 2), "rate": rate, **T.whose(m["src"])}
     if m.get("file_only"):
         return said | {"seconds": round(end, 2), "packed": False}, None
+    if m.get("over"):
+        yaw = np.unwrap(C.heading(raw["R"][:, 0]))
+        a, b = yaw[int(span[0] * f)], yaw[int(span[1] * f) - 1]
+        k = np.clip(gaussian_filter1d((yaw - a) / (b - a), 0.2 * f, mode="nearest"), 0, 1)
+        raw = {**raw, "hips": raw["hips"] + np.outer(1 - k * k * (3 - 2 * k), [np.sin(a), 0, np.cos(a)]) * m["over"]}
+    if m.get("skip"):
+        raw, span = spliced(raw, *m["skip"]), (span[0], span[1] - (m["skip"][1] - m["skip"][0]))
     c = cut(raw, *span, rate)
-    if m.get("loop"):
+    if m.get("back"):
+        c = {**c, "hips": c["hips"][::-1].copy(), "R": c["R"][::-1].copy()}
+        face0 = float(C.heading(c["R"][0, 0]))
+    if m.get("sway"):
+        c = {**c, "hips": np.concatenate([c["hips"], c["hips"][-2:0:-1]]), "R": np.concatenate([c["R"], c["R"][-2:0:-1]])}
+    elif m.get("loop"):
         c = round_of(c, body, m.get("best", 1.0))
     if m["group"] == "blow":
         # (Faced so that the blow goes straight ahead on the very picture it lands on.)
@@ -241,7 +279,7 @@ def one(name: str, m: dict, src: Path, body: Body) -> tuple[dict, dict | None]:
         k = min(len(Q) - 1, int(round((hit - span[0]) / rate * FPS)))
         g = tip(Q, c["R"], m["limb"], m.get("tool", 0))[k] - Q[0, 0]
         face0 = float(np.arctan2(g[0], g[2]))
-    r = rooted(c, face0, body, still=m.get("root") == "still", carried=m.get("root") == "carried", rises=m["group"] == "climb", turns=False if m["group"] in ("blow", "block", "dodge", "fall", "up") else None)
+    r = rooted(c, face0, body, still=m.get("root") == "still", carried=m.get("root") == "carried", rises=m["group"] == "climb", turns=m.get("turns", False) if m["group"] == "seat" else False if m["group"] in ("blow", "block", "dodge", "fall", "up") else None)
     if m.get("send"):
         u = np.clip((np.arange(len(r["root"])) / FPS - 0.12) / 0.5, 0, 1)
         r["root"][:, 2] -= m["send"] * u * (2 - u)
@@ -273,6 +311,13 @@ def one(name: str, m: dict, src: Path, body: Body) -> tuple[dict, dict | None]:
         g = P[k, I["Neck"]] - P[k, 0]
         said["lies"] = round(float(np.degrees(np.arctan2(g[0], g[2]))), 1)
         said["on"] = "back" if (R[k, I["Spine2"]] @ [0, 0, 1])[1] > 0.35 else "face" if (R[k, I["Spine2"]] @ [0, 0, 1])[1] < -0.35 else "side"
+    if m.get("mouth"):
+        # Where the lips are, and when what is in the right hand is there (its middle four centimetres past the palm's).
+        lips = P[:, 13] + np.einsum("tij,j->ti", R[:, 13], [0, -0.03, 0.10])
+        held = P[:, I["RightHand"]] + np.einsum("tij,j->ti", R[:, I["RightHand"]], [-0.08, 0, 0])
+        d = np.linalg.norm(held - lips, axis=1)
+        near = np.flatnonzero(d < d.min() + 0.03)
+        said["mouth"] = {"t": round(float(d.argmin()) / FPS, 2), "from": round(float(near[0]) / FPS, 2), "to": round(float(near[-1]) / FPS, 2), "off_m": round(float(d.min()), 3)}
     if m["group"] in ("hit", "fall"):
         v = speed(P[:, 13], FPS)
         said["starts"] = round(next((i for i in range(n) if v[i] > 0.4), 0) / FPS, 3)
@@ -401,7 +446,7 @@ def index_md(said: list[dict], pairs: list[dict]) -> str:
          "`Walker->PlayAct(TEXT(\"ClimbUp\"))`, once, or `HoldAct` for one that goes round; for two people, `UKerbsideMoves`. Metres are for a body 1.75 m tall; `goes` is how far it takes the body: "
          "to its left, up, ahead, and its turn in degrees (left is positive).", "",
          "\"In Unreal\": in the pack `moves.bin`, which `tools/unreal/moves_setup.py` brings in once for every body; `file only`: not in the pack (the basketball court plays its own copies: tools/basketball/clips.py).", ""]
-    names = {"blow": "Blows", "guard": "Guard and small steps", "block": "Blocks", "dodge": "Dodges", "hit": "Being hit", "fall": "Going down", "up": "Getting up", "climb": "Climbing, over and down", "sit": "Sitting, standing, speaking", "ball": "Basketball",
+    names = {"blow": "Blows", "guard": "Guard and small steps", "block": "Blocks", "dodge": "Dodges", "hit": "Being hit", "fall": "Going down", "up": "Getting up", "climb": "Climbing, over and down", "seat": "On to every kind of seat, on it, and up (KerbsideSeat)", "eat": "Eating and drinking", "sit": "Sitting, standing, speaking", "ball": "Basketball",
              "police": "Police", "grab": "Two: grabbing and pulling", "takedown": "Two: held and brought under", "help": "Two: helping", "bump": "Two: bumping into", "stepin": "Two: stepping between", "quarrel": "Two: quarrelling", "meet": "Two: meeting"}
     for g, title in names.items():
         rows = [m for m in said if m["group"] == g and not m["id"].endswith(".B")]
@@ -410,7 +455,9 @@ def index_md(said: list[dict], pairs: list[dict]) -> str:
         L += [f"## {title}", "", "| id | what it shows | people | seconds | moment | reach, or how they stand | goes | in Unreal | file, stretch |", "|---|---|---|---|---|---|---|---|---|"]
         for m in rows:
             h, meet = m.get("hit"), m.get("meet")
-            when = f"lands {h['t']:.2f} s" if h and g == "blow" else f"at its height {h['t']:.2f} s" if h else f"hold from {meet['grip']['t']:.2f} s" if meet and "grip" in meet else "goes round" if m.get("loop") else ""
+            if m.get("mouth"):
+                h, meet = None, None
+            when = f"at the mouth {m['mouth']['from']:.2f}-{m['mouth']['to']:.2f} s" if m.get("mouth") else f"lands {h['t']:.2f} s" if h and g == "blow" else f"at its height {h['t']:.2f} s" if h else f"hold from {meet['grip']['t']:.2f} s" if meet and "grip" in meet else "goes round" if m.get("loop") else ""
             where = f"{h['at'][2]:.2f} m ahead, {h['at'][1]:.2f} m up, {h['limb']}" if h and "at" in h else f"B {meet['at'][1]:.2f} m ahead, {meet['at'][0]:+.2f} m to A's left, turned {meet['yaw']:.0f}°" if meet else ""
             goes = " / ".join(f"{v:g}" for v in m["goes"]) if m.get("goes") and any(abs(v) > 0.05 for v in m["goes"]) else "stays"
             f = m["file"] if isinstance(m["file"], str) else " + ".join(m["file"])
