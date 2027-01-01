@@ -191,7 +191,7 @@ def test_the_game_cuts_skin_and_shades_cloth_as_the_count_has_it(maker, setup):
 
     assert "max(" in told(setup.HIDE_HLSL, "float H", ";") and "dot(" not in setup.HIDE_HLSL and not fit.ADDED
     assert "Side < 0" in setup.PIECE_HLSL and "MaterialExpressionTwoSidedSign" in SETUP
-    assert float(re.search(r"-N \* ([\d.]+)", setup.DEEPER_HLSL)[1]) == fit.DEEPER * 100 and "MP_WORLD_POSITION_OFFSET" in SETUP
+    assert [float(v) for v in re.findall(r"([\d.]+) \* saturate", setup.DEEPER_HLSL)] == [v * 100 for v in fit.DEEPER] and "MP_WORLD_POSITION_OFFSET" in SETUP
     reach = told(HEADER, "static float Reach(", "}")
     assert {k: float(v) for k, v in re.findall(r'TEXT\("(\w+)"\) \? (\.\d+)f', reach)} == {k: v for k, v in fit.LEAN.items() if v < 1}
     assert "FKerbsidePerson::Reach(S.Key, S.Value)" in PERSON
