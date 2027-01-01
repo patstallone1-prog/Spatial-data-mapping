@@ -63,18 +63,20 @@ export function jobsPage(s, o) {
     if (mine.next) rows.push({ ...pic("clock"), text: "Next", sub: taskText(mine.next) });
     rows.push({ id: "to|work", ...pic("maps"), text: "Show me the way to work" }, { id: "sure|quit", ...pic("hiring"), text: "Leave this job" });
   }
-  const yes = here.filter((j) => j.can && !j.mine), no = here.filter((j) => !j.can);
-  if (yes.length) rows.push({ head: true, text: s.place ? `Jobs at ${clip(yes[0].place, 26)}` : mine ? "Other jobs near you" : "They would take you now" }, ...yes.slice(0, 20).map(row));
+  const yours = here.filter((j) => j.mine && (s.place || String(j.placeId) !== String(mine?.placeId))), asked = here.filter((j) => j.waiting), yes = here.filter((j) => j.can && !j.mine && !j.waiting), no = here.filter((j) => !j.can && !j.mine);
+  if (yours.length) rows.push({ head: true, text: "Come in any time" }, ...yours.map(row));
+  if (asked.length) rows.push({ head: true, text: "You have asked here" }, ...asked.map(row));
+  if (yes.length) rows.push({ head: true, text: s.place ? `Jobs at ${clip(yes[0].place, 26)}` : mine ? "Other jobs near you" : "Hiring near you" }, ...yes.slice(0, 20).map(row));
   if (no.length) rows.push({ head: true, text: "Not yet" }, ...no.slice(0, 8).map(row));
-  if (!yes.length && !no.length) rows.push({ text: s.place ? "Nobody is needed here just now" : "Nobody near you needs people just now", sub: "The list changes from day to day. Walk on a few streets and look again." });
-  return { title: "Jobs", card, rows: [...(yes.length && !mine && !s.place ? [{ note: true, text: "No interviews. Pick one, go there, and start." }] : []), ...rows], ...(p ? {} : { rows: [{ text: "Setting up your place in the city" }] }) };
+  if (!yes.length && !no.length && !yours.length && !asked.length) rows.push({ text: s.place ? "Nobody is needed here just now" : "Nobody near you needs people just now", sub: "The list changes from day to day. Walk on a few streets and look again." });
+  return { title: "Jobs", card, rows: [...(yes.length && !mine && !s.place ? [{ note: true, text: "Pick one, go there and ask. They answer on your phone." }] : []), ...rows], ...(p ? {} : { rows: [{ text: "Setting up your place in the city" }] }) };
 }
 function jobPage(j, o) {
   const near = j.here, rows = [{ ...pic("money"), text: "Pay", value: `${money(o.R, j.pay)} an hour` }, { ...pic("place"), text: j.place, value: far(j.metres) }, { ...pic("clock"), text: j.open === false ? "Shut just now" : "Open now" }];
   if (!j.can) rows.push({ ...pic("hiring"), text: "Not yet", sub: j.why || "They cannot take you on now." });
-  if (j.can) rows.push({ note: true, text: near ? "You are here. Ask, and you start as soon as they say yes." : "Go there first: they take you on at the counter." });
+  if (j.can) rows.push({ note: true, text: j.mine ? "You have this job. Go in as an employee any time." : j.waiting ? "They will get back to you on your phone." : near ? "You are here. Ask, and they get back to you on your phone." : "Go there and ask at the counter." });
   const map = { id: `to|shop:${j.placeId}`, word: "Show me the way", primary: !near };
-  return { title: j.title, card: { small: j.place, big: `${money(o.R, j.pay)} an hour`, sub: j.kind ? cap(String(j.kind).replace(/_/g, " ")) : "" }, rows, buttons: [...(j.can && near ? [{ id: `ask|${j.id}`, word: "Ask for the job", primary: true }] : []), map, ...(j.can && !near ? [{ id: `ask|${j.id}`, word: "Ask for the job" }] : [])] };
+  return { title: j.title, card: { small: j.place, big: `${money(o.R, j.pay)} an hour`, sub: j.kind ? cap(String(j.kind).replace(/_/g, " ")) : "" }, rows, buttons: [...(j.can && near && !j.waiting ? [{ id: `ask|${j.id}`, word: j.mine ? "Start work" : "Ask for the job", primary: true }] : []), map, ...(j.can && !near && !j.mine && !j.waiting ? [{ id: `ask|${j.id}`, word: "Ask for the job" }] : [])] };
 }
 
 // ---- the law ----------------------------------------------------------------------------------------

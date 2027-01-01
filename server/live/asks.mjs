@@ -61,9 +61,18 @@ export class LiveAsks {
   // ---- a door that is not yours --------------------------------------------------------------------
   //: A home just opens (home.mjs shutHomes says which do not): only one with valuables is broken into, another player's is
   //: not gone into at all, and one that has no rooms behind it still has a bell.
+  //: Where you work, from the street: in as anybody, or to work (the owner, 1 January 2027). null: not a place of yours, or you are at work.
+  workDoor({ id, building, state, x, z }) {
+    const P = this.play, j = JOBS.takenOn?.(P, building), pl = j && this.place(building), p = P.self(); if (!pl || state !== "opens" || P.shopping.shutWord(pl) || (p.clocked && String(p.job?.place?.id) === String(building))) return null;
+    const open = () => P.crime.let({ kind: "door", id: String(id) });
+    return this.ask({ id: "enter", title: this.nameOf(pl), at: Number.isFinite(x) ? { x, z } : { x: P.at.x, z: P.at.z }, leave: "Stay outside", options: [{ id: "customer", word: "Customer", sub: "Just go in", run: open },
+      { id: "employee", word: "Employee", sub: `${j.title}, ${this.R.fmt(j.pay)} an hour`, run: async () => { const r = await P.crime.work.clockIn({ role: j.role, place: pl, quiet: true }); if (!r.ok) return { ok: false, error: capital(r.error) }; open(); return { ok: true, said: r.said }; } }] });
+  }
   door({ id, building, kind = "home", state = "opens", x, z }) {
     const P = this.play, C = P.crime, pl = this.place(building), at = Number.isFinite(x) ? { x, z } : { x: P.at.x, z: P.at.z }, B = this.R.crime.break_in, shop = kind === "shop", shut = shop && pl ? P.shopping.shutWord(pl) : null;
     if (P.car.active || P.riding || P.hold) return { ok: false, error: "not now" };
+    const mine = shop ? this.workDoor({ id, building, state, x, z }) : null; if (mine) return mine;
+    if (shop && pl && state === "opens" && !shut) return C.let({ kind: "door", id: String(id) });
     if (C.free(String(id)) || (!shop && String(P.home()?.building ?? "") === String(building))) return C.let({ kind: "door", id: String(id) });
     const rule = shop ? "break_in" : C.shut()[String(building)] || null;
     if (rule === "player") { P.notify("Another player lives here. You can only go in while the door is open."); return { ok: false, error: "another player's home" }; }
@@ -168,12 +177,9 @@ export class LiveAsks {
     const P = this.play, w = { id: "job", word: "Ask for a job" }, none = { ...w, off: "They are not looking for anybody" }; if (!JOBS.jobsNear) return none;
     let j = null; try { j = (JOBS.jobAt ? JOBS.jobAt(P, place.id) : JOBS.jobsNear(P, 60).find((q) => String(q.placeId) === String(place.id))) || null; } catch (error) { P.log(`kerbside jobs: ${error.message}`); }
     if (!j) return none;
-    if (j.mine && P.self()?.clocked) return { ...w, off: "You are at work here already" };
-    return { ...w, ...(j.mine ? { word: "Start work" } : {}), sub: [j.title, typeof j.pay === "number" ? `${this.R.fmt(j.pay)} an hour` : j.pay].filter(Boolean).join(", "), off: j.can === false ? j.why || "Not now" : null, run: async () => {
-      // (At the counter of a deep room you are far from its door, and would be sent there: you are here already.)
-      const r = await JOBS.askForJob(P, j.id); if (!r.going) return r; P.jobGoal = null;
-      const c = await P.crime.work.clockIn({ role: j.role, place, quiet: true }); return c.ok ? { ok: true, said: c.said } : { ok: false, error: c.error };
-    } };
+    if (j.waiting) return { ...w, off: "They will get back to you" };
+    if (P.self()?.clocked && String(P.self().job?.place?.id) === String(place.id)) return { ...w, off: "You are at work here already" };
+    return { ...w, ...(j.mine ? { word: "Start work" } : {}), sub: [j.title, typeof j.pay === "number" ? `${this.R.fmt(j.pay)} an hour` : j.pay].filter(Boolean).join(", "), off: j.can === false && !j.barred ? j.why || "Not now" : null, run: async () => { P.jobGoal = null; const r = await JOBS.start(P, j, place), c = this.here()?.c; return r.applied && c ? { ...r, said: `${first(c.person.name)}: ${r.said}` } : r; } };
   }
   rob({ c }) {
     const P = this.play, B = P.crime.robbery, inv = P.self()?.inventory || {}, w = { id: "rob", word: "Rob the till" };

@@ -2,12 +2,12 @@
 // December 2026: "it was unclear in which restaurants I could work and no app showed a clear employment list").
 // The rules are the web game's (docs/city/careers.mjs, world.mjs take_job, clock_in); this only finds the places.
 //
-//   jobsNear(play, n)      [{id, placeId, place, kind, title, pay, x, z, metres, here, open, can, why, hiring, mine}], the nearest
+//   jobsNear(play, n)      [{id, placeId, place, kind, title, pay, x, z, metres, here, open, can, why, hiring, mine, waiting, barred}], the nearest
 //                          first: only shops whose door opens in Unreal (shop-doors.json) and that take a player on.
 //                          ``pay``: an hour, in the game's money (R.fmt it). ``why``: why not just now, or null.
 //   myJob(play)            null, or {title, place, placeId, x, z, metres, pay, clocked, task, next}
-//   askForJob(play, id)    {ok, said | error}. By the door or in the shop: you are taken on and at work. From
-//                          further off: the way there is marked, and you are told what to do when you get there.
+//   askForJob(play, id)    {ok, said | error}. By the door or in the shop: they will get back to you, on your phone
+//                          (docs/city/hiring.mjs); where you have been taken on, your shift starts. From further off: the way there is marked, and you are told what to do when you get there.
 //   whatNext(play)         {title, task, x, z, metres} where the marker stands when you are not on a shift, or null
 import { readFileSync } from "node:fs";
 
@@ -35,16 +35,20 @@ function nameAt(place, k) {
   return String(place.name || place.address || "").replace(/^(\d+)(?:[;,-]\d+)+/, "$1").split(",")[0].trim() || "a shop";
 }
 const doorTo = (q, at) => q.doors.reduce((a, d) => (far(d, at) < far(a, at) ? d : a));
+//: Where you have been taken on: the job you hold, or a place that would have you whenever you come in. {role, title, pay} or null.
+export function takenOn(play, id) { const p = play.self(), j = p?.job; return j && String(j.place?.id) === String(id) ? j : p?.welcome?.[String(id)] || null; }
+//: You have asked there, and they have not answered yet.
+export const askedAt = (play, id) => Boolean(play.self()?.applied?.[String(id)]);
 const kindOf = (R, shop) => R.stores.kinds[shop]?.name || "Shop";
 
 function told(play, q) {
-  const { R } = play, w = play.world(), p = play.self(), d = doorTo(q, play.at), J = R.jobs.roles[q.role], id = String(q.place.id), mine = String(p?.job?.place?.id) === id;
-  const rung = w?.rungReached && p ? w.rungReached(p, q.role) : null, shut = play.shopping?.shutWord(q.place) || w?.workShut?.({ ...q.place, id }) || null; let why = shut ? `Shut: ${shut}` : null;
+  const { R } = play, w = play.world(), p = play.self(), d = doorTo(q, play.at), J = R.jobs.roles[q.role], id = String(q.place.id), own = takenOn(play, id), mine = Boolean(own);
+  const rung = w?.rungReached && p ? w.rungReached(p, q.role) : null, shut = play.shopping?.shutWord(q.place) || w?.workShut?.({ ...q.place, id }) || null; let why = shut ? `Shut: ${shut}` : null, barred = false;
   if (!p) why ||= "Not yet: the city is still starting";
-  else if (!why && !mine) { try { w?.recordCheck?.(p, q.role); } catch (e) { why = e.message.replace(/^./, (c) => c.toUpperCase()); } }
+  else if (!why && !mine) { try { w?.recordCheck?.(p, q.role); } catch (e) { barred = true; why = e.message.replace(/^./, (c) => c.toUpperCase()); } }
   // (Seats nobody holds today: the city's own staff list, docs/city/staffing.mjs.)
-  return { id, placeId: id, place: q.name, kind: kindOf(R, q.shop), role: q.role, title: inWords((mine && p.job.title) || rung?.title || J.title), pay: (mine && p.job.pay) || rung?.pay || J.pay,
-    x: d.x, z: d.z, metres: Math.round(far(d, play.at)), here: String(placeIn(play)) === id || far(d, play.at) <= ASK_M, open: !shut, can: !why, why, hiring: seats(play).has(`${id}|${q.role}`), mine };
+  return { id, placeId: id, place: q.name, kind: kindOf(R, q.shop), role: own?.role || q.role, title: inWords(own?.title || rung?.title || J.title), pay: own?.pay || rung?.pay || J.pay,
+    x: d.x, z: d.z, metres: Math.round(far(d, play.at)), here: String(placeIn(play)) === id || far(d, play.at) <= ASK_M, open: !shut, can: !why, why, hiring: seats(play).has(`${id}|${q.role}`), mine, waiting: askedAt(play, id), barred };
 }
 function seats(play) {
   const S = play.live.roster.staffing?.(); if (!S) return new Set();
@@ -63,17 +67,22 @@ export function myJob(play) {
   const p = play.self(), j = p?.job; if (!j) return null;
   const q = workplaces(play).find((o) => String(o.place.id) === String(j.place?.id)), d = q ? doorTo(q, play.at) : play.crime.work.front(play.live.roster.places.get(String(j.place?.id))) || j.place;
   const c = p.clocked || null, m = far(d, play.at), name = q?.name || String(j.place?.name || "your work").split(",")[0], task = c?.floor ? play.crime.work.goal(c.task) : null;
-  return { title: inWords(j.title), place: name, placeId: String(j.place?.id), x: d.x, z: d.z, metres: Math.round(m), pay: j.pay, clocked: Boolean(c), task: c ? inWords(task?.task || c.task?.label || null) : null, next: c ? play.crime.work.nextWord() : m > ASK_M ? `Go to ${name}, ${metres(m)}. Press R at the counter to start your shift` : "Go in and press R at the counter to start your shift" };
+  return { title: inWords(j.title), place: name, placeId: String(j.place?.id), x: d.x, z: d.z, metres: Math.round(m), pay: j.pay, clocked: Boolean(c), task: c ? inWords(task?.task || c.task?.label || null) : null, next: c ? play.crime.work.nextWord() : m > ASK_M ? `Go to ${name}, ${metres(m)}. Go in as an employee` : "Go in as an employee: the door asks" };
 }
 
 export async function askForJob(play, id) {
   const q = workplaces(play).find((o) => String(o.place.id) === String(id)); if (!q) return { ok: false, error: "They have no work here." };
   if (run(play, q)) return { ok: false, error: "Somebody runs this place and is not taking anybody on." };
-  const j = told(play, q), p = play.self(); if (!j.can) return { ok: false, error: j.why };
-  if (p.clocked && j.mine) return { ok: false, error: "You are at work here already." };
+  const j = told(play, q), p = play.self(); if (!j.can && !j.barred) return { ok: false, error: j.why };
+  if (p.clocked && String(p.job?.place?.id) === j.id) return { ok: false, error: "You are at work here already." };
   if (!j.here) { play.jobGoal = { id: j.id, t: play.now() }; return { ok: true, going: true, said: `${j.title} at ${j.place}: ${metres(j.metres)}. The way is marked. Ask there at the counter.` }; }
-  const r = await play.crime.work.clockIn({ role: q.role, place: q.place, quiet: true }); if (!r.ok) return { ok: false, error: r.error };
-  return { ok: true, said: r.said };
+  return start(play, j, q.place);
+}
+//: There already: at work where they have you, else asked for. ``j`` one of jobsNear's.
+export async function start(play, j, place) {
+  if (j.mine) { const r = await play.crime.work.clockIn({ role: j.role, place, quiet: true }); return r.ok ? { ok: true, said: r.said } : { ok: false, error: r.error }; }
+  const r = await play.send("apply_job", { place: { id: j.id, x: place.x, z: place.z }, role: j.role, name: j.place }); await play.fresh?.();
+  return r.ok ? { ok: true, applied: true, said: "\"We'll get back to you.\"" } : { ok: false, error: r.error.replace(/^./, (c) => c.toUpperCase()) + (/[.!?]$/.test(r.error) ? "" : ".") };
 }
 
 export function whatNext(play) {
@@ -88,6 +97,6 @@ export function placeIn(play) { return play.shopping?.now?.id || play.live.city.
 export function signNear(play) {
   if (play.car?.active || placeIn(play)) return null; const at = play.at; let best = null, bd = TELL_M;
   for (const q of workplaces(play)) { const m = far(doorTo(q, at), at); if (m < bd && !run(play, q)) { best = q; bd = m; } }
-  if (!best) return null; const j = told(play, best), p = play.self(); if (!j.can || p?.clocked) return null;
-  return { id: j.id, word: j.mine ? `You work here: ${j.title}. Press R at the counter to start` : `Hiring: ${j.title}, ${play.R.fmt(j.pay)} an hour. Ask at the counter`, x: j.x, z: j.z };
+  if (!best) return null; const j = told(play, best), p = play.self(); if (!j.can || p?.clocked || j.waiting) return null;
+  return { id: j.id, word: j.mine ? `You work here: ${j.title}. Go in as an employee to start` : `Hiring: ${j.title}, ${play.R.fmt(j.pay)} an hour. Ask at the counter`, x: j.x, z: j.z };
 }

@@ -50,6 +50,7 @@ import { CONFRONT_COMMANDS, installConfront } from "./confront.mjs";
 import { HOME_COMMANDS, installHomes } from "./homes.mjs";
 import { WALLET_COMMANDS, installWallet } from "./wallet.mjs";
 import { CAREER_COMMANDS, installCareers } from "./careers.mjs";
+import { HIRING_COMMANDS, installHiring } from "./hiring.mjs";
 import { HOME_INTERIOR_COMMANDS, installHomeInteriors } from "../interior-lab/home-world.mjs";
 import { PHONE_COMMANDS, installPhone } from "./phone-world.mjs";
 import { installCrime } from "./crime.mjs";
@@ -2142,7 +2143,7 @@ const COMMANDS = new Set(["join", "status", "take_job", "quit_job", "clock_in", 
   "use", "drop", "settle_item", "pick_up", "give_item", "exert", "hurt", "rest", "board", "alight", "take_delivery", "deliver", "cancel_delivery",
   "hold", "stow", "strike", "task", "take_errand", "deliver_errand", "cancel_errand", "buy_home", "rent_home", "end_lease", "sell_home",
   "strike_person", "strike_vehicle", "hit_back", "shove", "labour", "drop_nail", "move_item", "collision", "crash_cleared", "npc_treated", "world_change", "buy_online", "take_task", "cancel_task", "collect_delivery", "task_visit", "throw", "checkout", "take_ground", "book_service", "use_booking",
-  ...WALLET_COMMANDS, ...ENTERPRISE_COMMANDS, ...MESSAGE_COMMANDS, ...COMMERCE_COMMANDS, ...HOME_INTERIOR_COMMANDS, ...CREDIT_COMMANDS, ...SOCIAL_COMMANDS, ...KITCHEN_COMMANDS, ...REFUSE_COMMANDS, ...WORKSHOP_COMMANDS, ...SHOPPING_COMMANDS, ...BREAK_IN_COMMANDS, ...GLASS_COMMANDS, ...ARMS_COMMANDS, ...ROBBERY_COMMANDS, ...CONTACT_COMMANDS, ...CLOTHES_COMMANDS, ...BAG_COMMANDS, ...FAVOUR_COMMANDS, ...CONFRONT_COMMANDS, ...HOME_COMMANDS, ...ANIMAL_COMMANDS, ...LAW_COMMANDS, ...HOSPITAL_COMMANDS, ...INJURY_COMMANDS, ...PHONE_COMMANDS, ...CAREER_COMMANDS, ...WORK_COMMANDS]);
+  ...HIRING_COMMANDS, ...WALLET_COMMANDS, ...ENTERPRISE_COMMANDS, ...MESSAGE_COMMANDS, ...COMMERCE_COMMANDS, ...HOME_INTERIOR_COMMANDS, ...CREDIT_COMMANDS, ...SOCIAL_COMMANDS, ...KITCHEN_COMMANDS, ...REFUSE_COMMANDS, ...WORKSHOP_COMMANDS, ...SHOPPING_COMMANDS, ...BREAK_IN_COMMANDS, ...GLASS_COMMANDS, ...ARMS_COMMANDS, ...ROBBERY_COMMANDS, ...CONTACT_COMMANDS, ...CLOTHES_COMMANDS, ...BAG_COMMANDS, ...FAVOUR_COMMANDS, ...CONFRONT_COMMANDS, ...HOME_COMMANDS, ...ANIMAL_COMMANDS, ...LAW_COMMANDS, ...HOSPITAL_COMMANDS, ...INJURY_COMMANDS, ...PHONE_COMMANDS, ...CAREER_COMMANDS, ...WORK_COMMANDS]);
 export const PLAYER_COMMANDS = [...COMMANDS];
 //: The Kerbcard and the cash on you: what you buy is paid by, what tips and sales pay into (wallet.mjs).
 installWallet(CityWorld, CityError);
@@ -2183,6 +2184,7 @@ function handsCheck(p) { if (p.hands && !(p.inventory[p.hands] > 0)) p.hands = n
 export const CITATIONS = ["speed_camera", "speeding", "hov_violation", "theft", "parking", "toll_evasion"];
 //: Messages last: they wrap the world's and the enterprise's methods that speak (messages.mjs).
 installMessages(CityWorld, CityError, { citations: CITATIONS });
+installHiring(CityWorld, CityError);
 //: Trials by jury, held in the messages (trial.mjs): the verdict is the jurors', the sentence the judge's.
 installTrials(CityWorld, CityError, { chargeClass, applyOutcome: (w, p, c, outcome, absent) => w.decide(p, c, absent, outcome) });
 //: A moving violation's witness: a camera that had the car in view, or a patrol car near.

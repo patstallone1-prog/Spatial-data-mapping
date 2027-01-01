@@ -28,6 +28,9 @@ function city() {
   return { at, w, p, live, play, step, to, work: play.crime.work, prompt: () => play.snapshot().crime.prompt, r: () => play.act({ act: "r" }), said: () => play.notes.map((n) => n.text).join(" | ") };
 }
 
+//: Asked for, and the minute waited in which they answer on your phone (docs/city/hiring.mjs).
+const answered = (c) => { c.at.ms += 61_000; c.w.step(c.w.clock.after(c.w.now, 61_000)); };
+
 test("the list: only shops you can walk into in Unreal, the nearest first, each with its pay and none a player may not do", () => {
   const c = city(), list = jobsNear(c.play); assert.ok(list.length >= 15, `${list.length}`); assert.ok(list.some((j) => j.role === "server"), "restaurants too");
   list.reduce((a, b) => { assert.ok(b.metres >= a.metres); return b; });
@@ -35,7 +38,7 @@ test("the list: only shops you can walk into in Unreal, the nearest first, each 
   assert.ok(list.some((j) => j.hiring)); assert.equal(myJob(c.play), null);
 });
 test("every one of them does take you on", async () => {
-  const c = city(); let n = 0; for (const j of jobsNear(c.play)) { c.to(j); const r = await askForJob(c.play, j.id); assert.ok(r.ok && !r.going, `${j.place}: ${r.error || r.said}`); assert.equal(c.p.job.title, j.title); assert.equal(c.p.job.pay, j.pay); await c.work.clockOut(); n += 1; } assert.ok(n >= 15);
+  const c = city(); let n = 0; for (const j of jobsNear(c.play)) { c.to(j); const asked = await askForJob(c.play, j.id); assert.ok(asked.ok && asked.applied, `${j.place}: ${asked.error || asked.said}`); assert.match(asked.said, /get back to you/); assert.equal(c.p.clocked, null); answered(c); const r = await askForJob(c.play, j.id); assert.ok(r.ok && !r.applied, `${j.place}: ${r.error || r.said}`); assert.equal(c.p.job.title, j.title); assert.equal(c.p.job.pay, j.pay); await c.work.clockOut(); n += 1; } assert.ok(n >= 15);
 });
 test("from the list to the wages: asked from afar, shown the way, taken on, told each task, paid, and done", async () => {
   const c = city(), P = c.play; let j = null;
@@ -43,6 +46,7 @@ test("from the list to the wages: asked from afar, shown the way, taken on, told
   const far = await askForJob(P, j.id); assert.ok(far.ok && far.going); assert.match(far.said, /The way is marked/);
   let s = workInUnreal(P.snapshot().work).shift; assert.equal(s.on, false); assert.match(s.task, /^Go to /); assert.ok(Math.abs(s.x - j.x * 100) < 1, "the marker is at its door"); assert.equal(s.title, j.title);
   c.to({ x: j.x, z: j.z }); await c.step(6); assert.match(P.snapshot().work.sign, /^Hiring: .* an hour\. Ask at the counter$/);
+  { const a = await askForJob(P, j.id); assert.ok(a.applied, a.error); await c.step(6); assert.equal(P.snapshot().work.sign, null, "asked already"); answered(c); assert.match(c.w.inbox("me").tabs.npc.flatMap((t) => t.msgs.map((m) => m.text)).join(), /you have the job/); await c.step(6); assert.match(P.snapshot().work.sign, /^You work here: /); }
   const r = await askForJob(P, j.id); assert.ok(r.ok, r.error); assert.match(r.said, /You are at work/); assert.ok(c.p.clocked.floor); let m = myJob(P); assert.equal(m.clocked, true); assert.equal(m.place, j.place); await c.step(6); assert.equal(P.snapshot().work.sign, null);
   // The task comes by itself, and is the marker's.
   c.p.clocked.can = ["sweep"]; await c.step(50); c.w.step(c.w.now); await c.step(5); assert.equal(c.p.clocked.task?.act, "sweep"); m = myJob(P); assert.match(m.next, /Sweep the pavement: \d+ m away|Sweep the pavement: hold R/);
@@ -50,18 +54,18 @@ test("from the list to the wages: asked from afar, shown the way, taken on, told
   for (let i = 0; i < 300 && c.work.on; i += 1) await c.step(1); assert.equal(c.p.clocked.tasks_total, 1, c.said());
   // Ten game minutes on, the wages.
   const worth = () => c.w.ledger.balance(c.p.account) + (c.w.purse?.(c.p).cash || 0), had = worth(); c.p.clocked.can = ["none"]; await c.step(400); c.w.step(c.w.now); assert.ok(worth() > had, "paid");
-  const out = await c.work.clockOut(); assert.ok(out.ok); assert.equal(c.p.clocked, null); m = myJob(P); assert.equal(m.clocked, false); assert.match(m.next, /press R at the counter/i);
+  const out = await c.work.clockOut(); assert.ok(out.ok); assert.equal(c.p.clocked, null); m = myJob(P); assert.equal(m.clocked, false); assert.match(m.next, /Go in as an employee/);
 });
 test("in every restaurant the counter takes you on with R, behind the door Unreal has there", async () => {
   const c = city(); let n = 0, there = 0; for (const j of jobsNear(c.play).filter((q) => q.role === "server")) {
-    const d = c.work.doorOf(c.live.roster.places.get(j.id)), L = Math.hypot(d.nx, d.nz); there += 1; c.to({ x: d.x + d.nx / L * 2.2, z: d.z + d.nz / L * 2.2 }); await c.step(6); const w = c.prompt(); if (w?.id !== "work:shift") continue; assert.match(w.word, /^Work here: Server, /); const r = await c.r(); assert.ok(r.ok, r.error); assert.equal(String(c.p.job.place.id), j.id);
+    const d = c.work.doorOf(c.live.roster.places.get(j.id)), L = Math.hypot(d.nx, d.nz); there += 1; c.to({ x: d.x + d.nx / L * 2.2, z: d.z + d.nz / L * 2.2 }); await c.step(6); const w = c.prompt(); if (w?.id !== "work:shift") continue; assert.match(w.word, /^Ask for work: Server, /); assert.ok((await c.r()).applied); await c.step(6); assert.notEqual(c.prompt()?.id, "work:shift", "not asked twice"); answered(c); await c.step(6); assert.match(c.prompt().word, /^Start your shift: Server, /); const r = await c.r(); assert.ok(r.ok, r.error); assert.equal(String(c.p.job.place.id), j.id);
     // What there is of it here: the pavement, the window and the rubbish. (The kitchen's own game is the web page's.)
     assert.ok(["sweep", "rubbish"].every((a) => c.p.clocked.can.includes(a))); await c.work.clockOut(); n += 1; }
   assert.ok(there >= 8 && n === there, `${n} of ${there}`);
 });
 test("a player's own shop is not on it, and one you may not have says why", async () => {
   const c = city(), j = jobsNear(c.play)[0], had = c.w.bizAt; c.w.bizAt = (id) => (String(id) === j.id ? { id: "b" } : null); assert.ok(!jobsNear(c.play).some((q) => q.id === j.id)); assert.equal((await askForJob(c.play, j.id)).ok, false); c.w.bizAt = had;
-  c.w.recordCheck = () => { throw new Error("the clerk job checks records"); }; const q = jobsNear(c.play)[0]; assert.equal(q.can, false); assert.equal(q.why, "The clerk job checks records"); assert.equal((await askForJob(c.play, q.id)).error, q.why);
+  c.w.recordCheck = () => { throw new Error("the clerk job checks records"); }; const q = jobsNear(c.play)[0]; assert.equal(q.can, false); assert.equal(q.why, "The clerk job checks records"); c.to(q); assert.ok((await askForJob(c.play, q.id)).applied); answered(c); assert.match(c.w.inbox("me").tabs.npc.flatMap((t) => t.msgs.map((m) => m.text)).join(), /cannot take you on\. The clerk job checks records/);
 });
 test("with a trash bag on you, R shows the way to litter that wants picking up", async () => {
   const c = city(); c.p.inventory.trash_bag = 1; c.w.workDue = (p, act) => act === "litter"; let bin = null; for (const q of c.work.cansNear(1e5)) { c.to({ x: q.x + 9, z: q.z }); c.work.lookedAt = -Infinity; await c.step(1); if (c.prompt()) continue; bin = c.work.found.find((s) => s.act === "litter"); if (bin) break; }

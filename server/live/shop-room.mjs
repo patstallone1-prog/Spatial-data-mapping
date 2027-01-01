@@ -182,6 +182,7 @@ export class ShopRoom {
     // (What others have taken since the shelves were last filled is gone from them.)
     const taken = P.world()?.shelfState?.(at)?.taken || {};
     for (const [sku, n] of Object.entries(taken)) this.off(sku, n);
+    await P.crime?.work.came(place.id);
     return { ok: true, n: this.n, goods: goods.length };
   }
   //: Out of the door, with whatever is on you and in the bag.

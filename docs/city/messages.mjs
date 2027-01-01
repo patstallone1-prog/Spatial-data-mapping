@@ -37,7 +37,7 @@ const CHOICE_ACTS = new Set(["vote", "pay_bill", "pay_case", "contest", "add_fri
 const fresh = () => ({ seq: 0, threads: new Map(), friends: {}, asked: {}, seen: {}, day: null, ride: {}, jurySince: {}, hood: {}, wrote: {}, queue: {} });
 const pair = (a, b) => [a, b].sort().join("|");
 const clip = (s, n) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
-const nameFor = (seed) => { const r = rng("npc-name", seed); return `${FIRST[Math.floor(r() * FIRST.length)]} ${LAST[Math.floor(r() * LAST.length)]}`; };
+export const nameFor = (seed) => { const r = rng("npc-name", seed); return `${FIRST[Math.floor(r() * FIRST.length)]} ${LAST[Math.floor(r() * LAST.length)]}`; };
 export const when = (w, ms) => { const t = cityTime(ms, w.R.clock.zone); const d = Math.round((t.day - w.time.day)); return `${d === 0 ? "today" : d === 1 ? "tomorrow" : t.label.slice(0, 3)} ${t.label.slice(4)}`; };
 const fill = (s, o) => String(s).replace(/\{(\w+)\}/g, (_, k) => (o[k] ?? `{${k}}`));
 
@@ -577,7 +577,7 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
   W.mailStep = function () {
     const m = M(this), day = this.time.day, newDay = m.day !== null && m.day !== day;
     if (m.day === null) m.day = day;
-    this.groupsStep(); this.queueStep(); this.lawyerStep(); this.bossStep(); this.landlordStep(); this.noticeStep(); this.juryStep(newDay);
+    this.groupsStep(); this.queueStep(); this.lawyerStep(); this.hiringStep?.(); this.bossStep(); this.landlordStep(); this.noticeStep(); this.juryStep(newDay);
     if (newDay) m.day = day;
   };
   const wrap = (name, after) => { const fn = W[name]; W[name] = function (...args) { const r = fn.apply(this, args); after.call(this, r, ...args); return r; }; };

@@ -75,3 +75,13 @@ test("every kind of shop that sells anything has a list, a name for each thing a
   for (const place of c.live.roster.places.values()) for (const s of place.shops || []) if (!seen.has(s)) { seen.add(s); const items = P.menus.wares(place); if (!items.length) continue; n += 1; for (const q of items) { assert.ok(q.name && q.section && Number.isFinite(q.price) && q.most >= 0, `${s}: ${JSON.stringify(q)}`); } }
   assert.ok(n > 12, `${n} kinds`);
 });
+test("a job at the counter: they get back to you on your phone, then the door asks customer or employee", async () => {
+  const { c, P, D } = await atDiner(), L = await P.act({ act: "menu_list" }); assert.ok(L.more.some((o) => o.id === "job" && o.word === "Ask for a job"), JSON.stringify(L.more));
+  await P.act({ act: "menu_do", id: "job" }); assert.ok(c.notes.some((t) => /We'll get back to you/.test(t)), c.notes.join("; ")); assert.equal(P.snapshot().menu, null); assert.ok(!c.rec.player.job); assert.deepEqual(P.snapshot().work.at, []);
+  c.at.ms += 61_000; await c.economy.command("status", {}); await P.fresh(); await c.step(20); const said = c.rec.world.inbox(c.rec.player.id).tabs.npc.flatMap((t) => t.msgs.map((m) => m.text)).join(" "); assert.match(said, /You can come in as an employee any time to work\. You will be paid .+ an hour plus tips\./);
+  assert.match(P.snapshot().mail?.text || "", /you have the job/, "seen on the screen"); assert.deepEqual(P.snapshot().work.at, [DINER.id]);
+  c.to(D.x - D.nx, D.z - D.nz); const door = { act: "ask_door", id: "door:1", building: DINER.id, kind: "shop", state: "opens", x: D.x, z: D.z }; P.choices.close();
+  await P.act(door); assert.deepEqual(c.words(), ["Customer", "Employee"]); await P.act({ act: "choose", id: "customer" }); assert.equal(P.crime.open.id, "door:1"); assert.ok(!c.rec.player.clocked);
+  await P.act(door); await P.act({ act: "choose", id: "employee" }); assert.ok(c.rec.player.clocked?.floor, c.notes.join("; ")); assert.equal(String(c.rec.player.job.place.id), DINER.id); assert.equal(P.crime.open.n, 2); assert.deepEqual(P.snapshot().work.at, []);
+  await P.act(door); assert.equal(c.asked(), null, "at work: it just opens"); assert.equal(P.crime.open.n, 3);
+});

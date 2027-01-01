@@ -43,7 +43,7 @@ async function inShop(c, want = 1, fits = () => true) {
 async function atWork(c, act) {
   // (A clothes shop has no shelf to fill from a carton: its goods hang.)
   const pl = await inShop(c, 1, (q) => act !== "stock" || !q.shops.includes("clothing")); assert.ok(pl, "no shop to work in"); const b = c.play.shopping.behindTill(); c.to(b); await c.step(2);
-  const w = c.prompt(); assert.equal(w?.id, "work:shift", JSON.stringify(w)); assert.match(w.word, /^Work here: .*₡[\d.]+ an hour/); const r = await c.r(); assert.ok(r.ok, r.error); assert.ok(c.p.clocked.floor);
+  const w = c.prompt(); assert.equal(w?.id, "work:shift", JSON.stringify(w)); assert.match(w.word, /^Ask for work: .*₡[\d.]+ an hour/); assert.ok((await c.r()).applied); c.w.step(c.w.clock.after(c.w.now, 61_000)); await c.step(6); const r = await c.r(); assert.ok(r.ok, r.error); assert.ok(c.p.clocked.floor);
   c.p.clocked.can = [act]; c.p.clocked.task = null; c.p.clocked.next_task = 0; c.w.nextTask(c.p); assert.equal(c.p.clocked.task.act, act); await c.step(14); return pl;
 }
 test("the shelf task is offered only where there is a shelf to fill", async () => {

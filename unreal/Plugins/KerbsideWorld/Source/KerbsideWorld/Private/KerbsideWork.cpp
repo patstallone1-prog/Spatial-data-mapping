@@ -332,6 +332,8 @@ void UKerbsideWork::Read(const TSharedPtr<FJsonObject>& Work)
     const auto S = Obj(Work, TEXT("shift"));
     bShift = !Of(S, TEXT("on"), EJson::Boolean).IsValid() || Flag(S, TEXT("on")); Sign = Str(Work, TEXT("sign"));
     Title = Str(S, TEXT("title")); Task = Str(S, TEXT("task")); bGoal = HasNum(S, TEXT("x")); Goal = Place(S); GoalFace = Float(S, TEXT("face"));
+    Employers.Reset();
+    for (const TSharedPtr<FJsonValue>& V : *Arr(Work, TEXT("at"))) if (V.IsValid() && V->Type == EJson::String) Employers.Add(V->AsString());
     const auto B = Obj(Work, TEXT("boards"));
     BoardsOn = Str(B, TEXT("id")); BoardsUp = static_cast<int32>(Num(B, TEXT("n")));
     for (TPair<FString, FThing>& T : Things) T.Value.bSeen = false;
