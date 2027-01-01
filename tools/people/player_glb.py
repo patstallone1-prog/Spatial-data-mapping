@@ -8,6 +8,8 @@ one skeleton, so every captured move fits every player.
 """
 from __future__ import annotations
 
+import copy
+import functools
 import io
 import json
 import os
@@ -17,9 +19,9 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
+import player_tailor as tailor
 from PIL import Image
 from scipy.spatial import cKDTree
-
 from wear_human import Glb, bare, turn_of, wear
 
 P = Path(os.environ.get("KERBSIDE_PLAYER", "/Volumes/HP P700 1/Kerbside/playtest-0101/person"))
@@ -27,7 +29,9 @@ CROWD = Path(os.environ.get("KERBSIDE_CROWD_OUTFITS", str(Path.home() / "Project
 BOOK = json.loads((Path(__file__).parent / "player.json").read_text())
 #: What of the skin each kind of clothes hides, in the order the skin's points say it: colour r g b a, then the second uvs and the third.
 HIDES = {"Tee": ("Tee",), "Long": ("LongSleeve", "Sweater", "Hoodie", "Jacket"), "Jeans": ("Jeans",), "Shorts": ("Shorts",), "Skirt": ("Skirt",), "Shoes": ("HighTops", "Runners", "Boots"), "Dress": ("SummerDress",)}
-SHAPES = [*BOOK["shapes"], "Blink", "Ease"]
+SHAPES = [*BOOK["shapes"], "Blink", "Ease", "Build"]
+#: These two are nobody's slider: they go into the points.
+BAKED = ("Ease", "Build")
 #: How much of a smile a face has at rest: without one Humanoit's mouth hangs at its corners, and everybody looks cross. (It goes into the points, it is no shape.)
 EASE = 0.4
 LEAST = 0.00015     # (m: a shape smaller than this on a piece is left out of it)
@@ -92,6 +96,7 @@ class Body:
         self.same = np.unique(np.round(self.p * 2e5).astype(np.int64), axis=0, return_inverse=True)[1].ravel()
         self.n = smooth_normals(self.p, tri, self.same)
         self.moves, self.turns, self.raw = {}, {}, {}
+        self.limb = np.array([self.group(n) for n in self.names])
         for name in BOOK["shapes"]:
             # (A slider is a line: of its two ends the one that was not cut short, the base being nearer the other.)
             ends = [load(name, e) for e in "pn"]
@@ -127,6 +132,10 @@ class Body:
             ease[a:a + b] = (moved(f, part, "mouthSmileLeft") + moved(f, part, "mouthSmileRight")) * EASE + (moved(f, part, "browInnerUp")) * 0.06
         self.raw["Ease"], self.moves["Ease"] = ease, ease[s:s + c]
         self.turns["Ease"] = smooth_normals(self.p + self.moves["Ease"], tri, self.same) - self.n
+        slim = np.zeros_like(base)
+        slim[s:s + c] = tailor.build(self, sex)
+        self.raw["Build"], self.moves["Build"] = slim, slim[s:s + c]
+        self.turns["Build"] = smooth_normals(self.p + self.moves["Build"], tri, self.same) - self.n
         d = moved(f, "Fitted body", "jawOpen")
         m = np.linalg.norm(d, axis=1)
         full = m.max()
@@ -144,13 +153,24 @@ class Body:
         a, b = self.at["Teeth"]
         self.teeth, self.teeth_jaw = base[a:a + b], share(base[a:a + b], moved(f, "Teeth", "jawOpen"))
         self.tree = cKDTree(self.p)
-        self.limb = np.array([self.group(n) for n in self.names])
 
     @staticmethod
     def group(n: str) -> int:
         """What moves together, roughly: the trunk, each arm, each leg, the head."""
         side = 1 if n.startswith("Left") else 2 if n.startswith("Right") else 0
         return 0 if not side and n != "Head" else 5 if n == "Head" else side if "Arm" in n or "Hand" in n else 0 if "Shoulder" in n else side + 2
+
+    def built(self) -> Body:
+        """The same body in its slimmer build: what clothes are fitted to."""
+        b = copy.copy(self)
+        b.first = self
+        b.p = self.p + self.moves["Build"]
+        b.n = smooth_normals(b.p, self.tri, self.same)
+        b.n /= np.maximum(np.linalg.norm(b.n, axis=1, keepdims=True), 1e-12)
+        b.tree = cKDTree(b.p)
+        main = np.array(self.names)[np.take_along_axis(self.ids, self.weights.argmax(1)[:, None], 1)[:, 0]]
+        b.hand = np.char.find(main.astype(str), "Hand") >= 0
+        return b
 
     def nearest(self, p: np.ndarray, n: np.ndarray | None):
         """(points, shares) of the skin each of ``p`` is: itself where it is one of them, else the few round it that face its way."""
@@ -248,9 +268,10 @@ class Maker:
 
     def part(self, material: str, p, n, uv, tri, ids, weights, shapes, colour=None, more=(), two_sided=False):
         shapes = dict(shapes)
-        if (ease := shapes.pop("Ease", None)) is not None:
-            p, n = p + ease[0], n + ease[1]
-            n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+        for name in BAKED:
+            if (baked := shapes.pop(name, None)) is not None:
+                p, n = p + baked[0], n + baked[1]
+        n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
         order = np.argsort(-weights, axis=1)[:, :4]
         ids, weights = np.take_along_axis(ids, order, 1), np.take_along_axis(weights, order, 1)
         weights = weights / np.maximum(weights.sum(1, keepdims=True), 1e-9)
@@ -300,7 +321,7 @@ def on_order(names: list[str], order: list[str]) -> np.ndarray:
     return np.array([order.index(n) if n in order else 0 for n in names])
 
 
-def covered(body: Body, p: np.ndarray, n: np.ndarray, cloth: list[tuple[np.ndarray, np.ndarray]], edge: float = 0.026) -> np.ndarray:
+def covered(body: Body, p: np.ndarray, n: np.ndarray, cloth: list[tuple[np.ndarray, np.ndarray]], edge: float = 0.06) -> np.ndarray:
     """How sure each point of the skin is under this cloth, 0 to 1 (half: where the skin is let go of), well inside its hems."""
     grid = np.array([(a, b, 5 - a - b) for a in range(6) for b in range(6 - a)]) / 5
     over = cKDTree(np.concatenate([np.einsum("gk,tkc->tgc", grid, q[t]).reshape(-1, 3) for q, t in cloth]))
@@ -319,10 +340,7 @@ def covered(body: Body, p: np.ndarray, n: np.ndarray, cloth: list[tuple[np.ndarr
     _, of = connected_components(coo_matrix((np.ones((far < 0.045).sum()), (np.repeat(np.arange(len(at)), 12).reshape(-1, 12)[far < 0.045], by[far < 0.045])), (len(at), len(at))), directed=False)
     many, high = np.bincount(of), np.bincount(of, p[at][:, 1]) / np.bincount(of)
     bare_[at[(many[of] < len(p) * 0.02) & (high[of] < body.p[:, 1].max() - 0.36)]] = False
-    # (A collar stands off the neck, and one sees down into it: there the skin goes on for longer.)
-    top = np.clip((p[:, 1] - (body.p[:, 1].max() - 0.36)) / 0.04, 0, 1)
-    side = np.maximum(np.clip((np.abs(p[:, 0]) - 0.045) / 0.03, 0, 1), np.clip((-0.02 - p[:, 2]) / 0.03, 0, 1))      # (in front it lies on the chest)
-    return np.clip(cKDTree(p[bare_]).query(p)[0] / (2 * (edge + top * (0.006 + 0.039 * side))), 0, 1)
+    return np.clip(cKDTree(p[bare_]).query(p)[0] / (2 * edge), 0, 1)
 
 
 #: What hangs round both legs: its points go with the leg below them, not with the hips, or it stays behind when one sits down.
@@ -360,10 +378,6 @@ def eased(body: Body, name: str, names: list[str], p: np.ndarray, tri: np.ndarra
     return order[one], np.take_along_axis(w, order, 1)[one]
 
 
-#: What has a close neck: laid nearer to it, or the street shows between the two.
-COLLARS = ("Tee", "LongSleeve", "Sweater")
-
-
 def even_light(file: Path) -> None:
     """What the bake found black only because another layer lies on it takes the light of what is round it. In the finer steps of picture
     quality this is all the light a place gets in the shade: where a shirt's cloth came through its rib by a hair, it was pitch black. (The first bake is kept beside it: .baked)"""
@@ -383,59 +397,6 @@ def even_light(file: Path) -> None:
     Image.fromarray((im * 255 + 0.5).astype(np.uint8)).save(file)
 
 
-#: How far a garment stands off the body, as a share of how Humanoit cut it: made for a large man, it hung on everybody like a tent.
-SLIMMER = {"Tee": 0.66, "Sweater": 0.55, "Hoodie": 0.68, "LongSleeve": 0.8, "Jacket": 0.85}
-
-
-def slimmer(body: Body, p: np.ndarray, share: float) -> np.ndarray:
-    far, i = cKDTree(body.p).query(p, 10)
-    near = 1 / np.maximum(far, 1e-3)
-    under = np.einsum("vk,vkc->vc", near / near.sum(1)[:, None], body.p[i])
-    d = far[:, 0]
-    below = np.clip((body.p[:, 1].max() - 0.33 - p[:, 1]) / 0.05, 0, 1)            # (collars and hoods are left)
-    by = np.where(d < 0.012, 0, (1 - share) * (1 - 0.012 / np.maximum(d, 0.012))) * below
-    return p + (under - p) * by[:, None]
-
-
-def tucked(body: Body, p: np.ndarray, top: float) -> np.ndarray:
-    """A close top goes into the waistband: what is below it lies on the skin."""
-    far, i = cKDTree(body.p).query(p, 8)
-    near = 1 / np.maximum(far, 1e-3)
-    under, out = (np.einsum("vk,vkc->vc", near / near.sum(1)[:, None], a[i]) for a in (body.p, body.n))
-    out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9)
-    by = np.clip((top - 0.005 - p[:, 1]) / 0.03, 0, 1) * (np.abs(p[:, 0]) < 0.26)
-    return p + (under + out * 0.003 - p) * by[:, None]
-
-
-def over_waist(sex: str, body: Body, p: np.ndarray, top: float) -> np.ndarray:
-    """A top hangs outside the trousers it goes over: a centimetre clear of them, wherever they are, and not only of the skin."""
-    far, i = cKDTree(body.p).query(p, 8)
-    near = 1 / np.maximum(far, 1e-3)
-    under, out = (np.einsum("vk,vkc->vc", near / near.sum(1)[:, None], a[i]) for a in (body.p, body.n))
-    out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9)
-    gap = np.einsum("vc,vc->v", p - under, out)
-    mine = np.clip((top + 0.06 - p[:, 1]) / 0.05, 0, 1) * (np.abs(p[:, 0]) < 0.26)
-    push = np.maximum(0.016 - gap, 0)
-    for name in ("Jeans", "Shorts"):
-        f = P / f"low/{sex}-{name}.glb"
-        if f.is_file():
-            g = Glb(f)
-            cloth = np.concatenate([g.read(q["attributes"]["POSITION"]).astype(float) for _, _, q, _, _ in pieces_of(g)])
-            cloth = cloth[cloth[:, 1] > p[:, 1].min() - 0.03]
-            _, k = cKDTree(cloth).query(p, 24)
-            to = cloth[k] - p[:, None]
-            along = np.einsum("vkc,vc->vk", to, out)
-            beside = np.linalg.norm(to - along[:, :, None] * out[:, None], axis=2)
-            push = np.maximum(push, np.where((beside < 0.022) & (np.abs(along) < 0.07), along + 0.010, 0).max(1))
-    push *= mine
-    # (Evened over the cloth round it, and never less than it takes.)
-    d, k = cKDTree(p).query(p, 24)
-    for _ in range(3):
-        w = np.clip(1 - d / 0.035, 0, 1)
-        push = np.maximum(push, (push[k] * w).sum(1) / w.sum(1))
-    return p + out * push[:, None]
-
-
 def longer(body: Body, p: np.ndarray, by: float) -> np.ndarray:
     """A top that ended above the waistband, drawn down over it: lower along the body, as far off it as it was."""
     low = p[:, 1].min()
@@ -453,17 +414,104 @@ def longer(body: Body, p: np.ndarray, by: float) -> np.ndarray:
     return at + out * (np.maximum(want - gap, 0) * np.minimum(down * 4, 1))[:, None]
 
 
-def collared(body: Body, p: np.ndarray, hood: bool = False) -> np.ndarray:
-    far, i = cKDTree(body.p).query(p)
-    by = np.clip((p[:, 1] - (body.p[:, 1].max() - 0.37)) / 0.05, 0, 1) * np.clip((0.15 - np.hypot(p[:, 0], p[:, 2] * 0.8)) / 0.05, 0, 1) * np.clip((far - 0.007) / 0.004, 0, 1) * np.clip((np.abs(p[:, 0]) - 0.035) / 0.035, 0, 1)
-    want = 0.007 + 0.4 * (far - 0.007)
-    # (And the shoulders: cut wide, they stood up like pads once the arms hang.)
-    sides = np.clip((p[:, 1] - (body.p[:, 1].max() - 0.50)) / 0.10, 0, 1) * np.clip((np.abs(p[:, 0]) - 0.09) / 0.05, 0, 1) * np.clip((0.52 - np.abs(p[:, 0])) / 0.10, 0, 1) * np.clip((far - 0.007) / 0.006, 0, 1)
-    by = sides if hood else np.maximum(by, sides)
-    # (And never nearer than this to the chest, where the skin goes on a little under the hem.)
-    bare_ = np.clip((p[:, 1] - (body.p[:, 1].max() - 0.40)) / 0.05, 0, 1)
-    p = p + body.n[i] * (np.maximum(0.008 - far, 0) * bare_)[:, None]
-    return p + (body.p[i] - p) * (by * (1 - want / np.maximum(far, 1e-6)))[:, None]
+#: What is one piece of cloth, and may have no slits. (Trousers are sewn of a hundred pieces that lie over each other, a dress of its flounces.)
+WHOLE = ("Tee", "LongSleeve", "Sweater", "Hoodie")
+
+
+@functools.cache
+def garment(sex: str, name: str, body: Body, order: tuple[str, ...]) -> list[dict]:
+    """A piece as it is worn: Humanoit's, taken in to the body (``Body.built``), on the skin's own joints."""
+    f = P / f"low/{sex}-{name}.glb"
+    if not f.is_file():
+        return []
+    skin, g, made, cm = tailor.Skin(body), Glb(f), [], 0.01
+    top, band = body.p[:, 1].max(), 1.09 if sex == "male" else 1.04
+    for _, _, q, theirs, _ in pieces_of(g):
+        a = q["attributes"]
+        p, n = g.read(a["POSITION"]).astype(float), g.read(a["NORMAL"]).astype(float)
+        ids, w0 = g.read(a["JOINTS_0"]).astype(int), g.read(a["WEIGHTS_0"]).astype(float)
+        tri = g.read(q["indices"])[:, 0].astype(int).reshape(-1, 3)
+        c = g.read(a["COLOR_0"]).astype(float) if "COLOR_0" in a else np.tile([1.0, 0, 0, 1], (len(p), 1))
+        uv = g.read(a["TEXCOORD_0"]).astype(float)
+        if name in WHOLE:
+            p, of, tri = tailor.mended(p, tri)
+            n, ids, w0, c, uv = (v[of] for v in (n, ids, w0, c, uv))
+        vest = np.zeros(len(p), bool)
+        if name == "Jacket":                # (its own cloth first, and the vest under it second)
+            c = c[:, [1, 0, 2, 3]]
+            vest = c[:, 1] > 0.5
+        was = p
+        i, w = body.first.round(p, ids, w0, theirs)
+        p = p + np.einsum("vk,vkc->vc", w, body.moves["Build"][i])
+        if name == "LongSleeve":
+            p = longer(body, p, 0.085 if sex == "male" else 0.06)
+        elif name == "Jacket":
+            p = np.where(vest[:, None], longer(body, p, 0.10), p)
+        elif name == "Tee":                 # (it ended at the waistband, and opened at every step)
+            p = longer(body, p, 0.05 if sex == "male" else 0.025)
+        limbs = tailor.shares(body, theirs, ids, w0)
+        keep = np.zeros(len(p))
+        if name in tailor.LIES:
+            least, most = (np.full(len(p), v * cm) for v in tailor.LIES[name])
+            if name == "Jacket":
+                least[vest], most[vest] = (v * cm for v in tailor.LIES["Vest"])
+            by, layers = np.ones(len(p)), np.full(len(p), tailor.FOLDS.get(name, 1.0))
+            if name in ("Hoodie", "Jacket"):        # (a hood and a collar stand as they were made)
+                keep = tailor.smooth((p[:, 1] - (top - 0.34)) / 0.04) * tailor.smooth((0.15 - np.abs(p[:, 0])) / 0.04) * ~vest
+                by = 1 - keep
+            if name in ("Jeans", "Shorts"):         # (close at the waist, loose down the leg)
+                at = tailor.smooth((band - 0.15 - p[:, 1]) / 0.16)
+                least, most = (b * cm * (1 - at) + v * at for b, v in zip(tailor.BAND, (least, most), strict=True))
+                by = tailor.smooth((p[:, 1] - 0.28) / 0.16)     # (and as wide as it was made where it goes over a shoe)
+            if name == "LongSleeve" or vest.any():  # (and a close top goes into the waistband)
+                into = tailor.smooth((band + 0.005 - p[:, 1]) / 0.03) * (limbs[:, 1] + limbs[:, 2] < 0.5) * (vest if vest.any() else 1)
+                least, most = least * (1 - into) + 0.002 * into, most * (1 - into) + tailor.INTO * cm * into
+                layers = layers * (1 - into)
+            if name == "LongSleeve":                # (its sleeves lay in rings over themselves)
+                one, near = tailor.welded(p, tri)
+                arm = np.minimum(limbs[:, 1:3].max(1), tailor.smooth((cKDTree(body.p[body.hand]).query(p)[0] - 0.05) / 0.06))
+                p = p + (tailor.evened(p, one, near, 40) - p) * tailor.evened(arm[:, None], one, near, 4)
+            p = tailor.laid(skin, p, limbs, least, most, by, layers)
+            if name in ("Tee", "LongSleeve", "Sweater"):
+                p = tailor.ironed(p, tri, limbs)
+            if name in ("Tee", "Sweater", "Hoodie", "Jacket"):
+                under = [q["p"] for b in ("Jeans", "Shorts", "Skirt") for q in garment(sex, b, body, order)]
+                q = tailor.over(skin, p, limbs, under, p[:, 1].min(), band + 0.02, tailor.OVER * cm)
+                p = np.where(vest[:, None], p, q)
+            if name == "LongSleeve" or vest.any():
+                q = tailor.inside(skin, p, [q["p"] for b in ("Jeans", "Shorts") for q in garment(sex, b, body, order)], band)
+                mine = vest if vest.any() else limbs[:, 1] + limbs[:, 2] < 0.5
+                p = np.where(mine[:, None], q, p)
+                # (What is deep in the trousers nobody sees, and it came through them when one bent down.)
+                tri = tri[~((p[tri][:, :, 1].max(1) < band - tailor.DEEP * cm) & mine[tri].all(1))]
+        elif name in HANGS:                         # (its waist only)
+            at = tailor.smooth((p[:, 1] - (band - 0.07)) / 0.04) * (1 if name == "Skirt" else 0)
+            p = tailor.laid(skin, p, limbs, np.full(len(p), tailor.BAND[0] * cm), np.full(len(p), tailor.BAND[1] * cm), at)
+        n = tailor.turned(was, p, n, tri, smooth_normals)
+        if name in tailor.LIES:
+            bones = tailor.as_the_skin(body, theirs, list(order), p, tri, ids, w0, keep)
+        else:
+            bones = on_order(theirs, list(order))[ids], w0
+            if name in HANGS:
+                bones = eased(body, name, list(order), p, tri, *bones)
+        c = c.copy()
+        c[:, 2] = 0
+        if name in tailor.LIES:
+            out = np.zeros_like(p)                  # (away from the limb each point is on)
+            main = limbs.argmax(1)
+            for k in np.unique(main):
+                if k in skin.of:
+                    out[main == k] = skin.under(p[main == k], k)[1]
+            if keep.any():                          # (blue: cloth whose inside is outside)
+                one, near = tailor.welded(p, tri)
+                c[:, 2] = (tailor.evened(tailor.lining_out(p, tri, out)[:, None], one, near, 6)[:, 0] > 0.35) & (keep > 0.05)
+            # (A sharp fold's far side, turned inside out where nothing lies over it, was a dark splinter on the back of a shirt.)
+            turned_, free = tailor.facing(p, tri, out)
+            wrong = (turned_ < -0.2) & free & (c[tri][:, :, 2].max(1) < 0.5)
+            tri = tri.copy()
+            tri[wrong] = tri[wrong][:, ::-1]
+        made.append({"p": p, "n": n, "uv": uv, "tri": tri, "bones": bones, "under": body.round(p, ids, w0, theirs), "colour": c})
+    return made
 
 
 TIED = ("Ponytail", "Bun", "Braid")
@@ -592,7 +640,7 @@ def scalp(sex: str, p: np.ndarray, uv: np.ndarray, tri: np.ndarray, size: int) -
 
 def growth(sex: str, body: Body, skins: dict) -> None:
     """low/<sex>.growth.png: where hair grows, as the head's picture has it: red the scalp, green a whole beard, blue chin and lip, alpha the lip."""
-    p, n, uv, tri = skins["human_skin"]
+    p, _n, uv, tri = skins["human_skin"]
     tree, size = cKDTree(p), 1024
     out = np.zeros((size, size, 4), np.float32)
 
@@ -617,7 +665,7 @@ def growth(sex: str, body: Body, skins: dict) -> None:
                 for _, _, q, _, _ in pieces_of(g):
                     v = g.read(q["attributes"]["POSITION"]).astype(float)
                     t = g.read(q["indices"])[:, 0].astype(int).reshape(-1, 3)
-                    first = np.ones(len(v), bool)
+                    np.ones(len(v), bool)
                     ends = np.zeros(len(v) + 1, int)
                     np.maximum.at(ends, t.min(1), t.max(1))
                     reach = np.maximum.accumulate(ends[:-1])
@@ -636,6 +684,7 @@ def hair_place(sex: str, p: np.ndarray, from_head: bool = False) -> np.ndarray:
 def main(sex: str, want: list[str]) -> None:
     body = Body(sex)
     Maker.by = NARROW[sex]
+    slim = body.built()
     low = Glb(P / f"low/{sex}.glb")
     (P / "ready").mkdir(exist_ok=True)
     outfit = CROWD / f"{sex}_01.glb"
@@ -653,16 +702,25 @@ def main(sex: str, want: list[str]) -> None:
         hide = {}
         for kind, pieces in HIDES.items():
             for piece in pieces:
-                f = P / f"low/{sex}-{piece}.glb"
-                if not f.is_file():
+                cloth = [(q["p"], q["tri"]) for q in garment(sex, piece, slim, tuple(names))]
+                if not cloth:
                     continue
-                g = Glb(f)
-                cloth = [(g.read(q["attributes"]["POSITION"]).astype(float), g.read(q["indices"])[:, 0].astype(int).reshape(-1, 3)) for _, _, q, _, _ in pieces_of(g)]
                 for mat in ("human_skin", "human_body"):
                     p, n, _, _ = skins[mat]
-                    c = covered(body, p, n, cloth)
+                    i, w = body.nearest(p, n)
+                    c = covered(slim, p + np.einsum("vk,vkc->vc", w, body.moves["Build"][i]), np.einsum("vk,vkc->vc", w, slim.n[i]), cloth)
                     # (Shared by several: only what every one of them covers.)
                     hide[mat, kind] = np.minimum(hide.get((mat, kind), 1), c)
+        # (And wherever a camera still saw into something empty, player_fit.py open wrote it down: there the skin stays.)
+        seen = P / f"low/{sex}.open.npz"
+        if seen.is_file():
+            at, of = np.concatenate([skins[k][0] for k in ("human_skin", "human_body")]), np.load(seen)
+            for kind in HIDES:
+                if kind in of and (of[kind] > 0).any() and len(of[kind]) == len(at):
+                    tree = cKDTree(at[of[kind] > 0])
+                    for mat in ("human_skin", "human_body"):
+                        if (mat, kind) in hide:
+                            hide[mat, kind] = np.minimum(hide[mat, kind], np.clip(tree.query(skins[mat][0])[0] / 0.05, 0, 1))
         for mat in ("human_skin", "human_body"):
             p, n, uv, tri = skins[mat]
             i, w = body.nearest(p, n)
@@ -703,43 +761,19 @@ def main(sex: str, want: list[str]) -> None:
         print(sex, json.dumps(told), flush=True)
     face = {n for n, s in BOOK["shapes"].items() if any(k.startswith("face.") for k in s)}
     for name, rule in {**BOOK["clothes"], **BOOK["brows"], **BOOK["beards"], **BOOK["hair"]}.items():
-        if want and name not in want or rule.get("only", sex) != sex:
+        if (want and name not in want) or rule.get("only", sex) != sex:
             continue
         made = []
         if "wears" in rule:
-            f = P / f"low/{sex}-{name}.glb"
-            if not f.is_file():
+            worn = garment(sex, name, slim, tuple(names))
+            if not worn:
                 continue
-            g = Glb(f)
             m = Maker(low, body.hinge)
-            for _, _, q, theirs, _ in pieces_of(g):
-                a = q["attributes"]
-                p, ids = g.read(a["POSITION"]).astype(float), g.read(a["JOINTS_0"]).astype(int)
-                w0 = g.read(a["WEIGHTS_0"]).astype(float)
-                c = g.read(a["COLOR_0"]).astype(float) if "COLOR_0" in a else np.tile([1.0, 0, 0, 1], (len(p), 1))
-                if name == "Jacket":                # (its own cloth first, and the vest under it second)
-                    c = c[:, [1, 0, 2, 3]]
-                if name == "LongSleeve":
-                    p = longer(body, p, 0.085 if sex == "male" else 0.06)
-                if name in SLIMMER:
-                    p = slimmer(body, p, SLIMMER[name])
-                band = 1.09 if sex == "male" else 1.04
-                if name in ("Tee", "Sweater", "Hoodie"):
-                    p = over_waist(sex, body, p, band)
-                elif name == "LongSleeve":
-                    p = tucked(body, p, band)
-                elif name == "Jacket":              # (the vest only)
-                    p = np.where(c[:, 1:2] > 0.5, tucked(body, longer(body, p, 0.10), band), p)
-                if name in COLLARS or name == "Hoodie":
-                    p = collared(body, p, name == "Hoodie")
-                tri, bones = g.read(q["indices"])[:, 0].astype(int).reshape(-1, 3), (on_order(theirs, names)[ids], w0)
-                even_light(P / f"low/{sex}-{name}.life.png")
-                i, w = body.round(p, ids, w0, theirs)
-                if name not in HIDES["Shoes"] and name not in ("Glasses", "Beanie"):
-                    bones = eased(body, name, names, p, tri, *bones)
-                m.part("human_piece", p, g.read(a["NORMAL"]).astype(float), g.read(a["TEXCOORD_0"]).astype(float), tri, *bones, shapes_at(body, i, w, False), c, two_sided=True)
+            even_light(P / f"low/{sex}-{name}.life.png")
+            for q in worn:
+                m.part("human_piece", q["p"], q["n"], q["uv"], q["tri"], *q["bones"], shapes_at(body, *q["under"], False, set(SHAPES) - {"Build"}), q["colour"], two_sided=True)
                 if name in HIDES["Shoes"]:
-                    print(sex, name, "sole cm", round(float(body.p[:, 1].min() - p[:, 1].min()) * 100, 2), flush=True)
+                    print(sex, name, "sole cm", round(float(slim.p[:, 1].min() - q["p"][:, 1].min()) * 100, 2), flush=True)
             made.append((m, name))
         elif "beard" in rule:
             f = P / f"raw/{sex}-{name}.glb"
@@ -761,7 +795,7 @@ def main(sex: str, want: list[str]) -> None:
                     continue
                 g = Glb(f)
                 m = Maker(low, body.hinge)
-                for k, (_, mat, q, _, world) in enumerate(pieces_of(g)):
+                for _k, (_, mat, q, _, world) in enumerate(pieces_of(g)):
                     a = q["attributes"]
                     p = np.c_[g.read(a["POSITION"]).astype(float), np.ones(len(g.read(a["POSITION"])))] @ world[:3].T
                     p = flatter(body, hair_place(sex, p, True), name)

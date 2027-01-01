@@ -94,7 +94,9 @@ def test_the_skin_is_hidden_under_what_is_worn(maker):
     assert list(maker.HIDES)[:4] == ["Tee", "Long", "Jeans", "Shorts"]
     assert 'Top == TEXT("SummerDress")' in PERSON and "SummerDress" in maker.HIDES["Dress"]
     assert {p for pieces in maker.HIDES.values() for p in pieces} <= set(BOOK["clothes"])
-    assert set(maker.SLIMMER) | set(maker.COLLARS) <= set(BOOK["clothes"]) and set(maker.TIED) <= set(BOOK["hair"])
+    import player_tailor
+
+    assert set(player_tailor.LIES) - {"Vest"} <= set(BOOK["clothes"]) and set(maker.TIED) <= set(BOOK["hair"])
 
 
 def test_every_part_has_a_look_and_every_picture_is_made(setup):
@@ -136,3 +138,60 @@ def test_no_place_on_a_garment_is_black_for_being_covered(maker, tmp_path, setup
         now = np.asarray(Image.open(file))
         assert now[:, :, 0].min() > 225 and (now[:, :, 1:] == im[:, :, 1:]).all()
     assert "lerp(0.55, 1.0" in setup.SHADE_HLSL and "SHADE_HLSL" in SETUP.split("MP_AMBIENT_OCCLUSION")[1]
+
+
+def cylinder(np, r: float, high: float = 0.5, round_: int = 48, up: int = 40):
+    a, y = np.meshgrid(np.arange(round_) * 2 * np.pi / round_, np.linspace(0, high, up))
+    out = np.stack([np.sin(a), np.zeros_like(a), np.cos(a)], -1).reshape(-1, 3)
+    i = np.arange(round_ * (up - 1))
+    j = i - i % round_ + (i + 1) % round_
+    return out * r + np.c_[np.zeros(a.size), y.ravel(), np.zeros(a.size)], out, np.concatenate([np.c_[i, j, j + round_], np.c_[i, j + round_, i + round_]])
+
+
+def test_a_loose_shirt_is_taken_in_and_its_layers_stay_in_order(maker):
+    """1.3.0: a T-shirt stood 3 cm off the whole belly, and everybody looked fat in it."""
+    np = pytest.importorskip("numpy")
+    import player_tailor as tailor
+
+    p, n, tri = cylinder(np, 0.12)
+    body = types.SimpleNamespace(p=p, n=n, tri=tri, ids=np.zeros((len(p), 4), int), weights=np.eye(4)[np.zeros(len(p), int)], limb=np.array([0]))
+    shirt = np.concatenate([n * 0.150, n * 0.154]) + np.tile(p * [0, 1, 0], (2, 1))        # (a hem: two layers, 3 cm off)
+    limbs = np.eye(6)[np.zeros(len(shirt), int)]
+    least, most = (np.full(len(shirt), v / 100) for v in tailor.LIES["Tee"])
+    off = np.hypot(*tailor.laid(tailor.Skin(body), shirt, limbs, least, most)[:, [0, 2]].T) - 0.12
+    inner, outer = off[: len(p)], off[len(p) :]
+    assert 0.005 < inner.min() and outer.max() < 0.018 and (outer - inner).min() > 0.001
+    assert all(0.4 <= lo < hi <= 1.5 for lo, hi in (tailor.LIES[k] for k in ("Tee", "LongSleeve", "Vest")))
+
+
+def test_skin_that_was_cut_away_in_sight_is_counted_as_a_hole(maker):
+    import shutil
+
+    np = pytest.importorskip("numpy")
+    if not shutil.which("cc"):
+        pytest.skip("no C compiler")
+    import player_fit as fit
+
+    p, n, tri = cylinder(np, 0.10)
+    facing = np.einsum("ij,ij->i", np.cross(p[tri[:, 1]] - p[tri[:, 0]], p[tri[:, 2]] - p[tri[:, 0]]), n[tri[:, 0]]) > 0
+    assert facing.all()
+    s = fit.seen(p, np.array([0, 0.25, 0]), 1.25, (30, 5))
+    whole, face, _ = fit.draw(s, tri, 1)
+    assert (whole < 9).sum() > 5000 and (face[whole < 9] == 1).all()
+    kept, _, _ = fit.draw(s, tri, 1, (p[:, 1] < 0.25).astype(float))
+    gone = (whole < 9) & (kept > 9)
+    assert 0.35 < gone.sum() / (whole < 9).sum() < 0.65
+    _, inside, _ = fit.draw(s, tri[:, ::-1], 0)                            # (turned inside out, one sees its inside)
+    assert (inside[whole < 9] == -1).all()
+
+
+def test_the_game_cuts_skin_and_shades_cloth_as_the_count_has_it(maker, setup):
+    """Added up, a top's mask and the trousers' cut the skin at the very hem one looks over."""
+    import player_fit as fit
+
+    assert "max(" in told(setup.HIDE_HLSL, "float H", ";") and "dot(" not in setup.HIDE_HLSL and not fit.ADDED
+    assert "Side < 0" in setup.PIECE_HLSL and "MaterialExpressionTwoSidedSign" in SETUP
+    reach = told(HEADER, "static float Reach(", "}")
+    assert {k: float(v) for k, v in re.findall(r'TEXT\("(\w+)"\) \? (\.\d+)f', reach)} == {k: v for k, v in fit.LEAN.items() if v < 1}
+    assert "FKerbsidePerson::Reach(S.Key, S.Value)" in PERSON
+    assert [set(m) for m in fit.MASKS] == [set(maker.HIDES[k]) for k in ("Tee", "Long", "Jeans", "Shorts", "Skirt", "Shoes", "Dress")]

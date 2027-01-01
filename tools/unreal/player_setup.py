@@ -64,8 +64,9 @@ SHINE_HLSL = "return lerp(0.30, 0.05, pow(1.0 - saturate(dot(N, V)), 2.0));"
 HIDE_HLSL = r"""
 // (Three of the four come in as a colour does, bent; the last one straight.)
 Under.rgb = Under.rgb <= 0.04045 ? Under.rgb / 12.92 : pow(max((Under.rgb + 0.055) / 1.055, 0.0001), 2.4);
-// (Added up: where a top's hem lies over a waistband each alone is near its edge, and both together cover.)
-float H = dot(Under, HideA) + More.y * HideB.g;
+// (The larger, not the sum: where a top's hem lies over a waistband each alone is near its edge, and together they cut the skin one looks at.)
+float4 By = Under * HideA;
+float H = max(max(max(By.r, By.g), max(By.b, By.a)), More.y * HideB.g);
 return H > HideAt ? 0.0 : 1.0;
 """
 #: Under a skirt or a dress it stays, for one sees up it when its owner sits; but it is cloth there, close shorts.
@@ -79,7 +80,9 @@ return lerp(Base, Worn, On);
 PIECE_HLSL = r"""
 float3 Dye = Whose.r >= Whose.g ? Main : Under;
 float3 C = Base * 1.38;
-return lerp(C, C * Dye, saturate(Life.b * 1.02));
+C = lerp(C, C * Dye, saturate(Life.b * 1.02));
+// (Its inside: the same cloth, in its own shade. Blue: a hood or a collar, turned over.)
+return Side < 0 && Whose.b < 0.5 ? C * 0.4 : C;
 """
 SHADE_HLSL = "return lerp(0.55, 1.0, saturate(Life.r));"
 HAIR_HLSL = r"""
@@ -225,7 +228,7 @@ def master(kind: str, sample: dict):
     elif kind == "piece":
         life = tex("Life", "life")
         give(custom(PIECE_HLSL, {"Base": (tex("Picture", "c"), "RGB"), "Life": (life, "RGB"), "Whose": (node(unreal.MaterialExpressionVertexColor), ""),
-                                 "Main": (colour("Main", .5, .5, .5, 1), ""), "Under": (colour("Under", .8, .8, .8, 1), "")}), "", prop.MP_BASE_COLOR)
+                                 "Main": (colour("Main", .5, .5, .5, 1), ""), "Under": (colour("Under", .8, .8, .8, 1), ""), "Side": (node(unreal.MaterialExpressionTwoSidedSign), "")}), "", prop.MP_BASE_COLOR)
         give(tex("Relief", "n"), "RGB", prop.MP_NORMAL)
         give(life, "G", prop.MP_ROUGHNESS)
         # (Never black: at the finer steps of picture quality it is all the light there is in the shade.)

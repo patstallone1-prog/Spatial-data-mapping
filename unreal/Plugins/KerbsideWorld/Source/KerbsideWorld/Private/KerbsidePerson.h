@@ -53,6 +53,8 @@ struct FKerbsidePerson
     void TurnInto(bool bMan);
 
     float Of(FName Slider) const { const float* V = Shape.Find(Slider); return V ? *V : 0.f; }
+    /** How far a slider of the build goes: thin and weak stop sooner than heavy and strong, or a waist is a wrist. (player_fit.py: LEAN) */
+    static float Reach(FName Shape, float Value) { return Value >= 0.f ? Value : Value * (Shape == TEXT("Weight") ? .4f : Shape == TEXT("Muscle") ? .5f : 1.f); }
     /** 0 at 25 and before, 1 at 75. Pure. */
     static float Aged(float Years) { return FMath::Clamp((Years - 25.f) / 50.f, 0.f, 1.f); }
     static FLinearColor Colour(const FString& Hex, const FLinearColor& Or);
