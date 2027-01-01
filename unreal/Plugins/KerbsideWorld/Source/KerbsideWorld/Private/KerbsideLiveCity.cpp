@@ -442,6 +442,10 @@ void AKerbsideLiveCity::Tick(float DeltaSeconds)
     Poll(Now);
     SendPlayer(Now);
     Draw(Now);
+    // (Once somebody looks: what a damaged car is drawn with.)
+    if (!bMarksReady)
+        if (const APlayerController* PC = GetWorld()->GetFirstPlayerController(); PC && PC->PlayerCameraManager && PC->GetPawn())
+            if (UKerbsideCarMarks* Marks = UKerbsideCarMarks::In(GetWorld())) { bMarksReady = true; Marks->Ready(LoadedMeshes); }
 }
 
 // ---- talking to the sidecar ------------------------------------------------------------------

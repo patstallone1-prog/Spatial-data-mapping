@@ -8,7 +8,9 @@ class AKerbsideLiveCity;
 class FJsonObject;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
+class UStaticMesh;
 class UStaticMeshComponent;
+struct FStreamableHandle;
 class UTexture2D;
 
 /** One blow between a car and whatever it met, from above (cm, cm/s, rad/s, kg): docs/city/impact-motion.mjs blowOf, the same law. */
@@ -39,6 +41,12 @@ public:
     /** The custom primitive data of a car's part that says which line is its own. */
     static constexpr int32 RowData = 8;
 
+    /** Everything the first damaged car will need, made as the city begins: the twins of all these bodies' materials read, and one part with
+     *  each of them stood before the camera, too small to see, for a moment. Their drawing programs (and the smoke's) are made then. Left to the
+     *  first crash it stood still up to .8 s at a time (1 January 2027), or, in the packed game, went on without the parts till they were ready. */
+    void Ready(TArrayView<const TObjectPtr<UStaticMesh>> Meshes);
+    virtual void Deinitialize() override;
+
     /** ``Parts`` are the car ``Id``'s, with so much on it (the sidecar's number; 0: as new). ``Shown``: what they were last dressed for,
      *  kept by whoever has them. ``IsWheel``: parts that are never bent. Called as often as you like: it does something when there is more. */
     void Show(AKerbsideLiveCity* City, const FString& Id, int32 Dmg, TArrayView<const TObjectPtr<UStaticMeshComponent>> Parts, TFunctionRef<bool(int32)> IsWheel, int32& Shown);
@@ -59,7 +67,15 @@ private:
     struct FLine { FString Id; int32 Has = 0, Asked = 0; double AskedAt = -1e9, Used = -1e9; };
     FLine* LineOf(const FString& Id, bool bMake, int32& OutRow);
     void Put(int32 Row, const TArray<FFloat16>& Halves);
+    bool MakeTable();
     UMaterialInterface* TwinOf(UMaterialInterface* Material);
+    static FString TwinPath(const UMaterialInterface* Material);
+    /** One part for each twin, before the camera. */
+    void StandThemUp();
+    struct FFirst { TWeakObjectPtr<UStaticMesh> Mesh; TWeakObjectPtr<UMaterialInterface> Material; int32 Slot = 0; };
+    TArray<FFirst> Firsts;
+    TSharedPtr<FStreamableHandle> Coming;
+    bool bReadied = false;
     TArray<FLine> Lines;
     UPROPERTY(Transient) TObjectPtr<UTexture2D> Table;
     /** By the material a part has: what it wears when it is hurt (null: nothing else). One for every car. */

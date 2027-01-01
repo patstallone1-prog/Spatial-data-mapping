@@ -403,6 +403,7 @@ private:
     TMap<FName, TArray<TObjectPtr<UStaticMesh>>> MeshesOf;
     /** (What keeps the meshes and the cars' parts from being collected: the maps above are not seen by the GC.) */
     UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> LoadedMeshes;
+    bool bMarksReady = false;
     UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> CarParts;
     TMap<FName, float> YawOf;
     /** Of each of a model's meshes, the wheel it is; and where its plates go. */

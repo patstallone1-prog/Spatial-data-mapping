@@ -3,11 +3,16 @@
 #include "KerbsideJson.h"
 #include "KerbsideLiveCity.h"
 #include "Components/StaticMeshComponent.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Engine/AssetManager.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/StreamableManager.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/Base64.h"
+#include "Misc/PackageName.h"
 #include "TextureResource.h"
 
 using namespace KerbsideJson;
@@ -69,12 +74,12 @@ UKerbsideCarMarks::FLine* UKerbsideCarMarks::LineOf(const FString& Id, bool bMak
     return &Lines[OutRow];
 }
 
-void UKerbsideCarMarks::Put(int32 Row, const TArray<FFloat16>& Halves)
+bool UKerbsideCarMarks::MakeTable()
 {
     if (!Table)
     {
         Table = UTexture2D::CreateTransient(Wide, High * Rows, PF_FloatRGBA, TEXT("KerbsideCarMarks"));
-        if (!Table) return;
+        if (!Table) return false;
         Table->SRGB = false; Table->Filter = TF_Bilinear; Table->AddressX = Table->AddressY = TA_Clamp; Table->NeverStream = true; Table->CompressionSettings = TC_HDR;
         if (FTexturePlatformData* Data = Table->GetPlatformData(); Data && Data->Mips.Num())
         {
@@ -84,6 +89,12 @@ void UKerbsideCarMarks::Put(int32 Row, const TArray<FFloat16>& Halves)
         }
         Table->UpdateResource();
     }
+    return true;
+}
+
+void UKerbsideCarMarks::Put(int32 Row, const TArray<FFloat16>& Halves)
+{
+    if (!MakeTable()) return;
     const int32 Size = Halves.Num() * sizeof(FFloat16);
     uint8* Copy = static_cast<uint8*>(FMemory::Malloc(Size));
     FMemory::Memcpy(Copy, Halves.GetData(), Size);
@@ -100,13 +111,17 @@ void UKerbsideCarMarks::Take(const FString& Id, int32 Dmg, const FString& Row)
     if (FLine* L = LineOf(Id, true, At)) { Put(At, Halves); L->Has = Dmg; }
 }
 
+FString UKerbsideCarMarks::TwinPath(const UMaterialInterface* Material)
+{
+    return Material->GetPackage()->GetName() + TEXT("_Hurt.") + Material->GetName() + TEXT("_Hurt");
+}
+
 UMaterialInterface* UKerbsideCarMarks::TwinOf(UMaterialInterface* Material)
 {
     if (!Material) return nullptr;
     if (const TObjectPtr<UMaterialInterface>* Had = Twins.Find(Material)) return Had->Get();
     UMaterialInterface* Twin = nullptr;
-    const FString Package = Material->GetPackage()->GetName() + TEXT("_Hurt"), Name = Material->GetName() + TEXT("_Hurt");
-    if (UMaterialInterface* Made = LoadObject<UMaterialInterface>(nullptr, *(Package + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet))
+    if (UMaterialInterface* Made = LoadObject<UMaterialInterface>(nullptr, *TwinPath(Material), nullptr, LOAD_NoWarn | LOAD_Quiet); Made && MakeTable())
     {
         UMaterialInstanceDynamic* One = UMaterialInstanceDynamic::Create(Made, this);
         One->SetTextureParameterValue(TEXT("Marks"), Table);
@@ -114,6 +129,64 @@ UMaterialInterface* UKerbsideCarMarks::TwinOf(UMaterialInterface* Material)
     }
     Twins.Add(Material, Twin);
     return Twin;
+}
+
+void UKerbsideCarMarks::Ready(TArrayView<const TObjectPtr<UStaticMesh>> Meshes)
+{
+    if (bReadied) return;
+    bReadied = true;
+    TArray<FSoftObjectPath> Want; TSet<FString> Seen;
+    for (UStaticMesh* Mesh : Meshes)
+        for (int32 Slot = 0; Mesh && Slot < Mesh->GetStaticMaterials().Num(); ++Slot)
+        {
+            UMaterialInterface* Material = Mesh->GetMaterial(Slot);
+            if (!Material) continue;
+            const FString Path = TwinPath(Material);
+            bool bHad = false; Seen.Add(Path, &bHad);
+            if (bHad || !FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(Path))) continue;
+            Want.Add(FSoftObjectPath(Path)); Firsts.Add({ Mesh, Material, Slot });
+        }
+    if (!Want.Num()) return;
+    Want.Add(FSoftObjectPath(SmokePath));
+    Coming = UAssetManager::GetStreamableManager().RequestAsyncLoad(Want, FStreamableDelegate::CreateWeakLambda(this, [this] { StandThemUp(); }));
+}
+
+void UKerbsideCarMarks::StandThemUp()
+{
+    const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+    APlayerCameraManager* Eye = PC ? PC->PlayerCameraManager.Get() : nullptr;
+    FActorSpawnParameters Params; Params.ObjectFlags |= RF_Transient;
+    AActor* Stand = Eye ? GetWorld()->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, Params) : nullptr;
+    if (!Stand) { Firsts.Reset(); return; }
+    // (A car's part some millimeters long, a meter and a half before the eye and low: in the picture, so that it is drawn by every pass.)
+    USceneComponent* Root = NewObject<USceneComponent>(Stand);
+    Root->SetMobility(EComponentMobility::Movable); Stand->SetRootComponent(Root); Root->RegisterComponent();
+    Root->AttachToComponent(Eye->GetTransformComponent(), FAttachmentTransformRules::KeepRelativeTransform);
+    Root->SetRelativeLocation(FVector(150.0, 0.0, -30.0)); Root->SetRelativeScale3D(FVector(.002));
+    int32 Made = 0;
+    for (const FFirst& F : Firsts)
+    {
+        UMaterialInterface* Twin = F.Material.IsValid() ? TwinOf(F.Material.Get()) : nullptr;
+        if (!Twin || !F.Mesh.IsValid()) continue;
+        UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(Stand);
+        Part->SetMobility(EComponentMobility::Movable); Part->SetupAttachment(Root); Part->SetStaticMesh(F.Mesh.Get()); Part->SetMaterial(F.Slot, Twin);
+        Part->SetCollisionEnabled(ECollisionEnabled::NoCollision); Part->SetAffectDistanceFieldLighting(false);
+        Part->SetCustomPrimitiveDataFloat(RowData, static_cast<float>(Rows - 1));   // (a line nobody has: nothing on it)
+        Part->RegisterComponent();
+        ++Made;
+    }
+    TArray<TObjectPtr<USceneComponent>> Puffs;
+    Smoke(Root, FTransform::Identity, .06f, Puffs);
+    Firsts.Reset(); Coming.Reset();
+    Stand->SetLifeSpan(4.f);
+    UE_LOG(LogTemp, Display, TEXT("Kerbside car damage: %d looks made ready at %.1f s"), Made, GetWorld()->GetRealTimeSeconds());
+}
+
+void UKerbsideCarMarks::Deinitialize()
+{
+    if (Coming) Coming->CancelHandle();
+    Coming.Reset();
+    Super::Deinitialize();
 }
 
 void UKerbsideCarMarks::Undress(TArrayView<const TObjectPtr<UStaticMeshComponent>> Parts, int32& Shown)

@@ -54,3 +54,12 @@ The way of bending a body (a lattice of displacements, each blow pressed into it
 is that of **Open Road** by Daran Jacquet, <https://github.com/daranjacquet/open-road>, MIT (`src/damage/Deformer.ts`). The code here is
 written anew after it; its licence is in the app's `licences/SOURCES.txt` (`tools/unreal/bundle_helper.mjs`). The damage projects for
 Unreal that were found are paid plugins, or a school project for Unreal 4.20 made mostly of assets; none was used.
+
+## Ready before the first crash
+
+The first damaged car used to stop the picture for up to 0.8 s at a time: the twins were read from disk in that frame, and the
+graphics' drawing programs for them were made when they were first drawn. The engine makes such programs ahead by itself only in the
+packed game (never in an editor build), and there a part whose program is not ready is left out of the picture until it is: the
+bodywork would have been missing at the very moment of a crash. So `UKerbsideCarMarks::Ready` reads the twins as the city begins and
+stands one part with each of them before the camera for four seconds, a few millimeters long. The log says
+"Kerbside car damage: N looks made ready".
