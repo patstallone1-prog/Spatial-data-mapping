@@ -63,7 +63,7 @@ test("a door with no way in says so; a shut shop has no bell; your own home and 
 });
 test("a locked car asks too", async () => {
   const c = await city(); let v = null; for (let i = 0; i < 20 && !v; i += 1) { await c.step(5); v = c.live.vehicles.find((q) => q.parked && !c.play.crime.free(q.id, q.vehicle?.owner || null)); }
-  assert.ok(v, "a parked car"); c.to(v.x + 1, v.z); await c.play.act({ act: "ask_car", id: v.id }); assert.equal(c.asked().title, "This car is not yours"); assert.deepEqual(c.words(), ["Break in"]);
+  assert.ok(v, "a parked car"); c.to(v.x + 1, v.z); await c.play.act({ act: "ask_car", id: v.id }); assert.match(c.asked().title, /^[A-Z]\w+ [A-Z][\w ]+: not yours$/); assert.deepEqual(c.words(), ["Break in"]);
   await c.play.act({ act: "choose", id: "break" }); assert.equal(c.play.choices.open, false);
 });
 test("somebody in the street: you choose what to say, and it is said", async () => {

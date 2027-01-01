@@ -15,6 +15,7 @@
 // the people out of doors near you, with who they are and a box to talk, are on Relationships.
 // Kept out of view.mjs, which hands over what it needs.
 
+import { carName } from "./cars.mjs";
 import { BACKSTORY_MAX } from "./social.mjs";
 
 const TABS = [["you", "You"], ["business", "Business"], ["laws", "Laws"], ["assets", "Assets"], ["relationships", "Relationships"]];
@@ -87,7 +88,7 @@ export function profilePanel(api) {
     const out = [];
     for (const a of st.vehicles || []) {
       const spec = R.vehicles.models[a.attrs.model], spot = p.parked?.[a.id];
-      out.push({ id: a.id, kind: "vehicle", name: spec?.name || "Vehicle", under: a.attrs.plate || "", value: Math.round(a.attrs.value || spec?.price || 0), a, spot,
+      out.push({ id: a.id, kind: "vehicle", name: (spec && carName(R, a.attrs.model, a.attrs.shade ?? 0)) || "Vehicle", under: a.attrs.plate || "", value: Math.round(a.attrs.value || spec?.price || 0), a, spot,
         at: st.driving === a.id ? { x: me().x, z: me().z, how: "You are driving it" } : spot ? { x: spot.x, z: spot.z, how: spot.offstreet ? "Parked off the street" : spot.metered ? "Parked at a meter" : "Parked at the kerb" } : null });
     }
     for (const a of st.homes || []) out.push({ id: a.id, kind: "home", name: a.attrs.label || "Home", under: address(a.attrs.address) || "", value: Math.round(a.attrs.assessed || 0), a,

@@ -7,6 +7,8 @@
 // Every amount is an integer of the currency's smallest unit (cents of a Credit); the rules file
 // writes them in whole Credits and loadRules converts them once.
 
+import { readCars } from "./cars.mjs";
+
 export const SCHEMA = "kerbside.city_rules/1";
 
 // ---- money ---------------------------------------------------------------------------------------
@@ -50,7 +52,7 @@ export function loadRules(json) {
   R.vitals.health.hospital_bill = cur.money(json.vitals.health.hospital_bill);
   if (json.vitals.health.revive_bill !== undefined) R.vitals.health.revive_bill = cur.money(json.vitals.health.revive_bill);
   if (json.vitals.health.treatment) R.vitals.health.treatment = Object.fromEntries(Object.entries(json.vitals.health.treatment).map(([k, v]) => [k, cur.money(v)]));
-  walk(R.vehicles.models); walk(R.jobs); walk(R.taxes.income); walk(R.taxes.payroll);
+  readCars(R.vehicles, cur.money); walk(R.jobs); walk(R.taxes.income); walk(R.taxes.payroll);
   walk(R.taxes.vehicle); walk(R.taxes.fuel);
   for (const key of ["violation_penalties"]) R.tolls[key] = R.tolls[key].map(cur.money);
   R.taxes.vehicle.improvement_fee = json.taxes.vehicle.improvement_fee.map(([v, fee]) => [cur.money(v), cur.money(fee)]);

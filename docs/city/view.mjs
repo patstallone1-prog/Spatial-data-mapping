@@ -80,6 +80,8 @@ import { createCollisions } from "./mechanics-collide.mjs";
 import { madeFrom } from "./plated.mjs";
 import { JUMP, PUNCH, REACH, SWING, gatherPose, jumpAir, jumpCrouch, jumpLand, punchPose, reachPose, setDownPose, swingPose } from "./body-moves.mjs";
 import { activeFigure, createLimbIK } from "./climb-pose.mjs";
+import { carName, carOf, driveOf, forSale } from "./cars.mjs";
+const nameOfCar = (R, attrs) => (attrs ? carName(R, attrs.model, attrs.shade ?? 0) : "");
 import { DRIVE, carState, lightAhead, parkPath, startLaneChange, startPark, startStop, stepCar } from "./car-control.mjs";
 import { ENTRY, EXIT, carPoints, entryPose, entrySpot, entryTime } from "./car-entry.mjs";
 import { DETAIL_HYSTERESIS, DETAIL_RINGS, FULL, LOW, MODERATE, TRACKED, byTier, detailField, routeSamples, velocityTracker, LOCK, lockedForm, wheelStep, withinView } from "./detail.mjs";
@@ -3356,16 +3358,16 @@ diffuseColor.rgb *= kbCloth;`);
     entry = { into: true, phase: "walk", t: 0, points, path, dims, then: () => {
       car.active = true; car.vehicle = vehicleId; car.model = a.attrs.model; car.plate = a.attrs.plate;
       car.x = at.x; car.z = at.z; car.yaw = at.yaw; car.speed = 0; car.km = 0; car.litres = 0;
-      car.top = spec.top_kmh / 3.6 * damagePace(a.attrs.damage); car.spec = spec;
+      car.row = carOf(R, a.attrs.model, a.attrs.shade ?? 0); car.top = (car.row || spec).top_kmh / 3.6 * damagePace(a.attrs.damage); car.spec = spec; car.drive = driveOf(car.row, DRIVE);
       car.ctl = carState({ x: at.x, z: at.z, yaw: at.yaw, length: dims[2] });
       // The car you walked up to is the one you drive: its body kept, not a new one swapped in.
-      car.mesh = parked.get(vehicleId) || makeCar(a.attrs.model, spec.colour);
+      car.mesh = parked.get(vehicleId) || makeCar(a.attrs.model, Number.isFinite(a.attrs.shade) ? paintOf(a.attrs.model, a.attrs.shade) : spec.colour, a.attrs.shade ?? 0);
       parked.delete(vehicleId);
       if (!car.mesh.parent) group.add(car.mesh);
       ctx.avatarVisible(false);
       ctx.moveAvatarTo(car.x, car.z);
       cueCamera("enter_car");
-      notify(`Driving your ${spec.name.toLowerCase()} (${car.plate}). Up and Down are the pedals, Left and Right the wheel. A/D change lanes, S stops at the light, P parks. Enter to get out.`);
+      notify(`Driving your ${car.row?.name || spec.name.toLowerCase()} (${car.plate}). Up and Down are the pedals, Left and Right the wheel. A/D change lanes, S stops at the light, P parks. Enter to get out.`);
       refresh();
     } };
   }
@@ -3863,7 +3865,7 @@ diffuseColor.rgb *= kbCloth;`);
     // (Off the road it can make no more than a crawl by its own power -- but a car that leaves the
     // road at speed keeps it, less what rough ground takes: about a quarter of a g. It used to be
     // cut to the crawl at once, so nothing off the road was ever hit hard.)
-    const step = stepCar(ctl, input, dt, { top: onRoad ? car.top : Math.max(4, Math.abs(ctl.v) - 2.5 * dt) });
+    const step = stepCar(ctl, input, dt, { top: onRoad ? car.top : Math.max(4, Math.abs(ctl.v) - 2.5 * dt) }, car.drive || DRIVE);
     let dx = step.dx, dz = step.dz;
     // Turned and shoved sideways by a blow (hitInTraffic: impact-motion.mjs), dying away as the
     // tyres bite again.
@@ -8194,7 +8196,7 @@ diffuseColor.rgb *= kbCloth;`);
       out.push({ id: "pick", label: `${heavy ? "Too heavy" : "Pick up"}: ${R.items[thing.item]?.name.toLowerCase() || "it"} (${kg} kg)`, key: "Click", run: pickUp });
     }
     const mine = view.registry.held(p.account).find((a) => a.kind === "vehicle" && a.attrs.x !== undefined && Math.hypot(a.attrs.x - here.x, a.attrs.z - here.z) < 7);
-    if (mine) out.push({ id: "car", label: `Drive ${R.vehicles.models[mine.attrs.model].name.toLowerCase()}`, key: "Enter", run: toggleCar });
+    if (mine) out.push({ id: "car", label: `Drive ${nameOfCar(R, mine.attrs)}`, key: "Enter", run: toggleCar });
     if (ownsBicycle()) out.push({ id: "bike", label: "Ride your bicycle", key: "Enter", run: mountBicycle });
     // The bus on Enter, taxis on T: never the same key for both.
     const bus = nearestFare("bus");
@@ -11716,7 +11718,7 @@ diffuseColor.rgb *= kbCloth;`);
       if (!a || !mesh || !mesh.children.length) return;
       dentBody(mesh, mesh.userData.dims || VEHICLE_DIMS[a.attrs.model] || VEHICLE_DIMS.sedan, a.attrs.damage || null);
     };
-    if (car.active && car.mesh) { one(car.vehicle, car.mesh); const a = w.registry.get(car.vehicle); if (a && car.spec) car.top = car.spec.top_kmh / 3.6 * damagePace(a.attrs.damage); }
+    if (car.active && car.mesh) { one(car.vehicle, car.mesh); const a = w.registry.get(car.vehicle); if (a && car.spec) car.top = (car.row || car.spec).top_kmh / 3.6 * damagePace(a.attrs.damage); }
     for (const [id, mesh] of parked) one(id, mesh);
   }
   function drawParked() {
@@ -11728,7 +11730,7 @@ diffuseColor.rgb *= kbCloth;`);
     for (const [id, mesh] of parked) if (!ids.has(id) || (car.active && car.vehicle === id)) { mesh.removeFromParent(); parked.delete(id); }
     for (const a of mine) {
       if ((car.active && car.vehicle === a.id) || a.attrs.x === undefined || parked.has(a.id) || a.custody === "impounded") continue;
-      const mesh = makeCar(a.attrs.model, R.vehicles.models[a.attrs.model].colour);
+      const mesh = makeCar(a.attrs.model, Number.isFinite(a.attrs.shade) ? paintOf(a.attrs.model, a.attrs.shade) : R.vehicles.models[a.attrs.model].colour, a.attrs.shade ?? 0);
       mesh.position.set(a.attrs.x, groundAt(a.attrs.x, a.attrs.z), a.attrs.z); mesh.rotation.y = a.attrs.yaw || 0;
       group.add(mesh); parked.set(a.id, mesh);
     }
@@ -12541,7 +12543,7 @@ body:has(#city-say .hints) #city-bar .slot:not(.hands) em,body:has(#city-clerk .
         const spec = R.vehicles.models[a.attrs.model];
         const d = a.attrs.x === undefined ? null : Math.round(Math.hypot(a.attrs.x - here.x, a.attrs.z - here.z));
         const extra = commerce().carExtra(a);
-        const tr = row(`${spec.name} ${a.attrs.plate}${(a.attrs.wheels ?? 4) < 4 ? ` (${a.attrs.wheels ?? 4} wheels)` : ""}${a.attrs.locked ? " (locked)" : ""}`, car.vehicle === a.id && car.active ? "driving" : d === null ? a.custody : `${d} m away`);
+        const tr = row(`${nameOfCar(R, a.attrs)} ${a.attrs.plate}${(a.attrs.wheels ?? 4) < 4 ? ` (${a.attrs.wheels ?? 4} wheels)` : ""}${a.attrs.locked ? " (locked)" : ""}`, car.vehicle === a.id && car.active ? "driving" : d === null ? a.custody : `${d} m away`);
         if (extra.length) tr.append(h("td", {}, ...extra));
         return tr;
       });
@@ -12820,7 +12822,7 @@ body:has(#city-say .hints) #city-bar .slot:not(.hands) em,body:has(#city-clerk .
       for (const a of [...mine, ...held]) {
         const spec = R.vehicles.models[a.attrs.model];
         const spot = p.parked?.[a.id];
-        out.push(h("div", {}, h("b", { textContent: `${spec.name} ${a.attrs.plate}` }), ` — ${a.custody}${a.owner !== p.account ? " (borrowed)" : ""}, ${Math.round(a.attrs.odometer_km || 0)} km, ${Math.round(a.attrs.fuel_l ?? 0)} L`),
+        out.push(h("div", {}, h("b", { textContent: `${nameOfCar(R, a.attrs)} ${a.attrs.plate}` }), ` — ${a.custody}${a.owner !== p.account ? " (borrowed)" : ""}, ${Math.round(a.attrs.odometer_km || 0)} km, ${Math.round(a.attrs.fuel_l ?? 0)} L`),
           h("div", {}, spot?.metered ? (spot.auto ? h("small", { textContent: `At a meter for ${Math.max(0, Math.floor((view.now - spot.since) / 60_000))} min: charged as you drive off.` }) : act("Pay meter 1 h", () => send("pay_meter", { vehicle: a.id, hours: 1 }))) : null,
             nearestPlace((x) => x.use === "gas_station", 60) ? act("Fill up", () => send("refuel", { vehicle: a.id, litres: 50 })) : null,
             ...(party.session?.players() || []).map((peer) => { const pid = party.ids.get(peer.id); return pid && a.owner === p.account ? h("span", {}, act(`Lend to ${peer.name}`, () => send("offer", { asset: a.id, to: pid, kind: "loan", hours: 2 })), act(`Sell to ${peer.name}`, () => { const price = Number(prompt(`Price in Credits for ${peer.name}?`, "10000")); return price > 0 ? send("offer", { asset: a.id, to: pid, price: R.money(price) }) : null; })) : null; }),
@@ -12831,8 +12833,8 @@ body:has(#city-say .hints) #city-bar .slot:not(.hands) em,body:has(#city-clerk .
       const [lon, lat] = ctx.toLonLat(me().x, me().z);
       const chain = jurisdictionAt(R, lon, lat, district.county).chain;
       out.push(h("h4", { textContent: "The dealership" }), h("p", { className: "note", textContent: `Delivered to the street beside you. Sales tax, registration, the vehicle license fee (0.65%) and the CHP and transportation fees on top. Fuel here: ${R.fmt(fuelPrice(R, chain, w.laws).per_litre)} a litre.` }),
-        h("div", {}, ...Object.entries(R.vehicles.models).filter(([k]) => !["bus", "patrol"].includes(k)).map(([k, v]) => act(`${v.name} ${R.fmt(v.price)}`, () => send("buy_vehicle", { model: k }))),
-          act("Used hatchback (5 yrs)", () => send("buy_vehicle", { model: "economy", used_years: 5 }))));
+        h("div", {}, ...forSale(R).map((c) => act(`${c.name} ${R.fmt(c.price)}`, () => send("buy_vehicle", { model: c.id }))),
+          act(`Used ${forSale(R)[0].name} (5 yrs)`, () => send("buy_vehicle", { model: "economy", used_years: 5 }))));
       out.push(h("h4", { textContent: "FasTrak" }), p.fastrak ? h("div", {}, `Tag ${p.fastrak.tag}, ${R.fmt(p.fastrak.balance)} prepaid. Flex: `, ...[1, 2, 3].map((n) => act(`${n}${n === 3 ? "+" : ""}`, () => send("set_flex", { occupants: n }))))
         : act(`Get a FasTrak tag (${R.fmt(R.tolls.fastrak.deposit)} prepaid)`, () => send("get_fastrak")));
       return out;
@@ -13043,7 +13045,7 @@ body:has(#city-say .hints) #city-bar .slot:not(.hands) em,body:has(#city-clerk .
     if (!p.errand) for (const o of errandOffers()) add("errand", `Errand: ${o.to.who || "a neighbour"}`, o.to.x, o.to.z, { sub: `${R.fmt(o.fee)} + ${R.fmt(o.cost)} back · buy ${o.items.map((i) => R.items[i].name.toLowerCase()).join(", ")}`, order: 4,
       take: () => send("take_errand", { to: o.to, items: o.items }).then((r) => { notify(r.ok ? `Errand for ${o.to.who || "a neighbour"}: bring it to ${o.to.name || "their door"}.` : r.error); return r; }) });
     for (const a of view?.registry?.held(p.account) || []) {
-      if (a.kind === "vehicle" && Number.isFinite(a.attrs?.x)) add("car", R.vehicles.models[a.attrs.model]?.name || "Your car", a.attrs.x, a.attrs.z, { sub: a.attrs.plate || "", order: 5 });
+      if (a.kind === "vehicle" && Number.isFinite(a.attrs?.x)) add("car", nameOfCar(R, a.attrs) || "Your car", a.attrs.x, a.attrs.z, { sub: a.attrs.plate || "", order: 5 });
       if (a.kind === "home" && Number.isFinite(a.attrs?.x)) add("home", a.attrs.address || "Home", a.attrs.x, a.attrs.z, { order: 6 });
     }
     return out;

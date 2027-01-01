@@ -728,13 +728,14 @@ bool FKerbsideTakenCar::RunTest(const FString& Parameters)
     struct FDrive
     {
         float Speed = 0.f, Wheel = 0.f, Yaw = 0.f, Gone = 0.f; FKerbsidePedals P;
+        FKerbsideCarDrive D;
         void Hold(float W, float S, float Steer, bool bHand, float Seconds)
         {
             for (float T = 0.f; T < Seconds - .001f; T += .02f)
             {
-                Wheel = AKerbsideCar::NextWheel(Wheel, Steer, Speed, .02f);
-                const float Rate = AKerbsideCar::TurnRate(Speed, Wheel, 276.f);
-                AKerbsideCar::Pedals(P, Speed, W, S, bHand, Rate * Speed, .02f);
+                Wheel = AKerbsideCar::NextWheel(Wheel, Steer, Speed, .02f, D);
+                const float Rate = AKerbsideCar::TurnRate(Speed, Wheel, 276.f, D);
+                AKerbsideCar::Pedals(P, Speed, W, S, bHand, Rate * Speed, .02f, D);
                 Yaw += FMath::RadiansToDegrees(Rate) * .02f; Gone += Speed * .02f;
             }
         }
@@ -743,7 +744,7 @@ bool FKerbsideTakenCar::RunTest(const FString& Parameters)
     { FDrive C; C.Hold(0.f, 0.f, 0.f, false, 2.f); TestEqual(TEXT("Left alone it stands"), C.Speed, 0.f); }
     { FDrive C; C.Hold(1.f, 0.f, 0.f, false, 4.f); TestTrue(TEXT("Forward held: not at fifty km/h after four seconds"), C.Speed < Fifty);
       C.Hold(1.f, 0.f, 0.f, false, 2.f); TestTrue(TEXT("but after six"), C.Speed > Fifty);
-      C.Hold(1.f, 0.f, 0.f, false, 60.f); TestTrue(TEXT("and no further than its top, a street's"), C.Speed > 1900.f && C.Speed <= AKerbsideCar::TopCm); }
+      C.Hold(1.f, 0.f, 0.f, false, 60.f); TestTrue(TEXT("and no further than its top, a street's"), C.Speed > 1900.f && C.Speed <= FKerbsideCarDrive().TopCm); }
     { FDrive C; C.Speed = Fifty; C.Hold(0.f, 0.f, 0.f, false, 5.f); TestTrue(TEXT("Let go, it rolls on, slower and slower"), C.Speed > 900.f && C.Speed < 1200.f);
       C.Hold(0.f, 0.f, 0.f, false, 30.f); TestEqual(TEXT("to a stand"), C.Speed, 0.f); }
     { FDrive C; C.Speed = Fifty; C.Hold(0.f, 1.f, 0.f, false, 2.f); TestEqual(TEXT("Back brakes it from fifty to a stand"), C.Speed, 0.f);
@@ -754,12 +755,25 @@ bool FKerbsideTakenCar::RunTest(const FString& Parameters)
     { FDrive C; C.Speed = Fifty; C.Hold(1.f, 0.f, 0.f, true, 1.7f); TestEqual(TEXT("The hand brake holds it, whatever the pedal says"), C.Speed, 0.f); }
     TestEqual(TEXT("It does not turn where it stands"), AKerbsideCar::TurnRate(0.f, 1.f, 276.f), 0.f);
     TestTrue(TEXT("Backing, it turns the other way"), AKerbsideCar::TurnRate(300.f, 1.f, 276.f) > 0.f && AKerbsideCar::TurnRate(-300.f, 1.f, 276.f) < 0.f);
-    TestTrue(TEXT("At speed no more than its tyres hold"), AKerbsideCar::TurnRate(AKerbsideCar::TopCm, 1.f, 276.f) * AKerbsideCar::TopCm < 551.f);
+    TestTrue(TEXT("At speed no more than its tyres hold"), AKerbsideCar::TurnRate(FKerbsideCarDrive().TopCm, 1.f, 276.f) * FKerbsideCarDrive().TopCm < 551.f);
     // (Half the wheel was the whole of the bend already, from 30 km/h up: every tap was a swing.)
     TestTrue(TEXT("Half the wheel is half the bend at any speed"), FMath::IsNearlyEqual(AKerbsideCar::TurnRate(Fifty, .5f, 276.f) * 2.f, AKerbsideCar::TurnRate(Fifty, 1.f, 276.f), .001f));
     { FDrive C; C.Speed = Fifty; C.Hold(0.f, 0.f, 1.f, false, .1f); C.Hold(0.f, 0.f, 0.f, false, 1.5f); TestTrue(TEXT("A tap at fifty is a touch, not a swing"), C.Yaw > .1f && C.Yaw < 2.f); TestEqual(TEXT("and the wheel comes back to the middle"), C.Wheel, 0.f); }
     { FDrive C; C.Speed = 280.f; C.Hold(0.f, 0.f, 1.f, false, .4f); TestTrue(TEXT("At a crawl the wheel is quick"), C.Wheel > .9f); }
     { FDrive C; C.Hold(1.f, 0.f, 0.f, false, 1.f); C.Hold(1.f, 0.f, 1.f, false, 4.f); TestTrue(TEXT("Round a corner on the gas it keeps to a speed the bend can take"), C.Yaw > 90.f && C.Speed < 600.f); }
+    // Each car by its own figures (docs/220-cars.md): a little hatchback, a sports car and a truck do what the table says of them.
+    FKerbsideCarDrive Small, Fast, Truck;
+    Small.TopCm = 2414.f; Small.PushCm = 250.f; Small.PowerCm = 210000.f; Small.BrakeCm = 730.f; Small.GripCm = 490.f; Small.Lock = .635f; Small.Wheel = 1.12f;
+    Fast.TopCm = 3666.f; Fast.PushCm = 690.f; Fast.PowerCm = 990000.f; Fast.BrakeCm = 1040.f; Fast.GripCm = 870.f; Fast.Lock = .57f; Fast.Wheel = 1.38f;
+    Truck.TopCm = 2056.f; Truck.PushCm = 190.f; Truck.PowerCm = 150000.f; Truck.BrakeCm = 570.f; Truck.GripCm = 360.f; Truck.Lock = .47f; Truck.Wheel = .6f;
+    for (const FKerbsideCarDrive& D : { Small, Fast, Truck })
+    { FDrive C; C.D = D; C.Hold(1.f, 0.f, 0.f, false, 60.f); TestTrue(TEXT("It gets to its own top and no further"), C.Speed > D.TopCm - 30.f && C.Speed <= D.TopCm); }
+    { FDrive A, B, C; A.D = Small; B.D = Fast; C.D = Truck; for (FDrive* Of : { &A, &B, &C }) Of->Hold(1.f, 0.f, 0.f, false, 3.f);
+      TestTrue(TEXT("The sports car pulls away from the hatchback, and that from the truck"), B.Speed > A.Speed * 2.f && A.Speed > C.Speed * 1.15f);
+      for (FDrive* Of : { &A, &B, &C }) { Of->Speed = Fifty; Of->Gone = 0.f; Of->P = FKerbsidePedals(); Of->Hold(0.f, 1.f, 0.f, false, 1.4f); Of->Hold(0.f, 1.f, 0.f, false, 2.1f); }
+      TestTrue(TEXT("and stops in less road"), B.Gone < A.Gone && A.Gone < C.Gone);
+      TestTrue(TEXT("The truck turns widest at a crawl"), AKerbsideCar::TurnRate(250.f, 1.f, 426.f, Truck) < AKerbsideCar::TurnRate(250.f, 1.f, 218.f, Small) * .5f);
+      TestTrue(TEXT("The sports car takes a bend fastest"), AKerbsideCar::TurnRate(Fifty, 1.f, 271.f, Fast) > AKerbsideCar::TurnRate(Fifty, 1.f, 218.f, Small) * 1.5f); }
     // In the street (the owner, 31 December 2026): up and down the steepest hill at full speed, over a kerb, and with wheels over nothing.
     for (const float Slope : { .31f, -.31f })
         for (const float Dt : { .016f, .05f })

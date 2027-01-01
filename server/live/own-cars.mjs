@@ -40,7 +40,7 @@ export class OwnCars {
     const r = await P.send("buy_vehicle", { model, used_years: years }); if (!r.ok) return r;
     const q = this.spot(), d = await P.send("drive", { vehicle: r.vehicle }); if (d.ok) await P.send("park", { x: q.x, z: q.z });
     this.at = -Infinity;
-    return { ok: true, vehicle: r.vehicle, said: `Your ${P.R.vehicles.models[model].name.toLowerCase()} is at the kerb near you. Press Enter at it to drive.` };
+    return { ok: true, vehicle: r.vehicle, said: `Your ${P.R.vehicles.cars[P.R.vehicles.models[model]?.car ?? model].name} is at the kerb near you. Press Enter at it to drive.` };
   }
   //: Got into, and left where it now stands.
   drive(id) { this.at = -Infinity; return this.play.send("drive", { vehicle: id }); }

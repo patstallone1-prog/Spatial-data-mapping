@@ -91,7 +91,7 @@ function sureOf(key, o) {
   const [what, a, b] = String(key || "").split("|"), id = a === undefined ? "" : decodeURIComponent(a), F = (v) => money(o.R, v);
   if (what === "quit") return o.player?.job ? { small: "Leave your job", big: o.player.job.title, sub: "Your pay so far is yours. You can ask again another day.", word: "Yes, leave it", id: "do|quit" } : null;
   if (what === "loan" || what === "outright" || what === "rent") { const l = listingOf(o, id); return l ? { small: what === "rent" ? "Rent this home" : what === "loan" ? "Buy with a loan" : "Buy, all paid now", big: `${F(l.price)}${what === "rent" ? " a month" : ""}`, sub: l.neighbourhood, lines: ["You live there from now on, and your things come with you.", ...(o.player?.lease ? ["The home you rent now is given up."] : [])], word: "Yes, sign", id: `do|${what}|${a}` } : null; }
-  if (what === "car") { const m = o.R.vehicles.models[id]; return m ? { small: Number(b) ? `Used, ${b} years old` : "New", big: m.name, sub: "It will stand at the kerb near you.", word: "Yes, buy it", id: `do|car|${a}|${b}` } : null; }
+  if (what === "car") { const m = o.R.vehicles.cars[id]; return m ? { small: Number(b) ? `Used, ${b} years old` : "New", big: m.name, sub: "It will stand at the kerb near you.", word: "Yes, buy it", id: `do|car|${a}|${b}` } : null; }
   if (what === "repay") return { small: "Loan", big: "Pay it all off", sub: "From your Kerbcard", word: "Yes, pay it off", id: `repay|${id}` };
   if (what === "act") { const h = homesOf(o).find((q) => q.id === id), x = h?.acts.find((q) => q.cmd === b); return x ? { small: x.label, big: h.title, sub: "", lines: [x.confirm].filter(Boolean), word: `Yes, ${x.label.toLowerCase()}`, id: `act|${a}|${b}` } : null; }
   return null;
