@@ -1,0 +1,402 @@
+"""The player's own body and everything they can wear (docs/217-player.md), made by tools/people/player_glb.py.
+
+Imports, from the folder in ``KERBSIDE_PLAYER`` (ready/ and low/), into ``/Game/KerbsideRuntime/Player``:
+``<sex>_player_01/Body`` with its movements beside it and its shapes, ``<sex>_player_01/P_<piece>`` each piece on the same
+skeleton, ``Pictures/`` and ``Looks/``. KerbsidePerson.cpp puts them together and sets the shapes and the colours.
+The bodies are Epic's through Humanoit: never in the repository, the store or a web page, only in the packed game.
+
+Run:  UnrealEditor-Cmd Kerbside.uproject -run=pythonscript -script=player_setup.py
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from pathlib import Path
+
+try:
+    import unreal
+except ImportError:  # (tests read the plain parts)
+    unreal = None
+
+FOLDER = "/Game/KerbsideRuntime/Player"
+LOOKS, PICTURES = f"{FOLDER}/Looks", f"{FOLDER}/Pictures"
+SOURCE_TAG = "KerbsidePlayer"
+#: Coarser cuts: how much of the triangles, from what share of the screen's height. Yours is drawn by the first two; another
+#: player is never drawn finer than the second (KerbsidePerson.cpp).
+LODS = {"body": ((1.0, 1.0), (0.4, 0.55), (0.15, 0.2), (0.05, 0.07)), "hair": ((1.0, 1.0), (0.35, 0.5), (0.12, 0.2), (0.04, 0.07)),
+        "fuzz": ((1.0, 1.0), (0.25, 0.5), (0.06, 0.22), (0.02, 0.07)), "piece": ((1.0, 1.0), (0.5, 0.45), (0.2, 0.2), (0.07, 0.07))}
+#: The largest side a picture is kept at, by the end of its name.
+SIZES = {"skin_light": 4096, "skin_young": 4096, "skin_deep": 2048, "skin_old": 4096, "skin_life": 2048, "growth": 1024,
+         "body_light": 2048, "body_deep": 2048, "body_n": 2048, "body_life": 1024, "teeth_c": 1024, "eyes": 1024, "hair": 2048,
+         "c": 1024, "n": 2048, "life": 1024}
+NUMBERS, RELIEFS = ("skin_life", "body_life", "life", "growth"), ("skin_young", "skin_old", "body_n", "n")
+
+#: A tone anywhere between the lightest and the deepest skin: the two pictures, brought to the tone that was chosen by what each is on
+#: average (so the lips, the cheeks and the knuckles keep their place in it); spots with the sun and the years; and
+#: what was shaved this morning, in the hair's colour.
+SKIN_HLSL = r"""
+float3 Mean = lerp(MeanLight, MeanDeep, Depth);
+float3 C = lerp(Light, Deep, Depth) * Tone / max(Mean, 0.004);
+C *= lerp(1.0, lerp(float3(1.0, 1.0, 1.0), float3(0.74, 0.58, 0.48), 0.9), saturate(Life.b * (Freckles + 0.55 * Age * Age)));
+float L = dot(C, float3(0.3, 0.6, 0.1));
+C = lerp(C, L * float3(1.06, 1.0, 0.94), 0.16 * Age);
+float Cut = saturate(Growth.r * Scalp + max(Growth.g * Beard, max(Growth.b * Goatee, Growth.a * Moustache)));
+float Dot = frac(sin(dot(floor(UV * 1500.0), float2(12.9898, 78.233))) * 43758.5453);
+float Px = max(fwidth(UV.x), fwidth(UV.y)) * 1500.0;
+Cut *= lerp(0.45 + 0.75 * smoothstep(0.35, 0.75, Dot), 0.86, smoothstep(0.35, 1.2, Px));
+float Face = saturate(Growth.g + Growth.b + Growth.a - Growth.r);
+C = lerp(C, lerp(HairColour, BeardColour, Face) * 0.42 + C * 0.10, saturate(Cut));
+return C;
+"""
+RELIEF_HLSL = r"""
+float3 N = lerp(Young, Old, saturate(Age));
+return normalize(float3(N.xy, max(N.z, 0.05)));
+"""
+#: The skin under a garment is let go of (its points say which garments cover it), so that no arm comes through a sleeve.
+HIDE_HLSL = r"""
+float H = max(max(Under.r * HideA.r, Under.g * HideA.g), max(Under.b * HideA.b, Under.a * HideA.a));
+H = max(H, max(max(More.x * HideB.r, More.y * HideB.g), Dress.x * HideB.b));
+return H > HideAt ? 0.0 : 1.0;
+"""
+PIECE_HLSL = r"""
+float3 Dye = Whose.r >= Whose.g ? Main : Under;
+float3 C = Base * 1.38;
+return lerp(C, C * Dye, saturate(Life.b * 1.02));
+"""
+HAIR_HLSL = r"""
+float Each = saturate(Point.g * 1.05);
+float3 C = Colour * (0.30 + 1.45 * Each) * (0.62 + 0.80 * Strand.g);
+return C;
+"""
+
+
+def pictures(sex: str, low: Path) -> list[Path]:
+    """Every picture the import takes for one sex: the skin's, and its pieces' (c, n, life, hair)."""
+    return [p for p in sorted([*low.glob(f"{sex}.*.png"), *low.glob(f"{sex}-*.png")]) if p.stem.split(".", 1)[1] in SIZES]
+
+
+def piece_of(stem: str) -> tuple[str, str]:
+    """("female", "BeardShort") of ``female__BeardShort``."""
+    sex, piece = stem.split("__", 1)
+    return sex, piece
+
+
+def kind_of(piece: str, book: dict) -> str:
+    """Which cuts a piece gets: hair, fuzz (brows and beards) or cloth."""
+    return "hair" if piece in book["hair"] else "fuzz" if piece in book["brows"] or piece in book["beards"] else "piece"
+
+
+def _lib():
+    return unreal.EditorAssetLibrary
+
+
+def _load(path: str):
+    return _lib().load_asset(path) if _lib().does_asset_exist(path) else None
+
+
+def _print(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+
+
+def picture(path: Path):
+    """One picture, brought in when it is new or has changed."""
+    what = path.stem.split(".", 1)[1]
+    name = "T_" + path.stem.replace(".", "_").replace("-", "_")
+    there, mark = _load(f"{PICTURES}/{name}"), _print(path)
+    if there and _lib().get_metadata_tag(there, SOURCE_TAG) == mark:
+        return there
+    task = unreal.AssetImportTask()
+    for key, value in (("filename", str(path)), ("destination_path", PICTURES), ("destination_name", name), ("automated", True), ("replace_existing", True), ("save", False)):
+        task.set_editor_property(key, value)
+    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+    t = _load(f"{PICTURES}/{name}")
+    if t is None:
+        raise RuntimeError(f"Kerbside player: {path.name} did not come in")
+    c = unreal.TextureCompressionSettings
+    t.set_editor_property("compression_settings", c.TC_NORMALMAP if what in RELIEFS else c.TC_BC7)
+    t.set_editor_property("srgb", what not in NUMBERS + RELIEFS)
+    t.set_editor_property("max_texture_size", SIZES[what])
+    if what in RELIEFS:                       # (glTF's green is up)
+        t.set_editor_property("flip_green_channel", True)
+    _lib().set_metadata_tag(t, SOURCE_TAG, mark)
+    _lib().save_loaded_asset(t, only_if_is_dirty=False)
+    return t
+
+
+def master(kind: str, sample: dict):
+    """M_KerbsidePlayer_<kind>; ``sample``: pictures of the right sort for its parameters to start as."""
+    import material_flags
+    import people_setup
+    import skins
+    path = f"{LOOKS}/M_KerbsidePlayer_{kind}"
+    code = {"skin": SKIN_HLSL + RELIEF_HLSL + HIDE_HLSL + people_setup.PORES_HLSL, "piece": PIECE_HLSL, "hair": HAIR_HLSL, "fuzz": HAIR_HLSL, "eyes": "3", "teeth": "1"}[kind] + VERSION
+    mark, found = hashlib.sha256(code.encode()).hexdigest()[:16], _load(path)
+    if found and _lib().get_metadata_tag(found, SOURCE_TAG) == mark:
+        return found
+    mel = unreal.MaterialEditingLibrary
+    if found:
+        mel.delete_all_material_expressions(found)
+    mat = found or unreal.AssetToolsHelpers.get_asset_tools().create_asset(path.rsplit("/", 1)[1], LOOKS, unreal.Material, unreal.MaterialFactoryNew())
+    mat.set_editor_property("two_sided", kind in ("piece", "hair", "fuzz"))
+    prop, sampler = unreal.MaterialProperty, unreal.MaterialSamplerType
+    y = [0]
+
+    def node(cls, **values):
+        y[0] += 130
+        n = mel.create_material_expression(mat, cls, -1100, y[0])
+        for k, v in values.items():
+            n.set_editor_property(k, v)
+        return n
+
+    def tex(name: str, what: str):
+        return node(unreal.MaterialExpressionTextureSampleParameter2D, parameter_name=name, texture=sample[what],
+                    sampler_type=sampler.SAMPLERTYPE_NORMAL if what in RELIEFS else sampler.SAMPLERTYPE_LINEAR_COLOR if what in NUMBERS else sampler.SAMPLERTYPE_COLOR)
+
+    def number(name: str, value: float = 0.0):
+        return node(unreal.MaterialExpressionScalarParameter, parameter_name=name, default_value=value)
+
+    def colour(name: str, *value):
+        return node(unreal.MaterialExpressionVectorParameter, parameter_name=name, default_value=unreal.LinearColor(*value))
+
+    def custom(hlsl: str, ports: dict, returns: str = "3", outputs: dict | None = None):
+        y[0] += 60
+        n = skins.custom(mat, hlsl, list(ports), returns=returns, outputs=outputs, at=(-500, y[0]), description="Kerbside player")
+        for pin, (source, out) in ports.items():
+            if not mel.connect_material_expressions(source, out, n, pin):
+                raise RuntimeError(f"Kerbside player: {kind}'s {pin} did not connect")
+        return n
+
+    def give(n, out, to):
+        if not mel.connect_material_property(n, out, to):
+            raise RuntimeError(f"Kerbside player: {kind} gave nothing to {to}")
+
+    def constant(v: float, to):
+        give(node(unreal.MaterialExpressionConstant, r=v), "", to)
+    if kind == "skin":
+        mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_SUBSURFACE_PROFILE)
+        mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+        uv, age = node(unreal.MaterialExpressionTextureCoordinate), number("Age")
+        life = tex("Life", "skin_life")
+        growth = tex("Growth", "growth")
+        tone = custom(SKIN_HLSL, {"Light": (tex("Light", "skin_light"), "RGB"), "Deep": (tex("Deep", "skin_deep"), "RGB"), "Life": (life, "RGB"), "Growth": (growth, "RGBA"), "UV": (uv, ""),
+                                  "MeanLight": (colour("MeanLight", .69, .33, .2, 1), ""), "MeanDeep": (colour("MeanDeep", .155, .058, .028, 1), ""), "Tone": (colour("Tone", .55, .28, .17, 1), ""),
+                                  "Depth": (number("Depth", .2), ""), "Age": (age, ""), "Freckles": (number("Freckles"), ""), "HairColour": (colour("HairColour", .05, .03, .02, 1), ""),
+                                  "BeardColour": (colour("BeardColour", .05, .03, .02, 1), ""), "Scalp": (number("Scalp"), ""), "Beard": (number("Beard"), ""), "Goatee": (number("Goatee"), ""), "Moustache": (number("Moustache"), "")})
+        relief = custom(RELIEF_HLSL, {"Young": (tex("Young", "skin_young"), "RGB"), "Old": (tex("Old", "skin_old"), "RGB"), "Age": (age, "")})
+        carried = node(unreal.MaterialExpressionVertexInterpolator)
+        mel.connect_material_expressions(node(unreal.MaterialExpressionPreSkinnedPosition), "", carried, "")
+        pores = custom(people_setup.PORES_HLSL, {"Base": (tone, ""), "Relief": (relief, ""), "Life": (life, "RGB"), "P": (carried, ""), "UV": (uv, ""),
+                                                 "N": (node(unreal.MaterialExpressionVertexNormalWS), ""), "V": (node(unreal.MaterialExpressionCameraVectorWS), "")}, outputs={"NormalOut": "3", "RoughOut": "1"})
+        under = node(unreal.MaterialExpressionVertexColor)
+        whole = node(unreal.MaterialExpressionAppendVector)
+        mel.connect_material_expressions(under, "", whole, "A")
+        mel.connect_material_expressions(under, "A", whole, "B")
+        hide_a = colour("HideA", 0, 0, 0, 0)
+        shown = custom(HIDE_HLSL, {"Under": (whole, ""), "More": (node(unreal.MaterialExpressionTextureCoordinate, coordinate_index=1), ""), "Dress": (node(unreal.MaterialExpressionTextureCoordinate, coordinate_index=2), ""), "HideA": (hide_a, "RGBA"), "HideB": (colour("HideB", 0, 0, 0, 0), ""), "HideAt": (number("HideAt", .5), "")}, "1")
+        give(pores, "", prop.MP_BASE_COLOR)
+        give(pores, "NormalOut", prop.MP_NORMAL)
+        give(pores, "RoughOut", prop.MP_ROUGHNESS)
+        give(life, "R", prop.MP_AMBIENT_OCCLUSION)
+        give(shown, "", prop.MP_OPACITY_MASK)
+        constant(0.30, prop.MP_SPECULAR)
+    elif kind == "piece":
+        life = tex("Life", "life")
+        give(custom(PIECE_HLSL, {"Base": (tex("Picture", "c"), "RGB"), "Life": (life, "RGB"), "Whose": (node(unreal.MaterialExpressionVertexColor), ""),
+                                 "Main": (colour("Main", .5, .5, .5, 1), ""), "Under": (colour("Under", .8, .8, .8, 1), "")}), "", prop.MP_BASE_COLOR)
+        give(tex("Relief", "n"), "RGB", prop.MP_NORMAL)
+        give(life, "G", prop.MP_ROUGHNESS)
+        give(life, "R", prop.MP_AMBIENT_OCCLUSION)
+        constant(0.22, prop.MP_SPECULAR)
+    elif kind in ("hair", "fuzz"):
+        if kind == "hair":
+            mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+            mat.set_editor_property("opacity_mask_clip_value", 0.35)
+            mat.set_editor_property("dithered_lod_transition", True)
+            strand = tex("Picture", "hair")
+            # (Under a hat: what would come through its crown is not drawn.)
+            carried = node(unreal.MaterialExpressionVertexInterpolator)
+            mel.connect_material_expressions(node(unreal.MaterialExpressionPreSkinnedPosition), "", carried, "")
+            give(custom("return P.z < HatAt ? Shown : 0.0;", {"P": (carried, ""), "Shown": (strand, "A"), "HatAt": (number("HatAt", 1000), "")}, "1"), "", prop.MP_OPACITY_MASK)
+        else:
+            strand = node(unreal.MaterialExpressionConstant3Vector, constant=unreal.LinearColor(.5, .5, .5, 1))
+        give(custom(HAIR_HLSL, {"Strand": (strand, "RGB" if kind == "hair" else ""), "Point": (node(unreal.MaterialExpressionVertexColor), ""), "Colour": (colour("HairColour", .05, .03, .02, 1), "")}), "", prop.MP_BASE_COLOR)
+        constant(0.55, prop.MP_ROUGHNESS)
+        constant(0.16, prop.MP_SPECULAR)
+    elif kind == "eyes":
+        eye = tex("Picture", "eyes")
+        give(custom("return lerp(Eye.rgb, Eye.rgb * EyeColour * 2.6, Eye.a);", {"Eye": (eye, "RGBA"), "EyeColour": (colour("EyeColour", .25, .13, .06, 1), "")}), "", prop.MP_BASE_COLOR)
+        constant(0.10, prop.MP_ROUGHNESS)
+        constant(0.45, prop.MP_SPECULAR)
+    else:
+        give(tex("Picture", "teeth_c"), "RGB", prop.MP_BASE_COLOR)
+        constant(0.28, prop.MP_ROUGHNESS)
+        constant(0.4, prop.MP_SPECULAR)
+    material_flags.mark(mat, ("skeletal_mesh", "morph_targets"))
+    mel.recompile_material(mat)
+    _lib().set_metadata_tag(mat, SOURCE_TAG, mark)
+    _lib().save_loaded_asset(mat, only_if_is_dirty=False)
+    return mat
+
+
+VERSION = " 1"
+
+
+def look(name: str, kind: str, sample: dict, textures: dict, colours: dict | None = None):
+    """MI_<name>: a master in one part's own pictures."""
+    mel, path = unreal.MaterialEditingLibrary, f"{LOOKS}/MI_{name}"
+    mi = _load(path) or unreal.AssetToolsHelpers.get_asset_tools().create_asset(path.rsplit("/", 1)[1], LOOKS, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+    mel.set_material_instance_parent(mi, master(kind, sample))
+    for k, t in textures.items():
+        mel.set_material_instance_texture_parameter_value(mi, k, t)
+    for k, c in (colours or {}).items():
+        mel.set_material_instance_vector_parameter_value(mi, k, unreal.LinearColor(*c, 1))
+    _lib().save_loaded_asset(mi, only_if_is_dirty=False)
+    return mi
+
+
+def cuts(mesh, rows_of: tuple) -> int:
+    system = unreal.get_editor_subsystem(unreal.SkeletalMeshEditorSubsystem)
+    rows = []
+    for k, (share, screen) in enumerate(rows_of):
+        row, size, cut = unreal.SkeletalMeshLODInfo(), unreal.PerPlatformFloat(), unreal.SkeletalMeshOptimizationSettings()
+        size.set_editor_property("default", screen)
+        row.set_editor_property("screen_size", size)
+        row.set_editor_property("lod_hysteresis", 0.02)
+        cut.set_editor_property("num_of_triangles_percentage", share)
+        cut.set_editor_property("max_bones_per_vertex", 4 if k < 2 else 2)
+        cut.set_editor_property("remap_morph_targets", True)
+        row.set_editor_property("reduction_settings", cut)
+        rows.append(row)
+    mesh.set_editor_property("lod_info", rows)
+    if not system.regenerate_lod(mesh, len(rows_of), False, False):
+        raise RuntimeError(f"Kerbside player: {mesh.get_name()} has no coarser cuts")
+    return system.get_lod_count(mesh)
+
+
+def bring(path: Path, folder: str, called: str, skeleton=None):
+    """A GLB as the skinned mesh ``folder/called`` (on ``skeleton``, if one is given): (the mesh, whether it is new)."""
+    import people_setup
+    lib, mark = _lib(), _print(path)
+    mesh, come = _load(f"{folder}/{called}"), f"{folder}/In_{called}"
+    if mesh and lib.get_metadata_tag(mesh, SOURCE_TAG) == mark:
+        return mesh, False
+    if mesh:
+        lib.delete_asset(f"{folder}/{called}")
+    assets = people_setup._engine("/Interchange/Pipelines/DefaultGLTFAssetsPipeline")
+    common = assets.get_editor_property("common_skeletal_meshes_and_animations_properties")
+    meshes = assets.get_editor_property("mesh_pipeline")
+    common.set_editor_property("skeleton", skeleton)
+    meshes.set_editor_property("import_morph_targets", True)
+    options = unreal.InterchangePipelineStackOverride()
+    options.add_pipeline(assets)
+    options.add_pipeline(people_setup._engine("/Interchange/Pipelines/DefaultGLTFPipeline"))
+    task = unreal.AssetImportTask()
+    for key, value in (("filename", str(path)), ("destination_path", come), ("automated", True), ("replace_existing", True), ("save", True), ("options", options)):
+        task.set_editor_property(key, value)
+    try:
+        unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+    finally:
+        common.set_editor_property("skeleton", None)
+    mesh = next((a for a in (lib.load_asset(p) for p in lib.list_assets(come, recursive=True)) if isinstance(a, unreal.SkeletalMesh)), None)
+    if mesh is None or (skeleton and mesh.get_editor_property("skeleton") != skeleton):
+        raise RuntimeError(f"Kerbside player: {path.name} did not come in on the player's skeleton")
+    for p in lib.list_assets(come, recursive=True):
+        asset = lib.load_asset(p)
+        own = asset.get_path_name().split(".")[0]
+        if asset == mesh:
+            lib.rename_asset(own, f"{folder}/{called}")
+        elif isinstance(asset, unreal.AnimSequence) and (clip := people_setup.clip_of(asset.get_name())) and not lib.does_asset_exist(f"{folder}/{clip}"):
+            lib.rename_asset(own, f"{folder}/{clip}")
+        elif isinstance(asset, unreal.Skeleton) and not skeleton:
+            lib.rename_asset(own, f"{folder}/Skeleton")
+    return _load(f"{folder}/{called}"), True
+
+
+def dress(mesh, looks: dict) -> None:
+    """Each part in the look its material's name asks for; the imported ones are thrown away."""
+    slots, old = [], []
+    for slot in mesh.get_editor_property("materials"):
+        slot = slot.copy()
+        was = slot.get_editor_property("material_interface")
+        label = next((k for k in sorted(looks, key=len, reverse=True) if str(slot.get_editor_property("material_slot_name")).startswith(k) or (was and was.get_name().startswith(k))), None)
+        if label is None:
+            raise RuntimeError(f"Kerbside player: no look for {slot.get_editor_property('material_slot_name')} of {mesh.get_name()}")
+        old.append(was)
+        slot.set_editor_property("material_interface", looks[label])
+        slots.append(slot)
+    mesh.set_editor_property("materials", slots)
+    _lib().save_loaded_asset(mesh, only_if_is_dirty=False)
+    for was in old:
+        if was and "/Looks/" not in was.get_path_name() and FOLDER in was.get_path_name():
+            _lib().delete_asset(was.get_path_name().split(".")[0])
+
+
+def settle(mesh, path: Path, rows: tuple) -> dict:
+    """The coarser cuts, then the mark that says it is all done."""
+    system = unreal.get_editor_subsystem(unreal.SkeletalMeshEditorSubsystem)
+    levels = cuts(mesh, rows)
+    shapes = len(mesh.get_editor_property("morph_targets"))
+    _lib().set_metadata_tag(mesh, SOURCE_TAG, _print(path))
+    _lib().save_loaded_asset(mesh, only_if_is_dirty=False)
+    return {"mesh": mesh.get_path_name(), "shapes": shapes, "levels": levels, "points": [system.get_num_verts(mesh, k) for k in range(levels)]}
+
+
+def import_player(source: Path) -> dict:
+    import people_setup
+    book = json.loads((source / "player.json").read_text())
+    low, ready, lib, out = source / "low", source / "ready", _lib(), {}
+    for sex in ("female", "male"):
+        person = f"{sex}_player_01"
+        if not (ready / f"{person}.glb").is_file():
+            continue
+        t = {}
+        for p in pictures(sex, low):
+            owner, what = p.stem.split(".", 1)
+            t.setdefault(owner.split("-", 1)[1] if "-" in owner else "", {})[what] = picture(p)
+        own = t[""]
+        some = next(v for k, v in t.items() if "c" in v)
+        sample = {**own, **some, "hair": next(v["hair"] for v in t.values() if "hair" in v)}
+        tone = json.loads((low / f"{sex}.skin.json").read_text())
+        means = {"MeanLight": tone["light"], "MeanDeep": tone["deep"]}
+        black = people_setup._engine("/Engine/EngineResources/Black")
+        looks = {
+            "human_skin": look(f"{sex}_skin", "skin", sample, {"Light": own["skin_light"], "Deep": own["skin_deep"], "Young": own["skin_young"], "Old": own["skin_old"], "Life": own["skin_life"], "Growth": own["growth"]}, means),
+            "human_body": look(f"{sex}_body", "skin", sample, {"Light": own["body_light"], "Deep": own["body_deep"], "Young": own["body_n"], "Old": own["body_n"], "Life": own["body_life"], "Growth": black}, means),
+            "human_eyes": look(f"{sex}_eyes", "eyes", sample, {"Picture": own["eyes"]}), "human_teeth": look(f"{sex}_teeth", "teeth", sample, {"Picture": own["teeth_c"]}),
+            "human_lash": look(f"{sex}_fuzz", "fuzz", sample, {}), "human_fuzz": look(f"{sex}_fuzz", "fuzz", sample, {})}
+        folder = f"{FOLDER}/{person}"
+        path = ready / f"{person}.glb"
+        mesh, new = bring(path, folder, "Body")
+        if new:
+            dress(mesh, looks)
+            lib.delete_directory(f"{folder}/In_Body")
+            out[person] = settle(mesh, path, LODS["body"])
+        skeleton = mesh.get_editor_property("skeleton")
+        for path in sorted(ready.glob(f"{sex}__*.glb")):
+            _, piece = piece_of(path.stem)
+            part, new = bring(path, folder, f"P_{piece}", skeleton)
+            if not new:
+                continue
+            kind, mine = kind_of(piece, book), t.get(piece, {})
+            if kind == "hair":
+                worn = {"human_hair": look(f"{sex}_{piece}", "hair", sample, {"Picture": mine["hair"]})}
+            elif kind == "fuzz":
+                worn = {"human_fuzz": looks["human_fuzz"]}
+            else:
+                worn = {"human_piece": look(f"{sex}_{piece}", "piece", sample, {"Picture": mine["c"], "Relief": mine["n"], "Life": mine["life"]})}
+            dress(part, worn)
+            lib.delete_directory(f"{folder}/In_P_{piece}")
+            out[path.stem] = settle(part, path, LODS[kind])
+    if out:
+        report = Path(unreal.Paths.project_saved_dir()) / "KerbsideValidation/player.json"
+        report.parent.mkdir(parents=True, exist_ok=True)
+        report.write_text(json.dumps(out, indent=1))
+    for name, told in out.items():
+        unreal.log(f"KERBSIDE PLAYER {name}: {told['shapes']} shapes, points {told['points']}")
+    return out
+
+
+if __name__ == "__main__" and unreal is not None:
+    import_player(Path(os.environ["KERBSIDE_PLAYER"]))

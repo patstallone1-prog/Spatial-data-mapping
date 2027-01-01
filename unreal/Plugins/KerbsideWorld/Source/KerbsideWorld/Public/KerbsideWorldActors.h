@@ -115,6 +115,10 @@ public:
     void SetOnGround(float DeltaSeconds);
     /** Wear roster entry Index; false if it is missing or will not load. */
     UFUNCTION(BlueprintCallable, Category="Kerbside|Character") bool WearCharacter(int32 Index);
+    /** A body with its own clips on a mesh, so many times its size. */
+    static void PutOn(USkeletalMeshComponent* Own, class USkeletalMesh* Body, float Scale);
+    /** The player's own body (KerbsideWho.h): made ``MadeCm`` tall, worn ``TallCm`` tall, on soles ``Sole`` thick. */
+    void WearBody(class USkeletalMesh* Body, float MadeCm, float TallCm, float Sole, const FString& Called);
     /** Stood at ``At`` (its height looked for) facing ``Yaw``, once there is ground there: the walker
      *  waits, out of the fall, while the tile comes in. Outside their home at first, and back on
      *  the last ground they stood on if they ever get off the city. */

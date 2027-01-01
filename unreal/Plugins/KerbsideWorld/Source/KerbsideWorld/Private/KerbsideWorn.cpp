@@ -4,6 +4,7 @@
 #include "Engine/SkeletalMesh.h"
 #include "GameFramework/Character.h"
 #include "KerbsideGaitAnim.h"
+#include "KerbsideWho.h"
 #include "Misc/PackageName.h"
 
 namespace
@@ -66,6 +67,8 @@ void FKerbsideWorn::Dress(ACharacter* Me, const TMap<FName, FString>& Outfit)
 {
     USkeletalMeshComponent* Body = Me ? Me->GetMesh() : nullptr;
     if (!Body) return;
+    // (The player's own body wears the shops' things as pieces of its own, KerbsidePerson.h.)
+    if (UKerbsideWho* Self = UKerbsideWho::In(Me->GetWorld()); Self && Self->Wears(Me, Outfit)) return;
     // (Another character taken: theirs is a mesh of its own, and what was on the last one is not on them.)
     const bool bSame = Who.Get() == Me && (!Was || FKerbsideWorn::PersonOf(Was->GetPathName()).IsEmpty() || Body->GetSkeletalMeshAsset() == MeshOf(PersonOf(Was->GetPathName()), TEXT("body")));
     if (!bSame)

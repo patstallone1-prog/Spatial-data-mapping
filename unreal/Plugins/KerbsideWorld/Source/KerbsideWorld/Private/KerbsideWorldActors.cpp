@@ -197,6 +197,30 @@ float AKerbsideWalker::SoleCm(const USkeletalMesh* Body)
     return FMath::Clamp(static_cast<float>(Bounds.BoxExtent.Z - Bounds.Origin.Z), 0.f, 8.f);
 }
 
+void AKerbsideWalker::PutOn(USkeletalMeshComponent* Own, USkeletalMesh* Body, float Scale)
+{
+    if (Own->GetSkeletalMeshAsset() != Body) Own->SetSkeletalMesh(Body);
+    Own->SetVisibility(true);
+    // (Its bones moved on out of sight too: a move that once took it out of the picture left it there for good.)
+    Own->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+    Own->SetRelativeScale3D(FVector(Scale));
+    const FKerbsideGaitClips Clips = FKerbsideGaitClips::Beside(Body);
+    if (!Clips.IsValid()) return;
+    if (!Cast<UKerbsideGaitAnim>(Own->GetAnimInstance())) Own->SetAnimInstanceClass(UKerbsideGaitAnim::StaticClass());
+    if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(Own->GetAnimInstance())) Gait->Clips = Clips;
+}
+
+void AKerbsideWalker::WearBody(USkeletalMesh* Body, float MadeCm, float TallCm, float Sole, const FString& Called)
+{
+    Appearance->SetChildActorClass(nullptr);
+    const float Scale = TallCm / MadeCm;
+    PutOn(GetMesh(), Body, Scale);
+    WornZ = Sole * Scale - GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
+    GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, WornZ + SetDown));
+    Wearing = INDEX_NONE;
+    CharacterName = Called;
+}
+
 bool AKerbsideWalker::WearCharacter(int32 Index)
 {
     if (!Roster.IsValidIndex(Index)) return false;
@@ -207,14 +231,10 @@ bool AKerbsideWalker::WearCharacter(int32 Index)
     if (USkeletalMesh* Body = Cast<USkeletalMesh>(Loaded))
     {
         Appearance->SetChildActorClass(nullptr);
-        Own->SetSkeletalMesh(Body);
-        Own->SetVisibility(true);
-        // (Its bones moved on out of sight too: a move that once took it out of the picture left it there for good.)
-        Own->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
         // One of the app's own people walks on its own clips; a mannequin on Epic's locomotion.
         const FKerbsideGaitClips Clips = FKerbsideGaitClips::Beside(Body);
-        Own->SetAnimInstanceClass(Clips.IsValid() ? UKerbsideGaitAnim::StaticClass() : Anim);
-        if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(Own->GetAnimInstance())) Gait->Clips = Clips;
+        PutOn(Own, Body, 1.f);
+        if (!Clips.IsValid()) Own->SetAnimInstanceClass(Anim);
         // At the walker's own height, whatever the body was made at.
         const float Tall = Body->GetImportedBounds().BoxExtent.Z * 2.f;
         Own->SetRelativeScale3D(FVector(Clips.IsValid() && Tall > 120.f && Tall < 230.f ? 2.f * GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() / Tall : .97f));
@@ -1500,7 +1520,7 @@ void AKerbsideHUD::DrawHUD()
     // (You are being taken down, seen by a camera: nothing is written over it. It all comes back after.)
     if (const UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld()); Moves && Moves->IsShot()) if (const AKerbsidePlay* Card = AKerbsidePlay::In(GetWorld()); !Card || !Card->IsCard()) return;
     // (While you are asked who you are, nothing else is on the screen.)
-    if (UKerbsideWho* Who = UKerbsideWho::In(GetWorld()); Who && Who->IsAsking()) { Who->DrawOn(this, Canvas); return; }
+    if (UKerbsideWho* Who = UKerbsideWho::In(GetWorld()); Who && Who->IsAsking()) { Who->DrawOn(this, Canvas); return; } else if (Who) Who->DrawNames(this, Canvas);
     const AKerbsideWalker* Walker = Cast<AKerbsideWalker>(GetOwningPawn());
     UFont* Font = GEngine ? GEngine->GetMediumFont() : nullptr;
     const float X = 28.f;

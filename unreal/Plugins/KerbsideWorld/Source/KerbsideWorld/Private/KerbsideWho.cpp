@@ -1,41 +1,122 @@
 #include "KerbsideWho.h"
 
+#include "Camera/CameraComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Dom/JsonObject.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/SkeletalMesh.h"
 #include "EngineUtils.h"
 #include "Framework/Application/IInputProcessor.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
 #include "KerbsideJson.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsidePen.h"
+#include "KerbsidePerson.h"
 #include "KerbsidePlay.h"
 #include "KerbsideWorldActors.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
-#include "Serialization/JsonReader.h"
-#include "Serialization/JsonSerializer.h"
 #include "UnrealClient.h"
+#include "Widgets/SViewport.h"
 
 namespace
 {
-    /** All keys are the panel's while it is up: nobody walks, opens a phone or strikes with the letters of a name. */
+    /** All keys and the pointer's button are the panel's while it is up: nobody walks, opens a phone or strikes with the letters of a name. */
     class FNameTypist : public IInputProcessor
     {
     public:
         explicit FNameTypist(UKerbsideWho* In) : Who(In) {}
         virtual void Tick(const float, FSlateApplication&, TSharedRef<ICursor>) override {}
         virtual bool HandleKeyDownEvent(FSlateApplication&, const FKeyEvent& Key) override { return Who.IsValid() && Who->KeyDown(Key); }
+        // (Taken here: the game's own view holds the pointer still for as long as a button is down on it.)
+        virtual bool HandleMouseButtonDownEvent(FSlateApplication&, const FPointerEvent& E) override
+        {
+            FVector2D At;
+            if (!Who.IsValid() || E.GetEffectingButton() != EKeys::LeftMouseButton || !Share(E, At)) return false;
+            return bDown = Who->MouseDown(At);
+        }
+        virtual bool HandleMouseMoveEvent(FSlateApplication&, const FPointerEvent& E) override { if (FVector2D At; bDown && Who.IsValid() && Share(E, At)) Who->MouseMoved(At); return false; }
+        virtual bool HandleMouseButtonUpEvent(FSlateApplication&, const FPointerEvent& E) override
+        {
+            if (!bDown || E.GetEffectingButton() != EKeys::LeftMouseButton) return false;
+            bDown = false;
+            if (Who.IsValid()) Who->MouseUp();
+            return true;
+        }
         virtual const TCHAR* GetDebugName() const override { return TEXT("KerbsideWho"); }
     private:
+        static bool Share(const FPointerEvent& E, FVector2D& Out)
+        {
+            const TSharedPtr<SViewport> View = GEngine && GEngine->GameViewport ? GEngine->GameViewport->GetGameViewportWidget() : nullptr;
+            if (!View.IsValid()) return false;
+            const FGeometry& G = View->GetCachedGeometry();
+            if (G.GetLocalSize().X < 1.0 || G.GetLocalSize().Y < 1.0) return false;
+            Out = FVector2D(G.AbsoluteToLocal(E.GetScreenSpacePosition())) / FVector2D(G.GetLocalSize());
+            return true;
+        }
         TWeakObjectPtr<UKerbsideWho> Who;
+        bool bDown = false;
     };
-    constexpr float ArmCm = 235.f;      // (head to shoes, with the panel beside)
+
+    struct FSlide { const TCHAR* Id; const TCHAR* Word; };
+    struct FPart { const TCHAR* Word; TArray<FSlide> Slides; };
+    const TArray<FPart>& Parts()
+    {
+        static const TArray<FPart> All = {
+            { TEXT("Face"), { { TEXT("FaceWidth"), TEXT("Width") }, { TEXT("Forehead"), TEXT("Forehead") } } },
+            { TEXT("Eyes"), { { TEXT("EyeSize"), TEXT("Size") }, { TEXT("EyeOpen"), TEXT("Open") }, { TEXT("EyeSpace"), TEXT("Apart") }, { TEXT("EyeTilt"), TEXT("Slant") }, { TEXT("EyeDepth"), TEXT("Depth") } } },
+            { TEXT("Brows"), { { TEXT("BrowHeight"), TEXT("Height") }, { TEXT("BrowArch"), TEXT("Arch") }, { TEXT("BrowDepth"), TEXT("Ridge") } } },
+            { TEXT("Nose"), { { TEXT("NoseWidth"), TEXT("Width") }, { TEXT("NoseLength"), TEXT("Length") }, { TEXT("NoseBridge"), TEXT("Bridge") }, { TEXT("NoseOut"), TEXT("Out") }, { TEXT("NoseTip"), TEXT("Tip") } } },
+            { TEXT("Mouth"), { { TEXT("MouthWidth"), TEXT("Width") }, { TEXT("MouthHeight"), TEXT("Height") }, { TEXT("UpperLip"), TEXT("Upper lip") }, { TEXT("LowerLip"), TEXT("Lower lip") }, { TEXT("MouthCorners"), TEXT("Corners") } } },
+            { TEXT("Jaw"), { { TEXT("JawWidth"), TEXT("Width") }, { TEXT("JawAngle"), TEXT("Angle") }, { TEXT("ChinLength"), TEXT("Chin length") }, { TEXT("ChinWidth"), TEXT("Chin width") }, { TEXT("ChinOut"), TEXT("Chin out") } } },
+            { TEXT("Cheeks"), { { TEXT("Cheekbones"), TEXT("Cheekbones") }, { TEXT("Cheeks"), TEXT("Full") } } },
+            { TEXT("Ears"), { { TEXT("EarSize"), TEXT("Size") }, { TEXT("EarAngle"), TEXT("Out") } } } };
+        return All;
+    }
+    using FNames = TArray<TPair<FString, FString>>;
+    const FNames Hairs = { { TEXT("None"), TEXT("None") }, { TEXT("Shaved"), TEXT("Shaved") }, { TEXT("Crop"), TEXT("Short") }, { TEXT("Quiff"), TEXT("Swept up") }, { TEXT("Coils"), TEXT("Curls") }, { TEXT("Bob"), TEXT("Bob") },
+        { TEXT("Layers"), TEXT("Long, parted") }, { TEXT("Waves"), TEXT("Long, wavy") }, { TEXT("Straight"), TEXT("Long, straight") }, { TEXT("Ponytail"), TEXT("Ponytail") }, { TEXT("Bun"), TEXT("Bun") }, { TEXT("Braid"), TEXT("Braid") } };
+    const FNames BeardNames = { { TEXT("None"), TEXT("None") }, { TEXT("Stubble"), TEXT("Stubble") }, { TEXT("Moustache"), TEXT("Moustache") }, { TEXT("Goatee"), TEXT("Goatee") }, { TEXT("BeardShort"), TEXT("Short") }, { TEXT("BeardFull"), TEXT("Full") } };
+    const FNames BrowNames = { { TEXT("BrowsFine"), TEXT("Fine") }, { TEXT("BrowsNatural"), TEXT("Natural") }, { TEXT("BrowsThick"), TEXT("Thick") } };
+    const FNames Tops = { { TEXT("Tee"), TEXT("T-shirt") }, { TEXT("LongSleeve"), TEXT("Long sleeves") }, { TEXT("Shirt"), TEXT("Shirt") }, { TEXT("Sweater"), TEXT("Sweater") }, { TEXT("Hoodie"), TEXT("Hoodie") }, { TEXT("Jacket"), TEXT("Jacket") }, { TEXT("Dress"), TEXT("Slip dress") }, { TEXT("SummerDress"), TEXT("Summer dress") } };
+    const FNames Bottoms = { { TEXT("Jeans"), TEXT("Trousers") }, { TEXT("Shorts"), TEXT("Shorts") }, { TEXT("Skirt"), TEXT("Skirt") } };
+    const FNames ShoeNames = { { TEXT("HighTops"), TEXT("High-tops") }, { TEXT("Runners"), TEXT("Harness boots") }, { TEXT("Boots"), TEXT("Lace-up boots") } };
+    const TArray<FString> Skins = { TEXT("#f3d6c0"), TEXT("#e8b996"), TEXT("#dba580"), TEXT("#c98e68"), TEXT("#b07a55"), TEXT("#8d5a3b"), TEXT("#6b4128"), TEXT("#4a2c1c"), TEXT("#331f15") };
+    const TArray<FString> EyeInks = { TEXT("#2b1a10"), TEXT("#4a2f1c"), TEXT("#6f4a24"), TEXT("#7a6a35"), TEXT("#566b3c"), TEXT("#4f6f73"), TEXT("#4c6f93"), TEXT("#6f8fa8"), TEXT("#7d8489") };
+    const TArray<FString> HairInks = { TEXT("#0f0b09"), TEXT("#2a1c14"), TEXT("#452c1b"), TEXT("#6b4a2b"), TEXT("#9a7444"), TEXT("#c9a66b"), TEXT("#8a3d1e"), TEXT("#8f8b84"), TEXT("#d8d4cc") };
+    const TArray<FString> ClothInks = { TEXT("#e8e4da"), TEXT("#9fa1a5"), TEXT("#23252b"), TEXT("#3b4a63"), TEXT("#51607a"), TEXT("#5a6b52"), TEXT("#6e6a5c"), TEXT("#6d1f2a"), TEXT("#a34a33") };
+    const TCHAR* const Titles[] = { TEXT("Who are you?"), TEXT("Skin and age"), TEXT("Face"), TEXT("Hair"), TEXT("Build"), TEXT("Clothes"), TEXT("Your name") };
+    constexpr float Wide = 430.f, High = 660.f;
+
+    /** ``By`` further in a list, past what is not there, round and round. */
+    FString Further(const FNames& Of, const FString& Now, int32 By, TFunctionRef<bool(const FString&)> bCan)
+    {
+        const int32 N = Of.Num(), At = Of.IndexOfByPredicate([&](const TPair<FString, FString>& P) { return P.Key == Now; });
+        for (int32 I = 1; I <= N; ++I) if (const FString& Next = Of[(((At == INDEX_NONE ? 0 : At) + By * I) % N + N) % N].Key; bCan(Next)) return Next;
+        return Now;
+    }
+    FString WordOf(const FNames& Of, const FString& Now) { for (const TPair<FString, FString>& P : Of) if (P.Key == Now) return P.Value; return Now; }
+    /** Put down whole: nobody is left with half a file. */
+    bool WriteWhole(const FString& File, const FString& Text)
+    {
+        const FString Beside = File + TEXT(".new");
+        IFileManager::Get().MakeDirectory(*FPaths::GetPath(File), true);
+        // (Letters as they are in any language: with no mark at its head, which the game's helper would trip over.)
+        return FFileHelper::SaveStringToFile(Text, *Beside, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM) && IFileManager::Get().Move(*File, *Beside, true, true);
+    }
 }
 
+UKerbsideWho::UKerbsideWho() : Person(MakeUnique<FKerbsidePerson>()) {}
+UKerbsideWho::UKerbsideWho(FVTableHelper& Helper) : Super(Helper) {}
+UKerbsideWho::~UKerbsideWho() = default;
 UKerbsideWho* UKerbsideWho::In(const UWorld* World) { return World ? World->GetSubsystem<UKerbsideWho>() : nullptr; }
 TStatId UKerbsideWho::GetStatId() const { RETURN_QUICK_DECLARE_CYCLE_STAT(UKerbsideWho, STATGROUP_Tickables); }
 void UKerbsideWho::Deinitialize() { DropTypist(); Super::Deinitialize(); }
@@ -48,26 +129,6 @@ FString UKerbsideWho::NameFrom(const FString& In)
     return Out.Len() >= NameLeast ? Out : FString();
 }
 
-int32 UKerbsideWho::NextLook(const TArray<bool>& Can, int32 At, int32 By)
-{
-    const int32 N = Can.Num(), Step = By < 0 ? -1 : 1;
-    for (int32 I = 1; I <= N; ++I)
-        if (const int32 Next = ((FMath::Max(At, Step > 0 ? -1 : 0) + Step * I) % N + N) % N; Can[Next]) return Next;
-    return INDEX_NONE;
-}
-
-FString UKerbsideWho::Written(const FString& InLook, const FString& InName)
-{
-    return FString::Printf(TEXT("{\"v\":1,\"look\":%s,\"name\":%s}\n"), *KerbsideJson::Quoted(InLook), *KerbsideJson::Quoted(InName));
-}
-
-bool UKerbsideWho::Read(const FString& Text, FString& OutLook, FString& OutName)
-{
-    TSharedPtr<FJsonObject> Kept;
-    if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Kept) || !Kept.IsValid()) return false;
-    return Kept->TryGetStringField(TEXT("look"), OutLook) && Kept->TryGetStringField(TEXT("name"), OutName) && !OutLook.IsEmpty() && !NameFrom(OutName).IsEmpty();
-}
-
 FString UKerbsideWho::KeptFile()
 {
     FString Asked;
@@ -78,40 +139,147 @@ FString UKerbsideWho::KeptFile()
         : FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("player.json"));
 }
 
-TArray<bool> UKerbsideWho::Looks() const
+FString UKerbsideWho::OldFile()
 {
-    TArray<bool> Can;
-    if (Who.IsValid()) for (const FSoftObjectPath& Body : Who->Roster) Can.Add(AKerbsideWalker::HasMoves(Body));
-    return Can;
+    FString Asked;
+    if (FParse::Value(FCommandLine::Get(), TEXT("KerbsideWhoOld="), Asked) && !Asked.IsEmpty()) return Asked;
+    return FPlatformProperties::RequiresCookedData() ? FPaths::Combine(FPlatformProcess::UserHomeDir(), TEXT("Library/Application Support/Epic/Kerbside/player.json")) : FString();
+}
+
+FKerbsidePerson UKerbsideWho::FromFiles(const TArray<FString>& Files, bool& bAsk, bool& bWrite)
+{
+    bAsk = bWrite = false;
+    for (int32 I = 0; I < Files.Num(); ++I)
+    {
+        FString Text;
+        FKerbsidePerson Found;
+        if (Files[I].IsEmpty() || !FFileHelper::LoadFileToString(Text, *Files[I], FFileHelper::EHashOptions::None, FILEREAD_Silent)) continue;
+        const FKerbsidePerson::EKept Is = FKerbsidePerson::Read(Text, Found);
+        if (Is == FKerbsidePerson::EKept::Nothing) { UE_LOG(LogTemp, Warning, TEXT("Kerbside who: %s cannot be read"), *Files[I]); continue; }
+        Found.Name = NameFrom(Found.Name);
+        // (Somebody of this version without a name never got to the end of it.)
+        if (Found.Name.IsEmpty() && Is != FKerbsidePerson::EKept::Newer) continue;
+        bWrite = I > 0 || Is == FKerbsidePerson::EKept::Older;
+        return Found;
+    }
+    bAsk = true;
+    return FKerbsidePerson();
+}
+
+bool UKerbsideWho::Keep(const FString& File, const FKerbsidePerson& Of)
+{
+    FString There;
+    FKerbsidePerson Somebody;
+    if (FFileHelper::LoadFileToString(There, *File, FFileHelper::EHashOptions::None, FILEREAD_Silent) && FKerbsidePerson::Read(There, Somebody) == FKerbsidePerson::EKept::Nothing)
+        IFileManager::Get().Copy(*(FPaths::GetPath(File) / TEXT("player-damaged.json")), *File);
+    if (WriteWhole(File, Of.Written())) return true;
+    UE_LOG(LogTemp, Warning, TEXT("Kerbside who: %s could not be written, asked again next time"), *File);
+    return false;
+}
+
+void UKerbsideWho::Wear(bool bNewBody)
+{
+    if (!Who.IsValid()) return;
+    USkeletalMesh* Body = KerbsideDresser::BodyOf(Person->bMale);
+    bOwnBody = Body != nullptr;
+    const FString Called = Person->bMale ? TEXT("male_player") : TEXT("female_player");
+    if (!Body)
+    {
+        // (A project the player's own bodies were never brought into: the look that is nearest, or the first of the sex.)
+        int32 At = INDEX_NONE;
+        for (int32 I = 0; I < Who->Roster.Num() && At == INDEX_NONE; ++I) if (Who->Roster[I].GetAssetName().StartsWith(Person->bMale ? TEXT("male_") : TEXT("female_"))) At = I;
+        if (bNewBody && At != INDEX_NONE) Who->WearCharacter(At);
+        return;
+    }
+    USkeletalMeshComponent* Mesh = Who->GetMesh();
+    if (bNewBody || Mesh->GetSkeletalMeshAsset() != Body) KerbsideDresser::Undress(Mesh);
+    Who->WearBody(Body, FKerbsidePerson::BaseCm(Person->bMale), Person->Height, KerbsideDresser::SoleCm(Person->Shoes), Called);
+    KerbsideDresser::Dress(Mesh, *Person, true, Tried_On.Num() ? &Tried_On : nullptr);
+}
+
+bool UKerbsideWho::Wears(const ACharacter* Me, const TMap<FName, FString>& Outfit)
+{
+    if (!bOwnBody || !Who.IsValid() || Me != Who.Get()) return false;
+    if (Tried_On.OrderIndependentCompareEqual(Outfit)) return true;
+    Tried_On = Outfit;
+    Wear(false);
+    return true;
+}
+
+void UKerbsideWho::ShowOther(USkeletalMeshComponent* Body, const FString& ToldOf)
+{
+    if (!Body || (Who.IsValid() && Body == Who->GetMesh())) return;
+    const int32 At = Others.IndexOfByPredicate([Body](const FOther& O) { return O.Body == Body; });
+    if (At != INDEX_NONE && Others[At].Told == ToldOf) return;
+    if (At != INDEX_NONE) { Others.RemoveAt(At); KerbsideDresser::Undress(Body); }
+    FKerbsidePerson Them;
+    if (ToldOf.IsEmpty() || FKerbsidePerson::Read(ToldOf, Them) == FKerbsidePerson::EKept::Nothing) return;
+    if (USkeletalMesh* Mesh = KerbsideDresser::BodyOf(Them.bMale))
+    {
+        AKerbsideWalker::PutOn(Body, Mesh, Them.Height / FKerbsidePerson::BaseCm(Them.bMale));
+        KerbsideDresser::Dress(Body, Them, false);
+    }
+    Others.Add({ Body, NameFrom(Them.Name), ToldOf });
+}
+
+void UKerbsideWho::DrawNames(AKerbsideHUD* Hud, UCanvas* Canvas) const
+{
+    if (!Hud || !Canvas || !Others.Num() || !Who.IsValid()) return;
+    const float U = Canvas->ClipY / 900.f;
+    const KerbsidePen::FPen P{ Canvas, FVector2D::ZeroVector, U, nullptr };
+    for (const FOther& O : Others)
+    {
+        const USkeletalMeshComponent* Body = O.Body.Get();
+        if (!Body || O.Name.IsEmpty() || !Body->GetOwner() || Body->GetOwner()->IsHidden() || Body == Who->GetMesh() || !Body->WasRecentlyRendered(.3f)) continue;
+        const FVector Head = Body->GetBoneLocation(TEXT("Head")) + FVector(0.0, 0.0, 34.0);
+        const double Far = FVector::Dist(Head, Who->GetActorLocation());
+        if (Far > 3000.0) continue;
+        const FVector At = Hud->Project(Head, false);
+        if (At.Z <= 0.0) continue;
+        const float Shown = static_cast<float>(1.0 - FMath::SmoothStep(2200.0, 3000.0, Far)), X = At.X / U, Y = At.Y / U, W = P.Wide(O.Name, 15.f, true);
+        P.Round(X - W * .5f - 9.f, Y - 12.f, W + 18.f, 25.f, 8.f, FLinearColor(0.f, 0.f, 0.f, .5f * Shown));
+        P.Middle(O.Name, X, Y - 10.f, 15.f, FLinearColor(1.f, 1.f, 1.f, Shown), true);
+    }
 }
 
 bool UKerbsideWho::Begin(AKerbsideWalker* Me, bool bMayAsk)
 {
     Who = Me;
     if (!Me) return false;
-    FString Text, Kept;
     if (bMayAsk) FParse::Value(FCommandLine::Get(), TEXT("KerbsideWhoShots="), ShotsTo);
-    if (FFileHelper::LoadFileToString(Text, *KeptFile()) && Read(Text, Kept, Name))
+    bool bAsk = false, bWrite = false;
+    const FKerbsidePerson Kept = FromFiles({ KeptFile(), OldFile() }, bAsk, bWrite);
+    if (!bAsk)
     {
-        Name = NameFrom(Name);
-        for (int32 I = 0; I < Me->Roster.Num(); ++I)
-            if (Me->Roster[I].GetAssetName() == Kept && Me->WearCharacter(I))
-            {
-                Look = I;
-                UE_LOG(LogTemp, Display, TEXT("Kerbside who: %s as kept in %s"), *Kept, *KeptFile());
-                return true;
-            }
-        UE_LOG(LogTemp, Warning, TEXT("Kerbside who: no body called %s is here any more, asked again"), *Kept);
-        Typed = Name;
+        *Person = Kept;
+        Wear(true);
+        if (bWrite) Keep(KeptFile(), Kept);
+        UE_LOG(LogTemp, Display, TEXT("Kerbside who: kept in %s%s"), *KeptFile(), bWrite ? TEXT(", brought over") : TEXT(""));
+        return Me->GetMesh()->GetSkeletalMeshAsset() != nullptr;
     }
     if (!bMayAsk) return false;
-    const TArray<bool> Can = Looks();
-    for (int32 I = 0; I < Can.Num() && Look == INDEX_NONE; ++I) if (Can[I] && Me->WearCharacter(I)) Look = I;
-    if (Look == INDEX_NONE) return false;
-    bAsking = true; bPlaced = false;
-    if (FSlateApplication::IsInitialized()) { Typist = MakeShared<FNameTypist>(this); FSlateApplication::Get().RegisterInputPreProcessor(Typist); }
-    UE_LOG(LogTemp, Display, TEXT("Kerbside who: asked, %d looks"), Can.FilterByPredicate([](bool b) { return b; }).Num());
+    *Person = FKerbsidePerson::Start(false);
+    Wear(true);
+    if (!Me->GetMesh()->GetSkeletalMeshAsset()) return false;
+    Open();
+    UE_LOG(LogTemp, Display, TEXT("Kerbside who: asked"));
     return true;
+}
+
+bool UKerbsideWho::Edit()
+{
+    if (bAsking || !bOwnBody || !Who.IsValid() || Who->IsHidden() || Who->IsSat() || Who->IsCarried() || Who->IsWaiting()) return false;
+    if (const AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld()); Play && (Play->IsAway() || Play->IsHeld())) return false;
+    Before = MakeUnique<FKerbsidePerson>(*Person);
+    Typed = Person->Name; bEditing = true;
+    Open();
+    return true;
+}
+
+void UKerbsideWho::Open()
+{
+    bAsking = true; bPlaced = false; Step = EStep::Sex; Part = 0; Near = Turned = 0.f; Holding.Reset(); Places.Reset();
+    if (FSlateApplication::IsInitialized()) { Typist = MakeShared<FNameTypist>(this); FSlateApplication::Get().RegisterInputPreProcessor(Typist); }
 }
 
 void UKerbsideWho::DropTypist()
@@ -120,17 +288,46 @@ void UKerbsideWho::DropTypist()
     Typist.Reset();
 }
 
-void UKerbsideWho::Wear(int32 By)
+void UKerbsideWho::Close(bool bKeep)
 {
     if (!Who.IsValid()) return;
-    const TArray<bool> Can = Looks();
-    int32 At = Look;
-    for (int32 Tries = 0; Tries < Can.Num(); ++Tries)
+    const FString Now = NameFrom(Typed);
+    if (bKeep && (Now.IsEmpty() || Who->IsWaiting())) return;
+    if (!bKeep && Before) { *Person = *Before; Wear(true); }
+    if (bKeep)
     {
-        At = NextLook(Can, At, By);
-        if (At == INDEX_NONE || At == Look) return;
-        if (Who->WearCharacter(At)) { Look = At; return; }
+        if (Person->Name != Now) bTold = false;
+        Person->Name = Now;
+        Keep(KeptFile(), *Person);
     }
+    bAsking = bEditing = false; Before.Reset();
+    DropTypist();
+    if (bPlaced)
+    {
+        Who->GetMesh()->SetRelativeRotation(FRotator(0.f, BodyYaw, 0.f));
+        if (Who->Boom) { Who->Boom->TargetArmLength = View.Arm; Who->Boom->SocketOffset = View.Side; Who->Boom->TargetOffset = View.Up; }
+        if (Who->ShoulderCamera) Who->ShoulderCamera->SetFieldOfView(View.Lens);
+        if (Lamp.IsValid()) Lamp->DestroyComponent();
+        Lamp.Reset();
+    }
+    if (APlayerController* Player = Cast<APlayerController>(Who->GetController()))
+    {
+        Player->SetControlRotation(FRotator(-10.f, Who->GetActorRotation().Yaw, 0.f));
+        if (AKerbsideHUD* Hud = AKerbsideHUD::Of(Player)) Hud->CaptureMouse();
+    }
+    UE_LOG(LogTemp, Display, TEXT("Kerbside who: %s"), bKeep ? TEXT("kept") : TEXT("left as it was"));
+}
+
+void UKerbsideWho::Go(int32 By)
+{
+    const int32 Last = static_cast<int32>(EStep::Count) - 1;
+    int32 Next = static_cast<int32>(Step) + By;
+    // (With no body of the player's own there is nothing to change but these two.)
+    if (!bOwnBody && Next > 0 && Next < Last) Next = By > 0 ? Last : 0;
+    if (Next > Last) { Close(true); return; }
+    if (Next < 0) { if (bEditing) Close(false); return; }
+    Step = static_cast<EStep>(Next); Holding.Reset();
+    Turned = 0.f;
 }
 
 bool UKerbsideWho::KeyDown(const FKeyEvent& Event)
@@ -138,39 +335,131 @@ bool UKerbsideWho::KeyDown(const FKeyEvent& Event)
     if (!bAsking) return false;
     const FKey Key = Event.GetKey();
     if (Event.IsCommandDown() || Event.IsControlDown() || Event.IsAltDown() || Key.IsModifierKey() || Key.IsMouseButton()) return false;
-    if (Key == EKeys::Left) Wear(-1);
-    else if (Key == EKeys::Right) Wear(1);
-    else if (Key == EKeys::Enter) Done();
-    else AKerbsidePlay::TypeKey(Typed, Key, Event.GetCharacter(), Event.IsShiftDown() || Typed.IsEmpty() || Typed.EndsWith(TEXT(" ")), NameMost);
+    if (Key == EKeys::Enter) { if (!Event.IsRepeat()) Go(1); }
+    else if (Key == EKeys::Escape) Go(-1);
+    else if (Key == EKeys::Left) Turned -= 15.f;
+    else if (Key == EKeys::Right) Turned += 15.f;
+    else if (Step == EStep::Name) AKerbsidePlay::TypeKey(Typed, Key, Event.GetCharacter(), Event.IsShiftDown() || Typed.IsEmpty() || Typed.EndsWith(TEXT(" ")), NameMost);
     return true;
+}
+
+bool UKerbsideWho::MouseDown(const FVector2D& Share)
+{
+    if (!bAsking || Size.X < 1.0) return false;
+    const FVector2D At = Share * Size;
+    Was = At; Holding.Reset();
+    for (int32 I = Places.Num() - 1; I >= 0; --I)
+        if (Places[I].At.IsInside(At))
+        {
+            const FPlace On = Places[I];
+            if (On.bSlides) { Holding = On.Id; Set(On.Id, (At.X - On.At.Min.X) / (On.At.Max.X - On.At.Min.X)); }
+            else Pressed(On.Id);
+            return true;
+        }
+    if (!Panel.IsInside(At)) Holding = TEXT("turn");
+    return true;
+}
+
+void UKerbsideWho::MouseMoved(const FVector2D& Share)
+{
+    if (!bAsking || Holding.IsEmpty()) return;
+    const FVector2D At = Share * Size, By = At - Was;
+    Was = At;
+    if (Holding == TEXT("turn")) { Turned = FRotator::NormalizeAxis(Turned - static_cast<float>(By.X / FMath::Max(1.0, Size.Y)) * 320.f); return; }
+    if (const FPlace* On = Places.FindByPredicate([this](const FPlace& P) { return P.bSlides && P.Id == Holding; })) Set(Holding, (At.X - On->At.Min.X) / (On->At.Max.X - On->At.Min.X));
+}
+
+void UKerbsideWho::MouseUp() { Holding.Reset(); }
+
+void UKerbsideWho::Set(const FString& What, float Share)
+{
+    Share = FMath::Clamp(Share, 0.f, 1.f);
+    FKerbsidePerson& P = *Person;
+    if (What == TEXT("age")) P.Age = FMath::RoundToFloat(FMath::Lerp(FKerbsidePerson::AgeLeast, FKerbsidePerson::AgeMost, Share));
+    else if (What == TEXT("freckles")) P.Freckles = Share;
+    else if (What == TEXT("height")) P.Height = FMath::RoundToFloat(FMath::Lerp(FKerbsidePerson::LeastCm(P.bMale), FKerbsidePerson::MostCm(P.bMale), Share));
+    // (The middle holds: as the base is, without hunting for it.)
+    else P.Shape.Add(FName(*What), FMath::Abs(Share - .5f) < .025f ? 0.f : Share * 2.f - 1.f);
+    Wear(false);
 }
 
 void UKerbsideWho::Pressed(const FString& What)
 {
     if (!bAsking) return;
-    if (What == TEXT("before")) Wear(-1);
-    else if (What == TEXT("after")) Wear(1);
-    else if (What == TEXT("begin")) Done();
+    FKerbsidePerson& P = *Person;
+    FString Kind, Id;
+    if (What == TEXT("next")) { Go(1); return; }
+    if (What == TEXT("back")) { Go(-1); return; }
+    if (!What.Split(TEXT(":"), &Kind, &Id)) return;
+    const int32 By = Id == TEXT("<") ? -1 : 1;
+    const auto Can = [&P](const FString& Piece) { return KerbsideDresser::Has(P.bMale, Piece); };
+    if (Kind == TEXT("part")) { Part = FMath::Clamp(FCString::Atoi(*Id), 0, Parts().Num() - 1); return; }
+    if (Kind == TEXT("sex"))
+    {
+        if (P.bMale == (Id == TEXT("m"))) return;
+        P.TurnInto(Id == TEXT("m"));
+        Wear(true);
+        return;
+    }
+    if (Kind == TEXT("face"))
+    {
+        // The nine faces of 1.2.0 to start from: what is on the head, and not the rest of them.
+        const TArray<FString> Looks = FKerbsidePerson::Looks();
+        static int32 At = -1;
+        At = ((At + By) % Looks.Num() + Looks.Num()) % Looks.Num();
+        FKerbsidePerson From;
+        if (!FKerbsidePerson::FromLook(Looks[At], From)) return;
+        for (const FPart& F : Parts()) for (const FSlide& S : F.Slides) { const FName N(S.Id); if (From.Of(N) != 0.f) P.Shape.Add(N, From.Of(N)); else P.Shape.Remove(N); }
+    }
+    else if (Kind == TEXT("skin")) P.Skin = Id;
+    else if (Kind == TEXT("eyes")) P.Eyes = Id;
+    else if (Kind == TEXT("hairink")) P.HairColour = Id;
+    else if (Kind == TEXT("beardink")) P.BeardColour = Id;
+    else if (Kind == TEXT("topink")) P.TopColour = Id;
+    else if (Kind == TEXT("bottomink")) P.BottomColour = Id;
+    else if (Kind == TEXT("shoesink")) P.ShoesColour = Id;
+    else if (Kind == TEXT("hair")) P.Hair = Further(Hairs, P.Hair, By, Can);
+    else if (Kind == TEXT("beard")) P.Beard = Further(BeardNames, P.Beard, By, Can);
+    else if (Kind == TEXT("brows")) P.Brows = Further(BrowNames, P.Brows, By, Can);
+    else if (Kind == TEXT("top")) { P.Top = Further(Tops, P.Top, By, Can); Tried_On.Remove(TEXT("top")); }
+    else if (Kind == TEXT("bottom")) { P.Bottom = Further(Bottoms, P.Bottom, By, Can); Tried_On.Remove(TEXT("bottom")); }
+    else if (Kind == TEXT("shoes")) { P.Shoes = Further(ShoeNames, P.Shoes, By, Can); Tried_On.Remove(TEXT("shoes")); }
+    else if (Kind == TEXT("on")) { if (Id == TEXT("glasses")) P.bGlasses = !P.bGlasses; else P.bHat = !P.bHat; }
+    Wear(false);
 }
 
-void UKerbsideWho::Done()
+/** Before you: all of you for the build and the clothes, half for the skin, the face for what is on it. You stand left of the panel. */
+void UKerbsideWho::Look(float Dt)
 {
-    const FString Now = NameFrom(Typed);
-    if (Now.IsEmpty() || !Who.IsValid() || !Who->Roster.IsValidIndex(Look) || Who->IsWaiting()) return;
-    Name = Now; bAsking = false; bTold = false;
-    DropTypist();
-    const FString File = KeptFile();
-    IFileManager::Get().MakeDirectory(*FPaths::GetPath(File), true);
-    // (Letters as they are in any language: with no mark at its head, which the game's helper would trip over.)
-    if (!FFileHelper::SaveStringToFile(Written(Who->Roster[Look].GetAssetName(), Name), *File, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
-        UE_LOG(LogTemp, Warning, TEXT("Kerbside who: %s could not be written, asked again next time"), *File);
-    if (bPlaced && Who->Boom) { Who->Boom->TargetArmLength = ArmBefore; Who->Boom->SocketOffset = SideBefore; }
-    if (APlayerController* Player = Cast<APlayerController>(Who->GetController()))
+    APlayerController* Player = Cast<APlayerController>(Who->GetController());
+    USpringArmComponent* Boom = Who->Boom;
+    UCameraComponent* Eye = Who->ShoulderCamera;
+    USkeletalMeshComponent* Mesh = Who->GetMesh();
+    if (!Player || !Boom || !Eye) return;
+    const float To = Step == EStep::Face || Step == EStep::Hair ? 1.f : Step == EStep::Skin ? .8f : 0.f;
+    if (!bPlaced)
     {
-        Player->SetControlRotation(FRotator(-10.f, Who->GetActorRotation().Yaw, 0.f));
-        if (AKerbsideHUD* Hud = AKerbsideHUD::Of(Player)) Hud->CaptureMouse();
+        bPlaced = true; Near = To; BodyYaw = Mesh->GetRelativeRotation().Yaw;
+        View.Arm = Boom->TargetArmLength; View.Side = Boom->SocketOffset; View.Up = Boom->TargetOffset; View.Lens = Eye->FieldOfView;
+        if (Who->IsFirstPerson()) Who->ToggleView();
+        if (AKerbsideHUD* Hud = AKerbsideHUD::Of(Player)) Hud->FreeMouse(false);
+        // (At night too a colour can be seen for what it is.)
+        UPointLightComponent* Made = NewObject<UPointLightComponent>(Who.Get());
+        Made->SetupAttachment(Eye); Made->SetRelativeLocation(FVector(10.0, -70.0, 55.0));
+        Made->SetIntensityUnits(ELightUnits::Candelas); Made->SetIntensity(14.f); Made->SetAttenuationRadius(600.f); Made->SetSourceRadius(22.f); Made->SetLightColor(FLinearColor(1.f, .95f, .88f)); Made->SetCastShadows(false); Made->SetSpecularScale(.3f);
+        Made->RegisterComponent();
+        Lamp = Made;
     }
-    UE_LOG(LogTemp, Display, TEXT("Kerbside who: %s, kept"), *Who->CharacterName);
+    Near = FMath::FInterpTo(Near, To, Dt, 4.f);
+    const float S = FMath::SmoothStep(0.f, 1.f, Near), Lens = FMath::Lerp(62.f, 30.f, S), Arm = FMath::Lerp(285.f, 165.f, S);
+    const double Feet = Who->GetActorLocation().Z - Who->GetCapsuleComponent()->GetScaledCapsuleHalfHeight(), Tall = Person->Height;
+    const double Focus = Feet + FMath::Lerp(Tall * .5, Tall * .925, static_cast<double>(S));
+    const double Across = Arm * FMath::Tan(FMath::DegreesToRadians(Lens * .5)) * (bBare ? 0.0 : .34);
+    Eye->SetFieldOfView(Lens);
+    Boom->TargetArmLength = Arm; Boom->SocketOffset = FVector(0.0, Across, 0.0);
+    Boom->TargetOffset = FVector(0.0, 0.0, Focus - Boom->GetComponentLocation().Z);
+    Player->SetControlRotation(FRotator(-1.5f, Who->GetActorRotation().Yaw + 180.f, 0.f));
+    Mesh->SetRelativeRotation(FRotator(0.f, BodyYaw + Turned, 0.f));
 }
 
 void UKerbsideWho::Tick(float Dt)
@@ -178,26 +467,20 @@ void UKerbsideWho::Tick(float Dt)
     Super::Tick(Dt);
     if (!ShotsTo.IsEmpty()) Try(Dt);
     if (!Who.IsValid()) { if (bAsking) { bAsking = false; DropTypist(); } return; }
-    if (bAsking)
+    Others.RemoveAll([](const FOther& O) { return !O.Body.IsValid(); });
+    if (bOwnBody && (NextBlink -= Dt) < .2f)
     {
-        APlayerController* Player = Cast<APlayerController>(Who->GetController());
-        if (!Player || !Who->Boom) return;
-        if (!bPlaced)
-        {
-            bPlaced = true; ArmBefore = Who->Boom->TargetArmLength; SideBefore = Who->Boom->SocketOffset;
-            if (AKerbsideHUD* Hud = AKerbsideHUD::Of(Player)) Hud->FreeMouse(false);
-        }
-        // Before you, at the height of the chest; you stand to the left of the panel.
-        Who->Boom->TargetArmLength = ArmCm; Who->Boom->SocketOffset = FVector(0.0, 62.0, -18.0);
-        Player->SetControlRotation(FRotator(-4.f, Who->GetActorRotation().Yaw + 180.f, 0.f));
-        return;
+        // Shut and open again in a fifth of a second, every few seconds.
+        KerbsideDresser::Blink(Who->GetMesh(), NextBlink <= 0.f ? 0.f : 1.f - FMath::Abs(NextBlink / .1f - 1.f));
+        if (NextBlink <= 0.f) NextBlink = FMath::FRandRange(2.4f, 6.5f);
     }
-    if (bTold || Name.IsEmpty() || (Told += Dt) < 1.f) return;
+    if (bAsking) { Look(Dt); return; }
+    if (bTold || Person->Name.IsEmpty() || (Told += Dt) < 1.f) return;
     Told = 0.f;
     const TActorIterator<AKerbsideLiveCity> City(GetWorld());
     if (!City || !City->bConnected) return;
     const TWeakObjectPtr<UKerbsideWho> Me(this);
-    City->Ask(FString::Printf(TEXT("{\"op\":\"who\",\"name\":%s}"), *KerbsideJson::Quoted(Name)), [Me](const TSharedPtr<FJsonObject>& Said)
+    City->Ask(FString::Printf(TEXT("{\"op\":\"who\",\"name\":%s}"), *KerbsideJson::Quoted(Person->Name)), [Me](const TSharedPtr<FJsonObject>& Said)
     {
         bool bOk = false;
         if (Me.IsValid() && Said.IsValid() && Said->TryGetBoolField(TEXT("ok"), bOk) && bOk) Me->bTold = true;
@@ -207,64 +490,158 @@ void UKerbsideWho::Tick(float Dt)
 void UKerbsideWho::Try(float Dt)
 {
     if (!Who.IsValid() || (Tried == 0 && Who->IsWaiting())) return;
-    // (Seconds from when the street is in: for its pieces and the light to settle, then one step after another.)
-    constexpr float At[] = { 12.f, 14.f, 20.f, 22.f, 30.f, 33.f };
+    // (Seconds from when the street is in: for its pieces and the light to settle, then one picture after another.)
     Trying += FMath::Min(Dt, .2f);
-    // (Not asked, for it was kept: the second start. One picture, once the city has been told the name.)
-    if (!bAsking && Tried == 0)
+    if (Trying < (Tried == 0 ? 14.f : 2.6f)) return;
+    Trying = 0.f;
+    const auto Shot = [this](const FString& Called) { FScreenshotRequest::RequestScreenshot(FPaths::Combine(ShotsTo, Called + TEXT(".png")), true, false); };
+    TArray<FString> People;
+    IFileManager::Get().FindFiles(People, *FPaths::Combine(ShotsTo, TEXT("people/*.json")), true, false);
+    People.Sort();
+    const int32 Now = Tried++, Steps = static_cast<int32>(EStep::Count);
+    if (!bAsking && Now == 0) { Tried = 1000; Shot(TEXT("who_again")); return; }
+    if (Now < Steps * 2)
     {
-        if (Trying < 12.f || !bTold) return;
-        Tried = 5; FScreenshotRequest::RequestScreenshot(FPaths::Combine(ShotsTo, TEXT("who_again.png")), true, false);
+        // A picture of a step, then on to the next.
+        if (Now % 2 == 0) { if (Step == EStep::Name) Typed = TEXT("Robin"); Shot(FString::Printf(TEXT("step_%d"), Now / 2 + 1)); return; }
+        if (Step == EStep::Name) return;
+        Go(1);
         return;
     }
-    if (Tried >= UE_ARRAY_COUNT(At) || Trying < At[Tried]) return;
-    const auto Shot = [this](const TCHAR* Called) { FScreenshotRequest::RequestScreenshot(FPaths::Combine(ShotsTo, Called), true, false); };
-    switch (Tried++)
+    // Each person: put on, the face, the whole of them.
+    const int32 N = (Now - Steps * 2) / 4, Of = (Now - Steps * 2) % 4;
+    if (Tried < 1000 && N < People.Num())
     {
-    case 0: Shot(TEXT("who_asked.png")); break;
-    case 1: Wear(1); Wear(1); Typed = TEXT("Robin"); break;
-    case 2: Shot(TEXT("who_chosen.png")); break;
-    case 3: Done(); break;
-    case 4: Shot(TEXT("who_begun.png")); break;
-    default: UE_LOG(LogTemp, Display, TEXT("Kerbside who: tried, %s"), bAsking ? TEXT("still asking") : TEXT("begun")); FPlatformMisc::RequestExit(false);
+        FString Text;
+        const FString Called = FPaths::GetBaseFilename(People[N]);
+        if (Of == 0) { bBare = true; if (FFileHelper::LoadFileToString(Text, *FPaths::Combine(ShotsTo, TEXT("people"), People[N]))) FKerbsidePerson::Read(Text, *Person); Step = EStep::Face; Turned = -18.f; Wear(true); }
+        else if (Of == 1) Shot(Called + TEXT("_face"));
+        else if (Of == 2) { Step = EStep::Build; Turned = -25.f; }
+        else Shot(Called + TEXT("_body"));
+        return;
     }
+    if (bAsking) { bBare = false; Typed = TEXT("Robin"); Close(true); Tried = 999; return; }
+    if (Tried == 1000) { Shot(TEXT("who_begun")); return; }
+    FPlatformMisc::RequestExit(false);
 }
 
 void UKerbsideWho::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
 {
-    if (!bAsking || !Who.IsValid() || !Hud || !Canvas) return;
+    if (!bAsking || !Who.IsValid() || !Hud || !Canvas || bBare) return;
     using namespace KerbsidePen;
     AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
-    const float U = Canvas->ClipY / 900.f, Wide = 430.f, High = 372.f;
-    const FPen P{ Canvas, FVector2D(FMath::RoundToDouble(FMath::Min(Canvas->ClipX * .56, Canvas->ClipX - (Wide + 30.0) * U)), FMath::RoundToDouble((Canvas->ClipY - High * U) * .5)), U,
+    const float U = Canvas->ClipY / 900.f, L = 26.f, W = Wide - 2.f * L;
+    const FPen P{ Canvas, FVector2D(FMath::RoundToDouble(FMath::Min(Canvas->ClipX * .58, Canvas->ClipX - (Wide + 30.0) * U)), FMath::RoundToDouble((Canvas->ClipY - High * U) * .5)), U,
         [Play](const FString& Picture, int32 Pixels) { return Play ? Play->Picture(Picture, Pixels) : nullptr; } };
     const FLinearColor White(1.f, 1.f, 1.f, 1.f), Soft(1.f, 1.f, 1.f, .62f), Field(1.f, 1.f, 1.f, .12f), Blue = Hex(0x2f7cf6);
-    P.Round(0.f, 0.f, Wide, High, 20.f, FLinearColor(.015f, .017f, .022f, .84f));
-    P.Say(TEXT("Who are you?"), 26.f, 22.f, 27.f, White, true);
-    P.Say(TEXT("Asked once. This is you from now on."), 26.f, 60.f, 15.f, Soft);
-    const auto Key = [&](const TCHAR* Word, float X, float Y, float W, float H, const TCHAR* Id, bool bOn, const FLinearColor& Tint)
+    const FKerbsidePerson& Me = *Person;
+    Size = FVector2D(Canvas->ClipX, Canvas->ClipY);
+    Panel = P.Area(0.f, 0.f, Wide, High);
+    Places.Reset();
+    P.Round(0.f, 0.f, Wide, High, 20.f, FLinearColor(.015f, .017f, .022f, .86f));
+    const int32 Nth = static_cast<int32>(Step), Last = static_cast<int32>(EStep::Count) - 1;
+    P.Say(Titles[Nth], L, 22.f, 27.f, White, true);
+    P.Right(FString::Printf(TEXT("%d of %d"), Nth + 1, Last + 1), Wide - L, 31.f, 15.f, Soft);
+    float Y = 76.f;
+    const auto Put = [&](const FBox2D& At, const FString& Id, bool bSlides = false) { Places.Add({ At, Id, bSlides }); if (!bSlides) Hud->AddButton(At, TEXT("who"), Id); };
+    const auto Key = [&](const FString& Word, float X, float Top, float Wd, float Hi, const FString& Id, bool bOn, const FLinearColor& Tint, float Text = 17.f)
     {
-        const FBox2D At = P.Area(X, Y, W, H);
-        P.Round(X, Y, W, H, 12.f, bOn ? (Hud->Over(At) ? FMath::Lerp(Tint, White, .18f) : Tint) : FLinearColor(1.f, 1.f, 1.f, .07f));
-        P.Middle(Word, X + W * .5f, Y + H * .5f - 12.f, 19.f, bOn ? White : Soft, true);
-        if (bOn) Hud->AddButton(At, TEXT("who"), Id);
+        const FBox2D At = P.Area(X, Top, Wd, Hi);
+        P.Round(X, Top, Wd, Hi, 11.f, bOn ? (Hud->Over(At) ? FMath::Lerp(Tint, White, .18f) : Tint) : FLinearColor(1.f, 1.f, 1.f, .06f));
+        P.Middle(Word, X + Wd * .5f, Top + Hi * .5f - Text * .64f, Text, bOn ? White : Soft, true);
+        if (bOn) Put(At, Id);
     };
-    // The looks: which of how many, among those there are.
-    const TArray<bool> Can = Looks();
-    int32 Of = 0, Nth = 0;
-    for (int32 I = 0; I < Can.Num(); ++I) if (Can[I]) { ++Of; if (I <= Look) Nth = Of; }
-    P.Say(TEXT("Look"), 26.f, 100.f, 15.f, Soft);
-    Key(TEXT("<"), 26.f, 122.f, 54.f, 48.f, TEXT("before"), Of > 1, Field);
-    P.Middle(FString::Printf(TEXT("%d of %d"), Nth, Of), Wide * .5f, 135.f, 20.f, White, true);
-    Key(TEXT(">"), Wide - 80.f, 122.f, 54.f, 48.f, TEXT("after"), Of > 1, Field);
-    // The name, its end blinking.
-    P.Say(TEXT("Name"), 26.f, 188.f, 15.f, Soft);
-    P.Round(26.f, 210.f, Wide - 52.f, 50.f, 12.f, Field);
-    const bool bBlink = FMath::Fmod(GetWorld()->GetRealTimeSeconds(), 1.0) < .55;
-    if (Typed.IsEmpty()) P.Say(TEXT("Type your name"), 44.f, 223.f, 20.f, FLinearColor(1.f, 1.f, 1.f, .4f));
-    else P.Say(Typed, 42.f, 223.f, 20.f, White, true);
-    if (bBlink) P.Box(43.f + (Typed.IsEmpty() ? -4.f : P.Wide(Typed, 20.f, true)), 221.f, 2.f, 28.f, White);
-    const bool bReady = !NameFrom(Typed).IsEmpty() && !Who->IsWaiting();
-    Key(Who->IsWaiting() ? TEXT("The street is coming in") : TEXT("Begin"), 26.f, 280.f, Wide - 52.f, 50.f, TEXT("begin"), bReady, Blue);
-    P.Middle(TEXT("Arrows: look     letters: name     Enter: begin"), Wide * .5f, 341.f, 13.f, Soft);
+    const auto Slide = [&](const FString& Word, const FString& Id, float Share, const FString& Value = FString(), bool bMiddle = true)
+    {
+        P.Say(Word, L, Y, 15.f, Soft);
+        if (!Value.IsEmpty()) P.Right(Value, Wide - L, Y, 15.f, White, true);
+        const float Top = Y + 31.f, At = L + W * FMath::Clamp(Share, 0.f, 1.f), From = bMiddle ? L + W * .5f : L;
+        P.Round(L, Top, W, 5.f, 2.5f, Field);
+        if (FMath::Abs(At - From) > 1.f) P.Box(FMath::Min(At, From), Top, FMath::Abs(At - From), 5.f, Blue);
+        if (bMiddle) P.Box(L + W * .5f - 1.f, Top - 4.f, 2.f, 13.f, FLinearColor(1.f, 1.f, 1.f, .3f));
+        P.Disc(At, Top + 2.5f, Holding == Id ? 11.f : 9.f, White);
+        Put(P.Area(L, Top - 15.f, W, 34.f), Id, true);
+        Y += 56.f;
+    };
+    const auto Inks = [&](const TArray<FString>& Of, const FString& Kind, const FString& Now)
+    {
+        const float Each = W / Of.Num();
+        for (int32 I = 0; I < Of.Num(); ++I)
+        {
+            const float X = L + Each * (I + .5f), R = FMath::Min(16.f, Each * .42f);
+            const FBox2D At = P.Area(X - Each * .5f, Y, Each, 38.f);
+            if (Of[I] == Now) P.Disc(X, Y + 19.f, R + 3.5f, White); else if (Hud->Over(At)) P.Disc(X, Y + 19.f, R + 2.5f, Soft);
+            P.Disc(X, Y + 19.f, R, FKerbsidePerson::Colour(Of[I], FLinearColor::Gray));
+            Put(At, Kind + TEXT(":") + Of[I]);
+        }
+        Y += 48.f;
+    };
+    const auto Choose = [&](const FString& Word, const FString& Kind, const FString& Now)
+    {
+        P.Say(Word, L, Y, 15.f, Soft);
+        Key(TEXT("<"), L, Y + 23.f, 48.f, 40.f, Kind + TEXT(":<"), true, Field, 19.f);
+        P.Middle(Now, Wide * .5f, Y + 32.f, 18.f, White, true);
+        Key(TEXT(">"), Wide - L - 48.f, Y + 23.f, 48.f, 40.f, Kind + TEXT(":>"), true, Field, 19.f);
+        Y += 76.f;
+    };
+    const auto Of = [&](const TCHAR* Id) { return Me.Of(FName(Id)) * .5f + .5f; };
+    switch (Step)
+    {
+    case EStep::Sex:
+        Key(TEXT("Woman"), L, Y + 8.f, (W - 12.f) * .5f, 86.f, TEXT("sex:f"), true, Me.bMale ? Field : Blue, 21.f);
+        Key(TEXT("Man"), L + (W + 12.f) * .5f, Y + 8.f, (W - 12.f) * .5f, 86.f, TEXT("sex:m"), true, Me.bMale ? Blue : Field, 21.f);
+        P.Say(TEXT("Hold the mouse beside this and move it to turn round."), L, Y + 120.f, 15.f, Soft);
+        if (!bEditing && bOwnBody) P.Say(TEXT("You can change all of it later, on your phone."), L, Y + 144.f, 15.f, Soft);
+        break;
+    case EStep::Skin:
+        P.Say(TEXT("Skin"), L, Y, 15.f, Soft); Y += 24.f;
+        Inks(Skins, TEXT("skin"), Me.Skin); Y += 10.f;
+        Slide(TEXT("Age"), TEXT("age"), (Me.Age - FKerbsidePerson::AgeLeast) / (FKerbsidePerson::AgeMost - FKerbsidePerson::AgeLeast), FString::FromInt(FMath::RoundToInt32(Me.Age)), false);
+        Slide(TEXT("Freckles"), TEXT("freckles"), Me.Freckles, FString(), false);
+        break;
+    case EStep::Face:
+    {
+        const TArray<FPart>& All = Parts();
+        for (int32 I = 0; I < All.Num(); ++I)
+            Key(All[I].Word, L + (I % 4) * (W + 8.f) / 4.f, Y + (I / 4) * 44.f, (W - 24.f) / 4.f, 36.f, FString::Printf(TEXT("part:%d"), I), true, I == Part ? Blue : Field, 15.f);
+        Y += 102.f;
+        if (Part == 0) Choose(TEXT("Start from"), TEXT("face"), TEXT("Another face"));
+        if (Part == 1) { P.Say(TEXT("Colour"), L, Y, 15.f, Soft); Y += 22.f; Inks(EyeInks, TEXT("eyes"), Me.Eyes); Y += 4.f; }
+        if (Part == 2) Choose(TEXT("Hair"), TEXT("brows"), WordOf(BrowNames, Me.Brows));
+        for (const FSlide& S : All[Part].Slides) Slide(S.Word, S.Id, Of(S.Id));
+        break;
+    }
+    case EStep::Hair:
+        Choose(TEXT("Hair"), TEXT("hair"), WordOf(Hairs, Me.Hair));
+        Inks(HairInks, TEXT("hairink"), Me.HairColour); Y += 14.f;
+        if (!Me.bMale) break;
+        Choose(TEXT("Beard"), TEXT("beard"), WordOf(BeardNames, Me.Beard));
+        Inks(HairInks, TEXT("beardink"), Me.BeardColour.IsEmpty() ? Me.HairColour : Me.BeardColour);
+        break;
+    case EStep::Build:
+    {
+        const int32 Inches = FMath::RoundToInt32(Me.Height / 2.54f);
+        Slide(TEXT("Height"), TEXT("height"), (Me.Height - FKerbsidePerson::LeastCm(Me.bMale)) / (FKerbsidePerson::MostCm(Me.bMale) - FKerbsidePerson::LeastCm(Me.bMale)), FString::Printf(TEXT("%d'%d\"   %d cm"), Inches / 12, Inches % 12, FMath::RoundToInt32(Me.Height)), false);
+        Slide(TEXT("Weight"), TEXT("Weight"), Of(TEXT("Weight"))); Slide(TEXT("Muscle"), TEXT("Muscle"), Of(TEXT("Muscle"))); Slide(TEXT("Curves"), TEXT("Curves"), Of(TEXT("Curves")));
+        break;
+    }
+    case EStep::Clothes:
+    {
+        const bool bDress = Me.Top.EndsWith(TEXT("Dress"));
+        Choose(TEXT("Top"), TEXT("top"), WordOf(Tops, Me.Top)); Y -= 6.f; Inks(ClothInks, TEXT("topink"), Me.TopColour);
+        if (!bDress) { Choose(TEXT("Below"), TEXT("bottom"), WordOf(Bottoms, Me.Bottom)); Y -= 6.f; Inks(ClothInks, TEXT("bottomink"), Me.BottomColour); }
+        Choose(TEXT("Shoes"), TEXT("shoes"), WordOf(ShoeNames, Me.Shoes)); Y -= 6.f; Inks(ClothInks, TEXT("shoesink"), Me.ShoesColour);
+        Key(TEXT("Glasses"), L, Y + 6.f, (W - 12.f) * .5f, 40.f, TEXT("on:glasses"), true, Me.bGlasses ? Blue : Field, 16.f);
+        Key(TEXT("Hat"), L + (W + 12.f) * .5f, Y + 6.f, (W - 12.f) * .5f, 40.f, TEXT("on:hat"), true, Me.bHat ? Blue : Field, 16.f);
+        break;
+    }
+    default:
+        // The name, its end blinking.
+        P.Round(L, Y + 8.f, W, 50.f, 12.f, Field);
+        if (Typed.IsEmpty()) P.Say(TEXT("Type your name"), 44.f, Y + 21.f, 20.f, FLinearColor(1.f, 1.f, 1.f, .4f)); else P.Say(Typed, 42.f, Y + 21.f, 20.f, White, true);
+        if (FMath::Fmod(GetWorld()->GetRealTimeSeconds(), 1.0) < .55) P.Box(43.f + (Typed.IsEmpty() ? -4.f : P.Wide(Typed, 20.f, true)), Y + 19.f, 2.f, 28.f, White);
+    }
+    const bool bLast = Step == EStep::Name, bReady = !bLast || (!NameFrom(Typed).IsEmpty() && !Who->IsWaiting());
+    if (Nth > 0 || bEditing) Key(Nth > 0 ? TEXT("Back") : TEXT("Leave it"), L, High - 70.f, 118.f, 48.f, TEXT("back"), true, Field, 18.f);
+    Key(!bLast ? TEXT("Next") : Who->IsWaiting() ? TEXT("The street is coming in") : bEditing ? TEXT("Done") : TEXT("Begin"), L + 130.f, High - 70.f, W - 130.f, 48.f, TEXT("next"), bReady, Blue, 18.f);
 }

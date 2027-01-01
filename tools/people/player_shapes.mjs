@@ -33,7 +33,11 @@ try {
   // (Hair is made in a frame of its own; where the base's head has that frame.)
   const at = await page.evaluate(() => { const g = K.c.stage.figure.portrait.group; g.updateWorldMatrix(true, false); return { matrix: g.matrixWorld.toArray(), origin: [0, 1.61, 0.01] }; });
   writeFileSync(`${P}/raw/${sex}.hair_at.json`, JSON.stringify(at));
-  if (only[0] === "hair_at") { say(JSON.stringify(at)); await close(); process.exit(0); }
+  // (And the face's own movements, for the jaw that talks and the lids that blink.)
+  if (!only.length || only[0] === "face") {
+    const b = Buffer.from(await page.evaluate(async () => { const { exportGame } = await import("/src/rig/local.js"); K.c.resolution = 64; return K.b64(await exportGame(K.c, "person", null, { profile: "mixamoColon" })); }), "base64");
+    writeFileSync(`${P}/raw/${sex}.face.glb`, b); say("face", (b.length / 1048576).toFixed(1), "MB");
+  }
   if (!only.length) { const b = await take(4096); writeFileSync(`${P}/raw/${sex}.glb`, b); const q = points(b); say("base", (b.length / 1048576).toFixed(1), "MB", JSON.stringify(Object.fromEntries(Object.entries(q.out).map(([k, v]) => [k, v.length / 3])))); }
   for (const [name, by] of [["Base", {}], ...Object.entries(book.shapes)]) {
     if (only.length && !only.includes(name)) continue;

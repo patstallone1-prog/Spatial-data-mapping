@@ -228,6 +228,7 @@ void AKerbsidePlay::Pressed(const FString& What, const FString& Id)
         if (bWaiting && Id == PressedId && Now - AskedAt < 2.0) return;
         PressedId = Id; PressedAt = Now;
         Tap();
+        if (Id == TEXT("you")) { if (UKerbsideWho* Who = UKerbsideWho::In(GetWorld())) { PutPhone(false); if (!Who->Edit()) PutPhone(true); } return; }
         if (Id == TEXT("shut") || (Id == TEXT("home") && Phone.Page == TEXT("home")))
         {
             PutPhone(false);
@@ -352,6 +353,7 @@ void AKerbsidePlay::ReadPhone(const TSharedPtr<FJsonObject>& Told, bool bAnswer,
     for (const auto& O : Objects(Told, TEXT("chips"))) Next.Chips.Add({ Str(O, TEXT("id")), Str(O, TEXT("word")), Str(O, TEXT("icon")), TintIn(O), Flag(O, TEXT("on")), false });
     for (const auto& O : Objects(Told, TEXT("buttons"))) Next.Buttons.Add({ Str(O, TEXT("id")), Str(O, TEXT("word")), FString(), FLinearColor::Gray, Flag(O, TEXT("primary")), Flag(O, TEXT("off")) });
     for (const auto& O : Objects(Told, TEXT("apps"))) Next.Apps.Add({ Str(O, TEXT("id")), Str(O, TEXT("name")), Str(O, TEXT("icon")), TintIn(O), static_cast<int32>(Num(O, TEXT("badge"))) });
+    if (Next.Apps.Num()) Next.Apps.Add({ TEXT("you"), TEXT("You"), TEXT("person"), KerbsidePen::Hex(0x3b8f6b), 0 });      // (how you look: KerbsideWho.h)
     for (const auto& O : Objects(Told, TEXT("rows"))) Next.Rows.Add({ Str(O, TEXT("id")), Str(O, TEXT("text")), Str(O, TEXT("sub")), Str(O, TEXT("value")), Str(O, TEXT("tone")), Str(O, TEXT("icon")), TintIn(O), Flag(O, TEXT("strong")), Flag(O, TEXT("me")), Flag(O, TEXT("head")), Flag(O, TEXT("note")), Flag(O, TEXT("more")), Flag(O, TEXT("pick")), Flag(O, TEXT("half")) });
     if (const TSharedPtr<FJsonObject> Map = Obj(Told, TEXT("map")))
     {

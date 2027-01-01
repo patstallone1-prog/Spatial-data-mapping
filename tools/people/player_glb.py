@@ -25,9 +25,25 @@ from wear_human import Glb, bare, turn_of, wear
 P = Path(os.environ.get("KERBSIDE_PLAYER", "/Volumes/HP P700 1/Kerbside/playtest-0101/person"))
 CROWD = Path(os.environ.get("KERBSIDE_CROWD_OUTFITS", "/Users/elialbukerk/Projects/Applications/kerbside-ground-weather-1220/build/unreal-crowd"))
 BOOK = json.loads((Path(__file__).parent / "player.json").read_text())
-#: What of the skin each kind of clothes hides, in the order the skin's points say it: colour r g b a, then the second uvs.
-HIDES = {"Tee": ("Tee",), "Long": ("LongSleeve", "Sweater", "Hoodie", "Shirt", "Jacket"), "Jeans": ("Jeans",), "Shorts": ("Shorts",), "Skirt": ("Skirt",), "Shoes": ("HighTops", "Runners", "Boots")}
+#: What of the skin each kind of clothes hides, in the order the skin's points say it: colour r g b a, then the second uvs and the third.
+HIDES = {"Tee": ("Tee",), "Long": ("LongSleeve", "Sweater", "Hoodie", "Shirt", "Jacket"), "Jeans": ("Jeans",), "Shorts": ("Shorts",), "Skirt": ("Skirt",), "Shoes": ("HighTops", "Runners", "Boots"), "Dress": ("Dress", "SummerDress")}
+SHAPES = [*BOOK["shapes"], "Blink"]
 LEAST = 0.00015     # (m: a shape smaller than this on a piece is left out of it)
+
+
+def moved(g: Glb, node: str, name: str) -> np.ndarray:
+    """What one of Humanoit's own movements of the face does to a part (its file keeps only the points that move)."""
+    m = next(g.j["meshes"][n["mesh"]] for n in g.j["nodes"] if n.get("name") == node)
+    q = m["primitives"][0]
+    at = q["targets"][m["extras"]["targetNames"].index(name)]["POSITION"]
+    a = g.j["accessors"][at]
+    out = g.read(at).astype(float)
+    if "sparse" in a:
+        s = a["sparse"]
+        kind = {5121: "u1", 5123: "<u2", 5125: "<u4"}[s["indices"]["componentType"]]
+        ids = np.frombuffer(g.view(s["indices"]["bufferView"]), kind, s["count"], s["indices"].get("byteOffset", 0)).astype(int)
+        out[ids] = np.frombuffer(g.view(s["values"]["bufferView"]), "<f4", s["count"] * 3, s["values"].get("byteOffset", 0)).reshape(-1, 3)
+    return out
 
 
 def joints_of(listed: list[dict]) -> dict[str, np.ndarray]:
@@ -64,7 +80,7 @@ class Body:
                 skin = g.j["skins"][n["skin"]] if "skin" in n else None
                 names = [bare(g.j["nodes"][i]["name"]) for i in skin["joints"]] if skin else None
                 self.parts[n["name"]] = (g.read(q["indices"])[:, 0].astype(int).reshape(-1, 3), g.read(q["attributes"]["JOINTS_0"]).astype(int) if skin else None, g.read(q["attributes"]["WEIGHTS_0"]).astype(float) if skin else None, names)
-        load = lambda n: (json.loads((P / f"raw/{sex}-shapes/{n}.p.json").read_text()), np.fromfile(P / f"raw/{sex}-shapes/{n}.p.bin", "<f4").reshape(-1, 3).astype(float))  # noqa: E731
+        load = lambda n, e="p": (json.loads((P / f"raw/{sex}-shapes/{n}.{e}.json").read_text()), np.fromfile(P / f"raw/{sex}-shapes/{n}.{e}.bin", "<f4").reshape(-1, 3).astype(float))  # noqa: E731
         told, base = load("Base")
         self.at, self.base = told["parts"], base
         self.joints = joints_of(told["joints"])
@@ -75,7 +91,10 @@ class Body:
         self.n = smooth_normals(self.p, tri, self.same)
         self.moves, self.turns, self.raw = {}, {}, {}
         for name in BOOK["shapes"]:
-            j, v = load(name)
+            # (A slider is a line: of its two ends the one that was not cut short, the base being nearer the other.)
+            ends = [load(name, e) for e in "pn"]
+            size = [np.abs(v - base).max() for _, v in ends]
+            j, v = ends[int(size[1] > size[0])]
             theirs = joints_of(j["joints"])
             d = v - base
             if max(np.abs(theirs[k] - self.joints[k]).max() for k in theirs) > 1e-4:
@@ -86,9 +105,34 @@ class Body:
                 for part, (a, b) in told["parts"].items():
                     if part != "Fitted body":
                         d[a:a + b] = np.c_[v[a:a + b], np.ones(b)] @ head[:3].T - base[a:a + b]
+            if size[1] > size[0]:
+                d = -d
             self.raw[name] = d
             self.moves[name] = d[s:s + c]
             self.turns[name] = smooth_normals(self.p + self.moves[name], tri, self.same) - self.n
+        # The lids' blink, one shape of both eyes; and how far each point goes with the jaw, and where that turns.
+        f = Glb(P / f"raw/{sex}.face.glb")
+        both = np.zeros_like(base)
+        for part, (a, b) in self.at.items():
+            both[a:a + b] = moved(f, part, "eyeBlinkLeft") + moved(f, part, "eyeBlinkRight")
+        self.raw["Blink"], self.moves["Blink"] = both, both[s:s + c]
+        self.turns["Blink"] = smooth_normals(self.p + self.moves["Blink"], tri, self.same) - self.n
+        d = moved(f, "Fitted body", "jawOpen")
+        m = np.linalg.norm(d, axis=1)
+        full = m.max()
+        k = m > full * 0.8
+        y, z = self.p[k][:, 1], self.p[k][:, 2]
+        rows = np.r_[np.c_[-z, np.ones(k.sum()), np.zeros(k.sum())], np.c_[y, np.zeros(k.sum()), -np.ones(k.sum())]]
+        t, tz, ty = np.linalg.lstsq(rows, np.r_[d[k][:, 1], d[k][:, 2]], rcond=None)[0]
+        self.hinge = np.array([0, ty / t, tz / t])
+
+        def share(p, d):
+            m = np.linalg.norm(d, axis=1)
+            w = np.clip(m / np.maximum(np.hypot(p[:, 1] - self.hinge[1], p[:, 2] - self.hinge[2]) * abs(t), 1e-4), 0, 1)
+            return np.where(m < full * 0.02, 0, w)
+        self.jaw = share(self.p, d)
+        a, b = self.at["Teeth"]
+        self.teeth, self.teeth_jaw = base[a:a + b], share(base[a:a + b], moved(f, "Teeth", "jawOpen"))
         self.tree = cKDTree(self.p)
         self.limb = np.array([self.group(n) for n in self.names])
 
@@ -125,7 +169,7 @@ class Body:
 
 def shapes_at(body: Body, i: np.ndarray, w: np.ndarray, turn: bool, only: set[str] | None = None) -> dict[str, tuple[np.ndarray, np.ndarray]]:
     out = {}
-    for name in BOOK["shapes"]:
+    for name in SHAPES:
         if only is not None and name not in only:
             continue
         d = np.einsum("vk,vkc->vc", w, body.moves[name][i])
@@ -137,16 +181,28 @@ def shapes_at(body: Body, i: np.ndarray, w: np.ndarray, turn: bool, only: set[st
 
 class Maker:
     """A GLB with one skin and parts that have shapes."""
-    def __init__(self, like: Glb):
+    def __init__(self, like: Glb, hinge: np.ndarray | None = None):
         self.j = {k: like.j[k] for k in ("asset", "scene", "scenes")} | {"nodes": [dict(n) for n in like.j["nodes"]], "meshes": [], "materials": [], "accessors": [], "bufferViews": [], "buffers": []}
         self.blob = bytearray()
         skin = like.j["skins"][0]
-        self.names = [bare(like.j["nodes"][i]["name"]) for i in skin["joints"]]
-        self.j["skins"] = [{"joints": skin["joints"], "inverseBindMatrices": self.put(like.read(skin["inverseBindMatrices"]).astype("<f4"), "MAT4", 5126)}]
+        order, back = list(skin["joints"]), like.read(skin["inverseBindMatrices"]).astype("<f4")
+        self.names = [bare(like.j["nodes"][i]["name"]) for i in order]
+        if hinge is not None:            # (Humanoit's bodies have no joint for the jaw: a movement of the face does it)
+            from wear_human import worlds
+            head = order[self.names.index("Head")]
+            at = np.linalg.inv(worlds(like.j)[0][head]) @ np.r_[hinge, 1]
+            self.j["nodes"].append({"name": "Jaw", "translation": at[:3].tolist()})
+            self.j["nodes"][head]["children"] = [*self.j["nodes"][head].get("children", []), len(self.j["nodes"]) - 1]
+            order.append(len(self.j["nodes"]) - 1)
+            m = np.eye(4)
+            m[:3, 3] = -hinge
+            back = np.r_[back, m.T.reshape(1, 16).astype("<f4")]
+            self.names.append("Jaw")
+        self.j["skins"] = [{"joints": order, "inverseBindMatrices": self.put(back, "MAT4", 5126)}]
         for n in self.j["nodes"]:
             for k in ("mesh", "skin", "weights"):
                 n.pop(k, None)
-        self.prims, self.shapes = [], []
+        self.prims, self.shapes, self.hinge = [], [], hinge
 
     def put(self, a: np.ndarray, kind: str, component: int, bounds: bool = False) -> int:
         while len(self.blob) % 4:
@@ -157,15 +213,15 @@ class Maker:
                                     **({"min": a.min(0).astype(float).tolist(), "max": a.max(0).astype(float).tolist()} if bounds else {})})
         return len(self.j["accessors"]) - 1
 
-    def part(self, material: str, p, n, uv, tri, ids, weights, shapes, colour=None, uv2=None, two_sided=False):
+    def part(self, material: str, p, n, uv, tri, ids, weights, shapes, colour=None, more=(), two_sided=False):
         order = np.argsort(-weights, axis=1)[:, :4]
         ids, weights = np.take_along_axis(ids, order, 1), np.take_along_axis(weights, order, 1)
         weights = weights / np.maximum(weights.sum(1, keepdims=True), 1e-9)
         ids = np.where(weights > 0, ids, 0)
         a = {"POSITION": self.put(p.astype("<f4"), "VEC3", 5126, True), "NORMAL": self.put(n.astype("<f4"), "VEC3", 5126), "TEXCOORD_0": self.put(uv.astype("<f4"), "VEC2", 5126),
              "JOINTS_0": self.put(ids.astype("<u2"), "VEC4", 5123), "WEIGHTS_0": self.put(weights.astype("<f4"), "VEC4", 5126)}
-        if uv2 is not None:
-            a["TEXCOORD_1"] = self.put(uv2.astype("<f4"), "VEC2", 5126)
+        for k, extra in enumerate(more):
+            a[f"TEXCOORD_{k + 1}"] = self.put(extra.astype("<f4"), "VEC2", 5126)
         if colour is not None:
             a["COLOR_0"] = self.put(colour.astype("<f4"), f"VEC{colour.shape[1]}", 5126)
         self.j["materials"].append({"name": material, "doubleSided": two_sided, "pbrMetallicRoughness": {"metallicFactor": 0, "roughnessFactor": 0.7}})
@@ -173,7 +229,7 @@ class Maker:
         self.shapes.append((len(p), shapes))
 
     def save(self, path: Path) -> None:
-        names = [n for n in BOOK["shapes"] if any(n in s for _, s in self.shapes)]
+        names = [n for n in SHAPES if any(n in s for _, s in self.shapes)]
         for prim, (count, shapes) in zip(self.prims, self.shapes, strict=True):
             prim["targets"] = []
             for n in names:
@@ -206,7 +262,7 @@ def on_order(names: list[str], order: list[str]) -> np.ndarray:
     return np.array([order.index(n) if n in order else 0 for n in names])
 
 
-def covered(body: Body, p: np.ndarray, n: np.ndarray, cloth: list[tuple[np.ndarray, np.ndarray]], edge: float = 0.016) -> np.ndarray:
+def covered(body: Body, p: np.ndarray, n: np.ndarray, cloth: list[tuple[np.ndarray, np.ndarray]], edge: float = 0.026) -> np.ndarray:
     """How sure each point of the skin is under this cloth, 0 to 1 (half: where the skin is let go of), well inside its hems."""
     grid = np.array([(a, b, 5 - a - b) for a in range(6) for b in range(6 - a)]) / 5
     over = cKDTree(np.concatenate([np.einsum("gk,tkc->tgc", grid, q[t]).reshape(-1, 3) for q, t in cloth]))
@@ -263,6 +319,12 @@ def ribbons(g: Glb, keep: int, wide: float, steps: int):
             out[4].append(np.repeat(c[r[:1], :3], len(pts), 0))
             at += len(pts)
     return [np.concatenate(v) for v in out]
+
+
+def jawed(names: list[str], ids: np.ndarray, w: np.ndarray, share: np.ndarray):
+    """What moves with the jaw, taken from the head's own share."""
+    head = np.where(ids == names.index("Head"), w, 0)
+    return np.c_[ids, np.full(len(ids), names.index("Jaw"))], np.c_[w - head * share[:, None], head.sum(1) * share]
 
 
 def fixed_to_head(names: list[str], count: int):
@@ -322,7 +384,7 @@ def main(sex: str, want: list[str]) -> None:
     (P / "ready").mkdir(exist_ok=True)
     outfit = CROWD / f"{sex}_01.glb"
     skins = {}
-    names = Maker(low).names
+    names = Maker(low, body.hinge).names
     told = {}
     for _, mat, q, theirs, _ in pieces_of(low):
         a = q["attributes"]
@@ -331,7 +393,7 @@ def main(sex: str, want: list[str]) -> None:
         skins[mat] = (p, low.read(a["NORMAL"]).astype(float), low.read(a["TEXCOORD_0"]).astype(float), tri)
         skins[mat + " bones"] = (on_order(theirs, names)[low.read(a["JOINTS_0"]).astype(int)], low.read(a["WEIGHTS_0"]).astype(float))
     if not want or "body" in want:
-        m = Maker(low)
+        m = Maker(low, body.hinge)
         hide = {}
         for kind, pieces in HIDES.items():
             for piece in pieces:
@@ -352,17 +414,20 @@ def main(sex: str, want: list[str]) -> None:
             nn /= np.maximum(np.linalg.norm(nn, axis=1, keepdims=True), 1e-9)
             told[mat] = {"furthest from Humanoit's own points mm": round(float(body.tree.query(p)[0].max() * 1000), 2)}
             h = [hide.get((mat, k), np.zeros(len(p))) for k in HIDES]
-            m.part(mat, p, nn, uv, tri, *skins[mat + " bones"], shapes_at(body, i, w, True), np.stack(h[:4], 1), np.stack(h[4:], 1))
+            m.part(mat, p, nn, uv, tri, *jawed(names, *skins[mat + " bones"], np.einsum("vk,vk->v", w, body.jaw[i])), shapes_at(body, i, w, True), np.stack(h[:4], 1), (np.stack(h[4:6], 1), np.stack([h[6], h[6]], 1)))
         for mat, parts in (("human_teeth", ("Teeth",)), ("human_eyes", ("Left eye", "Right eye"))):
             p, n, uv, tri = skins[mat]
             shapes = {}
             own = np.concatenate([np.arange(body.at[k][0], sum(body.at[k])) for k in parts])
             i = own[cKDTree(body.base[own]).query(p)[1]]
-            for name in BOOK["shapes"]:
+            for name in SHAPES:
                 d = body.raw[name][i]
                 if np.abs(d).max() > LEAST:
                     shapes[name] = (d, np.zeros_like(d))
-            m.part(mat, p, n, uv, tri, *skins[mat + " bones"], shapes)
+            bones = skins[mat + " bones"]
+            if mat == "human_teeth":
+                bones = jawed(names, *bones, body.teeth_jaw[cKDTree(body.teeth).query(p)[1]])
+            m.part(mat, p, n, uv, tri, *bones, shapes)
         # Lashes: every second of Humanoit's own, as blades.
         g = Glb(P / f"raw/{sex}.glb")
         for name, _, q, theirs, _ in pieces_of(g):
@@ -374,7 +439,7 @@ def main(sex: str, want: list[str]) -> None:
             use, tri = np.unique(tri, return_inverse=True)
             tri = tri.reshape(-1, 3)
             bones = (on_order(theirs, names)[g.read(q["attributes"]["JOINTS_0"]).astype(int)][use], g.read(q["attributes"]["WEIGHTS_0"]).astype(float)[use])
-            m.part("human_lash", p[use], g.read(q["attributes"]["NORMAL"]).astype(float)[use], np.zeros((len(use), 2)), tri, *bones, {k: (body.raw[k][s:s + c][use], np.zeros((len(use), 3))) for k in BOOK["shapes"] if np.abs(body.raw[k][s:s + c]).max() > LEAST}, two_sided=True)
+            m.part("human_lash", p[use], g.read(q["attributes"]["NORMAL"]).astype(float)[use], np.zeros((len(use), 2)), tri, *bones, {k: (body.raw[k][s:s + c][use], np.zeros((len(use), 3))) for k in SHAPES if np.abs(body.raw[k][s:s + c]).max() > LEAST}, two_sided=True)
         t = Path(tempfile.gettempdir()) / f"{sex}_player.glb"
         m.save(t)
         told["body"] = wear(outfit, t, P / f"ready/{sex}_player_01.glb")
@@ -390,7 +455,7 @@ def main(sex: str, want: list[str]) -> None:
             if not f.is_file():
                 continue
             g = Glb(f)
-            m = Maker(low)
+            m = Maker(low, body.hinge)
             for _, _, q, theirs, _ in pieces_of(g):
                 a = q["attributes"]
                 p, ids = g.read(a["POSITION"]).astype(float), g.read(a["JOINTS_0"]).astype(int)
@@ -398,27 +463,29 @@ def main(sex: str, want: list[str]) -> None:
                 i, w = body.round(p, ids, w0, theirs)
                 c = g.read(a["COLOR_0"]).astype(float) if "COLOR_0" in a else np.tile([1.0, 0, 0, 1], (len(p), 1))
                 m.part("human_piece", p, g.read(a["NORMAL"]).astype(float), g.read(a["TEXCOORD_0"]).astype(float), g.read(q["indices"])[:, 0].astype(int).reshape(-1, 3), on_order(theirs, names)[ids], w0, shapes_at(body, i, w, False), c, two_sided=True)
+                if name in HIDES["Shoes"]:
+                    print(sex, name, "sole cm", round(float(body.p[:, 1].min() - p[:, 1].min()) * 100, 2), flush=True)
             made.append((m, name))
         elif "beard" in rule:
             f = P / f"raw/{sex}-{name}.glb"
             if not f.is_file():
                 continue
             brow = name.startswith("Brows")
-            for tail, keep, wide, steps in (("", 1100 if brow else 4200, 1.15 if brow else 1.5, 2 if brow else 3), ("-near", 260 if brow else 700, 2.6 if brow else 4.0, 1)):
+            for tail, keep, wide, steps in (("", 1100 if brow else 4200, 1.15 if brow else 1.5, 2 if brow else 3),):
                 p, n, uv, tri, c = ribbons(Glb(f), keep, wide, steps)
-                m = Maker(low)
+                m = Maker(low, body.hinge)
                 i, w = body.nearest(p[(np.arange(len(p)) // (2 * steps + 2)) * (2 * steps + 2)], None)      # (the whole hair goes with its root)
                 g = Glb(P / f"raw/{sex}.glb")
                 ids, w0 = body.ids[i[:, 0]], body.weights[i[:, 0]]
-                m.part("human_fuzz", p, n, uv, tri, on_order(body.names, names)[ids], w0, shapes_at(body, i, w, False), np.c_[c / max(c.mean(), 1e-6) * 0.5, np.ones(len(c))], two_sided=True)
+                m.part("human_fuzz", p, n, uv, tri, *jawed(names, on_order(body.names, names)[ids], w0, np.einsum("vk,vk->v", w, body.jaw[i])), shapes_at(body, i, w, False), np.c_[c / max(c.mean(), 1e-6) * 0.5, np.ones(len(c))], two_sided=True)
                 made.append((m, name + tail))
         else:
-            for tail in ("", "-near"):
+            for tail in ("",):
                 f = P / f"raw/{sex}-{name}{tail}.glb"
                 if not f.is_file():
                     continue
                 g = Glb(f)
-                m = Maker(low)
+                m = Maker(low, body.hinge)
                 for k, (_, mat, q, _, world) in enumerate(pieces_of(g)):
                     a = q["attributes"]
                     p = np.c_[g.read(a["POSITION"]).astype(float), np.ones(len(g.read(a["POSITION"])))] @ world[:3].T
@@ -442,6 +509,7 @@ def main(sex: str, want: list[str]) -> None:
             print(sex, called, r["triangles"], "triangles", round(r["bytes"] / 1048576, 1), "MB", flush=True)
     if not want or "growth" in want:
         growth(sex, body, skins)
+    (P / "player.json").write_text((Path(__file__).parent / "player.json").read_text())
 
 
 if __name__ == "__main__":
