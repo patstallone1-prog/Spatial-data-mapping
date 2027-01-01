@@ -31,14 +31,16 @@ float KdNoise(float3 P)
                 lerp(lerp(KdHash(I + E.xxy), KdHash(I + E.yxy), F.x), lerp(KdHash(I + E.xyy), KdHash(I + E.yyy), F.x), F.y), F.z);
 }
 
-// Where a place of the body has gone. The sheet folds where it is shortened, outwards and in, across the way it was pushed: its
-// length has to go somewhere (Open Road's Deformer, MIT). By where the place is alone, never by the way its corner faces: two
-// corners at one place go together, and no seam opens.
-float KdFold(float S, float U, float3 P)   // (P: where it has gone to, or the folds are as many times too fine as it is shortened)
+// Where a place of the body has gone. Sheet metal does not ripple: pressed together it folds, a few times, sharp at the crease and
+// flat between, for its length has to go somewhere (Open Road's Deformer, MIT, has the crumple; the folds are ours). By where the
+// place is alone, never by the way its corner faces: two corners at one place go together, and no seam opens.
+
+// Flat-sided, -1..1 over one turn of T, its tips a little round. Each fold its own height, and no two the same width.
+float KdPleat(float T, float Id)
 {
-    // Few and uneven: a broad fold or two with a sharp crest, and small creases across their flanks.
-    float Warp = (KdNoise(P * 2.3) - 0.5) * 1.9 + 0.5 * sin(U * 3.1 + 0.7), Broad = 1.0 - 2.0 * abs(sin(S * 7.5 + Warp)), Small = 1.0 - 2.0 * abs(sin(S * 15.0 + U * 13.0 + Warp * 2.1));
-    return Broad * 0.66 + Small * 0.16 * (0.2 + KdNoise(P * 5.0)) + (KdNoise(P * 6.0) - 0.5) * 0.4;
+    T += 0.16 * sin(T * 2.1 + Id) + Id * 0.37;
+    float High = 0.6 + 0.4 * KdHash(float3(floor(T + 0.25), Id, 7.0));
+    return asin(0.995 * sin(6.2832 * T)) * 0.677 * High;
 }
 float4 KdBend(KD_TEX, float3 P, float Row)
 {
@@ -46,11 +48,22 @@ float4 KdBend(KD_TEX, float3 P, float Row)
     float Far = length(F.xyz);
     if (Far < 0.0005) return float4(0.0, 0.0, 0.0, 0.0);
     float3 Half = KdLine(KD_ARG, Row, 0.0).xyz;
-    float C = min(F.w, 0.85), Amp = min(0.06, 0.07 * sqrt(max(0.0, 1.0 / (1.0 - C) - 1.0))) * saturate(Far * 10.0);
+    // None at all where the blow was slight, and none behind what was crushed.
+    float Hard = smoothstep(0.13, 0.30, KdLine(KD_ARG, Row, 2.0).y), C = min(F.w, 0.8), In = smoothstep(0.10, 0.34, C) * Hard;
+    if (In < 0.001) return float4(F.xyz, 0.0);
     float3 Way = F.xyz / Far, Q = (P - float3(0.0, Half.y * 0.45, 0.0)) / float3(Half.x, Half.y * 0.55, Half.z);
     float3 Out = normalize(Q * Q * Q + Way * 0.001); Out = normalize(Out - Way * dot(Out, Way) * 0.9 + 0.0001);
-    float Fold = KdFold(dot(P + F.xyz * 0.8, Way), dot(P, cross(Way, Out)), P + F.xyz * 0.9);
-    return float4(F.xyz + Out * Amp * Fold, Fold * saturate(C * 3.0));
+    // The creases lie across the blow: across the hood and down the fenders for one on an end, along the doors for one on a side. Along
+    // the car's own lines, not the way each place went, or they would be as many again wherever that turns.
+    float Long = clamp(Half.z * 0.17, 0.34, 0.6), Id = frac(Half.x * 7.3 + Half.z * 3.1), End = smoothstep(0.35, 0.75, abs(Way.z));
+    // (Two sets of straight creases that cross make flat faces with sharp edges between; one alone is a washboard.)
+    float Ends = KdPleat((P.z + 0.16 * abs(P.x + 0.2 * (Id - 0.5))) / Long, Id) * 0.64 + KdPleat((P.x * 0.85 + P.z * 0.6 + P.y * 0.5) / (Long * 1.45), Id + 1.0) * 0.5;
+    float Sides = KdPleat((P.y * 1.1 + P.z * 0.25) / (Long * 1.5), Id + 2.0) * 0.24 + KdPleat((P.z * 0.8 - P.y * 0.6) / (Long * 2.1), Id + 3.0) * 0.2;
+    // As high as a sheet so long stands when it is so much shorter; and the hood goes up in its middle, as a tent.
+    float High = Long * 0.40 * sqrt(max(0.0, C * (2.0 - C))), Mid = 1.0 - saturate(abs(P.x) / (Half.x * 0.85)), Up = saturate(Out.y * 1.3 - 0.3);
+    float Fold = lerp(Sides, Ends, End), Tent = Up * End * Mid * 0.7;
+    float Lift = High * (Fold * lerp(0.55, 1.0, max(Mid, 1.0 - Up)) + Tent) * In;
+    return float4(F.xyz + Out * clamp(Lift, -0.09, 0.2), Fold * In);
 }
 float3 KdMove(KD_TEX, float3 P, float Row) { return KdBend(KD_ARG, P, Row).xyz; }
 // What is inside (seats, door cards): as far as the sheet in front of it, and a little more, or a dented door has them coming through it.
@@ -72,8 +85,8 @@ float3 KdFace(KD_TEX, float3 P, float3 N, float Row)
     float3 R = cross(X, Y); float L = length(R);
     if (L < 1e-9) return N;
     R /= L; float Out = dot(R, N); R -= N * min(0.0, Out) * 2.0;
-    // (A sheet pressed together stands on edge in every fold, black and white in turn: leant back to how it lay, as the eye has the whole of a fold.)
-    return normalize(R + N * 1.15);
+    // (A sheet pressed together stands on edge in its folds: leant back a little to how it lay. Flat sides stay flat.)
+    return normalize(R + N * 0.12);
 }
 
 // The paint at P: how much of it is down to the primer, how much to the steel, how much is a hole, and how dulled it is.
@@ -82,7 +95,7 @@ float4 KdPaint(KD_TEX, float3 P, float3 N, float Row)
     float4 Head = KdLine(KD_ARG, Row, 0.0), F = KdField(KD_ARG, P, Row);
     float Grain = KdNoise(P * 55.0), Fine = KdNoise(P * 190.0), Far = length(F.xyz);
     // Flaked off along the folds, and where it went in hard.
-    float Fold = KdBend(KD_ARG, P, Row).w, Crease = saturate(F.w * 2.0 - 0.1) * saturate(Far * 7.0), Flake = Crease * 0.16 + smoothstep(0.45, 0.85, Fold) * 0.3 + KdNoise(P * 17.0) * 0.34 + Grain * 0.3 + Fine * 0.12;
+    float Fold = KdBend(KD_ARG, P, Row).w, Crease = saturate(F.w * 2.0 - 0.1) * saturate(Far * 7.0), Flake = Crease * 0.16 + smoothstep(0.62, 0.95, abs(Fold)) * 0.3 + KdNoise(P * 17.0) * 0.34 + Grain * 0.3 + Fine * 0.12;
     float Primer = smoothstep(0.90, 0.95, Flake), Steel = smoothstep(0.99, 1.05, Flake), Hole = 0.0, Dull = saturate(Far * 2.5) * 0.5 + Crease * 0.5;
     int Count = int(Head.w + 0.5);
     for (int I = 0; I < 34; I++)

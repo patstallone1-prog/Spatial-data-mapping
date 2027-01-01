@@ -32,8 +32,11 @@ The game keeps 24 such lines in one picture (about half a megabyte for all cars 
 
 A damaged car's parts wear the `_Hurt` twins of their own materials (`tools/unreal/car_damage_setup.py`), which bend it in the vertex
 shader and show primer, steel, cracks, missing glass, broken lamps and holes. The looks are in one text, `tools/unreal/car_damage.hlsl`.
+Sheet metal is folded, not rippled: two sets of straight creases that cross, two to four folds on a hood, flat between, the hood up in
+its middle, and nothing behind what was crushed. A slight blow (its deepest dent under 13 cm) folds nothing.
 A car as new is drawn as before, and no mesh is rebuilt. Bodies are cut finer when they are unpacked for Unreal
-(`docs/city/car-splits.mjs`): a van's side was a handful of triangles, and could not be dented.
+(`docs/city/car-splits.mjs`): a van's side was a handful of triangles, and could not be dented. The ends, which fold, are
+cut finer than the middle; all eleven cars together go from 617,000 to 1,327,000 triangles.
 
 To look at it without Unreal: `node tools/dev/car_damage.mjs --out build/cars/dmg --cases nudge,wall,pole,side,rear,shot --ids civic`.
 
