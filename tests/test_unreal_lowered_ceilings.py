@@ -161,3 +161,10 @@ def test_a_home_taken_out_leaves_its_neighbour_whole(tmp_path):
     path.write_bytes(body)
     left = check_rooms.triangles(path, low.SURFACE)
     assert gone == {"a": 2 * len(faces)} and len(left) == len(faces) and left[:, :, 0].min() >= 8 - 1e-3
+
+
+def test_a_square_with_nothing_left_in_it_is_not_in_the_folder(tmp_path):
+    a, b = square_folder(tmp_path, 1), square_folder(tmp_path, 2)
+    low.joined([a, b], tmp_path / "all", "ceilings9", None, {"1:0": ["7"]}, {"7": RING})
+    assert [t["ix"] for t in json.loads((tmp_path / "all/manifest.json").read_text())["tiles"]] == [2]
+    assert not (tmp_path / "all/rooms/tile_1_0.glb").exists()
