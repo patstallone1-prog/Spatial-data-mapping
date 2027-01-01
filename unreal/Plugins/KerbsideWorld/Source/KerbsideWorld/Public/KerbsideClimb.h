@@ -81,8 +81,8 @@ public:
     static constexpr float LeastCm = 32.f, StandCm = 22.f;
     /** One this low is gone over in one go, a hand on it. */
     static constexpr float VaultCm = 118.f;
-    /** One this low is stepped over, a leg at a time: as high as the feet were lifted when that was captured. */
-    static constexpr float StepCm = 52.f;
+    /** One this low is stepped over, a leg at a time: as high as somebody small still lifts a knee over (docs/211-body.md). */
+    static constexpr float StepCm = 44.f;
     /** And from one this high nobody drops: the far side is hung on, and climbed down. */
     static constexpr float DropCm = 270.f;
     /** Hung by the hands, the feet are so far under them. */
@@ -99,6 +99,10 @@ private:
     FKerbsideLedge Ledge;
     EKerbsideClimb How = EKerbsideClimb::None;
     float For = 0.f, WantFor = 0.f;
+public:
+    /** Off the ground now: what is there is taken hold of (KerbsideJump.h, whose knees bend between Space and this). */
+    void WantHold() { WantFor = .9f; }
+private:
     int32 Phase = INDEX_NONE;
     /** The move's own time is given it from here (UKerbsideGaitAnim::bLed). */
     bool bLeads = false;

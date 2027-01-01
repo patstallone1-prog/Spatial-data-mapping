@@ -6,6 +6,8 @@
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/HUD.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
+#include "KerbsideJump.h"
+#include "KerbsideSeat.h"
 #include "KerbsideWorldActors.generated.h"
 
 /** One native atmosphere rig. Does not alter city geometry or surveyed elevations. */
@@ -159,7 +161,13 @@ public:
     /** Sat down: your feet at ``Feet`` before the seat, facing ``Yaw``, ``RaiseCm`` up for a stool, in the captured pose. A move key gets
      *  you up again where you stood (the page's sitAt and standUp, view.mjs). */
     void SitAt(const FVector& Feet, float Yaw, float RaiseCm);
+    /** Sat down on a seat as it really is, by your own few steps and a captured way down (KerbsideSeat.h); a body without those, as above. */
+    void SitOnSeat(const FKerbsideSeatPlace& Where);
+    FKerbsideSeating& Seats() { return Seating; }
+    const FKerbsideSeating& Seats() const { return Seating; }
     void GetUp();
+    /** Up by the captured way, on a side that is free; GetUp is at once, for when something else wants you. */
+    void StandUp() { if (Seating.IsOn()) Seating.GetUp(); else GetUp(); }
     bool IsSat() const { return bSat; }
     /** In a game of basketball (KerbsideHoops.h): your body, place and view are the game's till it is over. */
     void PlayBall(bool bOn, TSubclassOf<class UAnimInstance> Moves);
@@ -287,6 +295,8 @@ private:
     FVector SatFrom = FVector::ZeroVector, SatAt = FVector::ZeroVector;
     float SatYaw = 0.f, SatFor = 0.f, EyesWere = 0.f;
     bool bSat = false, bKeysUp = false, bCarried = false;
+    FKerbsideJump Jumping;
+    FKerbsideSeating Seating;
     float BaseGroundFriction = 8.f;
     float BaseBraking = 2048.f;
     float ForwardHeld = 0.f, RightHeld = 0.f;

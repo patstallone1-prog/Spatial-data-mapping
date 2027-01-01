@@ -218,6 +218,16 @@ class Person:
         out["fore"] = round(float(np.mean(r)), 3)
         return out
 
+    def under(self, book):
+        """From the hips' middle down to what they sit on (m): what half of the seat of their trousers, or the coat under them, comes to."""
+        P, R, _ = book.at(self, "SeatChairSits", 0.0)
+        k = np.array([(i, j, 6 - i - j) for i in range(7) for j in range(7 - i)]) / 6.0
+        f = self.drawn(P, R)[self.solid] - P[0]
+        f = f[(np.abs(f[:, :, 0]).min(1) < .2) & (np.abs(f[:, :, 2]).min(1) < .25)]
+        q = np.einsum("kc,tcx->tkx", k, f).reshape(-1, 3)
+        low = [-q[(abs(q[:, 0] - x) < .02) & (abs(q[:, 2] - z) < .02), 1].min(initial=0) for x in np.arange(-.12, .13, .04) for z in np.arange(-.10, .11, .04)]
+        return round(float(np.median([v for v in low if v > .05])), 3)
+
 
 class Book:
     def __init__(self, path):
@@ -618,6 +628,16 @@ def tried(book: Book, people: Path, old=False, only=None, deeper=False):
 
 
 def main(argv):
+    if argv[0] == "--under":
+        # touch.py --under <moves.bin> <people>: into girth.json, beside the others.
+        book, people, said = Book(argv[1]), Path(argv[2]), {}
+        for f in sorted(people.glob("*.glb")):
+            said[f.stem] = person(people, f.stem, None).under(book)
+        rest = GIRTH.read_text().rstrip().removesuffix("}").rstrip()
+        rest = rest.split(',\n "under"')[0]
+        GIRTH.write_text(rest + ',\n "under": ' + json.dumps(said) + "}\n")
+        print(len(said), "people, hips", min(said.values()), "to", max(said.values()), "m over what they sit on")
+        return
     if argv[0] == "--girth":
         people, out, about = Path(argv[1]), {}, {}
         for f in sorted(people.glob("*.glb")):

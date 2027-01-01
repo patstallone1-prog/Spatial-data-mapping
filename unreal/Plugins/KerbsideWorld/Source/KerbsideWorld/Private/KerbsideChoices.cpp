@@ -169,6 +169,26 @@ bool UKerbsideChoices::BenchSeat(const TArray<FVector>& Tops, const FVector2D& L
     return true;
 }
 
+void UKerbsideChoices::BenchShape(const TArray<FVector>& Tops, float Yaw, FVector2D& InOutSeat, float& OutHigh, float& OutFront)
+{
+    const FVector2D F(FMath::Cos(FMath::DegreesToRadians(Yaw)), FMath::Sin(FMath::DegreesToRadians(Yaw))), R(-F.Y, F.X);
+    TArray<double> High; double Edge = -1e9, Back = -1e9;
+    for (const FVector& T : Tops)
+    {
+        const FVector2D D = FVector2D(T) - InOutSeat; const double Along = D | F;
+        if (FMath::Abs(D | R) > 22.0 || FMath::Abs(Along) > 60.0) continue;
+        if (T.Z > 30.0 && T.Z < 60.0) { High.Add(T.Z); Edge = FMath::Max(Edge, Along); }
+        else if (T.Z >= 62.0 && T.Z < 125.0 && Along < 0.0) Back = FMath::Max(Back, Along);
+    }
+    OutHigh = 45.f; OutFront = 20.f;
+    if (High.IsEmpty()) return;
+    High.Sort(); OutHigh = static_cast<float>(High[High.Num() / 2]);
+    // (The net is ten centimetres wide: the edge is half a mesh beyond the last of it, and the back as much before its first.)
+    Edge += 5.0;
+    const double Hips = FMath::Min(Edge - 16.0, FMath::Max(Back > -1e8 ? Back + 5.0 + 16.5 : -1e9, Edge - 28.0));
+    InOutSeat += F * Hips; OutFront = static_cast<float>(Edge - Hips);
+}
+
 // ---- what is asked ------------------------------------------------------------------------------------
 
 void UKerbsideChoices::Read(const TSharedPtr<FJsonObject>& Choice, const TSharedPtr<FJsonObject>& Asks)
@@ -218,7 +238,8 @@ void UKerbsideChoices::Read(const TSharedPtr<FJsonObject>& Choice, const TShared
     {
         SitId = Str(Sit, TEXT("id"));
         SitFeet = FVector(Num(Sit, TEXT("x")), Num(Sit, TEXT("y")), Num(Sit, TEXT("z")));
-        SitYaw = Float(Sit, TEXT("yaw")); SitHigh = Float(Sit, TEXT("h"), 45.f);
+        SitYaw = Float(Sit, TEXT("yaw")); SitHigh = Float(Sit, TEXT("h"), 45.f); SitFront = Float(Sit, TEXT("front"), 20.f);
+        SitKind = FName(*Str(Sit, TEXT("kind"))); bSitTable = Flag(Sit, TEXT("table"));
     }
 }
 
@@ -358,6 +379,7 @@ void UKerbsideChoices::FindBench(AKerbsideWalker* Me, const FVector& Eye, const 
         }
     FVector2D Seat;
     if (!BenchSeat(Tops, FVector2D(Hit.ImpactPoint), FVector2D(Me->GetActorLocation()), Seat, BenchYaw)) return;
+    BenchShape(Tops, BenchYaw, Seat, BenchHigh, BenchFront);
     BenchFeet = FVector(Seat, Foot);
     Bench.Kind = KerbsideAsking::Bench; Bench.Name = TEXT("Bench"); Bench.Does = TEXT("Sit down"); Bench.At = Hit.ImpactPoint;
 }
@@ -371,7 +393,7 @@ bool UKerbsideChoices::Do(const FKerbsideTarget& What)
     if (What.Kind == Good) { UKerbsideShopFloor* Shop = UKerbsideShopFloor::In(GetWorld()); return Shop && Shop->TakePointed(); }
     if (What.Kind == Use) Play->Act(TEXT("use"), FString::Printf(TEXT("\"id\":%s"), *Quoted(What.Id)));
     else if (What.Kind == Person) Play->Act(TEXT("ask_person"), FString::Printf(TEXT("\"id\":%s"), *Quoted(What.Id)));
-    else if (What.Kind == KerbsideAsking::Bench) Play->Act(TEXT("sit_at"), FString::Printf(TEXT("\"name\":\"Bench\",\"ue\":{\"x\":%.1f,\"y\":%.1f}"), BenchFeet.X, BenchFeet.Y));
+    else if (What.Kind == KerbsideAsking::Bench) Play->Act(TEXT("sit_at"), FString::Printf(TEXT("\"name\":\"Bench\",\"h\":%.2f,\"ue\":{\"x\":%.1f,\"y\":%.1f}"), BenchHigh / 100.f, BenchFeet.X, BenchFeet.Y));
     else if (What.Kind == Car) return Play->Use(220.f);
     else if (What.Kind == Bike) { UKerbsideBike* Bikes = GetWorld()->GetSubsystem<UKerbsideBike>(); return Bikes && Bikes->Use(); }
     else if (What.Kind == Door) { UKerbsideDoorways* Doorways = GetWorld()->GetSubsystem<UKerbsideDoorways>(); return Doorways && Doorways->Use(); }
@@ -407,14 +429,24 @@ void UKerbsideChoices::SitOrStand(AKerbsideWalker* Me)
     AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
     if (!Play) return;
     // Up, by a move key: the city is told (it stops your rest, and gives you your food to go).
-    if (bSitting && !Me->IsSat()) { bSitting = false; Play->Act(TEXT("stand")); }
+    if (bSitting && !Me->IsSat()) {
+        bSitting = false;
+        // (Not sat down after all: why is the city's to say.)
+        const FString Why = Me->Seats().TakeWhy();
+        Play->Act(TEXT("stand"), Why.IsEmpty() ? FString() : FString::Printf(TEXT("\"why\":%s"), *Quoted(Why)));
+    }
     if (SitNumber > 0 && SitNumber != SatNumber)
     {
         SatNumber = SitNumber; bSitting = true;
         const bool bBench = SitId == TEXT("bench");
-        Me->SitAt(bBench ? BenchFeet : SitFeet, bBench ? BenchYaw : SitYaw, FMath::Clamp((bBench ? 45.f : SitHigh) - 45.f, -8.f, 40.f));
+        static const FName BenchKind(TEXT("bench"));
+        FKerbsideSeatPlace Where;
+        Where.At = bBench ? BenchFeet : SitFeet; Where.Yaw = bBench ? BenchYaw : SitYaw;
+        Where.HighCm = bBench ? BenchHigh : SitHigh; Where.FrontCm = bBench ? BenchFront : SitFront;
+        Where.Kind = bBench ? BenchKind : SitKind; Where.bTable = !bBench && bSitTable; Where.bMust = SitId == TEXT("court");
+        Me->SitOnSeat(Where);
     }
-    else if (SitNumber <= 0 && bSitting && SatNumber > 0) { bSitting = false; Me->GetUp(); }
+    else if (SitNumber <= 0 && bSitting && SatNumber > 0) { bSitting = false; Me->StandUp(); }
 }
 
 void UKerbsideChoices::Tick(float Dt)

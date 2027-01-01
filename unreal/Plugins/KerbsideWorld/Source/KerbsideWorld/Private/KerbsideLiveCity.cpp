@@ -215,6 +215,13 @@ TArray<TPair<FString, FVector>> AKerbsideLiveCity::PeopleNear(const FVector& Fro
     return Out;
 }
 
+bool AKerbsideLiveCity::CanStepAside(const FString& Person) const
+{
+    static const TSet<FName> Free = { NAME_None, TEXT("Talk"), TEXT("Call"), TEXT("FoldArms"), TEXT("LeanWall"), TEXT("Browse"), TEXT("Interact"), TEXT("Point") };
+    const FAgent* A = People.Find(Person);
+    return A && A->bDrawn && !A->bDown && A->Lift < 1.f && Free.Contains(A->Act);
+}
+
 AActor* AKerbsideLiveCity::BodyOf(const FString& Person) const
 {
     const FAgent* A = People.Find(Person);
@@ -1113,6 +1120,7 @@ void AKerbsideLiveCity::Draw(double Now)
     }
 #endif
     UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld());
+    const AKerbsideWalker* Sitter = Cast<AKerbsideWalker>(Pawn);
     static const FName Falls(TEXT("Fall")), Lies(TEXT("LieHurt"));
     for (TPair<FString, FAgent>& P : People)
     {
@@ -1143,7 +1151,8 @@ void AKerbsideLiveCity::Draw(double Now)
         // walk, facing the way they step; the rest of the time they are where the city has them.
         // (Two who fight, or one being taken down, are gone round with a step and a half between: they walked through the middle of it.)
         FVector2D Middle; float Room = 0.f;
-        const bool bFight = Moves && A.bDrawn && Dt > 0.f && Far2 < SolidCm * SolidCm && Moves->RoomFor(P.Key, FVector2D(A.Drawn.At), Middle, Room);
+        // (And one who stands where you are about to sit, or get up, steps aside the same way: KerbsideSeat.h.)
+        const bool bFight = A.bDrawn && Dt > 0.f && Far2 < SolidCm * SolidCm && ((Moves && Moves->RoomFor(P.Key, FVector2D(A.Drawn.At), Middle, Room)) || (Sitter && Sitter->Seats().RoomFor(P.Key, Middle, Room)));
         if (bFight || (bAfoot && A.bDrawn && Dt > 0.f && FMath::Abs(Me.Z - 88.0 - S.At.Z) < 180.0 && Far2 < SolidCm * SolidCm))
         {
             const FVector2D From(A.Drawn.At), You(Me);

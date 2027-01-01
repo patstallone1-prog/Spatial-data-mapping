@@ -345,6 +345,9 @@ void AKerbsideWalker::Tick(float DeltaSeconds)
     SinceLook += DeltaSeconds;
     ControlsHintSeconds = FMath::Max(0.f, ControlsHintSeconds - DeltaSeconds);
     ListenForFlight();
+    // (Knocked off the seat, or taken by a move of somebody else's.)
+    if (bLed && bSat && Seating.IsOn()) { EndSit(); Move->SetMovementMode(MOVE_Walking); }
+    if (Jumping.IsOn() && (bFlying || bAtBall || bLed || bHeldFast || bSat || bCarried)) Jumping.Drop(this);
     if (bFlying) FlyOn(DeltaSeconds);
     else if (bAtBall) { if (const AKerbsideHoops* Hoops = AKerbsideHoops::In(GetWorld())) Hoops->LookOn(*Boom, *ShoulderCamera, DeltaSeconds); }
     else if (bLed) TurningNow = 0.f;          // (in a captured move: KerbsideMoves.h)
@@ -359,7 +362,7 @@ void AKerbsideWalker::Tick(float DeltaSeconds)
     }
     else
     {
-        Steer(DeltaSeconds);
+        if (Jumping.Step(this, DeltaSeconds)) TurningNow = 0.f; else Steer(DeltaSeconds);
         KeepOnGround(DeltaSeconds);
     }
     if (bOwnAct && (!IsFirstPerson() || GetWorld()->GetTimeSeconds() > OwnActUntil)) ShowOwnAct(false);
@@ -494,8 +497,27 @@ void AKerbsideWalker::SitAt(const FVector& Feet, float Yaw, float RaiseCm)
     if (Controller && IsFirstPerson()) Controller->SetControlRotation(FRotator(-7.f, Yaw, 0.f));
 }
 
+void AKerbsideWalker::SitOnSeat(const FKerbsideSeatPlace& Where)
+{
+    if (bFlying || bAtBall || bHeldFast || bWaiting || bCarried) return;
+    if (bSat) EndSit();
+    Jumping.Drop(this);
+    if (!Seating.Sit(this, Where)) { SitAt(Where.At, Where.Yaw, FMath::Clamp(Where.HighCm - 45.f, -8.f, 40.f)); return; }
+    bSat = true; TurningNow = TurnBackLeft = 0.f; SatFrom = GetActorLocation();
+    GetCharacterMovement()->StopMovementImmediately();
+    GetCharacterMovement()->DisableMovement();
+}
+
 void AKerbsideWalker::SitOn(float Dt)
 {
+    if (Seating.IsOn())
+    {
+        const bool bKeys = FMath::Abs(ForwardHeld) > .1f || FMath::Abs(RightHeld) > .1f;
+        if (Seating.Step(this, Dt, bKeys)) { Heading = static_cast<float>(GetActorRotation().Yaw); return; }
+        bSat = false; Heading = static_cast<float>(GetActorRotation().Yaw);
+        GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+        return;
+    }
     // Over to it from where you stood, turned, in half a second; and down, as long as the captured move takes (in half a second without it).
     SatFor += Dt;
     const float K = FMath::SmoothStep(0.f, 1.f, SatFor / FMath::Max(.5f, DownFor * .7f));
@@ -515,6 +537,7 @@ void AKerbsideWalker::EndSit()
 {
     if (!bSat) return;
     bSat = false;
+    if (Seating.IsOn()) { Seating.Drop(this); return; }
     Camera->SetRelativeLocation(FVector(0.f, 0.f, EyesWere));
     if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(GetMesh()->GetAnimInstance())) Gait->Do(NAME_None);
 }
@@ -522,6 +545,7 @@ void AKerbsideWalker::EndSit()
 void AKerbsideWalker::GetUp()
 {
     if (!bSat) return;
+    if (Seating.IsOn()) { EndSit(); GetCharacterMovement()->SetMovementMode(MOVE_Walking); return; }
     EndSit();
     SetActorLocation(SatFrom, false, nullptr, ETeleportType::TeleportPhysics);
     GetCharacterMovement()->SetMovementMode(MOVE_Walking);
@@ -716,6 +740,8 @@ void AKerbsideWalker::Away(bool bAway)
 void AKerbsideWalker::PlayAct(FName Act)
 {
     UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(GetMesh()->GetAnimInstance());
+    // (Sat: eaten and drunk there, KerbsideSeat.h.)
+    if (bSat && Seating.Does(this, Act)) return;
     if (Gait) Gait->Once(Act);
     if (Gait && Gait->Held)
     {
@@ -1217,6 +1243,7 @@ void AKerbsideWalker::Steer(float Dt)
     const AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
     const float Fresh = Play && Play->IsSpent() ? WalkCmPerSecond * Play->SlowShare() : Pace;
     Move->MaxWalkSpeed = Fresh * FMath::Max(Share, .06f);
+    if (const float Most = Jumping.PaceMost(); Most > 0.f) Move->MaxWalkSpeed = FMath::Min(Move->MaxWalkSpeed, Most);
     Move->MaxSwimSpeed = Pace * .5f;
     // Ground that is still being read is not walked on to: you stop short of it as if the key were let go, and go on when it is in.
     if (Share > 0.f && !bIndoorsBelow && Move->IsMovingOnGround()
@@ -1402,8 +1429,8 @@ void AKerbsideWalker::JumpUp()
     // (In a picture run of 30 December 2026 Space did nothing at a fence, and nothing said why.)
     if (Tour.Num()) UE_LOG(LogTemp, Display, TEXT("Kerbside climb: Space, flying %d, at a ball %d, carried %d, sat %d, busy %d, on the ground %d, waiting %d"), bFlying, bAtBall, bCarried, bSat, IsBusy(), GetCharacterMovement()->IsMovingOnGround(), bWaiting);
 #endif
-    if (bFlying || bAtBall || bCarried || (!bSat && IsBusy())) return;
-    if (bSat) { GetUp(); return; }
+    if (bFlying || bAtBall || bCarried || Jumping.Bends() || (!bSat && IsBusy())) return;
+    if (bSat) { StandUp(); return; }
     // (Space is the break-in bar's key while it is up.)
     if (const UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>(); Crime && Crime->IsBusy()) return;
     // (And at a hole in a window, the way through it.)
@@ -1411,6 +1438,8 @@ void AKerbsideWalker::JumpUp()
     // (Up at a fence, a wall, a bin or a car: over it or on to it. Nothing there to climb: a jump, and whatever that comes to.)
     if (bCarried) return;
     if (UKerbsideClimb* Climbs = GetWorld()->GetSubsystem<UKerbsideClimb>(); Climbs && Climbs->Jumped(this)) return;
+    // (The knees first, KerbsideJump.h; a body without that move is off at once.)
+    if (Jumping.Press(this)) return;
     Jump();
 }
 
@@ -1423,7 +1452,7 @@ void AKerbsideWalker::UseVehicle()
     // Enter is the pop-up's while one is up; and what the dot is on, where the city has something there.
     UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld());
     if (Choices && (Choices->IsOpen() || Choices->UseAimed())) return;
-    if (bSat) { GetUp(); return; }
+    if (bSat) { StandUp(); return; }
     // On a bicycle: off it; beside one, nearer than any car or door: it.
     if (UKerbsideClimb::IsUp(GetWorld())) return;
     if (UKerbsideBike* Bikes = GetWorld()->GetSubsystem<UKerbsideBike>(); Bikes && Bikes->Use(true)) return;

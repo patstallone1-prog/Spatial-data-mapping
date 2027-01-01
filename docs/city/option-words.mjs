@@ -28,6 +28,7 @@ const WORDS = {
   "Ask job": "Ask for a job", "Explain": "Explain it", "See menu": "See the menu", "See goods": "See what they sell", "Ask help": "Ask for help", "Ask traffic": "Ask about the traffic",
   "Prove income": "Prove your income", "Haggle": "Haggle", "Argue": "Argue", "Plead innocence": "Say you didn't do it", "Taunt": "Taunt them", "Stall": "Play for time", "Ask lawyer": "Ask for a lawyer",
   "Ask charge": "Ask what for", "Flatter": "Flatter them", "Ask damage": "Ask about the damage", "Offer cash": "Offer cash", "Refuse blame": "Say it wasn't you", "Thank doctor": "Thank the doctor",
+  "Ask ride": "Ask for a ride", "Carry this": "Ask them to carry it", "Wait here": "Ask them to wait", "Step aside": "Tell them to step aside",
   "Ask health": "Ask how you are", "Refuse advice": "Ignore the advice", "Ask condition": "Ask how bad it is", "Deny involvement": "Say you weren't there", "Cheer on": "Cheer them on", "Tell joke": "Tell a joke",
 };
 const TALK = { lottery: "the lottery", neighbors: "the neighbors", weekend: "the weekend", rent: "the rent", fog: "the fog" };

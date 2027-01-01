@@ -33,6 +33,8 @@ struct FKerbsideMove
     FName Id, With, Group, Limb, Zone;
     int32 From = 0, Frames = 0;
     float Seconds = 0.f, Early = 0.f, HitAt = -1.f, Tool = 0.f, Lies = 0.f, MeetYaw = 0.f, GripAt = -1.f, GripAlong = .5f, GoesYaw = 0.f;
+    /** A jump: when it leaves the ground, is at its highest, and is down (s). */
+    float JumpOff = 0.f, JumpTop = 0.f, JumpDown = 0.f;
     bool bLoop = false, bHold = false, bBoth = false, bLies = false;
     FVector HitPlace = FVector::ZeroVector, Goes = FVector::ZeroVector;
     FVector2D MeetAt = FVector2D::ZeroVector;
@@ -94,6 +96,9 @@ public:
     /** How thick each of the city's people is, by the name of their mesh; one nobody measured is as thick as most. */
     FKerbsideGirth GirthOf(const class USkeletalMesh* Mesh) const;
     TMap<FString, FKerbsideGirth> Girths;
+    /** From what somebody sits on up to the middle of their hips (m, their own size): touch.py --under. */
+    float UnderOf(const class USkeletalMesh* Mesh) const;
+    TMap<FString, float> Unders;
     /** The height of the captures' ankle, in legs. */
     float Ankle = .09f;
     void Name() { ByName.Reset(); for (int32 I = 0; I < Moves.Num(); ++I) ByName.Add(Moves[I].Id, I); }

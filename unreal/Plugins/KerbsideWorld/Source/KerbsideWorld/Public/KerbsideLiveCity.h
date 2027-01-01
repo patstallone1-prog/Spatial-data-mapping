@@ -229,6 +229,8 @@ public:
     bool WhereIs(const FString& Id, FVector& At, FRotator& Facing, float& SpeedCm) const;
     /** Those within ``WithinCm`` of a place, by id, and where their feet are. */
     TArray<TPair<FString, FVector>> PeopleNear(const FVector& From, float WithinCm) const;
+    /** Whether somebody could walk aside if they were asked to: not one who sits, lies, is held or has both hands at something. */
+    bool CanStepAside(const FString& Person) const;
     /** The body one of them is drawn with just now, and whose a body is (KerbsideMoves.h). */
     AActor* BodyOf(const FString& Person) const;
     FString PersonIn(const AActor* Body) const;

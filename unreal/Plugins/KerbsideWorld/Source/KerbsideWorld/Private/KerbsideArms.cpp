@@ -147,7 +147,7 @@ void UKerbsideArms::Tick(float Dt)
             if (Who && PromptId.StartsWith(TEXT("eat:")))
             {
                 Who->PlayAct(Who->IsSat() ? (bPromptDrink ? TEXT("SitDrink") : TEXT("SitEat")) : (bPromptDrink ? TEXT("DrinkStand") : TEXT("EatStand")));
-                if (UKerbsideWork* Work = GetWorld()->GetSubsystem<UKerbsideWork>()) Work->Hold(PromptModel, 2.4);
+                if (UKerbsideWork* Work = GetWorld()->GetSubsystem<UKerbsideWork>()) Work->Hold(PromptModel, 2.7);
             }
         }
         else if (Glass && Glass->CanClear(Who)) {}   // (UKerbsideGlass knocks the glass out)

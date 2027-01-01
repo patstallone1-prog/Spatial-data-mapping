@@ -25,5 +25,5 @@ test("what was served goes before the bag; rested, the bag is only on asking; em
 });
 test("it does you good when it is at the mouth, and not two at once", async () => {
   const inv = { sandwich: 2 }, { P, asks, eats } = play(inv, 40), w = eats.prompt(); assert.ok((await eats.take(w)).ok); assert.equal(P.sent.length, 0); assert.equal((await eats.take(w)).ok, false); assert.equal(eats.prompt(), null);
-  const [at, run] = asks.due[0]; assert.equal(at - P.t, MOUTH_MS); await run(); assert.deepEqual(P.sent, [["use", "sandwich"]]); P.t += AGAIN_MS; assert.equal(eats.prompt().id, "eat:sandwich");
+  const [at, run] = asks.due[0]; assert.equal(at - P.t, MOUTH_MS.eat); await run(); assert.deepEqual(P.sent, [["use", "sandwich"]]); P.t += AGAIN_MS; assert.equal(eats.prompt().id, "eat:sandwich");
 });

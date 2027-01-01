@@ -142,6 +142,7 @@ bool FKerbsideMoves::Read(TConstArrayView<uint8> Bytes, FKerbsideMoves& Out)
         M.bLoop = Flag(O, TEXT("loop")); M.bHold = Flag(O, TEXT("hold")); M.bBoth = Flag(O, TEXT("both"));
         M.bLies = HasNum(O, TEXT("lies")); M.Lies = Float(O, TEXT("lies"));
         M.Goes = Three(*Arr(O, TEXT("goes"))); if (const auto& G = *Arr(O, TEXT("goes")); G.Num() > 3) M.GoesYaw = static_cast<float>(G[3]->AsNumber());
+        if (const auto& Q = *Arr(O, TEXT("jump")); Q.Num() > 2) { M.JumpOff = static_cast<float>(Q[0]->AsNumber()); M.JumpTop = static_cast<float>(Q[1]->AsNumber()); M.JumpDown = static_cast<float>(Q[2]->AsNumber()); }
         if (const TSharedPtr<FJsonObject> H = Obj(O, TEXT("hit")); H.IsValid()) { M.HitAt = Float(H, TEXT("t")); M.Limb = FName(*Str(H, TEXT("limb"))); M.Zone = FName(*Str(H, TEXT("zone"))); M.HitPlace = Three(*Arr(H, TEXT("at"))); }
         if (const TSharedPtr<FJsonObject> W = Obj(O, TEXT("meet")); W.IsValid())
         {
@@ -169,6 +170,7 @@ bool FKerbsideMoves::Read(TConstArrayView<uint8> Bytes, FKerbsideMoves& Out)
             FKerbsideGirth& Of = Out.Girths.Add(FString(P.Key));
             for (int32 I = 0; I < FKerbsideGirth::Num; ++I) Of.M[I] = FMath::Clamp(static_cast<float>((*M)[I]->AsNumber()), .03f, .4f);
         }
+    if (const TSharedPtr<FJsonObject> U = Obj(Root, TEXT("under")); U.IsValid()) for (const auto& P : U->Values) if (P.Value.IsValid() && P.Value->Type == EJson::Number) Out.Unders.Add(FString(P.Key), static_cast<float>(P.Value->AsNumber()));
     Out.Frames.Append(Bytes.GetData() + 16 + Head[1], Head[2] * Stride);
     return Out.Moves.Num() > 0;
 }
@@ -181,6 +183,14 @@ FKerbsideGirth FKerbsideMoves::GirthOf(const USkeletalMesh* Mesh) const
     if (Name.Split(TEXT("__"), &Rest, nullptr)) Name = Rest;
     const FKerbsideGirth* G = Girths.Find(Name);
     return G ? *G : FKerbsideGirth();
+}
+
+float FKerbsideMoves::UnderOf(const USkeletalMesh* Mesh) const
+{
+    FString Name = Mesh ? Mesh->GetName() : FString(), Rest;
+    if (Name.Split(TEXT("__"), &Rest, nullptr)) Name = Rest;
+    const float* U = Unders.Find(Name);
+    return U ? *U : .16f;
 }
 
 const FKerbsideMoves* FKerbsideMoves::Get()

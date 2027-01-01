@@ -7,14 +7,14 @@
 // (tools/npc-voices/src/choices.txt: street friend officer guard hurt driver banker stopped chased arrested).
 // A choice may be a deed (``does``): ``can(does)`` says whether it can really be done here, and it is not
 // offered where it cannot. What a pick gives back: {said, line, ends, deed, fallout, favour}.
+import { shown } from "./option-words.mjs";
 import { FAVOURS, favourLine } from "./npc-favours.mjs";
 import { hash32 } from "./people.mjs";
 import { answerChoice, answerTalk, byTone, choicesFor, firstOf, fitting, openTalk, phoneCall, react, reactKinds, serviceSay, subjectFor, temperOf } from "./npc-script.mjs";
 import { QUIET, Three, isOut } from "./three.mjs";
 
 //: What you do, as it is written where nothing else stands beside it ("1: Insult them").
-const TO_THEM = new Set(["Insult", "Attack", "Threaten", "Rob", "Compliment", "Flatter", "Tease", "Taunt"]);
-export const actionOf = (word) => (TO_THEM.has(word) ? `${word} them` : word);
+export { shown as actionOf };
 //: Asking a hand: the choice's name, its tone, and what your character says.
 export const ASKS = [["carry", "Carry this", 1, "Grab the other end of this."], ["wait", "Wait here", 2, "Stay here a minute. Don't wander off."], ["come", "Come along", 2, "Come with me. It'll take a minute."],
   ["ride", "Ask ride", 2, "Give me a ride."], ["make_way", "Step aside", 3, "Coming through. Move over."]];

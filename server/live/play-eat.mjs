@@ -6,8 +6,8 @@
 //   take(w)  the mouthful: Unreal plays the captured move with the thing in the hand; it does you good as it gets there.
 import { effectText } from "./shop-room.mjs";
 
-//: When in the move it is at the mouth, and how long before another (ms).
-export const MOUTH_MS = 1200, AGAIN_MS = 2600;
+//: When in the captured move it is at the mouth (tools/moves/INDEX.md: EatStand, DrinkStand, SitEat, SitDrink), and how long before another (ms).
+export const MOUTH_MS = { eat: 2250, drink: 1450, sitEat: 1400, sitDrink: 1000 }, AGAIN_MS = 3000;
 //: How long after it was bought the line offers what is in your bag, and below which stamina it always does.
 export const FRESH_MS = 60_000, TIRED = 60;
 const DRINK = /\b(water|coffee|tea|beer|wine|juice|soda|drink|shake|milkshake|latte|cappuccino|cocktail|smoothie|lassi|cocoa)\b/i;
@@ -41,7 +41,7 @@ export class LiveEats {
   async take(w) {
     const P = this.play; if (P.now() < this.until) return { ok: false, error: "one mouthful at a time" };
     this.until = P.now() + AGAIN_MS; if (w.served) this.asks.meals.splice(this.asks.meals.findIndex((m) => m.item === w.item), 1);
-    this.asks.later(MOUTH_MS, () => this.swallow(w.item));
+    this.asks.later(MOUTH_MS[this.asks.seat ? (w.drink ? "sitDrink" : "sitEat") : w.drink ? "drink" : "eat"], () => this.swallow(w.item));
     return { ok: true, eating: w.item };
   }
   async swallow(item) {
