@@ -292,6 +292,25 @@ def collared(body: Body, p: np.ndarray) -> np.ndarray:
     return p + (body.p[i] - p) * (by * (1 - want / np.maximum(far, 1e-6)))[:, None]
 
 
+TIED = ("Ponytail", "Bun", "Braid")
+
+
+def flatter(body: Body, p: np.ndarray, name: str) -> np.ndarray:
+    """Hair parted in the middle stood up in two lumps, like a heart from in front: each side lies lower on the top of the head."""
+    if name == "Coils":
+        return p
+    far, i = cKDTree(body.p).query(p, 12)
+    near = 1 / np.maximum(far, 1e-4)
+    under, up = (np.einsum("vk,vkc->vc", near / near.sum(1)[:, None], a[i]) for a in (body.p, body.n))
+    ease = lambda t: np.clip(t, 0, 1) ** 2 * (3 - 2 * np.clip(t, 0, 1))  # noqa: E731
+    by = ease((up[:, 1] - 0.45) / 0.4) * ease(np.abs(p[:, 0]) / 0.028) * (0.36 if name in ("Quiff", "Crop") else 0.5)
+    if name in TIED:                    # (drawn back tight: what stands off at the temples lies close, the tail is left)
+        d = far[:, 0]
+        close = 1 - np.where(d < 0.008, d, 0.008 + 0.25 * (d - 0.008)) / np.maximum(d, 1e-4)
+        by = np.maximum(by, close * ease((p[:, 2] + 0.05) / 0.04) * ease((p[:, 1] - (body.p[:, 1].max() - 0.2)) / 0.03))
+    return p + (under - p) * by[:, None]
+
+
 def ribbons(g: Glb, keep: int, wide: float, steps: int):
     """Humanoit's single hairs, fewer and a little wider: points, normals, uvs (v: root to tip), triangles, colours."""
     out = [[], [], [], [], []]
@@ -507,7 +526,7 @@ def main(sex: str, want: list[str]) -> None:
                 for k, (_, mat, q, _, world) in enumerate(pieces_of(g)):
                     a = q["attributes"]
                     p = np.c_[g.read(a["POSITION"]).astype(float), np.ones(len(g.read(a["POSITION"])))] @ world[:3].T
-                    p = hair_place(sex, p, True)
+                    p = flatter(body, hair_place(sex, p, True), name)
                     n = g.read(a["NORMAL"]).astype(float) @ world[:3, :3].T
                     tri = g.read(q["indices"])[:, 0].astype(int).reshape(-1, 3)
                     c = g.read(a["COLOR_0"]).astype(float)
