@@ -36,6 +36,17 @@ function face(c) {
   return q;
 }
 
+test("in court each sits at the height of what they sit on", async () => {
+  const { courtSeat } = await import("../server/live/play-court.mjs"), { readFileSync } = await import("node:fs"), { inUnreal } = await import("../server/live/serve.mjs");
+  // As the building is drawn: a chair's cushion from .42, .1 thick; a pew's board from .42, .06 thick.
+  const made = readFileSync(new URL("../docs/city/courthouse.mjs", import.meta.url), "utf8");
+  assert.match(made, /box\(0\.52, 0\.1, 0\.5, m, 0, 0\.42, 0, 0, g\)/); assert.match(made, /box\(0\.46, 0\.06, len, M\.oak, x - 0\.04, 0\.42, cz\)/);
+  for (const id of ["court:judge", "court:juror:3", "court:harmed:0", "court:people"]) assert.deepEqual(courtSeat(id), { h: 0.52, kind: "chair" }, id);
+  for (const id of ["court:public:5", "court:witness:1", "court:harmed:2"]) assert.deepEqual(courtSeat(id), { h: 0.48, kind: "bench" }, id);
+  const told = inUnreal({ frame: {}, player: { x: 0, z: 0 }, people: [{ id: "court:judge", x: 1, z: 2, y: 0, yaw: 0, seat_h: 0.52, seat: "chair" }], vehicles: [] });
+  assert.equal(told.people[0].seat_h, 52); assert.equal(told.people[0].seat, "chair");
+});
+
 test("what the scenes build is read off as boxes, turned and scaled as they stand", () => {
   const root = new THREE.Group(), g = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(2, 1, 0.5), new THREE.MeshStandardMaterial({ color: 0xff0000 }));
   g.position.set(10, 0, 5); g.rotation.y = Math.PI / 2; m.position.set(1, 0.5, 0); g.add(m); root.add(g);

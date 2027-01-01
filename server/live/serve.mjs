@@ -68,7 +68,7 @@ export function inUnreal(snap) {
   const one = (q) => ({ ...q, x: r1(q.x * 100), y: r1(q.z * 100), z: q.y === null || q.y === undefined ? null : r1(q.y * 100), yaw: r1(yawToUe(q.yaw)), speed: r1((q.speed || 0) * 100), ...(q.turn ? { turn: r1((-q.turn * 180) / Math.PI) } : {}) });
   return { ...snap, frame: { ...snap.frame, units: "cm", x: "east", y: "south", z: "up", yaw: "degrees" }, player: { said: snap.player.said, x: r1(snap.player.x * 100), y: r1(snap.player.z * 100) },
     lights: (snap.lights || []).map((q) => ({ x: r1(q.x * 100), y: r1(q.z * 100), ways: q.ways })), home: snap.home ? { ...snap.home, x: r1(snap.home.x * 100), y: r1(snap.home.z * 100), yaw: r1(yawToUe(snap.home.yaw)) } : null,
-    people: snap.people.map((q) => ({ ...one(q), ...(q.lift ? { lift: r1(q.lift * 100) } : {}) })), vehicles: snap.vehicles.map(one), ...(snap.play ? { play: playInUnreal(snap.play) } : {}) };
+    people: snap.people.map((q) => ({ ...one(q), ...(q.lift ? { lift: r1(q.lift * 100) } : {}), ...(q.seat_h ? { seat_h: r1(q.seat_h * 100) } : {}) })), vehicles: snap.vehicles.map(one), ...(snap.play ? { play: playInUnreal(snap.play) } : {}) };
 }
 //: What becomes of the player (play.mjs), in Unreal's frame. A box's sizes: along x (its width), y
 //: (its depth) and z (its height), turned about the upright.

@@ -8,6 +8,7 @@
 #include "KerbsideDaylight.h"
 #include "KerbsideGlass.h"
 #include "KerbsideMoves.h"
+#include "KerbsideNpcSeat.h"
 #include "KerbsideGaitAnim.h"
 #include "KerbsideKitchen.h"
 #include "KerbsideJson.h"
@@ -952,6 +953,7 @@ void AKerbsideLiveCity::Apply(const TSharedPtr<FJsonObject>& Root, double Now)
         if (A->Slot == INDEX_NONE) { A->bSeen = false; continue; }
         Shown += 1;
         A->Act = FName(*Str(O, TEXT("act"))); A->Mouth = Float(O, TEXT("mouth")); A->Lift = Float(O, TEXT("lift")); A->Bag = Float(O, TEXT("bag"), -1.f);
+        A->SeatKind = FName(*Str(O, TEXT("seat"))); A->SeatCm = Float(O, TEXT("seat_h"));
         // Down since the last we heard: a car, a shot, a blow. They fall from where they are to where they are to lie, facing what struck them there
         // (play.mjs down). They were lying there from one frame to the next, or fell for .9 s, stood up and lay down.
         static const FName Falls(TEXT("Fall")), Lies(TEXT("LieHurt"));
@@ -1140,6 +1142,7 @@ void AKerbsideLiveCity::Draw(double Now)
             Npc->SetActorLocationAndRotation(S.At + FVector(0.f, 0.f, Npc->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()), FRotator(0.f, S.Yaw, 0.f));
             if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(Npc->GetMesh()->GetAnimInstance()))
             {
+                Gait->Seat = FKerbsideSeatWarp();
                 Gait->Mouth = FMath::FInterpTo(Gait->Mouth, A.Mouth, Dt, 24.f);
                 // (Under the move they lie as the city has them lie, for when the crew lifts them out of it; and stand, once they are up.)
                 if (A.Act == Lies) Gait->Do(Lies); else if (Gait->DoingName == Lies || Gait->DoingName == Falls) Gait->Do(NAME_None);
@@ -1201,7 +1204,9 @@ void AKerbsideLiveCity::Draw(double Now)
             // (A body that cannot wear the library: its own fall held to its end, and its own way up.)
             const bool bLay = Gait->DoingName == Falls || Gait->DoingName == Lies;
             if (bLay && !A.bDown && Gait->Has(TEXT("GetUp"))) Gait->Once(TEXT("GetUp"));
-            else Gait->Do(A.Act == Lies && Gait->DoingName == Falls ? Falls : A.Act);
+            else if (A.Act == Lies && Gait->DoingName == Falls) Gait->Do(Falls);
+            // (Sat the captured way, the body's own place is under its hips, not at its feet.)
+            else if (const float Back = FKerbsideNpcSeat::Show(Gait, Npc->GetMesh(), A.Act, A.SeatKind, Far2 < 2500. * 2500. ? A.SeatCm : 0.f); Back > .01f) Npc->SetActorLocation(Npc->GetActorLocation() - Npc->GetActorForwardVector() * Back);
             Gait->Mouth = FMath::FInterpTo(Gait->Mouth, A.Mouth, Dt, 24.f);
         }
     }
