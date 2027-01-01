@@ -201,6 +201,7 @@ export class LiveWork {
     const here = String(p.job?.place?.id) === String(t.place.id);
     // (With a task still to do as well, or there would be no way out of it; not in the first moments, when a second tap of `R` would undo the first.)
     if (p.clocked) return here && p.clocked.floor && (!p.clocked.task || P.now() - (this.began ?? -Infinity) > 15_000) ? { id: "work:off", word: "End your shift" } : null;
+    if (P.kitchen?.owns(t.place)) return { id: "work:kitchen", word: "Work in your kitchen", place: t.place };
     if (P.shopping?.shutWord(t.place) || P.world()?.bizAt?.(t.place.id)) return null;
     const own = takenOn(P, t.place.id), role = own?.role || this.trade(t.place); if (!role || askedAt(P, t.place.id)) return null; const J = P.world()?.rungReached?.(p, role) || this.R.jobs.roles[role], held = own;
     return { id: "work:shift", word: `${held ? "Start your shift" : "Ask for work"}: ${held?.title || J.title}, ${this.R.fmt(held?.pay || J.pay)} an hour`, role, place: t.place, held: Boolean(held) };
@@ -235,6 +236,7 @@ export class LiveWork {
     try {
       if (w.id === "work:on") { this.held = true; return { ok: true }; }
       if (w.id === "work:shift") { if (w.held) return await this.clockIn(w); const r = await start(this.play, { id: String(w.place.id), role: w.role, place: jobAt(this.play, w.place.id)?.place || w.place.name }, w.place); this.play.notify(r.said || r.error); return r; }
+      if (w.id === "work:kitchen") return await this.play.kitchen.start({ place: w.place });
       if (w.id === "work:off") return await this.clockOut();
       if (w.id === "work:drop") return await this.putDown();
       return await this.begin(w.site);

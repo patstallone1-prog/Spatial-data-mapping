@@ -66,10 +66,10 @@ export class LiveAsks {
   //: not gone into at all, and one that has no rooms behind it still has a bell.
   //: Where you work, from the street: in as anybody, or to work (the owner, 1 January 2027). null: not a place of yours, or you are at work.
   workDoor({ id, building, state, x, z }) {
-    const P = this.play, j = JOBS.takenOn?.(P, building), pl = j && this.place(building), p = P.self(); if (!pl || state !== "opens" || P.shopping.shutWord(pl) || (p.clocked && String(p.job?.place?.id) === String(building))) return null;
+    const P = this.play, spot = this.place(building), own = Boolean(spot && P.kitchen?.owns(spot)), j = own ? { role: null } : JOBS.takenOn?.(P, building), pl = j && spot, p = P.self(); if (!pl || state !== "opens" || P.shopping.shutWord(pl) || (p.clocked && String(p.job?.place?.id) === String(building))) return null;
     const open = () => P.crime.let({ kind: "door", id: String(id) });
     return this.ask({ id: "enter", title: this.nameOf(pl), at: Number.isFinite(x) ? { x, z } : { x: P.at.x, z: P.at.z }, leave: "Stay outside", options: [{ id: "customer", word: "Customer", sub: "Just go in", run: open },
-      { id: "employee", word: "Employee", sub: `${j.title}, ${this.R.fmt(j.pay)} an hour`, run: async () => { const r = await P.crime.work.clockIn({ role: j.role, place: pl, quiet: true }); if (!r.ok) return { ok: false, error: capital(r.error) }; open(); return { ok: true, said: r.said }; } }] });
+      { id: "employee", word: own ? "Work in your kitchen" : "Employee", sub: own ? "It is yours: cook what is ordered" : `${j.title}, ${this.R.fmt(j.pay)} an hour`, run: async () => { const r = await (own ? P.kitchen.start({ place: pl, quiet: true }) : P.crime.work.clockIn({ role: j.role, place: pl, quiet: true })); if (!r.ok) return { ok: false, error: capital(r.error) }; open(); return { ok: true, said: r.said }; } }] });
   }
   door({ id, building, kind = "home", state = "opens", x, z }) {
     const P = this.play, C = P.crime, pl = this.place(building), at = Number.isFinite(x) ? { x, z } : { x: P.at.x, z: P.at.z }, B = this.R.crime.break_in, shop = kind === "shop", shut = shop && pl ? P.shopping.shutWord(pl) : null;
