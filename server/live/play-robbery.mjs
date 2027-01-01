@@ -108,7 +108,8 @@ export class LiveRobbery {
       const t = this.till(), c = t && this.clerkOf(t); if (c && !["HandsUp", "HandOver", "Call"].includes(c.act)) return { id: "till", word: "Hold up the till", till: t };
     }
     const C = R.crime.arms.counter; if (Number.isFinite(at.lon) && P.self() && !P.self().inventory?.pistol && Math.hypot((at.lon - C.lon) * 87_900, (at.lat - C.lat) * 110_574) < C.reach_m) return { id: "pistol", word: `Buy a pistol, registered to you (${R.fmt(R.items.pistol.price)})` };
-    return this.crime.work.prompt();
+    // (Food that is ready goes before a shift at its counter; work in front of you before what is in your bag.)
+    const work = this.crime.work.prompt(), eat = P.asks?.eats?.prompt(); return eat && (!work || (eat.served && /^work:(shift|off|needs)$/.test(work.id))) ? eat : work;
   }
 
   async act(body) {
@@ -130,8 +131,9 @@ export class LiveRobbery {
     }
   }
   async doIt(w) {
-    const P = this.play; if (!w) { this.crime.work.whyNot(); return { ok: false, error: "nothing to do here" }; }
+    const P = this.play; w ||= P.crime.work.busyHands() ? null : P.asks?.eats?.prompt({ asked: true }); if (!w) { this.crime.work.whyNot(); return { ok: false, error: "nothing to do here" }; }
     if (w.id === "hands_up") return { ok: P.police.surrender() };
+    if (w.id.startsWith("eat:")) return P.asks.eats.take(w);
     if (w.id.startsWith("work:")) return this.crime.work.doIt(w);
     this.busy = true;
     try {
@@ -278,7 +280,7 @@ export class LiveRobbery {
   greet() { if (this.armed() && !this.play.car.active && !this.play.hold) { const t = this.till(); if (t) this.clerkOf(t); } }
   snapshot() {
     const P = this.play, S = P.police.chase, left = P.police.chaseLeft?.() ?? null, w = this.prompt(), p = P.self();
-    return { prompt: w ? { id: w.id, word: w.word, ...(w.needs ? { needs: w.needs } : {}), ...(this.crime.work.how(w) ? { how: this.crime.work.how(w) } : {}) } : null, drawer: this.drawer ? { x: this.drawer.x, z: this.drawer.z } : null, armed: this.armed(), gun: this.hand() === "pistol" ? { rounds: p?.rounds ?? this.R.crime.arms.pistol.rounds } : null, shots: this.shots.map(({ t, ...q }) => q),
+    return { prompt: w ? { id: w.id, word: w.word, ...(w.needs ? { needs: w.needs } : {}), ...(w.model ? { model: w.model, drink: w.drink } : {}), ...(this.crime.work.how(w) ? { how: this.crime.work.how(w) } : {}) } : null, drawer: this.drawer ? { x: this.drawer.x, z: this.drawer.z } : null, armed: this.armed(), gun: this.hand() === "pistol" ? { rounds: p?.rounds ?? this.R.crime.arms.pistol.rounds } : null, shots: this.shots.map(({ t, ...q }) => q),
       chase: S?.on ? { t_s: Math.round(S.t), left_s: left === null ? -1 : Math.round(left), most_s: S.most_s, cars: Math.min(S.cars, S.called ?? S.cars), seen: S.found && S.unseen_s < 3, helicopter: S.helicopter } : null };
   }
 }

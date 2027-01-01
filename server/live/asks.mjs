@@ -2,7 +2,7 @@
 // is not yours, whoever is at the till, the menu, paying, a seat, a meal in front of you. Each is one pop-up
 // (choices.mjs); what an answer does is the city's own: the break-in bar (play-crime.mjs), a talk at the
 // counter (play-counter.mjs), a hold-up (play-robbery.mjs), the shelves and the till (shop-room.mjs), an order
-// (world.mjs cmd_checkout), a bite (cmd_use), a rest on a bed (cmd_rest).
+// (world.mjs cmd_checkout), a rest on a bed (cmd_rest).
 //
 // At most three answers and a way out (choices.mjs, docs/197), but for the two that are lists to choose out of: the menu, and
 // what goes back out of your bag.
@@ -22,6 +22,7 @@ import { hasKitchen } from "../../docs/city/kitchen.mjs";
 import { storesAt } from "../../docs/city/core.mjs";
 import { HomePlans, diningSeats, forward, freeSeat, homeSeats, shopSeats } from "./seats.mjs";
 import { asksOf, talkTo, whoIsNear } from "./play-talk.mjs";
+import { LiveEats } from "./play-eat.mjs";
 import { diningBehind, effectText, outOf } from "./shop-room.mjs";
 
 //: The other parts of the game a pop-up leads to, where they are in this build (jobs.mjs, phone.mjs openPhone).
@@ -37,7 +38,7 @@ const MENU_PAGE = 4, WATCHED_M = 16;
 const capital = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s), first = (name) => String(name || "Somebody").split(" ")[0];
 
 export class LiveAsks {
-  constructor(play, { homes = null } = {}) { Object.assign(this, { play, R: play.R, rooms: new Map(), seat: null, n: 0, meals: [], known: new Map(), met: null, list: [], homes: homes || new HomePlans({ log: play.log }) }); }
+  constructor(play, { homes = null } = {}) { Object.assign(this, { play, R: play.R, rooms: new Map(), seat: null, n: 0, meals: [], known: new Map(), met: null, list: [], homes: homes || new HomePlans({ log: play.log }) }); this.eats = new LiveEats(play, this); }
   ask(what) { return this.play.choices.ask(what); }
   later(ms, run) { (this.due ||= []).push({ t: this.play.now() + ms, run }); }
   place(id) { const P = this.play.live.roster.places; return P.get(id) || P.get(String(id)) || P.get(Number(id)) || null; }
@@ -48,7 +49,7 @@ export class LiveAsks {
       case "ask_car": return this.car(String(body.id));
       case "ask_bike": return this.bike(String(body.id));
       case "ask_clerk": return this.counter();
-      case "ask_person": return this.person(body.id === undefined ? null : String(body.id));
+      case "ask_person": return this.person(body.id === undefined ? null : String(body.id), Boolean(body.auto));
       case "use": return this.use(String(body.id));
       case "sit_at": return this.sit({ id: "bench", name: String(body.name || "Bench").slice(0, 20), x: body.x, z: body.z, floor: this.play.at.y, yaw: this.play.at.yaw, h: 0.45, found: true });
       case "court_sit": { const c = this.play.courtroom.chair; return c ? this.sit({ id: "court", name: "Your chair", x: c.x, z: c.z, floor: c.y, yaw: c.yaw, h: c.h, court: true }) : { ok: false, error: "not now" }; }
@@ -180,13 +181,15 @@ export class LiveAsks {
 
   // ---- somebody in the street ----------------------------------------------------------------------
   //: What you want to say to them: how you could begin (play-talk.mjs asksOf), politest first. ``id`` null: whom you face.
-  person(id = null) {
+  //: ``auto``: nobody asked, you only came to face them: what you could say is shown, and nothing else happens.
+  person(id = null, auto = false) {
     const P = this.play, near = whoIsNear(P); if (id === null && !near) return { ok: false, error: "nobody is near" };
     const e = id === null ? near.e : P.whoCalled(id); id ??= near.id;
+    if (auto && (P.counter.is(id) || P.choices.open)) return { ok: false };
     if (P.counter.is(id) && !P.bar.talkingTo) { const r = this.counter(); if (r.ok) return r; }
     // (Already talking: the answers are up. Too far, busy or gone: speakTo says which.)
     if (P.bar.talkingTo === id) return { ok: true };
-    const begin = e && !e.down && Math.hypot(e.x - P.at.x, e.z - P.at.z) <= 4.4 && !P.crime.work.busyHands() ? asksOf(P, id) : []; if (!begin.length) return talkTo(P, id);
+    const begin = e && !e.down && Math.hypot(e.x - P.at.x, e.z - P.at.z) <= 4.4 && !P.crime.work.busyHands() ? asksOf(P, id) : []; if (!begin.length) return auto ? { ok: false } : talkTo(P, id);
     const who = P.whoOf(e), what = near?.id === id ? near.what : null;
     // (They stand still from the click on, not first when something is said: one who was walking was out of hearing before you had chosen.)
     const say = (first_) => { const r = talkTo(P, id, first_); if (!r.ok && P.bar.talkingTo !== id) P.letGo(id); return r; };
@@ -230,25 +233,12 @@ export class LiveAsks {
     const got = lines.flatMap((l) => Array(l.qty).fill(l.item)).filter((i) => !R.items[i].service && R.items[i].use), split = splitOrder(R, got.map((item) => ({ item }))), here = [...split.table, ...split.hand].map((l) => l.item);
     if (!here.length) return { ok: true };
     for (const item of here) this.meals.push({ item, place: String(place.id), ready: P.now() + COOK_MS });
-    if (this.seat) return { ok: true, said: "They will bring it to you." };
     return this.eatWhere(place);
   }
-  eatWhere(place) {
-    const P = this.play, mine = this.meals.filter((m) => m.place === String(place.id)), seat = this.seatIn(place), names = mine.map((m) => this.R.items[m.item].name.toLowerCase()).join(", ");
-    return this.ask({ id: "where", title: "Where will you have it?", lines: [capital(names)], at: { x: P.at.x, z: P.at.z }, leave: "Take it with you",
-      options: [seat ? { id: "seat", word: "Have a seat", sub: "They bring it to your table", run: () => this.sit(seat) } : null, { id: "now", word: "Eat it standing", sub: effectText(this.R.items[mine[0].item]), run: () => this.eat(mine[0]) }], onLeave: () => { this.meals = this.meals.filter((m) => !mine.includes(m)); P.notify("It is in your bag."); } });
-  }
-  async eat(meal) {
-    const P = this.play, it = this.R.items[meal.item]; this.meals = this.meals.filter((m) => m !== meal);
-    const r = await P.send("use", { item: meal.item }); if (P.fresh) await P.fresh(); if (!r.ok) return r;
-    P.sounds.hear("bite", P.at); const did = Object.entries(r.effect || {}).map(([k, v]) => `${v > 0 ? "+" : ""}${v} ${k}`).join(", ");
-    P.notify(`${it.name}: ${did || "good"}.`); return { ok: true, effect: r.effect };
-  }
-  meal() { const now = this.play.now(), S = this.seat; return S ? this.meals.find((m) => m.ready <= now && (!S.room || m.place === S.room)) || null : null; }
-  served(m) {
-    const it = this.R.items[m.item]; m.told = true;
-    return this.ask({ id: "meal", title: `Your ${it.name.toLowerCase()} is here`, lines: [effectText(it)], leave: "In a minute", options: [{ id: "eat", word: `${this.R.items[m.item].vessel === "cup" || it.kind === "drink" ? "Drink" : "Eat"} it`, sub: "Then you can get up, or order more", run: () => this.eat(m) }] });
-  }
+  //: (Nothing is asked: it is made, and eaten with `R`, at a table or where you stand: play-eat.mjs.)
+  eatWhere() { this.eats.bought = this.play.now(); return { ok: true, said: this.seat ? "They will bring it to you." : "It will be a moment." }; }
+  //: What you ordered here and is ready; walked out with, it is in your bag.
+  meal() { const now = this.play.now(), S = this.seat, here = S?.room || this.here()?.place?.id; return this.meals.find((m) => m.ready <= now && (S && !S.room ? true : m.place === String(here))) || null; }
 
   // ---- sitting down --------------------------------------------------------------------------------
   //: You came in at this place's door: where its seats are (shop-room.mjs enter).
@@ -274,14 +264,11 @@ export class LiveAsks {
     if (P.crime.work.busyHands()) return { ok: false, error: "Your hands are full." };
     this.seat = { ...seat, n: (this.n += 1), t: P.now() }; P.choices.close();
     if (seat.bed) { const r = await P.send("rest", { on: true, bed: { building: seat.room, home: String(P.home()?.building ?? "") === seat.room } }); this.resting = Boolean(r.ok); }
-    const place = seat.room && this.place(seat.room);
-    // (At a table with nothing ordered: the menu, once you are down. They come to you.)
-    if (place && this.kitchen(place) && !this.meals.some((m) => m.place === seat.room)) this.later(1300, () => { if (this.seat?.n === this.n && !P.choices.open && !P.crime.robbery.armed() && !P.shopping.shutWord(place)) this.menu(place); });
     return { ok: true, seat: this.seat.id };
   }
   async stand() {
     const was = this.seat; this.seat = null; if (!was) return { ok: true };
-    if (["menu", "meal"].some((k) => this.play.choices.is(k))) this.play.choices.close();
+    if (this.play.choices.is("menu")) this.play.choices.close();
     if (this.resting) { this.resting = false; await this.play.send("rest", { on: false }); }
     const left = this.meals.filter((m) => m.place === was.room); if (left.length) { this.meals = this.meals.filter((m) => !left.includes(m)); this.play.notify("You take your food with you."); }
     return { ok: true };
@@ -291,7 +278,7 @@ export class LiveAsks {
   use(id) {
     if (id === "clerk" || id === "till") return this.counter();
     if (id === "drawer") return this.play.crime.act({ act: "r" });
-    if (id === "meal") { const m = this.meal(); return m ? this.eat(m) : { ok: false, error: "it is gone" }; }
+    if (id === "meal") { const m = this.meal(); return m ? this.play.crime.act({ act: "r" }) : { ok: false, error: "it is gone" }; }
     const s = [...this.rooms.values()].flat().find((q) => q.id === id); if (!s) return { ok: false, error: "nothing there" };
     if (this.sitters().some((q) => Math.hypot(q.x - s.x, q.z - s.z) < 0.5)) return { ok: false, ...(this.play.notify("Somebody sits there."), {}), error: "taken" };
     return this.sit(s);
@@ -312,7 +299,7 @@ export class LiveAsks {
     if (this.seat && (P.hold || P.car.active || P.moment || (now - this.seat.t > 3000 && Math.hypot(P.at.x - this.seat.x, P.at.z - this.seat.z) > 2.5))) this.stand();
     this.list = this.uses();
     const busy = P.choices.open || P.screen || P.shopping.now?.card || P.bar.talkingTo || P.crime.bar || P.crime.busyWith() || P.crime.robbery.busy || P.crime.robbery.armed() || P.police.chase?.on || P.crime.work.busyHands() || P.car.active || P.hold || P.moment; if (busy) return;
-    const m = this.meal(); if (m && !m.told) { this.served(m); return; }
+    const m = this.meal(); if (m && !m.told) { this.eats.served(m); return; }
     if (this.seat) return;
     // Come up to whoever serves, and stood there: asked once a visit, and again each time you come back with something to pay for.
     const H = this.here(), id = H && String(H.place.id);

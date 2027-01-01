@@ -58,7 +58,12 @@ public:
     /** Which way to turn for a place ``Degrees`` round from where you look: nothing when it is before you. Pure. */
     static FString TurnWord(float Degrees);
 
+    /** ``Model`` in the right hand for so long: what is being eaten or drunk. */
+    void Hold(const FString& Model, double Seconds);
+
 private:
+    FString Bite;
+    double BiteTill = -1.0;
     struct FOn { FString Act, Play, Word, Clip, Each, Hand; float K = 0.f, Face = 0.f, EveryS = 0.f; int32 Done = 0, Of = 0; bool bOn = false, bHeld = false, bFace = false; };
     struct FThing { FString Model; FVector At = FVector::ZeroVector; float Yaw = 0.f, Up = 0.f, Scale = 1.f; int32 N = 0, Pushed = 0; double PushedAt = -1.0; bool bHasZ = false, bLater = false, bStood = false, bSeen = false; TWeakObjectPtr<UStaticMeshComponent> Part; };
     struct FFilm { FString Kind, On, Letters; FVector Corner = FVector::ZeroVector, U = FVector::ZeroVector, V = FVector::ZeroVector; int32 Cols = 1, Rows = 1; float Strength = 1.f; bool bSeen = false, bStood = false; FLinearColor Colour = FLinearColor::Black;

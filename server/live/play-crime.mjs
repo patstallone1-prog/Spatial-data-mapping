@@ -36,7 +36,7 @@ export class LiveCrime {
   async act(body) {
     // (Selling to one of the known faces is a talk: play-talk.mjs.)
     // (`R` with nothing to do is no deed: pressed while they greet you, it ended the talk.)
-    if (DEEDS.has(body.act) && !(body.act === "r" && /^(sell.*|work:.*)?$/.test(this.robbery.prompt()?.id || ""))) this.deedAt = this.play.now();
+    if (DEEDS.has(body.act) && !(body.act === "r" && /^(sell.*|work:.*|eat:.*)?$/.test(this.robbery.prompt()?.id || ""))) this.deedAt = this.play.now();
     switch (body.act) {
       case "break_in": return this.start(body);
       case "bar": return this.tried(Number(body.n), body.holds);

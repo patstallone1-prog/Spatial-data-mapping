@@ -1460,6 +1460,9 @@ bool FKerbsideChoicesTest::RunTest(const FString&)
 {
     // The arrows: over what can be picked, the way out last, and round again.
     const TArray<bool> Can = { true, false, true };
+    TestEqual(TEXT("A short click shows no ring"), AKerbsideHUD::Held(.1), 0.f);
+    TestTrue(TEXT("Held, it fills"), AKerbsideHUD::Held(.35) > .2f && AKerbsideHUD::Held(.35) < .8f);
+    TestEqual(TEXT("and is whole as the pointer comes"), AKerbsideHUD::Held(AKerbsideHUD::HoldS), 1.f);
     TestEqual(TEXT("Down from none is the first"), UKerbsideChoices::Next(Can, INDEX_NONE, 1), 0);
     TestEqual(TEXT("A greyed one is passed over"), UKerbsideChoices::Next(Can, 0, 1), 2);
     TestEqual(TEXT("The way out is last"), UKerbsideChoices::Next(Can, 2, 1), 3);

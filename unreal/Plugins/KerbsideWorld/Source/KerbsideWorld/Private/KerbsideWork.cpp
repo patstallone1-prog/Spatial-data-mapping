@@ -364,13 +364,16 @@ void UKerbsideWork::Read(const TSharedPtr<FJsonObject>& Work)
 
 // ---- each frame ---------------------------------------------------------------------------------------
 
+void UKerbsideWork::Hold(const FString& Model, double Seconds) { Bite = Model; BiteTill = GetWorld()->GetTimeSeconds() + Seconds; }
+
 void UKerbsideWork::Carry(AKerbsideWalker* Who)
 {
     USkeletalMeshComponent* Body = Who ? Who->GetMesh() : nullptr;
     const double Now = GetWorld()->GetTimeSeconds();
     const bool bLaid = Load.IsEmpty() && Now < DropAt, bBig = bLaid ? bLaidBig : bLoadBig;
     const float Size = bLaid ? LaidScale : LoadScale;
-    const FString Held = bLaid ? Laid : bBig && Now < PickAt ? FString() : Load, Hand = !Held.IsEmpty() ? Held : On.bOn ? On.Hand : FString();
+    const bool bBite = Now < BiteTill && Load.IsEmpty() && !bLaid && !On.bOn;
+    const FString Held = bLaid ? Laid : bBig && Now < PickAt ? FString() : Load, Hand = !Held.IsEmpty() ? Held : On.bOn ? On.Hand : bBite ? Bite : FString();
     if (HandShown != Hand || (HandPart.IsValid() && HandPart->GetOwner() != Who))
     {
         if (HandPart.IsValid()) HandPart->DestroyComponent();
@@ -407,6 +410,14 @@ void UKerbsideWork::Carry(AKerbsideWalker* Who)
         return;
     }
     FVector Fore, Small;
+    if (bBite && Bone(Body, TEXT("RightHandIndex1"), Fore) && Bone(Body, TEXT("RightHandPinky1"), Small))
+    {
+        // A cup or a sandwich: in the fingers by its middle, its top the thumb's way, so that it tips as the hand does.
+        const FVector Up = (Fore - Small).GetSafeNormal();
+        const FVector Middle = Box.GetCenter(); const FQuat Way = FRotationMatrix::MakeFromZX(Up, Along).ToQuat() * FRotator(0.f, Turn, 0.f).Quaternion();
+        C->SetWorldTransform(FTransform(Way, At + Along * 9.0 + Palm * (2.0 + Box.GetSize().Y * .4) - Way.RotateVector(Middle)));
+        return;
+    }
     if (Tall > Box.GetSize().X * 1.5 && Bone(Body, TEXT("RightHandIndex1"), Fore) && Bone(Body, TEXT("RightHandPinky1"), Small))
     {
         // A handle in the fist: out of it on the thumb's side, its working face the way the knuckles go.
