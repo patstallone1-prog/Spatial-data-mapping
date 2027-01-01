@@ -27,6 +27,7 @@
 #include "KerbsideKitchen.h"
 #include "KerbsideMenu.h"
 #include "KerbsidePen.h"
+#include "KerbsidePolygon.h"
 #include "KerbsideHomeEditor.h"
 #include "KerbsideTutorial.h"
 #include "KerbsideWho.h"
@@ -433,7 +434,16 @@ void AKerbsidePlay::ReadPhone(const TSharedPtr<FJsonObject>& Told, bool bAnswer,
     for (const auto& O : Objects(Told, TEXT("buttons"))) Next.Buttons.Add({ Str(O, TEXT("id")), Str(O, TEXT("word")), FString(), FLinearColor::Gray, Flag(O, TEXT("primary")), Flag(O, TEXT("off")) });
     for (const auto& O : Objects(Told, TEXT("apps"))) Next.Apps.Add({ Str(O, TEXT("id")), Str(O, TEXT("name")), Str(O, TEXT("icon")), TintIn(O), static_cast<int32>(Num(O, TEXT("badge"))) });
     if (Next.Apps.Num()) Next.Apps.Add({ TEXT("you"), TEXT("You"), TEXT("person"), KerbsidePen::Hex(0x3b8f6b), 0 });      // (how you look: KerbsideWho.h)
-    for (const auto& O : Objects(Told, TEXT("rows"))) Next.Rows.Add({ Str(O, TEXT("id")), Str(O, TEXT("text")), Str(O, TEXT("sub")), Str(O, TEXT("value")), Str(O, TEXT("tone")), Str(O, TEXT("icon")), TintIn(O), Flag(O, TEXT("strong")), Flag(O, TEXT("me")), Flag(O, TEXT("head")), Flag(O, TEXT("note")), Flag(O, TEXT("more")), Flag(O, TEXT("pick")), Flag(O, TEXT("half")) });
+    for (const auto& O : Objects(Told, TEXT("rows")))
+    {
+        FPhoneRow& Row = Next.Rows.Add_GetRef({ Str(O, TEXT("id")), Str(O, TEXT("text")), Str(O, TEXT("sub")), Str(O, TEXT("value")), Str(O, TEXT("tone")), Str(O, TEXT("icon")), TintIn(O), Flag(O, TEXT("strong")), Flag(O, TEXT("me")), Flag(O, TEXT("head")), Flag(O, TEXT("note")), Flag(O, TEXT("more")), Flag(O, TEXT("pick")), Flag(O, TEXT("half")) });
+        Row.Bar = Float(O, TEXT("bar"), -1.f);
+        if (const TSharedPtr<FJsonObject> Figure = Obj(O, TEXT("figure")))
+        {
+            Row.Most = Float(Figure, TEXT("most"), 100.f);
+            for (const auto& A : Objects(Figure, TEXT("axes"))) Row.Axes.Add({ Str(A, TEXT("id")), Str(A, TEXT("name")), Float(A, TEXT("value")), Flag(A, TEXT("on")) });
+        }
+    }
     if (const TSharedPtr<FJsonObject> Map = Obj(Told, TEXT("map")))
     {
         Next.bMap = true;
@@ -533,17 +543,19 @@ void AKerbsidePlay::DrawPhone(AKerbsideHUD* Hud, UCanvas* Canvas)
             Press(At, Row.Id);
             if (Row.bHalf) { if (bRight) Y += Hi + 12.f; ++Halves; } else Y += Hi + 12.f;
         }
-        Y = 326.f;
+        Y = FMath::Max(Y + 10.f, 326.f);
         for (int32 I = 0; I < Phone.Apps.Num(); ++I)
         {
             const FPhoneApp& A = Phone.Apps[I];
-            const float X = L + Broad * ((I % 3) * 2 + 1) / 6.f, Top = Y + (I / 3) * 118.f, S = 74.f, Down = Held(A.Id) ? 3.f : 0.f;
-            const FBox2D At = P.Area(X - 56.f, Top - 6.f, 112.f, 114.f);
+            // (Four across and three down: eleven of them stand on it whole.)
+            const float X = PhoneUnits * .5f + ((I % 4) - 1.5f) * 88.f, Top = Y + (I / 4) * 122.f, S = 64.f, Down = Held(A.Id) ? 3.f : 0.f;
+            const FBox2D At = P.Area(X - 44.f, Top - 8.f, 88.f, 118.f);
             const FLinearColor Tint = Held(A.Id) ? Darker(A.Tint, .7f) : Hud->Over(At) ? FMath::Lerp(A.Tint, White, .16f) : A.Tint;
             P.Round(X - S * .5f, Top + 4.f, S, S, 20.f, Hex(0x0d1424));
             P.Round(X - S * .5f, Top + Down, S, S, 20.f, Tint);
-            if (Busy(A.Id)) Dots(X, Top + S * .5f, White); else P.Draw(A.Icon, X - 22.f, Top + Down + 15.f, 44.f, White);
-            P.Middle(A.Name, X, Top + 83.f, 15.f, White, true);
+            if (Busy(A.Id)) Dots(X, Top + S * .5f, White); else P.Draw(A.Icon, X - 19.f, Top + Down + 13.f, 38.f, White);
+            const TArray<FString> Called = P.Fit(A.Name, 15.f, 86.f, 2, true);
+            for (int32 K = 0; K < Called.Num(); ++K) P.Middle(Called[K], X, Top + 71.f + K * 17.f, 15.f, White, true);
             if (A.Badge > 0) { P.Disc(X + S * .5f - 3.f, Top + 3.f, 14.f, App); P.Disc(X + S * .5f - 3.f, Top + 3.f, 12.f, Hex(0xe5322d)); P.Middle(FString::FromInt(FMath::Min(99, A.Badge)), X + S * .5f - 3.f, Top - 7.f, 15.f, White, true); }
             Press(At, A.Id);
         }
@@ -573,7 +585,7 @@ void AKerbsidePlay::DrawPhone(AKerbsideHUD* Hud, UCanvas* Canvas)
         // What can be pressed is a white card with an arrow; what is only read lies flat on the page.
         const auto IsCard = [&](int32 I) { return Phone.Rows.IsValidIndex(I) && !Phone.bChat && !Phone.Rows[I].Id.IsEmpty() && !Phone.Rows[I].bMore; };
         const float CardHigh = Phone.CardBig.IsEmpty() ? 0.f : 126.f;
-        struct FLaid { TArray<FString> Text, Sub; float High; };
+        struct FLaid { TArray<FString> Text, Sub; float High; KerbsidePolygon::FLaid Figure; };
         TArray<FLaid> Laid; float All = CardHigh;
         for (int32 I = 0; I < Phone.Rows.Num(); ++I)
         {
@@ -583,6 +595,13 @@ void AKerbsidePlay::DrawPhone(AKerbsideHUD* Hud, UCanvas* Canvas)
             Q.Text = P.Fit(Row.Text, Row.bHead || Row.bNote ? 16.f : 17.f, Text, Phone.bChat ? 14 : Row.bNote ? 4 : 2, bCard || Row.bHead); if (!Row.Sub.IsEmpty()) Q.Sub = P.Fit(Row.Sub, 15.f, Text, 3);
             const float Deep = Q.Text.Num() * 22.f + Q.Sub.Num() * 19.f;
             Q.High = Phone.bChat ? Q.Text.Num() * 23.f + 28.f : Row.bHead ? 44.f : Row.bNote ? Deep + 14.f : Row.bMore ? 58.f : bCard ? FMath::Max(64.f, Deep + 24.f) : FMath::Max(50.f, Deep + 16.f);
+            if (Row.Bar >= 0.f) Q.High += 14.f;
+            // (A figure is a card of its own: what it is called over it, if anything.)
+            if (Row.Axes.Num() > 2)
+            {
+                Q.Figure = KerbsidePolygon::Lay(Row.Axes, Broad, [&](const FString& Word) { return P.Wide(Word, KerbsidePolygon::NameSize, true); });
+                Q.High = (Row.Text.IsEmpty() ? 14.f : 62.f) + Q.Figure.High + 14.f + 12.f;
+            }
             if (bCard && !IsCard(I + 1)) Q.High += 8.f;   // (room under the last of a card)
             All += Q.High; Laid.Add(MoveTemp(Q));
         }
@@ -625,6 +644,23 @@ void AKerbsidePlay::DrawPhone(AKerbsideHUD* Hud, UCanvas* Canvas)
                 for (int32 K = 0; K < Q.Text.Num(); ++K) if (Seen(At + 13.f + K * 23.f, 21.f)) P.Say(Q.Text[K], X + 14.f, At + 13.f + K * 23.f, 17.f, Row.bMe ? White : Dark);
                 continue;
             }
+            if (Row.Axes.Num() > 2)
+            {
+                Slab(X0, At + 3.f, Broad, Q.High - 12.f, 18.f, Hex(PhoneShade)); Slab(X0, At, Broad, Q.High - 12.f, 18.f, White);
+                if (!Row.Text.IsEmpty()) { if (Seen(At + 12.f, 22.f)) P.Say(Row.Text, X0 + 16.f, At + 12.f, 18.f, Dark, true); if (Seen(At + 35.f, 18.f) && Q.Sub.Num()) P.Say(Q.Sub[0], X0 + 16.f, At + 35.f, 15.f, Quiet); }
+                const FVector2D Corner(X0, At + (Row.Text.IsEmpty() ? 14.f : 62.f));
+                int32 On = INDEX_NONE; const int32 N = Row.Axes.Num();
+                for (int32 K = 0; K < N; ++K) for (const FBox2D& Hit : KerbsidePolygon::Hits(Q.Figure, K, N, Row.Axes[K].Value, Row.Most))
+                {
+                    const double A = FMath::Max(Corner.Y + Hit.Min.Y, static_cast<double>(Top)), B = FMath::Min(Corner.Y + Hit.Max.Y, static_cast<double>(Low));
+                    if (B - A < 6.0) continue;
+                    const FBox2D Where = P.Area(static_cast<float>(Corner.X + Hit.Min.X), static_cast<float>(A), static_cast<float>(Hit.GetSize().X), static_cast<float>(B - A));
+                    if (Hud->Over(Where) || Held(Row.Axes[K].Id)) On = K;
+                    Press(Where, Row.Axes[K].Id);
+                }
+                KerbsidePolygon::Draw(P, Corner, Q.Figure, Row.Axes, Row.Most, Row.Tint, In, Top - 30.f, Low, On);
+                continue;
+            }
             if (Row.bHead) { for (const FString& T : Q.Text) if (Seen(At + 17.f, 20.f)) { P.Say(T, X0 + 4.f, At + 17.f, 16.f, Quiet, true); break; } continue; }
             if (Row.bMore)
             {
@@ -646,9 +682,14 @@ void AKerbsidePlay::DrawPhone(AKerbsideHUD* Hud, UCanvas* Canvas)
             const FLinearColor Tone = Row.Tone == TEXT("good") ? Hex(PhoneGood) : Row.Tone == TEXT("bad") ? Hex(PhoneBad) : bCard ? Quiet : Dark;
             const float TextX = X0 + Off + (Row.Icon.IsEmpty() ? 0.f : 54.f), TextHigh = Q.Text.Num() * 22.f + Q.Sub.Num() * 19.f;
             if (!Row.Icon.IsEmpty() && Seen(Mid - 21.f, 42.f)) { if (bCard) P.Tile(Row.Icon, X0 + Off, Mid - 21.f, 42.f, Row.Tint); else P.Draw(Row.Icon, X0 + Off + 7.f, Mid - 14.f, 28.f, Row.Tint); }
-            float Line = Mid - TextHigh * .5f - 1.f;
+            float Line = Mid - TextHigh * .5f - (Row.Bar >= 0.f ? 7.f : 1.f);
             for (const FString& T : Q.Text) { if (Seen(Line, 21.f)) P.Say(T, TextX, Line, Row.bNote ? 16.f : 17.f, Row.bNote ? Quiet : Dark, bCard); Line += 22.f; }
             for (const FString& T : Q.Sub) { if (Seen(Line, 18.f)) P.Say(T, TextX, Line, 15.f, Quiet); Line += 19.f; }
+            if (Row.Bar >= 0.f)
+            {
+                const float BarY = At + Deep - 15.f, BarW = X1 - Off - TextX, Has = FMath::Max(BarW * FMath::Clamp(Row.Bar * In, 0.f, 1.f), 8.f);
+                Slab(TextX, BarY, BarW, 8.f, 4.f, Hex(PhoneShade)); Slab(TextX, BarY, Has, 8.f, 4.f, Row.Tone == TEXT("bad") ? Hex(PhoneBad) : Row.Tint);
+            }
             const float ValueX = X1 - Off - (Row.bPick ? 26.f : bCard ? 20.f : 0.f);
             if (!Row.Value.IsEmpty() && Seen(Mid - 11.f, 21.f)) P.Right(Row.Value, ValueX, Mid - 11.f, 16.f, Tone, true);
             if (bCard && Seen(Mid - 9.f, 18.f))

@@ -7,6 +7,7 @@
 #include "KerbsideCarDrive.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsideMapPicture.h"
+#include "KerbsidePolygon.h"
 #include "KerbsidePlay.generated.h"
 
 class AKerbsideWalker;
@@ -113,7 +114,7 @@ public:
     void Pressed(const FString& What, const FString& Id);
     /** T: the phone out, with the mouse to press it, or away. */
     void PutPhone(bool bOut);
-    /** Run out: you go at SlowShare of a walk and cannot sprint, till you have eaten or rested. */
+    /** Out of breath, or of the day's energy: no sprint, and with none of the second you go at SlowShare of a walk till you have eaten or slept. */
     bool IsSpent() const { return bSpent; }
     float SlowShare() const { return Slow; }
     /** The card of an arrest or a death is up. */
@@ -172,11 +173,11 @@ private:
     bool bLineMe = false;
     int32 MomentNumber = 0;
     double MomentAt = 0.0;
-    float Health = -1.f, Stamina = -1.f, Slow = 1.f;
-    bool bSpent = false;
+    float Health = -1.f, Stamina = -1.f, Energy = -1.f, Slow = 1.f;
+    bool bSpent = false, bLow = false;
 
     /** The phone (server/live/phone.mjs): what is on its screen, and what of it can be pressed (an Id). */
-    struct FPhoneRow { FString Id, Text, Sub, Value, Tone, Icon; FLinearColor Tint = FLinearColor::Gray; bool bStrong = false, bMe = false, bHead = false, bNote = false, bMore = false, bPick = false, bHalf = false; };
+    struct FPhoneRow { FString Id, Text, Sub, Value, Tone, Icon; FLinearColor Tint = FLinearColor::Gray; bool bStrong = false, bMe = false, bHead = false, bNote = false, bMore = false, bPick = false, bHalf = false; float Bar = -1.f, Most = 100.f; TArray<FKerbsideAxis> Axes; };
     /** A message just in: whose it is, their picture, and how it starts. */
     struct FMail { int32 Number = -1; FString Name, Icon, Text; bool bAnswer = false; double At = -100.0; };
     struct FPhoneButton { FString Id, Word, Icon; FLinearColor Tint = FLinearColor::Gray; bool bOn = false, bOff = false; };

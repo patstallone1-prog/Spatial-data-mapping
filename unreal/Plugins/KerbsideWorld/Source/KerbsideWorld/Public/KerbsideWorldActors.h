@@ -302,6 +302,7 @@ private:
     float SatYaw = 0.f, SatFor = 0.f, EyesWere = 0.f;
     bool bSat = false, bKeysUp = false, bCarried = false;
     FKerbsideJump Jumping;
+    virtual void OnJumped_Implementation() override;
     FKerbsideSeating Seating;
     float BaseGroundFriction = 8.f;
     float BaseBraking = 2048.f;

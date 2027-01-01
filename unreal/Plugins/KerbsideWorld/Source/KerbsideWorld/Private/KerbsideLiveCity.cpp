@@ -1,4 +1,5 @@
 #include "KerbsideLiveCity.h"
+#include "KerbsideAble.h"
 #include "KerbsideHoops.h"
 #include "KerbsideShopFloor.h"
 
@@ -486,8 +487,9 @@ void AKerbsideLiveCity::SendPlayer(double Now)
     // (At a kitchen's counter you are still in the room you went to work from.)
     if (const UKerbsideKitchen* Kitchen = UKerbsideKitchen::In(GetWorld()); Kitchen && Kitchen->RoomPlace(At, Yaw)) V = FVector::ZeroVector;
     const bool bDriving = !Pawn->IsA<ACharacter>();
-    Post(FString::Printf(TEXT("{\"op\":\"player\",\"ue\":{\"x\":%.1f,\"y\":%.1f,\"z\":%.1f,\"yaw\":%.2f,\"speed\":%.1f,\"vx\":%.1f,\"vy\":%.1f},\"driving\":%s}"),
-                         At.X, At.Y, At.Z, Yaw, V.Size2D(), V.X, V.Y, bDriving ? TEXT("true") : TEXT("false")), FString());
+    const UKerbsideAble* Able = UKerbsideAble::In(GetWorld());
+    Post(FString::Printf(TEXT("{\"op\":\"player\",\"ue\":{\"x\":%.1f,\"y\":%.1f,\"z\":%.1f,\"yaw\":%.2f,\"speed\":%.1f,\"vx\":%.1f,\"vy\":%.1f%s},\"driving\":%s}"),
+                         At.X, At.Y, At.Z, Yaw, V.Size2D(), V.X, V.Y, Able ? *Able->Telling(Pawn) : TEXT(""), bDriving ? TEXT("true") : TEXT("false")), FString());
 }
 
 void AKerbsideLiveCity::SendCommand(const FString& Command, const FString& ArgsJson)

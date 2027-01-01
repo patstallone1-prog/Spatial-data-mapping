@@ -156,7 +156,9 @@ export function breathStep(R, b, dt, { doing = "still", climbed = 0, jumps = 0, 
   const B = R.abilities.breath, most = breathMost(R, energy), x = (k) => fx[k] ?? 1;
   const ease = { sprint: x("sprint_breath"), swim: x("swim_breath"), swim_fast: x("swim_breath"), dive: x("swim_breath") * (can.long_dive ? B.long_dive : 1), bike: x("bike_breath"), play: x("sprint_breath") }[doing];
   let v = Math.min(b.breath, most);
-  if (ease !== undefined) v -= B[doing] * ease * dt;
+  // (Swimming easily you breathe: it takes you no lower than ``swim_holds``, and brings you back to that after a dive.)
+  if (doing === "swim" && v < B.swim_holds) v = Math.min(B.swim_holds, v + B.back_walk * x("breath_back") * dt);
+  else if (ease !== undefined) v -= B[doing] * ease * dt;
   else v += (doing === "rest" ? B.back_rest : doing === "walk" && !can.easy_breath ? B.back_walk : B.back_still) * x("breath_back") * (energy >= B.full ? 1 : B.back_least + (1 - B.back_least) * Math.max(0, energy) / B.full) * dt;
   v = clamp(v - climbed * B.climb_m * x("climb_breath") - jumps * B.jump, 0, most);
   // (Out of it you are out of it until some of it is back: with a second wind, until half as much is.)

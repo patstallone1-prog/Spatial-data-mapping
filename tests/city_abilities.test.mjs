@@ -61,7 +61,8 @@ test("the breath: gone in three and a half minutes of sprinting, back in under a
   assert.ok(first >= 210 && first < 240, `as long as before there were three bars: ${first}`); assert.ok(last > first * 1.5, `${last}`); assert.ok(best);
   let b = out, t = 0; while (b.breath < 100 && t < 200) { b = breathStep(R, b, 0.1, { doing: "still" }); t += 0.1; if (b.spent) assert.ok(b.breath < A.breath.again); } assert.ok(t < 60, `${t}`); assert.equal(b.spent, false);
   assert.ok(breathMost(R, 10) < 70 && breathMost(R, 60) === 100); assert.ok(run({ energy: 5 }, 999)[1] < first * 0.7);
-  const dive = (can, fx = {}) => { let q = newBreath(), s = 0; while (!q.spent) { q = breathStep(R, q, 0.1, { doing: "dive", can, fx }); s += 0.1; } return s; }; assert.ok(dive({}) > 60 && dive({ long_dive: 1 }) > dive({}) * 1.45);
+  const dive = (can, fx = {}) => { let q = newBreath(), s = 0; while (!q.spent) { q = breathStep(R, q, 0.1, { doing: "dive", can, fx }); s += 0.1; } return s; }; assert.ok(dive({}) > 60 && dive({ long_dive: 1 }) > dive({}) * 1.45); assert.ok(Math.abs(dive({}) - 83) < 4, "about eighty seconds under water at the start");
+  let up = { breath: 5, spent: false }; for (let s = 0; s < 60; s += 1) up = breathStep(R, up, 1, { doing: "swim" }); assert.ok(up.breath >= 49 && up.breath <= 51, "at the surface you breathe again");
 });
 test("told to the world: held to the time that has gone, whatever is said", () => {
   const { w, p, go, on } = world(); const r = go("exert", { run_m: 12, sprint_s: 2, seconds: 4, energy: 0.2 }); assert.ok(r.ok, r.error); assert.ok(p.abilities.skill.running > 10 && p.abilities.skill.sprinting > 10);

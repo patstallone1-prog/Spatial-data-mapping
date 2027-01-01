@@ -22,7 +22,7 @@ public:
     /** The snapshot's ``map``: nothing where there is no map to be seen (indoors, in court). */
     void Read(const TSharedPtr<FJsonObject>& Told);
     /** ``bMap``: false leaves the two bars alone. ``Largest``: how far it may be pulled just now (1 while the middle of the screen is wanted). */
-    void DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas, bool bMap, float Largest, float Health, float Stamina, bool bSpent);
+    void DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas, bool bMap, float Largest, float Health, float Stamina, float Energy, bool bSpent, bool bLow);
     /** Clicked: a place on it, or its corner taken hold of. */
     void Pressed(AKerbsideHUD* Hud, const FString& Id);
     /** What it takes up of the screen, from the lower left corner to here (pixels): words at the foot stand beside it. */

@@ -1,4 +1,5 @@
 #include "KerbsideWorldActors.h"
+#include "KerbsideAble.h"
 #include "KerbsideBike.h"
 #include "KerbsideSmall.h"
 #include "KerbsideChoices.h"
@@ -1199,6 +1200,7 @@ void AKerbsideWalker::Steer(float Dt)
     if (!Controller || !Move || Dt <= 0.f || bWaiting) { TurningNow = 0.f; return; }
     const float Was = Heading;
     const float Speed = GetVelocity().Size2D() / 100.f;      // m/s, the way on
+    const FKerbsideFactors& Able = UKerbsideAble::Of(GetWorld());   // (what you have learned, and how you are: docs/221-abilities.md)
     const UKerbsideDoorways* Rooms = GetWorld()->GetSubsystem<UKerbsideDoorways>();
     const float Pace = PaceFor(bSprint, Rooms && Rooms->IsIndoors());
     const bool Up = ForwardHeld > .1f, Down = ForwardHeld < -.1f;
@@ -1219,7 +1221,7 @@ void AKerbsideWalker::Steer(float Dt)
         TurnBackLeft = 0.f;
         if (const FVector2D To = Goal - FVector2D(GetActorLocation()); To.Size() > 30.0)
         {
-            const FVector2D Turn = TurnTo(FMath::FindDeltaAngleDegrees(Heading, static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(To.Y, To.X)))), Speed, Dt);
+            const FVector2D Turn = TurnTo(FMath::FindDeltaAngleDegrees(Heading, static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(To.Y, To.X)))), Speed, Dt * Able.Turn);
             Heading += Turn.X; Going = Heading; Share = Turn.Y;
         }
     }
@@ -1233,7 +1235,7 @@ void AKerbsideWalker::Steer(float Dt)
             if (IsFirstPerson()) { Heading = View; Going = Want; Share = Ahead < 0.f ? .6f : Ahead == 0.f ? .75f : 1.f; }
             else
             {
-                const FVector2D Turn = TurnTo(FMath::FindDeltaAngleDegrees(Heading, Want), Speed, Dt);
+                const FVector2D Turn = TurnTo(FMath::FindDeltaAngleDegrees(Heading, Want), Speed, Dt * Able.Turn);
                 Heading += Turn.X; Going = Heading; Share = Turn.Y;
             }
         }
@@ -1279,22 +1281,27 @@ void AKerbsideWalker::Steer(float Dt)
     TurningNow = FMath::FindDeltaAngleDegrees(Was, Heading) / Dt;
     Heading = FRotator::NormalizeAxis(Heading);
     SetActorRotation(FRotator(0.f, Heading, 0.f));
-    // Run out: no sprint, and slower (server/live/tiring.mjs). Only the pace you ask for yourself: whoever is carried, held,
+    // Run out: no sprint, and slower (server/live/able.mjs). Only the pace you ask for yourself: whoever is carried, held,
     // set down or walked in somewhere is moved by other hands, and a swim goes as it did.
     const AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
-    const float Fresh = Play && Play->IsSpent() ? WalkCmPerSecond * Play->SlowShare() : Pace;
+    const float Fresh = Play && Play->IsSpent() ? WalkCmPerSecond * Able.Run * Play->SlowShare() : Pace * (Pace > WalkCmPerSecond ? Able.Sprint : Able.Run);
     Move->MaxWalkSpeed = Fresh * FMath::Max(Share, .06f);
     if (const float Most = Jumping.PaceMost(); Most > 0.f) Move->MaxWalkSpeed = FMath::Min(Move->MaxWalkSpeed, Most);
-    Move->MaxSwimSpeed = Pace * .5f;
+    const bool bUnder = UKerbsideAble::IsUnder(this);
+    Move->MaxSwimSpeed = Pace * .5f * (bUnder ? Able.Dive : Able.Swim);
+    Move->MaxAcceleration = SprintCmPerSecond / .55f * Able.Start;
+    Move->JumpZVelocity = 315.f * FMath::Sqrt(Able.Jump);
     // Ground that is still being read is not walked on to: you stop short of it as if the key were let go, and go on when it is in.
     if (Share > 0.f && !bIndoorsBelow && Move->IsMovingOnGround()
         && IsComingAhead(GetWorld(), GetActorLocation(), FVector2D(FMath::Cos(FMath::DegreesToRadians(Going)), FMath::Sin(FMath::DegreesToRadians(Going))), LookAheadCm(GetVelocity().Size2D()))) Share = 0.f;
     if (Share > 0.f)
     {
         // Swimming, the way is where you look: down dives, up comes back to the surface.
-        const float Pitch = Move->IsSwimming() ? Controller->GetControlRotation().Pitch : 0.f;
+        const float Look = Move->IsSwimming() ? FRotator::NormalizeAxis(Controller->GetControlRotation().Pitch) : 0.f, Pitch = Able.bSink ? Look : FMath::Max(0.f, Look);
         AddMovementInput(FRotator(Pitch, Going, 0.f).Vector(), 1.f);
     }
+    // Nearly out of breath under water: up, by itself, whatever is held.
+    if (bUnder && !Able.bSink) AddMovementInput(FVector::UpVector, 1.f);
     // The view swings round behind a walker on the move, as the app's does (module 26
     // WALK_VIEW_FOLLOW): a share a second, at most a rate, closer and quicker through the eyes;
     // not while the mouse has just looked round.
@@ -1466,6 +1473,12 @@ void AKerbsideWalker::SetupPlayerInputComponent(UInputComponent* Input)
     // (Esc and the click: AKerbsideHUD::Tick, in a car as on foot.)
     Input->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &AKerbsideWalker::ZoomIn);
     Input->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &AKerbsideWalker::ZoomOut);
+}
+
+void AKerbsideWalker::OnJumped_Implementation()
+{
+    Super::OnJumped_Implementation();
+    UKerbsideAble::Jumped(GetWorld(), GetVelocity().Size2D() >= FKerbsideJump::RunsFrom);
 }
 
 void AKerbsideWalker::JumpUp()
