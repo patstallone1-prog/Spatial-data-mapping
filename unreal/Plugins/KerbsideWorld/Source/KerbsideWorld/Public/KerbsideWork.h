@@ -39,6 +39,8 @@ public:
     static bool UnderWay(const UWorld* World);
     /** Your hands have a tool or a load in them. */
     bool IsBusy() const { return On.bOn || !Load.IsEmpty(); }
+    /** You work there and are not on a shift: its door asks whether you come as a customer or to work. */
+    bool IsEmployedAt(const FString& Building) const { return Employers.Contains(Building); }
     /** The beat tapped now, as `R` does it. */
     void Tap();
     /** ``N`` beats tapped as they come (pictures only). */
@@ -64,6 +66,7 @@ public:
 private:
     FString Bite;
     double BiteTill = -1.0;
+    TSet<FString> Employers;
     struct FOn { FString Act, Play, Word, Clip, Each, Hand; float K = 0.f, Face = 0.f, EveryS = 0.f; int32 Done = 0, Of = 0; bool bOn = false, bHeld = false, bFace = false; };
     struct FThing { FString Model; FVector At = FVector::ZeroVector; float Yaw = 0.f, Up = 0.f, Scale = 1.f; int32 N = 0, Pushed = 0; double PushedAt = -1.0; bool bHasZ = false, bLater = false, bStood = false, bSeen = false; TWeakObjectPtr<UStaticMeshComponent> Part; };
     struct FFilm { FString Kind, On, Letters; FVector Corner = FVector::ZeroVector, U = FVector::ZeroVector, V = FVector::ZeroVector; int32 Cols = 1, Rows = 1; float Strength = 1.f; bool bSeen = false, bStood = false; FLinearColor Colour = FLinearColor::Black;

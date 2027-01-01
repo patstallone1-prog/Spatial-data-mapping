@@ -25,8 +25,9 @@ export const COURT_VOICES = {
 //: How long a term is, said.
 export const termWord = (days) => (days < 7 ? "days" : days < 14 ? "week" : days < 45 ? "weeks" : days < 300 ? "months" : days < 430 ? "year" : "long");
 
-export function lineOf({ role, moment }, person = {}, seed = "") {
-  const line = scriptReady() ? serviceSay(role, moment, { person: { id: `court:${role}`, ...person }, seed }) : null;
+//: ``said``: the lines said already in this hearing: not said again while there is another.
+export function lineOf({ role, moment }, person = {}, seed = "", said = []) {
+  const line = scriptReady() ? serviceSay(role, moment, { person: { id: `court:${role}`, ...person }, seed, recent: said }) : null;
   return line ? { id: line.id, text: line.text, role, moment } : { id: null, text: "", role, moment, textOnly: true };
 }
 
@@ -41,28 +42,22 @@ export function beatsOf(about) {
   add("line", "prosecution", kinds.slice(0, 3).map((k) => P(`open_${k}`)));
   for (const e of about.proof) if (e.kind === "camera") add("line", "prosecution", [P(e.clear ? "camera_clear" : "camera_poor", e.title)], { show: e.id });
     else if (e.kind === "report") add("line", "prosecution", [P(e.saw ? "report_saw" : "report_after", e.title)], { show: e.id });
-  // (Up to two of those it was done to say so themselves; the rest sit there.)
-  about.here.slice(0, 2).forEach((q, k) => {
-    add("call", `harmed:${k}`, [P("call_harmed", q.name)], { by: "prosecution", s: 6 });
-    add("line", `harmed:${k}`, [{ role: "harmed", moment: harmOf(q.charge) }]);
-    add("step_down", `harmed:${k}`);
-  });
+  // (Up to two of those it was done to say so themselves, called once: the first on the stand, the other from their place; the rest sit there.)
+  const speak = about.here.slice(0, 2);
+  if (speak.length) add("call", "harmed:0", [P("call_harmed", speak.map((q) => q.name).filter(Boolean).join(", "))], { by: "prosecution" });
+  speak.forEach((q, k) => { add("line", `harmed:${k}`, [{ role: "harmed", moment: harmOf(q.charge) }]); if (!k) add("step_down", "harmed:0", [], { s: 0 }); });
   if (about.dead) add("line", "prosecution", [P("not_alive", about.deadNames)]);
   if (about.hospital) add("line", "prosecution", [P("in_hospital", about.hospitalNames)]);
   if (about.witness) {
-    add("call", "witness", [P("call_witness", about.witness.name)], { by: "prosecution", s: 6 });
+    add("call", "witness", [P("call_witness", about.witness.name)], { by: "prosecution" });
     add("line", "witness", [{ role: "saw", moment: about.witness.sure ? "sure" : "unsure" }]);
-    add("step_down", "witness");
+    add("step_down", "witness", [], { s: 0 });
   }
   add("line", "prosecution", [...(about.priors ? [P("before")] : []), P("close")]);
   if (about.lawyer) { add("line", "judge", J("your_side")); add("line", "defence", [{ role: "defender", moment: about.weak ? "doubt" : "fair" }]); }
   else { add("line", "judge", J("alone")); add("line", "accused", [{ role: "you", moment: about.weak ? "court_doubt" : "court_sorry" }]); }
   add("line", "judge", J("last_word")); add("line", "accused", [{ role: "you", moment: about.lawyer && !about.weak ? "court_sorry" : "court_last" }]);
-  add("charge", "judge", J("jury_go"));
-  // (Out waits for the last of them to be sat down in there, some sixteen seconds.)
-  add("out", "bailiff", [{ role: "bailiff", moment: "jury" }], { s: 9 });
-  add("deliberate", "jurors", [], { s: 8 });
-  add("back", "bailiff", [{ role: "bailiff", moment: "jury" }], { s: 9 });
+  // (One short step between the last word and the verdict, and no walk of twelve people: 1 January 2027.)
   add("ask", "judge", J("ask"));
   add("verdict", "juror:0"); add("sentence", "judge", [], { gavel: true });
   add("adjourn", "bailiff", [{ role: "bailiff", moment: "adjourn" }]);

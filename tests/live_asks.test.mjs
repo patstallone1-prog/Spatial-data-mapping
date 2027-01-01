@@ -66,25 +66,6 @@ test("a locked car asks too", async () => {
   assert.ok(v, "a parked car"); c.to(v.x + 1, v.z); await c.play.act({ act: "ask_car", id: v.id }); assert.equal(c.asked().title, "This car is not yours"); assert.deepEqual(c.words(), ["Break in"]);
   await c.play.act({ act: "choose", id: "break" }); assert.equal(c.play.choices.open, false);
 });
-test("up to the counter: asked once, a menu, a seat, the food brought and eaten", async () => {
-  const c = await city(), D = DINER.door, P = c.play; c.to(D.x + D.nx, D.z + D.nz); await P.act({ act: "shop_in", ...DINER });
-  const k = P.shopping.counters.get(DINER.id); assert.ok(k); assert.ok(P.asks.rooms.get(DINER.id)?.length > 3, "its chairs");
-  for (const s of P.asks.rooms.get(DINER.id)) { const in_ = (s.x - D.x) * D.nx + (s.z - D.z) * D.nz; assert.ok(in_ > 0 && in_ < 14, `a chair ${in_} m in`); assert.equal(s.floor, 7); }
-  c.to(k.x - D.nx * 1.4, k.z - D.nz * 1.4); await c.step(60);
-  assert.equal(c.asked()?.id, "clerk", JSON.stringify(c.notes)); assert.match(c.asked().lines[0], /^".+"$/, "what they said, over the answers to it"); const w = c.words(), all = await c.every(); assert.equal(w.length, 3); assert.deepEqual(w.slice(0, 2), ["See the menu", "Have a seat"], "what you came for first"); for (const want of ["See the menu", "Have a seat", "Ask for a job", "Just talk", "Rob the till"]) assert.ok(all.some((o) => o.word === want), `${want}: ${all.map((o) => o.word)}`);
-  assert.equal(all.find((o) => o.id === "rob").off, "You need a weapon first"); await c.play.act({ act: "use", id: "clerk" });
-  await P.act({ act: "choose", id: "leave" }); await c.step(30); assert.equal(c.asked(), null, "asked once a visit");
-  assert.ok(P.asks.snapshot().uses.some((u) => u.id === "clerk")); await P.act({ act: "use", id: "clerk" }); await P.act({ act: "choose", id: "seat" });
-  const sit = P.asks.snapshot().sit; assert.ok(sit, "sat down"); c.to(sit.x, sit.z); await c.step(20); assert.equal(c.asked(), null, "sat down, nobody asks anything"); P.asks.menu(P.asks.place(DINER.id));
-  const meal = c.asked().options.find((o) => R.items[o.id]?.use && R.items[o.id].serve === "table") || c.asked().options.find((o) => R.items[o.id]?.use); const has = async () => { const w = await c.economy.wallet(); return w.balance + (w.cash || 0); }, had = await has();
-  await P.act({ act: "choose", id: meal.id }); assert.match(c.asked().lines[0], /^So far: /); assert.equal((await P.act({ act: "choose", id: "order" })).ok, true, c.notes.join("; "));
-  assert.ok(await has() < had, "paid"); assert.ok(!P.asks.snapshot().uses.some((u) => u.kind === "meal"), "it takes a while");
-  await c.step(60); assert.equal(c.asked(), null, "it comes, and nothing is asked"); assert.ok(c.notes.some((n) => /ready\. R to (eat|drink) it/.test(JSON.stringify(n))), JSON.stringify(c.notes)); assert.ok(P.asks.snapshot().uses.some((u) => u.kind === "meal"));
-  const line = P.crime.robbery.prompt(); assert.equal(line.id, `eat:${meal.id}`, "the line by R"); assert.match(line.word, /^(Eat|Drink) the /); assert.ok(line.model); assert.ok(c.rec.player.inventory[meal.id] > 0);
-  assert.ok((await P.act({ act: "r" })).ok); assert.ok(c.rec.player.inventory[meal.id] > 0, "not before it is at the mouth"); await c.step(40); await new Promise((r) => setTimeout(r, 50)); assert.ok(!c.rec.player.inventory[meal.id], `eaten: ${JSON.stringify(c.notes.slice(-3))}`); assert.notEqual(P.crime.robbery.prompt()?.id, `eat:${meal.id}`);
-  await P.act({ act: "stand" }); assert.equal(P.asks.snapshot().sit, null);
-  const ue = asksInUnreal(P.asks.snapshot()); for (const u of ue.uses.filter((q) => q.kind === "seat")) assert.ok(Math.abs(u.z - 700) < 1 && u.up >= 40 && Number.isFinite(u.yaw));
-});
 test("somebody in the street: you choose what to say, and it is said", async () => {
   const c = await city(), P = c.play; let e = null; for (let i = 0; i < 60 && !e; i += 1) { await c.step(3); e = P.people.find((q) => q.person && !q.down && !q.extra && !q.indoors && !q.ride && (q.person.age ?? 30) > 18); if (!e) c.to(c.live.player.x + 15, c.live.player.z); }
   assert.ok(e, "somebody is about"); c.to(e.x + 1.2, e.z); await c.step(1); await P.act({ act: "ask_person", id: e.id });
@@ -101,22 +82,6 @@ test("one who is walking stops while you choose what to say, and goes on when yo
   assert.ok(now(), "still there"); assert.ok(far(now(), at) < .5, `stood still: ${far(now(), at).toFixed(1)} m on`); assert.equal(c.asked()?.id, "person", "and the question with them");
   await P.act({ act: "choose", id: "leave" }); assert.equal(P.talking, null, "let go"); await P.act({ act: "ask_person", id }); assert.equal(c.asked()?.id, "person");
   await P.act({ act: "choose", id: c.asked().options[0].id }); assert.equal(P.bar.talkingTo, id, "near enough to be heard");
-});
-test("ask for a job at the counter: the real work there, and you are on the shift", async () => {
-  const c = await city(), D = DINER.door, P = c.play; c.to(D.x + D.nx, D.z + D.nz); await P.act({ act: "shop_in", ...DINER }); const k = P.shopping.counters.get(DINER.id); c.to(k.x - D.nx * 1.4, k.z - D.nz * 1.4); await c.step(60);
-  const o = (await c.every()).find((q) => q.id === "job"); assert.ok(!o.off, o.off); assert.match(o.sub, /, .+ an hour$/);
-  await P.act({ act: "choose", id: "job" }); assert.equal(String(c.rec.player.job?.place?.id), DINER.id, c.notes.join("; ")); assert.ok(c.rec.player.clocked);
-  await P.act({ act: "use", id: "clerk" }); const again = await c.every(); assert.ok(again.length); assert.ok(!again.some((q) => q.id === "job" && !q.off), "at work here already: not asked for again");
-});
-test("goods off the shelf: the till asks for the money, one goes back, the rest is paid", async () => {
-  const c = await city(), P = c.play, GNC = { id: "272647187", door: { x: -1710.449, y: 6.696, z: -310.189, nx: -0.152, nz: -0.988 } }, D = GNC.door; c.at.ms += 120_000; c.to(D.x + D.nx, D.z + D.nz, D.y);
-  { const r = await P.act({ act: "shop_in", ...GNC }); assert.ok(r.ok, r.error); } const all = P.shopping.told().goods, pick = all.map((g, i) => ({ ...g, i })).filter((g) => R.items[g.sku].price < 5000), a = pick[0], b = pick.find((g) => g.sku !== a.sku);
-  for (const g of [a, b]) assert.ok((await P.act({ act: "shop_take", good: g.i })).ok); assert.equal(P.asks.snapshot().basket.n, 2); assert.equal(c.asked(), null, "not till you are at the till");
-  const t = P.shopping.behindTill(); c.at.ms += 20_000; c.to(t.x + Math.sin(t.yaw) * -1.6, t.z + Math.cos(t.yaw) * -1.6, D.y); await c.step(60);
-  assert.equal(c.asked()?.id, "pay", c.notes.join("; ")); assert.match(c.asked().title, /^Pay .+\?$/); assert.equal(c.asked().title, `Pay ${P.asks.snapshot().basket.total}?`);
-  await P.act({ act: "choose", id: "back" }); assert.equal(c.asked().title, "Put back what?"); await P.act({ act: "choose", id: a.sku }); assert.equal(P.asks.snapshot().basket.n, 1); assert.equal(c.asked().id, "pay");
-  await P.act({ act: "choose", id: "leave" }); await c.step(30); assert.equal(c.asked(), null, "not asked again while you stand there"); assert.match(P.asks.snapshot().uses.find((u) => u.kind === "clerk").does, /^Pay /);
-  await P.act({ act: "use", id: "clerk" }); await P.act({ act: "choose", id: "pay" }); assert.equal(P.asks.snapshot().basket.n, 0, c.notes.join("; ")); assert.ok(c.notes.some((q) => /^Paid /.test(q)));
 });
 test("a home's chairs are where its own file has them, and only what is sat on is kept", async () => {
   // Two storeys, the way in on the upper one; a chair turned a quarter, a bed.

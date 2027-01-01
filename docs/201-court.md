@@ -10,8 +10,8 @@ people you hurt must be there, what is said must be spoken, and everything from 
    way when you walk against it.
 3. In the courtroom a light and a marker stand over your chair, with how far it is. Walk about as long as you like.
 4. By the chair the screen says "Enter: sit down. Your case starts." You sit down, the light goes out, and it begins.
-5. All rise, the charges, the prosecutor, those it was done to, the defence, your word, the jury out and back, the
-   verdict, the sentence. "Next" goes on to the next sentence. Then you are back where you were.
+5. All rise, the charges, the prosecutor, those it was done to, the defence, your word, the jury asked, the verdict, the
+   sentence. "Next" goes on to the next sentence, at every press (see 1 January 2027 below). Then you are back where you were.
 
 | You | Then |
 | --- | --- |
@@ -40,7 +40,7 @@ The phone, the messages and the corner map read the same title and the same sum 
 
 The city's own people, nobody made up. Whoever you harmed sits by the prosecutor, with their own body, clothes and
 voice; they are taken out of the street while you are in court and go on with their day afterwards. The prosecutor
-calls up to two of them. Somebody in the hospital does not come, and the prosecutor says so. (There is a sentence for
+calls up to two of them, once: the first speaks on the stand, the other from their place. Somebody in the hospital does not come, and the prosecutor says so. (There is a sentence for
 the dead too, but nobody in this city dies for good, so it is not heard today.) The judge, the lawyers, the bailiff and the jury are
 residents with the day off, each on a chair or a place of their own.
 
@@ -140,3 +140,14 @@ and 5, 70 % at 0 to 3, from one to the other in three seconds. `UKerbsideFramePa
 log line "Kerbside courthouse" says how many there are, how much is on, and the pace step.
 The 30 lux are worked out from the two pictures and the lamps' own numbers, and right at step 4 (court6); 70 % is not seen yet. If it is too much or too little, change `lux` there
 (no build).
+
+## 1 January 2027: "Next" that did nothing
+
+The owner pressed "Next" over and over before the verdict. Cause: `next()` did nothing at all while twelve jurors walked out and back
+(about 16 and 18 s) with 8 s between, and while the last sentence of any step was still being said; the button stood there all the same.
+
+* The jury stays in its box. Between your last word and the verdict is one step: "Has the jury decided?" (`beatsOf`). `juryFile` is gone.
+* Every press stops whoever speaks and brings the next page in the same moment (`next`, talk-bar `hush`). Somebody going back to their
+  seat is not waited for. No page is empty, and no sentence comes twice: two who were harmed are called once, and say different things.
+* `tests/city_court_session.test.mjs` presses through nine kinds of case, with and without a lawyer and an earlier conviction: 26 presses at most,
+  each with something new.

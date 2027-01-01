@@ -11,6 +11,7 @@
 #include "KerbsideTrim.h"
 #include "KerbsideFar.h"
 #include "KerbsideWorldActors.h"
+#include "KerbsideMenu.h"
 #include "KerbsideWho.h"
 #include "KerbsideCelestialSky.h"
 #include "KerbsideDaylight.h"
@@ -1452,6 +1453,20 @@ bool FKerbsideCountTest::RunTest(const FString&)
     TestEqual(TEXT("Then none"), UKerbsideCrime::CountAt(3.f, 3.f, 3), 0);
     TestTrue(TEXT("and the line at its start"), FMath::IsNearlyZero(UKerbsideCrime::LineAt(3.f, 3.f, 2.f)));
     TestEqual(TEXT("A later try is not counted in"), UKerbsideCrime::CountAt(.2f, 1.1f, 0), 0);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideMenuTest, "Kerbside.Menu", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FKerbsideMenuTest::RunTest(const FString&)
+{
+    TestEqual(TEXT("One more"), UKerbsideMenu::Count(1, 1, 20), 2);
+    TestEqual(TEXT("None is the least"), UKerbsideMenu::Count(0, -1, 20), 0);
+    TestEqual(TEXT("No more than there may be"), UKerbsideMenu::Count(20, 1, 20), 20);
+    TestEqual(TEXT("Nor any of what cannot be had"), UKerbsideMenu::Count(0, 1, 0), 0);
+    float Long = 0.f;
+    const TArray<float> Y = UKerbsideMenu::Rows({ 0, 0, 1 }, true, 50.f, 40.f, Long);
+    TestTrue(TEXT("A heading over the first of each section"), Y.Num() == 3 && Y[0] == 40.f && Y[1] == 90.f && Y[2] == 180.f && Long == 230.f);
+    TestTrue(TEXT("None where there are no sections"), UKerbsideMenu::Rows({ 0, 0 }, false, 50.f, 40.f, Long)[1] == 50.f && Long == 100.f);
     return true;
 }
 

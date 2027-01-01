@@ -112,6 +112,24 @@ r: Take your time. Oh, you're gone.
 r: See if I care. I don't. See?
 r: Typical.
 r: I liked you better a minute ago.
+d: That's all I've got.
+d: I've got nothing else for you.
+d: Nothing more to say.
+d: There's nothing left to tell.
+d: And that's the whole of it.
+d: I'm out of things to say.
+d: That's everything. Really.
+d: Yeah. That's about it.
+d: [hothead] I've said it. That's it.
+d: [hothead] Nothing else. Go on.
+d: [cold] We're done talking.
+d: [cold] That's the end of that.
+d: [joker] And the well's dry.
+d: [joker] That's my whole act.
+d: [nervous] I don't have any more. That's it.
+d: [nervous] That's all. I'm all talked out.
+d: [chatty] Even I'm out of words.
+d: [chatty] Huh. I've got nothing. First time ever.
 
 @call boss
 o: Where are you. Don't say home.

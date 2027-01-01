@@ -37,10 +37,10 @@ test("every talk is up to three named deeds, politest first, no two alike, and a
 });
 test("asking a hand: the world decides, and they say so; terms can be met", () => {
   const c = new Conversation({ who: who(), favours: true, ctx: { seed: 3 } });
-  c.begin(); while (c.talk && !c.talk.ends) c.pick(c.talk.hints[0].id);
   assert.ok(c.pick(c.all().find((o) => o.word === "Ask favor").id)); const asked = c.options().filter((o) => o.id.startsWith("ask:")); assert.equal(c.options().length, 4); assert.equal(asked.length, 2);
   c.pick("more"); assert.equal(c.options().length, 4); assert.deepEqual([...asked, ...c.options()].filter((o) => o.id.startsWith("ask:")).map((o) => o.id).sort(), ASKS.map(([k]) => `ask:${k}`).sort(), "all five, in two steps");
-  c.pick("back"); c.pick(c.all().find((o) => o.word === "Ask favor").id); if (!c.options().some((o) => o.id === "ask:carry")) c.pick("more");
+  const away = new Conversation({ who: who(), favours: true, ctx: { seed: 3 } }); away.pick(away.all().find((o) => o.word === "Ask favor").id); away.pick("back"); assert.ok(!away.all().some((o) => o.word === "Ask favor"), "put away: not offered again");
+  if (!c.options().some((o) => o.id === "ask:carry")) c.page = 0;
   const r = c.pick("ask:carry");
   assert.deepEqual(r.favour, { kind: "carry", offer: 0 }); assert.deepEqual(c.options(), []);
   assert.ok(c.decided("carry", { ok: true, verdict: "argue", terms: { pay: 500 } }, (v) => `₡${v / 100}`).text);
@@ -96,7 +96,7 @@ test("a friend you go up to speaks as one, and then there is something to say", 
   assert.ok(c.pick(c.options()[0].id).line.text);
 });
 test("an insult and a threat have consequences by temper; a deed is offered only where it can be done", () => {
-  const at = (temper, can = () => true) => { const c = new Conversation({ who: who({ temper }), can, ctx: { seed: 2 } }); c.begin("work"); c.talk = null; return c; }, by = (c, w) => c.all().find((o) => o.word === w)?.id;
+  const at = (temper, can = () => true) => { const c = new Conversation({ who: who({ temper }), can, ctx: { seed: 2 } }); return c; }, by = (c, w) => c.all().find((o) => o.word === w)?.id;
   for (const [temper, does, over] of [["hothead", "swing", true], ["joker", "stand", false], ["nervous", "leave", true], ["cold", "leave", true], ["chatty", "stand", false]]) {
     const c = at(temper), r = c.pick(by(c, "Insult")); assert.deepEqual(r.fallout, { does, kind: "insult" }); assert.equal(c.over, over);
     assert.ok(r.said.text && script.choices.street.find((h) => h.word === "Insult").replies.find((l) => l.id === r.line.id).who.temper.includes(temper));
@@ -108,8 +108,8 @@ test("an insult and a threat have consequences by temper; a deed is offered only
 });
 test("an officer, a guard, somebody you hurt, one who has stopped you: each has their own list", () => {
   const words = (o, more = {}) => { const c = new Conversation({ who: who(o), can: () => true, ctx: { seed: 5 }, ...more }); if (!more.set) assert.ok(c.begin().text); const three = c.options(); assert.ok(three.length <= 4 && three.filter(isOut).length === 1, three.map((x) => x.word).join()); return byTone(c.all()).map((x) => x.word); };
-  assert.deepEqual(words({ job: "police" }), ["Show respect", "Ask news", "Ask directions", "Leave", "Insult", "Attack"]);
-  assert.deepEqual(words({ job: "security_guard" }), ["Sympathize", "Ask job", "Bluff", "Leave", "Insult", "Attack"]);
+  assert.deepEqual(words({ job: "police", tie: "officer" }), ["Show respect", "Ask news", "Ask directions", "Leave", "Insult", "Attack"]);
+  assert.deepEqual(words({ job: "security_guard", tie: "guard" }), ["Sympathize", "Ask job", "Bluff", "Leave", "Insult", "Attack"]);
   assert.deepEqual(words({}, { set: "hurt" }), ["Apologize", "Check injuries", "Explain", "Leave", "Blame them", "Threaten", "Attack"]);
   assert.deepEqual(words({}, { set: "stopped" }), ["Cooperate", "Ask why", "Beg", "Make excuse", "Say nothing", "Argue", "Insult"]);
   assert.deepEqual(words({}, { set: "crash" }), ["Apologize", "Ask damage", "Offer cash", "Refuse blame", "Say nothing", "Blame them", "Threaten"]);

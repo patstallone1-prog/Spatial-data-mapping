@@ -13,6 +13,7 @@
 #include "KerbsideTraffic.h"
 #include "KerbsideWater.h"
 #include "KerbsideWho.h"
+#include "KerbsideMenu.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
@@ -1524,6 +1525,8 @@ void AKerbsideHUD::DrawHUD()
     }
     AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
     if (Play) Play->DrawOn(this, Canvas);
+    // (The menu at a counter has the middle of the screen, and the pointer.)
+    if (UKerbsideMenu* Menu = UKerbsideMenu::In(GetWorld()); Menu && Menu->IsOpen() && Play && !Play->IsPhoneOut() && !Play->IsCard()) { Menu->DrawOn(this, Canvas); return; }
     // Last, over all of it: what you are asked, and the dot.
     ON_SCOPE_EXIT { if (UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld()); Choices && Play && !Play->IsPhoneOut() && !Play->IsCard()) Choices->DrawOn(this, Canvas); DrawPointer(); };
     if (!Walker) return;

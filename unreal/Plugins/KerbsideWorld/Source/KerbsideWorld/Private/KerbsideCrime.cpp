@@ -112,7 +112,7 @@ void UKerbsideCrime::Read(const TSharedPtr<FJsonObject>& Crime)
         const FString Id = Str(Open, TEXT("id"));
         Opened.Add(Id);
         if (Str(Open, TEXT("kind")) == TEXT("cycle")) { if (UKerbsideBike* Bikes = GetWorld()->GetSubsystem<UKerbsideBike>()) Bikes->Ride(Id); }
-        else if (Id.StartsWith(TEXT("door:"))) { if (UKerbsideDoorways* Doorways = GetWorld()->GetSubsystem<UKerbsideDoorways>()) Doorways->Use(); }
+        else if (Id.StartsWith(TEXT("door:"))) { if (UKerbsideDoorways* Doorways = GetWorld()->GetSubsystem<UKerbsideDoorways>()) Doorways->Use(true); }
         else if (AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld())) Play->Use(450.f);
     }
 }

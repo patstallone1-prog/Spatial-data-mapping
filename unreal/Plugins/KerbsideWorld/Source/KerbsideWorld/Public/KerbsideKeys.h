@@ -33,6 +33,7 @@ inline const FKerbsideKeyRow KerbsideKeyRows[] = {
     { TEXT("On a bicycle"), TEXT("A D"), TEXT("steer"), TEXT("A D Left Right") },
     { TEXT("On a bicycle"), TEXT("Enter"), TEXT("get off"), TEXT("Enter") },
     { TEXT("In a shop"), TEXT("Click"), TEXT("take what you look at"), TEXT("LeftMouseButton") },
+    { TEXT("In a shop"), TEXT("Arrows"), TEXT("through the list; Left and Right take one off or add one"), TEXT("Up Down Left Right W A S D PageUp PageDown") },
     { TEXT("In a shop"), TEXT("R"), TEXT("at the counter: ask for a job, start or end a shift"), TEXT("R") },
     { TEXT("At work"), TEXT("R"), TEXT("do the job at the gold arrow: hold it, or tap in time"), TEXT("R") },
     { TEXT("At work"), TEXT("Mouse"), TEXT("point while you hold R, to clean a window"), TEXT("") },

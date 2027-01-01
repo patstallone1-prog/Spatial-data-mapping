@@ -5,7 +5,7 @@
 //   three(list, s) -> the same choices, at most MOST and the way out, in the order they came
 //     list: [{id, word, tone (1 kind .. 5 violent), does}]
 //     s: {set (whose choices: choices.txt), seed (this meeting), turn (what was picked so far), heat (you have been rude), topic,
-//         mood (theirs), hour, again (met just now), seen: Map id -> times shown and not picked, did: Set of ids picked}
+//         mood (theirs), hour, again (met just now), first (you begin), seen: Map id -> times shown and not picked, did: Set of ids picked}
 //   new Three().of(key, list, s) -> the same, kept as long as ``key`` is: it is asked for in every frame. What was shown
 //     and not picked gives way the next time to what was not shown, so nothing is out of reach for long.
 //
@@ -32,7 +32,7 @@ const ALIKE = [
 ];
 //: How likely somebody is to say it there, before chance has its word (0 to 3): over what its tone gives. ``s``: see the top.
 const LIKELY = {
-  street: { "small talk": (s) => 3 - (s.again ? 2 : 0), "ask favor": (s) => 0.4 - (s.armed ? 9 : late(s) || s.mood === "rushed" ? 1 : 0), threaten: (s) => (s.armed ? 2.5 : s.heat ? 2 : 0), compliment: (s) => 0.2 - (s.armed ? 9 : late(s) ? 1.5 : 0) - (s.mood === "cross" ? 1 : 0), apologize: () => 5, insult: (s) => (s.heat ? 3 : rude(s) ? 0 : -1.4) },
+  street: { "small talk": (s) => 3 - (s.again ? 2 : 0), "ask favor": (s) => (s.first ? 1 : 0.4) - (s.armed ? 9 : late(s) || s.mood === "rushed" ? 1 : 0), threaten: (s) => (s.armed ? 2.5 : s.heat ? 2 : 0), compliment: (s) => (s.first ? 1 : 0.2) - (s.armed ? 9 : late(s) ? 1.5 : 0) - (s.mood === "cross" ? 1 : 0), apologize: () => 5, insult: (s) => (s.heat ? 3 : s.first ? 1.2 : rude(s) ? 0 : -1.4) },
   friend: { "catch up": (s) => (s.turn ? 0.5 : 4), tease: () => 1, "ask favor": () => 2.5 },
   officer: { "ask directions": () => 2.5, "ask news": () => 2, "show respect": () => 1.5, insult: (s) => (s.heat ? 2.5 : -2.2) },
   guard: { "ask job": () => 2, sympathize: () => 1.5, bluff: () => 1, insult: (s) => (s.heat ? 2.5 : -2.2) },

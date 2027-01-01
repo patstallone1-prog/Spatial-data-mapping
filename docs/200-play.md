@@ -92,3 +92,17 @@ try begins at once, as before. (Picking pockets is not in the Unreal game; when 
 Only those after you, blinking blue and red, at the map's edge when they are further off. Where they look for you is a shaded
 circle round the last place you were seen; it grows, and is gone while they see you. Not counted in the three places. Both
 glide between two snapshots. Nobody after you: nothing.
+
+## The menu at a counter (`server/live/shop-menu.mjs`, `KerbsideMenu.h`)
+
+One panel for every kind of shop, as the web page has it: everything sold there by section with its price, one or more of each, the sum
+with its tax, paid once. What you took off the shelves stands in it and is paid with the rest. It opens when you stop at the counter, once a
+visit, and by a click on whoever serves; Esc or walking off puts it away. With a weapon out there is none. Arrows choose and count, Enter pays.
+Names, sections and descriptions are the page's (`docs/city/menu-lines.mjs`). `tests/live_shop_menu.test.mjs`.
+
+## Getting a job (`docs/city/hiring.mjs`)
+
+Asked at a counter, they say they will get back to you; 30 to 60 s later a message on your phone says yes, with the pay and tips where the
+trade has them, or no and why. It is kept with your life, so quitting does not lose it. The door of a place that has you then asks:
+Customer, or Employee, which starts the shift. Unreal has no kitchen game, so a restaurant starts the same shift as any other place. Cooks,
+bakers, baristas, servers and bartenders get a tip with each task, by the kitchen's own rule. `tests/city_hiring.test.mjs`.

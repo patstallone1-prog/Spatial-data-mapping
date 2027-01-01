@@ -260,6 +260,13 @@ bool UKerbsideDoorways::AsksFirst(const FKerbsideDoor& Door) const
     return !Door.Opens() && Door.Kind == FName(TEXT("home")) && Crime->IsHeard() && !Crime->IsLetIn(Door);
 }
 
+/** Where you work: in as a customer, or to work (server/live/asks.mjs workDoor). */
+bool UKerbsideDoorways::AsksWork(const FKerbsideDoor& Door) const
+{
+    const UKerbsideWork* Work = GetWorld()->GetSubsystem<UKerbsideWork>();
+    return Work && !bIndoors && Door.Opens() && Door.Kind == FName(TEXT("shop")) && Work->IsEmployedAt(Door.Building.ToString());
+}
+
 const FKerbsideDoor* UKerbsideDoorways::NearestDoor(bool& bOpen, bool& bLocked) const
 {
     bOpen = bLocked = false;
@@ -287,7 +294,7 @@ bool UKerbsideDoorways::HomeRound(const FVector& Feet, FKerbsideDoor& Out) const
     return bFound;
 }
 
-bool UKerbsideDoorways::Use()
+bool UKerbsideDoorways::Use(bool bAnswered)
 {
     AKerbsideDoors* Tile = NearTile.Get();
     if (!bAtDoor || !Tile || !Tile->Doors.IsValidIndex(NearDoor)) return false;
@@ -296,7 +303,7 @@ bool UKerbsideDoorways::Use()
     // Somebody else's, from the street: you are asked what you want to do about it (it went straight to the break-in, unasked: the
     // play test of 29 December 2026). From inside it only opens.
     // (A shop only while it is shut: opening-hours.mjs has every one open round the clock, till that is turned off.)
-    if (UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld()); Choices && !Find(Tile, NearDoor) && AsksFirst(Door)) { Choices->AskDoor(Door); return true; }
+    if (UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld()); Choices && !Find(Tile, NearDoor) && (AsksFirst(Door) || (!bAnswered && AsksWork(Door)))) { Choices->AskDoor(Door); return true; }
     if (!Door.Opens()) return true;                 // (its line says why)
     // Away from whoever opens it: into the house from the street, out over the step from inside. (It only ever
     // turned in, and swept through you on your way out: the owner, 28 December 2026.)

@@ -6,7 +6,7 @@
 // your own chair is shown (``state().chair``); walk about as long as you like; the hearing starts
 // when you sit down in it, and not before (the owner, 30 December 2026). Then: all rise, the judge
 // comes in from chambers, the charges are read, the prosecutor opens, those it was done to say so,
-// the defence answers, the jury goes out and comes back, the foreperson reads the verdict, the judge
+// the defence answers, the jury is asked, the foreperson reads the verdict, the judge
 // passes sentence with the gavel, and court is over: you are back where you were, the sentence
 // carried out (law.mjs cmd_court_conclude, trial.mjs rule).
 //
@@ -18,7 +18,7 @@
 // (then it is read); sitting() -> {x, z} of the seat you are in, or null; getUp(); harmed(list) -> [{..., person}];
 // resident(role, n) -> one of the city's people; askLeave({started, lines, leave}) -> true when it asks itself.
 import { beatsOf, lineOf, sentenceSay, verdictSay } from "./court-words.mjs";
-import { JURY_GAP_M, WAYS, atExit, buildCourthouse, canWalk, castOf, juryFile, roomAt, seatsOf } from "./courthouse.mjs";
+import { WAYS, atExit, buildCourthouse, canWalk, castOf, roomAt, seatsOf } from "./courthouse.mjs";
 
 //: Out in the corridor for so long once it has begun, and it is decided without you (s).
 export const OUT_S = 20;
@@ -40,7 +40,7 @@ const CSS = `#city-court{position:fixed;left:50%;bottom:92px;transform:translate
 export function createCourtSession(api) {
   const { THREE, R, ctx, group, send, notify, me, glass, onEnd, hear } = api;
   const S = { active: false, phase: null };
-  let built = null, O = null, cast = [], byId = new Map(), beats = [], beat = -1, beatT = 0, file = null, caseId = null, back = null, hidden = [], result = null, exitNoted = 0, gavelT = -1, about = null, queue = [], sayT = 0, saying = null, clock = 0, outT = 0, told = "", starting = false, nudged = 0, pushed = 0, asked = false, marker = null;
+  let built = null, O = null, cast = [], byId = new Map(), beats = [], beat = -1, beatT = 0, file = null, caseId = null, back = null, hidden = [], result = null, exitNoted = 0, gavelT = -1, about = null, queue = [], sayT = 0, saying = null, talker = null, heard = [], clock = 0, outT = 0, told = "", starting = false, nudged = 0, pushed = 0, asked = false, marker = null;
   const doc = globalThis.document;
   //: Over your chair, on the page, till you sit in it: seen through everything, as a map's pin is. (Unreal has its own: KerbsideCourt.cpp.)
   function pin() {
@@ -128,19 +128,16 @@ export function createCourtSession(api) {
     beats = beatsOf({ charges, priors: r.priors, proof: [of("camera"), of("report")].filter(Boolean), here: about.here, witness: about.witness,
       hospital: (about.harmed || []).filter((q) => q.state === "hospital").length, hospitalNames: about.names("hospital"), dead: (about.harmed || []).filter((q) => q.state === "dead").length, deadNames: about.names("dead"),
       lawyer: file.defence?.kind !== "self" ? file.defence?.name || "your lawyer" : null, weak: (file.score ?? 1) < 0.42 });
-    S.phase = "hearing"; beat = 0; startBeat(beats[0]);
+    S.phase = "hearing"; heard = []; beat = 0; startBeat(beats[0]);
   }
-  function onKey(e) { if (S.active && e.code === "Space" && beat >= 0 && beats[beat] && !["out", "deliberate", "back", "verdict"].includes(beats[beat].kind)) { e.preventDefault(); e.stopPropagation(); next(); } }
+  function onKey(e) { if (S.active && e.code === "Space" && beat >= 0 && beats[beat]) { e.preventDefault(); e.stopPropagation(); next(); } }
   //: On to the next thing said, or done.
-  function next() { if (S.phase !== "hearing") return; if (queue.length) { sayT = 0; return; } if (["out", "back"].includes(beats[beat]?.kind)) return; beatT = 1e9; }   // (twelve people on their way are not hurried)
+  //: Every press is seen: whoever speaks stops, and the next sentence or step is there in the same moment (1 January 2027: pressed
+  //: while twelve people walked, or while a last sentence was still being said, it did nothing at all).
+  function next() { if (S.phase !== "hearing") return; if (talker) api.hush?.(talker); talker = null; sayT = 0; if (!queue.length) beatT = 1e9; }
 
   //: Someone walks a way (plan points), then sits or stands where they end.
   function walk(c, pts, then = null, sit = true) { c.path = pts.map(([x, z]) => ({ x, z })); c.pathK = 0; c.then = then; c.sitAfter = sit; c.sitting = false; c.goAt = 0; }
-  //: The jury out, or back: all up, then one behind the other (courthouse.mjs juryFile).
-  function file12(back) {
-    const line = juryFile(cast.filter((x) => x.role === "juror"), back), gap = JURY_GAP_M / PACE, first = Math.max(...line.map((q, k) => q.lead / PACE - k * gap));
-    line.forEach(({ c, pts, lead, to }, k) => { rise(c, true); walk(c, pts, () => { c.at = { x: to.x, z: to.z }; c.yaw = to.yaw; }, true); c.goAt = clock + RISE_S + first + k * gap - lead / PACE; });
-  }
   //: Whether they are on their way (up first, then off when it is their turn).
   const going = (c) => Boolean(c.path) && clock - c.turnedAt >= RISE_S && clock >= (c.goAt || 0);
   //: Up, or down again: the move takes its time, and is known by its name where there is one (``act``).
@@ -150,11 +147,11 @@ export function createCourtSession(api) {
   //: The next sentence of this beat: said by whoever has it, in their own voice, and written up meanwhile.
   function sayNext(b) {
     const q = queue.shift(); if (!q) return;
-    const c = speakerOf(q.role, b), line = lineOf(q, c?.person, `${caseId}|${q.moment}`), you = q.role === "you", at = c ? L(c.at.x, c.at.z) : me();
+    const c = speakerOf(q.role, b), line = lineOf(q, c?.person, `${caseId}|${q.moment}`, heard), you = q.role === "you", at = c ? L(c.at.x, c.at.z) : me();
     for (const x of cast) if (x.activity === "talking" && x !== c) x.activity = x.sitting ? "sitting" : "standing";
     if (c) c.activity = "talking";
     const took = line.id ? api.say?.(you ? "!you" : c?.id || "court:room", you ? null : c?.person, line, at) : null;
-    saying = c?.id || null;
+    saying = c?.id || null; talker = you ? "!you" : c?.id || null; if (line.id) heard.push(line.id);
     sayT = (took || readS(`${line.text} ${q.note || ""}`)) + (queue.length ? BREATH_S : AFTER_S);
     caption(you ? "You" : c?.name || TAGS[q.role], you ? "" : TAGS[q.role], q.note ? `${line.text} (${q.note})` : line.text);
   }
@@ -164,7 +161,7 @@ export function createCourtSession(api) {
     for (const x of cast) if (x.activity === "talking") x.activity = x.sitting ? "sitting" : "standing";
     queue = [...(b.say || [])]; sayT = 0;
     // (Whoever has said their piece sits down again.)
-    for (const x of cast) if (["prosecution", "defence"].includes(x.role) && x !== c && !(b.by === "prosecution" && x.role === "prosecution")) rise(x, false);
+    for (const x of cast) if ((["prosecution", "defence"].includes(x.role) || (x.role === "harmed" && !x.stand)) && x !== c && !(b.by === "prosecution" && x.role === "prosecution")) rise(x, false);
     if (b.kind === "rise") {
       for (const x of cast) if (x.role !== "judge") rise(x, true);
       const j = byId.get("court:judge"); if (j) walk(j, [[j.at.x, j.at.z], ...WAYS.judgeIn, [19.45, 25.0]], () => { j.yaw = Math.PI / 2; }, false);
@@ -176,18 +173,10 @@ export function createCourtSession(api) {
       if (c) { rise(c, true); const st = seatsOf().witness[0]; c.stand = true; walk(c, [...outOf(c), ...WAYS.toStand, [st.x, st.z]], () => { c.yaw = st.yaw; }, true); }
     } else if (b.kind === "step_down") {
       if (c) { c.stand = false; rise(c, true); walk(c, [[c.at.x, c.at.z], ...WAYS.fromStand, ...outOf({ at: c.home, role: c.role }).reverse(), [c.home.x, c.home.z]], () => { c.yaw = c.home.yaw; }, true); }
-      caption(null, null, null);
     } else if (b.kind === "line") {
-      if (c && ["prosecution", "defence"].includes(c.role)) rise(c, true);
+      if (c && !c.stand && ["prosecution", "defence", "harmed"].includes(c.role)) rise(c, true);
       const ex = b.show ? file.exhibits.find((e) => e.id === b.show) : null;
       if (ex) built.showExhibit(ex.title, ex.side); else if (!["prosecution"].includes(b.who)) built.showExhibit();
-    } else if (b.kind === "out") {
-      built.showExhibit();
-      file12(false);
-    } else if (b.kind === "deliberate") {
-      caption("The jury", "", "They are in the jury room, making up their minds.", false);
-    } else if (b.kind === "back") {
-      file12(true);
     } else if (b.kind === "verdict") {
       rise(c, true);
       const id = caseId;
@@ -221,7 +210,7 @@ export function createCourtSession(api) {
       } else outT = 0;
       const b = beats[beat]; beatT += dt; sayT -= dt;
       if (sayT <= 0 && queue.length) sayNext(b);
-      const waiting = b.kind === "verdict" && !result, walking = b.kind === "rise" ? byId.get("court:judge")?.path : ["out", "back"].includes(b.kind) ? cast.some((c) => c.role === "juror" && c.path) : ["call", "step_down"].includes(b.kind) && whoIs(b.who)?.path;
+      const waiting = b.kind === "verdict" && !result, walking = b.kind === "rise" ? byId.get("court:judge")?.path : b.kind === "call" && whoIs(b.who)?.path;
       if (!waiting && !queue.length && sayT <= 0 && beatT >= b.s && (!walking || beatT > 24)) {
         beat += 1;
         if (beat >= beats.length) { finish(); return; }

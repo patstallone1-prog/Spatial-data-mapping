@@ -238,28 +238,6 @@ export function pathBetween(a, b) {
 }
 // The well's own ways: a witness through the bar's gate to the stand; a juror along the box's
 // front to its door.
-//: The jury's way between its box and its room, for ``jurors`` (the cast's twelve), one behind the other
-//: (docs/201): out by the end of the box, through the door, round the table; the back row first, both ways, and
-//: in each row whoever has nobody to pass. [{c, pts, lead, to}] in the order they go: ``pts`` from where they are,
-//: ``lead`` how far it is to where all go the same way (m), ``to`` the seat they come to.
-export const JURY_GAP_M = 0.7;
-export function juryFile(jurors, back = false) {
-  const S = seatsOf(), D = S.deliberation, at = (x, z) => D.find((s) => s.x === x && s.z === z);
-  const order = [11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0], xs = [0, 1, 2, 3, 4].map((k) => 14.1 + k * 1.05);
-  // (Their chairs in there, the first through the door in the farthest: down the near side, then round by the end.)
-  const chairs = [at(13.15, 10), ...xs.map((x) => at(x, 11.65)), ...xs.map((x) => at(x, 8.35)), at(19.05, 10)];
-  const toBox = ({ seat }) => { const z = seat.z + 0.42; return seat.z < 16.5 ? [[18.5, z], [seat.x, z]] : [[18.95, 17.5], [18.5, z], [seat.x, z]]; };
-  const toTable = (s) => [[19.15, 13.2], ...(s.z > 11 ? [[18.5, 12.4], [s.x, 12.4]] : s.x < 14 ? [[18.5, 12.4], [s.x, 12.4]] : s.z > 9 ? [[19.75, 12.4], [19.75, s.z]] : [[19.75, 12.4], [19.75, 8.2], [19.15, 7.6], [s.x, 7.6]]), [s.x, s.z]];
-  const by = new Map(jurors.map((c) => [c.n, c])), DOOR = [19.15, 15.4];
-  return (back ? [7, 8, 9, 10, 11, 0, 1, 2, 3, 4, 5, 6] : order).flatMap((n) => {
-    const c = by.get(n), s = chairs[order.indexOf(n)]; if (!c) return [];
-    const box = toBox(c), table = toTable(s), pts = back ? [...table.slice(0, -1).reverse(), DOOR, ...box] : [...box.reverse(), DOOR, ...table];
-    const meet = back ? table.length - 1 : box.length + 1;
-    let lead = 0, was = back ? [s.x, s.z] : pts[0]; for (const p of pts.slice(0, meet)) { lead += Math.hypot(p[0] - was[0], p[1] - was[1]); was = p; }
-    return [{ c, pts, lead, to: back ? c.seat : s }];
-  });
-}
-
 export const WAYS = {
   toStand: [[10.0, 25.0], [15.2, 25.0], [15.6, 20.8]],
   fromStand: [[15.6, 20.8], [15.2, 25.0], [10.0, 25.0]],

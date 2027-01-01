@@ -267,3 +267,13 @@ or a summons is up, in a shop, at the wheel or at work (`LivePlay.mayStart`). Yo
 
 **A talk holds.** Each answer used to put the other person where their day had got to, often out of reach: the talk ended and the answer was lost. They
 now stand where they were when it began, and walk on from there.
+
+## 13. Ends, strangers, and nothing that is not there (1 January 2027)
+
+- No talk needs a thing that is not there: 36 street topics, 39 overheard talks, 2 phone calls and about 55 single lines went (a cigarette,
+  a light, a dog, a bag, a hat, the bus, the weather). 23 topics are left, all about the two people themselves. Counts in the sections above are
+  from before.
+- Only a tie the city knows makes somebody other than a stranger: the same workplace, the officer on you, a friend (`play-talk.mjs` `tieOf`).
+- An option is there once. What was used, and every line you have been told, is gone from that talk (`talk-run.mjs`). When nothing is left they
+  say so (`@leave` `d:` lines, `script.leave.done`) and it closes; for five minutes there is nothing to ask that person (`talk-bar.mjs`).
+- `tests/talk_ends.test.mjs` walks every tree for every kind of person to its end.

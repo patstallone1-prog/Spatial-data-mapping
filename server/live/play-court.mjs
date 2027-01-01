@@ -4,7 +4,7 @@
 // street is shown: play.mjs shownPeople) and back in their day afterwards; everyone else is a resident with the
 // afternoon off, dressed for the part. Nobody is made up.
 //
-//   courtPeople(play)     the session's ``api``: harmed, resident, say, sitting, askLeave
+//   courtPeople(play)     the session's ``api``: harmed, resident, say, hush, sitting, askLeave
 //   courtAct(q)           the captured move somebody makes now, by its name: moves.json's where the game has it
 //   courtTold(play)       what Unreal is told: the building's place, your chair, its doors and its lamps
 import { existsSync, readFileSync } from "node:fs";
@@ -37,6 +37,7 @@ export function courtPeople(play) {
       const i = Math.max(0, pool.findIndex(FOR[role] || (() => true))); return pool.splice(i, 1)[0] || null;
     },
     say: (id, person, line, at) => play.bar.tell(id, id === "!you" ? play.you() : person, line, id === "!you" ? play.at : { id, ...at }, { quiet: true, db: 72 })?.took ?? null,
+    hush: (id) => play.bar.hush(id),
     sitting: () => (play.asks.seat?.court ? { x: play.asks.seat.x, z: play.asks.seat.z } : null),
     askLeave: ({ title, lines, leave }) => ask(play, { id: "court_leave", title, lines, options: [{ id: "leave", word: "Leave", run: () => { leave(); return { ok: true }; } }], leave: "Stay" }).ok,
   };
