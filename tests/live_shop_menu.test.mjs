@@ -53,7 +53,7 @@ test("a restaurant: everything on one list with its price, several of them, paid
   P.choices.close(); await c.step(60); assert.equal(P.snapshot().menu, null, "does not come back by itself");
   // What is eaten there comes after a moment, with the key that eats it, and nothing is asked (play-eat.mjs).
   assert.equal(c.asked(), null, "nothing is asked"); assert.ok(c.notes.some((n) => /ready\. R to (eat|drink) it/.test(JSON.stringify(n))), JSON.stringify(c.notes)); const line = P.crime.robbery.prompt(); assert.match(line.id, /^eat:/); const item = line.id.slice(4), n = c.rec.player.inventory[item];
-  assert.ok((await P.act({ act: "r" })).ok); assert.equal(c.rec.player.inventory[item], n, "not before it is at the mouth"); await c.step(40); await new Promise((r) => setTimeout(r, 50)); assert.equal(c.rec.player.inventory[item] || 0, n - 1, "eaten");
+  assert.ok((await P.act({ act: "r" })).ok); assert.equal(c.rec.player.inventory[item], n, "not before it is at the mouth"); assert.ok(!/^work:/.test(P.crime.robbery.prompt()?.id || ""), "no job asked for with a full mouth"); await c.step(40); await new Promise((r) => setTimeout(r, 50)); assert.equal(c.rec.player.inventory[item] || 0, n - 1, "eaten");
   assert.ok(P.asks.snapshot().uses.some((u) => u.id === "clerk")); await P.act({ act: "use", id: "clerk" }); const again = await P.act({ act: "menu_list" }); assert.ok(again.ok); assert.ok(again.items.every((q) => q.n === 0), "afresh"); assert.equal(again.sum.count, 0);
   c.to(k.x - D.nx * 6, k.z - D.nz * 6); await c.step(3); assert.equal(P.snapshot().menu, null, "walked off"); assert.ok(!(await P.act({ act: "menu_pay" })).ok);
 });

@@ -222,7 +222,7 @@ export class LiveAsks {
     P.counter.paying(lines.map((l) => ({ id: l.item })));
     const r = await P.send("checkout", { place: this.placeArg(place), cart: lines }); if (P.fresh) await P.fresh();
     if (!r.ok) return r;
-    P.notify(`${this.kitchen(place) ? "Ordered" : "Paid"}: ${R.fmt(r.total ?? r.price ?? 0)}.`);
+    P.notify(`${this.kitchen(place) ? "Ordered" : "Paid"}: ${R.fmt(r.paid?.total ?? r.total ?? r.price ?? 0)}.`);
     const got = lines.flatMap((l) => Array(l.qty).fill(l.item)).filter((i) => !R.items[i].service && R.items[i].use), split = splitOrder(R, got.map((item) => ({ item }))), here = [...split.table, ...split.hand].map((l) => l.item);
     if (!here.length) return { ok: true };
     for (const item of here) this.meals.push({ item, place: String(place.id), ready: P.now() + COOK_MS });
