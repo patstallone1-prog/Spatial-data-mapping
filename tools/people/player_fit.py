@@ -24,8 +24,8 @@ READY = P / "ready"
 TOPS = {"female": ("Tee", "LongSleeve", "Sweater", "Hoodie"), "male": ("Tee", "LongSleeve", "Sweater", "Hoodie", "Jacket")}
 #: The masks of the skin, as the game's material reads them: (which of a point's, which pieces).
 MASKS = (("Tee",), ("LongSleeve", "Sweater", "Hoodie", "Jacket"), ("Jeans",), ("Shorts",), ("Skirt",), ("HighTops", "Runners", "Boots"), ("SummerDress",))
-#: How much deeper the skin lies under a skirt or a dress (m), as player_setup.py's DEEPER_HLSL has it.
-DEEPER = 0.025
+#: How much deeper the skin lies under a skirt or a dress, and under all else (m), as player_setup.py's DEEPER_HLSL has it.
+DEEPER = (0.025, 0.005)
 MOVES = (("Idle", .3), ("Walk", .1), ("Walk", .6), ("Run", .2), ("Run", .7), ("Sit", .5), ("Drive", .5), ("HandsUp", .5), ("ReachUp", .5), ("Vault", .35), ("Vault", .6), ("CrouchDown", .7),
          ("PickUpFloor", .5), ("CarryBox", .5), ("WallSpread", .5), ("Kneel", .5), ("FoldArms", .5), ("Call", .5), ("PunchCross", .5), ("Throw", .5), ("Cuffed", .5), ("LieHurt", .5))
 #: The masks of a top and of trousers were added up until 1.3.0; now the larger counts.
@@ -288,15 +288,17 @@ class Wardrobe:
         of = [self.masks[:, k] for k, of in enumerate(MASKS) if k not in (4, 6) and any(w in of for w in worn)]
         return np.sum(of, 0) if ADDED else np.max(of, 0)
 
+    def under(self, worn: tuple[str, ...], hung: bool) -> np.ndarray:
+        """How far inside what is worn each point of the skin is (1: 12 cm): what hangs, or all else."""
+        masks = [self.masks[:, k] for k, of in enumerate(MASKS) if set(of) & set(worn) and (of[0] in ("Skirt", "SummerDress")) == hung]
+        return np.max(masks, axis=0) if masks else np.zeros(len(self.masks))
+
     def drawn_in(self, p: np.ndarray, worn: tuple[str, ...]) -> np.ndarray:
-        """Under what hangs the skin lies deeper (the game's material does it): what is drawn there is close shorts, and hips came through a skirt at every step."""
-        mask = max((self.masks[:, k] for k, of in ((4, "Skirt"), (6, "SummerDress")) if of in worn), key=lambda m: m.sum(), default=None)
-        if mask is None or not DEEPER:
-            return p
+        """Under clothes the skin lies deeper (the game's material does it), or it came through them in patches; most under what hangs, where it is drawn as close shorts."""
         one = np.unique(np.round(self.at / 1e-4).astype(int), axis=0, return_inverse=True)[1].ravel()
         n = smooth_normals(p, self.tri, one)
         n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
-        return p - n * (DEEPER * np.clip(mask * 2, 0, 1))[:, None]
+        return p - n * np.maximum(DEEPER[0] * np.clip(self.under(worn, True) * 2, 0, 1), DEEPER[1] * np.clip(self.under(worn, False) * 4, 0, 1))[:, None]
 
     def stand(self, clip: str | None, share: float, shapes: dict[str, float]):
         by = self.body.skinning(self.body.bones(clip, share)) if clip else None
@@ -325,25 +327,22 @@ def views(w: Wardrobe, clip, share, shapes, combos=None, eyes=EYES, frame=None, 
     mid, tall = frame or ((lo + hi) / 2, max(1.25, np.linalg.norm(hi - lo) * 1.04))
     combos = combos or combinations(w.sex)
     cuts = {c: w.cut(c) for c in combos}
-    hangs = {c: w.drawn_in(p, c) for c in combos if {"Skirt", "SummerDress"} & set(c)}
+    lies = {c: w.drawn_in(p, c) for c in combos}
+    inside = {c: np.maximum(w.under(c, True), w.under(c, False)) > 0 for c in combos}       # (a hand that lies on a hip has not come through anything)
     for eye in eyes:
-        bare_ = seen(p, mid, tall, eye)
-        flat = draw(bare_, w.tri, 1)
         on = {n: w.laid(n, seen(v, mid, tall, eye), t) for n, (v, t) in cloth.items() if any(n in c for c in combos)}
         for c in combos:
-            s, (whole, _, who) = bare_, flat
-            if c in hangs:
-                s = seen(hangs[c], mid, tall, eye)
-                whole, _, who = draw(s, w.tri, 1)
+            s = seen(lies[c], mid, tall, eye)
+            whole, _, who = draw(s, w.tri, 1)
             far, face = np.full((HIGH, WIDE), FAR, "f4"), np.zeros((HIGH, WIDE), "i1")
             for n in c:
                 k = on[n][0] < far
                 far[k], face[k] = on[n][0][k], on[n][1][k]
-            kept, _, _ = draw(s, w.tri, 1, cuts[c])
+            kept, _, its = draw(s, w.tri, 1, cuts[c])
             out = np.where(far < FAR, np.where(face > 0, 1, 2), 0)
             skin = kept < far
             out[skin] = 3
-            out[skin & (face > 0) & (far - kept < 0.012)] = 5
+            out[skin & (face > 0) & (far - kept < 0.012) & inside[c][its]] = 5
             gone = (whole < np.minimum(kept, far) - 1e-4) & ((out == 2) | (out == 0) | (out == 3) & (kept - whole > 0.02))
             beside = gone & (out == 0)
             if beside.any():                                # (the street beside a knee that would stick out of the trousers is no hole: only inside the outline)

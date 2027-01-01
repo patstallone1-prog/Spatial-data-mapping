@@ -70,7 +70,8 @@ const catItems = Object.entries(items).map(([id, it]) => ({
 
 // ---- the rest that is bought ----------------------------------------------------------------------
 const share = R.vehicles.used_share_by_age;
-const vehicles = Object.entries(R.vehicles.models).map(([id, v]) => ({ id, name: v.name, new_price: v.price, kind: v.kind, fuel: v.fuel, seats: v.seats, used_5y: Math.round(v.price * (share.find((s) => s[0] === 5)?.[1] || 1)), model: "the fleet (docs/city/fleet.json, scripts/build_city_fleet.mjs): skipped here" }));
+// (One row a car, by its maker and model: docs/220-cars.md. Its kind is that of the model it is drawn for.)
+const vehicles = Object.entries(R.vehicles.cars).map(([id, v]) => ({ id, name: `${v.maker} ${v.model}`.trim(), new_price: v.price, kind: R.vehicles.models[id.split(".")[0]]?.kind || "car", fuel: v.fuel, seats: v.seats, for_sale: v.sold !== false, used_5y: Math.round(v.price * (share.find((s) => s[0] === 5)?.[1] || 1)), model: "the fleet (docs/city/fleet.json, scripts/build_city_fleet.mjs): skipped here" }));
 const homes = {
   basis: R.real_estate.basis, per_m2: R.real_estate.per_m2, county_scale: R.real_estate.county_scale, rent_yield: R.real_estate.rent_yield,
   example: { a_90_m2_home_in_sf: Math.round(90 * R.real_estate.per_m2.residential), its_monthly_rent: Math.round((90 * R.real_estate.per_m2.residential * R.real_estate.rent_yield) / 12) },
