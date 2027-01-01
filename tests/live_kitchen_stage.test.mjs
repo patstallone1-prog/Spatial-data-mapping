@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import { loadRules } from "../docs/city/core.mjs";
+import { sampleLine, STATES } from "../server/live/kitchen-sample.mjs";
 import { modelOf, platesOf, spotsOf, stageOf } from "../server/live/kitchen-stage.mjs";
 
 const R = JSON.parse(readFileSync(new URL("../docs/city/rules.json", import.meta.url))), root = new URL("..", import.meta.url), SETUP = readFileSync(new URL("../tools/unreal/kitchen_setup.py", import.meta.url), "utf8");
@@ -26,4 +28,12 @@ test("every ingredient has its own model, raw, cut, cooked or burnt; food is tol
 test("what is stacked lies on what is under it; the plates of another order are not shown", () => {
   const st = R.kitchen.kitchens.american, T = { order: { id: "a", dishes: [{ vessel: "plate", ordered: true }] }, things: [{ id: 1, ticket: "a", ings: ["bun"], chain: [], plate: 0, up: 1 }, { id: 2, ticket: "a", ings: ["cheese"], chain: [], plate: 0, up: 2 }, { id: 3, ticket: "b", ings: ["bun"], chain: [], plate: 0, up: 3 }, { id: 4, ings: ["potato"], chain: ["chop"], station: "fryer", slot: 1, proc: "fry" }] };
   const out = spotsOf(R, st, T); assert.deepEqual(out.map((t) => t.id), [1, 2, 4]); assert.ok(out[1].show[0].y > out[0].show[0].y); assert.equal(out[2].show[0].m, "kay_pot_b"); assert.equal(platesOf(T).length, 1); for (const t of out) for (const q of t.show) there(q.m);
+});
+test("the picture run's states are what they are called, in every kind of kitchen", async () => {
+  const L = loadRules(JSON.parse(readFileSync(new URL("../docs/city/rules.json", import.meta.url))));
+  for (const kind of Object.keys(R.kitchen.kitchens)) for (const state of STATES) {
+    const line = await sampleLine(L, state, kind), T = line.told(), is = T.order?.steps.map((s) => s.state) || []; assert.ok(T.tickets.length >= 1, `${kind} ${state}`);
+    if (state === "built") assert.ok(T.order.all, `${kind} ${is}`); if (state === "served") assert.ok(T.result?.score > 80, `${kind} ${JSON.stringify(T.result)}`);
+    if (kind === "american" && state === "cooking") assert.ok(is.includes("cooking"), is.join()); if (kind === "american" && state === "burning") assert.ok(is.includes("burning") || is.includes("burnt"), is.join());
+  }
 });

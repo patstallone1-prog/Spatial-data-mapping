@@ -3,7 +3,7 @@
 //
 //   start({role, place})      to work there (play-work.mjs clockIn sends every way of starting here: the door, the counter, the phone)
 //   end()                     clocked out and paid; also by itself when you are arrested, hurt, chased, sent home or let go
-//   snapshot()                ``play.kitchen``: null, or {n, kind, name, tickets, order, things, result, said, tips, served, walked (kitchen-line.mjs told),
+//   snapshot()                ``play.kitchen``: null, or {n, at (when it was so, ms), kind, name, tickets, order, things, result, said, tips, served, walked (kitchen-line.mjs told),
 //                             first: [lines] on a first shift, ask: "End your shift?" or null, shut, did {n, did, station, proc}}
 //
 // Acts, each answered with {ok, error, kitchen: the snapshot after it}: kitchen_press {n} a step of the chosen order, kitchen_touch {id} a
@@ -46,6 +46,12 @@ export class LiveKitchen {
   }
 
   async act(body) {
+    //: (For the picture run only: kitchen-sample.mjs. "off" puts it away.)
+    if (body.act === "kitchen_show") {
+      if (!process.env.KERBSIDE_SENSES_SHOW) return { ok: false, error: "no such act" }; const { sampleLine, STATES } = await import("./kitchen-sample.mjs"), state = String(body.state || "open");
+      if (!STATES.includes(state)) { if (this.up?.sample) this.close(); return { ok: true, kitchen: null }; }
+      this.up = { n: (this.n += 1), id: null, sample: true, line: await sampleLine(this.R, state, this.R.kitchen.kitchens[body.kind] ? String(body.kind) : "american"), first: state === "first", ask: state === "end", did: null, dids: 0 }; return { ok: true, kitchen: this.snapshot() };
+    }
     const P = this.play, U = this.up, L = U?.line; if (!U) return { ok: false, error: "that is gone", kitchen: null }; let r = null;
     switch (body.act) {
       case "kitchen_press": r = await L.press(Number(body.n)); break;
@@ -67,6 +73,7 @@ export class LiveKitchen {
     const P = this.play, U = this.up, p = P.self(), now = P.now(); if (!p || this.starting || this.ending) return;
     // (The game was quit at work: that shift is closed, and paid for as long as you were at it, before anything else is done with it.)
     if (!U) { if (p.clocked?.game === "kitchen") this.end({ why: "You left in the middle of it." }); return; }
+    if (U.sample) return;
     if (!p.clocked) { const why = p.let_go && now - (this.toldGo ?? -Infinity) > 60_000 && !p.job ? "You have been let go." : "You were sent home: nothing was done for a long while."; this.toldGo = now; this.close(); P.notify(why); return; }
     if (P.hold || P.car.active || P.courtroom.active || P.police.chase?.on || p.injured || P.moment?.kind === "fatal") { this.end(); return; }
     const L = U.line, late = L.k.tickets.some((t) => L.left(t).secs <= 0);
@@ -77,6 +84,6 @@ export class LiveKitchen {
   }
   snapshot() {
     const U = this.up; if (!U) return null; const T = U.line.told(), stations = U.line.k.stations.map((s) => s.id);
-    return { n: U.n, ...T, things: spotsOf(this.R, stations, T, (U.stage ||= stageOf(stations))), plates: platesOf(T), first: U.first ? FIRST : [], ask: U.ask ? "End your shift?" : null, shut: !T.busy && !T.tickets.length, did: U.did };
+    return { n: U.n, at: this.play.now(), ...T, things: spotsOf(this.R, stations, T, (U.stage ||= stageOf(stations))), plates: platesOf(T), first: U.first ? FIRST : [], ask: U.ask ? "End your shift?" : null, shut: !T.busy && !T.tickets.length, did: U.did };
   }
 }
