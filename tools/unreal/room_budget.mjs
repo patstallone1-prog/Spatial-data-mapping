@@ -13,6 +13,11 @@ export function needed(o, root) {
   }
   return false;
 }
+//: The potted plant a piece is part of, or null.
+function plantOf(o, root) {
+  for (let p = o; p && p !== root.parent; p = p.parent) if (/^furnishing:plant(_small)?$/.test(String(p.userData?.surface || ""))) return p;
+  return null;
+}
 //: ``geometry`` with about ``most`` triangles, its vertices as they were (``S``: meshoptimizer's simplifier).
 const THINNED = new WeakMap();
 function thinned(THREE, S, geometry, most) {
@@ -40,13 +45,16 @@ export function roomBudget(THREE, group, { budget = 12000, holds = () => false, 
     const tris = (o.geometry.index ? o.geometry.index.count : pos.count) / 3 * (o.isInstancedMesh ? o.count : 1);
     box.setFromObject(o).getSize(size);
     const held = holds(o), need = !held && needed(o, group);
-    pieces.push({ o, tris, held, need, rank: held ? 2 : need ? 1 : 0, volume: Math.max(size.x, 0.01) * Math.max(size.y, 0.01) * Math.max(size.z, 0.01) });
+    // (A potted plant goes or stays whole: its pot, the smaller part, was left out and the leaves hung in the air, 120 times.)
+    const pot = plantOf(o, group), with_ = pot && pieces.find((p) => p.pot === pot);
+    if (with_) { with_.all.push(o); with_.tris += tris; box.union(with_.box).getSize(size); with_.box.copy(box); with_.volume = Math.max(size.x, 0.01) * Math.max(size.y, 0.01) * Math.max(size.z, 0.01); return; }
+    pieces.push({ o, all: [o], pot, box: box.clone(), tris, held, need, rank: held ? 2 : need ? 1 : 0, volume: Math.max(size.x, 0.01) * Math.max(size.y, 0.01) * Math.max(size.z, 0.01) });
   });
   pieces.sort((a, b) => b.rank - a.rank || b.volume - a.volume);
   let used = 0, out = 0;
   for (const p of pieces) {
     const over = used + p.tris > budget && used > 0 && !p.held;
-    if (over && !p.need) { p.o.userData.exportSkip = true; out += 1; continue; }
+    if (over && !p.need) { for (const o of p.all) o.userData.exportSkip = true; out += p.all.length; continue; }
     const n = p.o.isInstancedMesh ? p.o.count : 1;
     if (over && simplify && !p.o.geometry.groups?.length && p.tris / n > NEEDED_TRIANGLES) { p.o.geometry = thinned(THREE, simplify, p.o.geometry, NEEDED_TRIANGLES); used += p.o.geometry.index.count / 3 * n; } else used += p.tris;
   }
