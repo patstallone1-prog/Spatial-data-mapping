@@ -259,11 +259,11 @@ def night_input(material, x: int, y: int):
 
 #: The same masters for the rooms of your own home where it was changed: nothing is drawn inside the boxes its texture holds, two
 #: pixels a box, the first round all the rest (its middle and turn; its half sizes and its heights, all from HomeOrigin; UKerbsideHomeEditor::Show writes them).
-#: And while it is looked at in the editor (HomeLook: how many sides its rooms have, and from what height on walls are left out): what is in
-#: none of its rooms is not drawn, nor the walls towards you, and what is not of the room in hand is plain gray. HomeSides, two pixels a side: its
-#: ends; whether it is of the room in hand, whether its wall goes (-1) or stays (1), and which way is in (UKerbsideHomeEditor::Dress, IsOpen).
+#: And while it is looked at in the editor (HomeLook: how many sides its rooms have, at what height walls end, 1 for what has walls in it or 2 for the house's shell, and which way one looks): what is in
+#: none of its rooms is not drawn, walls end low but for those behind the room in hand, and what is not of that room is plain gray. HomeSides, two pixels a side: its
+#: ends; whether it is of the room in hand, whether its wall is whole (1), low (0) or low with stairs beside it (-1), and which way is in (UKerbsideHomeEditor::Dress, IsWhole).
 HOME_FOLDER = "/Game/KerbsideRuntime/Home"
-HOME_MASTERS = {"M_KerbsideHome2": (SOLID, False, False), "M_KerbsideHomeBoards2": ("M_KerbsideBoards", False, True), "M_KerbsideHomeCut2": (CUT, True, False)}
+HOME_MASTERS = {"M_KerbsideHome3": (SOLID, False, False), "M_KerbsideHomeBoards3": ("M_KerbsideBoards", False, True), "M_KerbsideHomeCut3": (CUT, True, False)}
 HOME_HLSL = """
 Gray = 0.0;
 int n = (int)(Count + 0.5), m = (int)(Look.x + 0.5);
@@ -277,32 +277,41 @@ for (int i = 0; n > 0 && i <= n; i++)
     if (i > 0 && inside) return 0.0;
 }
 if (m < 1) return 1.0;
-bool home = false, own = false, at = false, mine = false, open = false, stays = false, wide = false, ours = false, theirs = false, ajar = false, stood = false;
+bool home = false, own = false, mine = false, low = false, whole = false, past = false, ours = false, pastwhole = false, before = false;
+// (Where what is so high is seen against the floor: UKerbsideHomeEditor::Slant.)
+float2 seen = p.xy + float2(cos(Look.w), sin(Look.w)) * 0.81 * max(0.0, p.z - Look.y + 20.0);
 for (int k = 0; k < m; k++)
 {
     float4 e = Sides.Load(int3(0, k, 0)), f = Sides.Load(int3(1, k, 0));
     float2 w = e.zw - e.xy, q = p.xy - e.xy;
     float l = max(length(w), 0.01), t = dot(q, w) / l, o = dot(q, f.zw);
     if ((e.y > p.y) != (e.w > p.y) && p.x < w.x * q.y / w.y + e.x) { home = !home; if (f.x > 0.5) own = !own; }
-    if (t > -45.0 && t < l + 45.0 && o > -45.0 && o < 9.0)
+    if (f.x > 0.5 && (e.y > seen.y) != (e.w > seen.y) && seen.x < w.x * (seen.y - e.y) / w.y + e.x) before = !before;
+    if (t > -17.0 && t < l + 17.0 && o > -17.0 && o < 20.0)
     {
-        bool close = t > -9.0 && t < l + 9.0 && o > -9.0;
-        wide = true;
-        if (f.x > 0.5) ours = true; else theirs = true;
-        if (f.y < -0.5) ajar = true;
-        if (f.y > 0.5) stood = true;
-        if (close) { at = true; if (f.x > 0.5 && o > -2.0) mine = true; if (f.y < -0.5) open = true; if (f.y > 0.5) stays = true; }
+        past = true;
+        if (f.x > 0.5) ours = true;
+        if (f.y > 0.5 && t > -9.0 && t < l + 9.0) pastwhole = true;
+        if (t > -9.0 && t < l + 9.0 && o > -9.0)
+        {
+            if (f.x > 0.5) mine = true;
+            if (f.y > 0.5) whole = true;
+            if (f.y > -0.5 || o < 9.0) low = true;
+        }
     }
 }
-// (Past the outermost walls nothing else is near: they may stand a little off the plan's line.)
+// (Past the outermost rooms there is their outer wall, and then nothing of this home's.)
 if (!home)
 {
-    if (!wide || (!at && p.z < Look.y)) return 0.0;
-    open = ajar;
-    stays = stood;
-    mine = mine || (ours && !theirs);
+    if (!past || p.z < Look.y - 26.0) return 0.0;
+    low = true;
+    whole = pastwhole;
+    mine = ours;
 }
-if (open && !stays && p.z > Look.y) return 0.0;
+// (The shell is there for the outer walls' inner faces only; and nothing of another room stands before the one in hand.)
+else if (Look.z > 1.5 && !low) return 0.0;
+if (!own && !mine && before) return 0.0;
+if (low && !whole && Look.z > 0.5 && p.z > Look.y) return 0.0;
 Gray = own || mine ? 0.0 : 1.0;
 return 1.0;
 """

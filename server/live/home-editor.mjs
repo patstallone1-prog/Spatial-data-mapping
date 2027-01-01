@@ -80,8 +80,8 @@ const SIZED = { rug: [0.4, 3], wall_art: [0.5, 1.8], mirror: [0.6, 1.5], plant: 
 //: What is built in as the page draws it, with no model of its own: taken out it can be, moved it cannot.
 const named = (o) => CATALOGUE.pieces[o.asset?.id]?.name || CATALOGUE.kinds[o.role] || { bath_shower: "Bath", shower: "Shower" }[o.role] || String(o.role || "Piece").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 const LOSS = { "object-collision": "Something else stands there.", "door-clearance": "That would be in the way of a door.", "stair-clearance": "That would be in the way of the stairs.", "wall-collision": "That goes into the wall.", "object-bounds": "It does not fit in the room there.", "object-height": "It is too high for this floor.", "object-support": "It needs something to stand on." };
-//: How far what is high leans away in the picture, a metre of height (UKerbsideHomeEditor::Slant): seen from 62 degrees over the floor.
-const SLANT = 0.532;
+//: How far what is high leans away in the picture, a metre of height (UKerbsideHomeEditor::Slant): seen from 51 degrees over the floor.
+const SLANT = 0.81;
 const STRICT = new Set(Object.keys(LOSS)), LIFT_M = 0.012, cm = (v) => Math.round(v * 1000) / 10, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const turned = (deg) => ((((deg + 180) % 360) + 360) % 360) - 180;
 const middleOf = (ring) => { const p = ring.slice(0, -1); return [p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, q) => s + q[1], 0) / p.length]; };
@@ -167,8 +167,34 @@ export class HomeEditor {
   ground(p) { return (p.base.storeys.find((s) => s.openings?.some((o) => o.entrance)) || p.base.storeys[0]).elevation_m || 0; }
   floors(p) {
     const g = this.ground(p);
-    return { ok: true, v: this.v, floors: p.house.storeys.map((s) => ({ level: s.level, from: this.side(s), z: cm(s.elevation_m - g), h: cm(s.height_m), rooms: s.rooms.filter((r) => ringOf(r.polygon).length > 3).map((r) => ({ id: r.id, name: roomName(r.kind), can: r.kind !== "stair", from: this.side(s, r), ring: ringOf(r.polygon).slice(0, -1).map((q) => this.at(p, q)) })) })).sort((a, b) => a.z - b.z),
+    return { ok: true, v: this.v, floors: p.house.storeys.map((s) => ({ level: s.level, from: this.side(s), walls: this.wallsOf(p, s), z: cm(s.elevation_m - g), h: cm(s.height_m), rooms: s.rooms.filter((r) => ringOf(r.polygon).length > 3).map((r) => ({ id: r.id, name: roomName(r.kind), can: r.kind !== "stair", from: this.side(s, r), ring: ringOf(r.polygon).slice(0, -1).map((q) => this.at(p, q)) })) })).sort((a, b) => a.z - b.z),
       kinds: Object.entries(CATALOGUE.kinds).filter(([id]) => OFFERED.has(id)).map(([id, name]) => ({ id, name })) };
+  }
+  //: A floor's walls in pieces, as the editor stands them up: [ax, ay, bx, by, half its thickness, 1 where it is a doorway] along the middle
+  //: of the wall. Those between rooms are the plan's, those outside lie 7 to 15 cm beyond the rooms' lines, where the house's shell is.
+  //: No piece runs past a corner of a room, so each lies beside one room a side.
+  wallsOf(p, s) {
+    const corners = s.rooms.flatMap((r) => ringOf(r.polygon).slice(0, -1)), out = [];
+    const lay = (a, b, half, way = 0) => {
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.02) return; const e = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+      const along = (q) => (q[0] - a[0]) * e[0] + (q[1] - a[1]) * e[1], off = (q) => Math.abs((q[1] - a[1]) * e[0] - (q[0] - a[0]) * e[1]);
+      const cuts = [0, L, ...corners.filter((q) => off(q) < 0.2).map(along)].filter((t) => t >= 0 && t <= L).sort((x, y) => x - y);
+      for (let i = 1; i < cuts.length; i++) {
+        const [x, y] = [cuts[i - 1], cuts[i]]; if (y - x < 0.005) continue;
+        out.push([...this.at(p, [a[0] + e[0] * x, a[1] + e[1] * x]), ...this.at(p, [a[0] + e[0] * y, a[1] + e[1] * y]), cm(half), way]);
+      }
+    };
+    for (const w of s.walls || []) lay(w.segment.coordinates[0], w.segment.coordinates.at(-1), (w.thickness_m || 0.1) / 2);
+    // (A doorway has wall over it. Where two rooms are open to each other there is none, and no wall at all.)
+    for (const o of s.openings || []) if (o.segment && /door/.test(o.type)) lay(o.segment.coordinates[0], o.segment.coordinates.at(-1), 0.05, 1);
+    const foot = ringOf(s.footprint), area = foot.slice(0, -1).reduce((t, a, i) => t + a[0] * foot[i + 1][1] - foot[i + 1][0] * a[1], 0), sides = s.rooms.flatMap((r) => edgesOf(ringOf(r.polygon)));
+    for (const [a, b] of edgesOf(foot)) {
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.02) continue; const e = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n = area > 0 ? [-e[1], e[0]] : [e[1], -e[0]], deep = (q) => (q[0] - a[0]) * n[0] + (q[1] - a[1]) * n[1];
+      // (Only where a room comes up to it: a home that is one flat of a house has walls of its own.)
+      if (!sides.some((f) => f.every((q) => deep(q) > 0.05 && deep(q) < 0.25))) continue;
+      lay([a[0] + n[0] * 0.04, a[1] + n[1] * 0.04], [b[0] + n[0] * 0.04, b[1] + n[1] * 0.04], 0.04);
+    }
+    return out;
   }
   //: Which way a room is looked along in here, slantwise from above ([x, y] in Unreal): along one of its house's walls, so that it is drawn
   //: large and little of it lies behind what stands in it. So is the floor as a whole (no ``r``).
@@ -180,7 +206,7 @@ export class HomeEditor {
       const over = (q) => q[0] * w[0] + q[1] * w[1], wide = (q) => q[0] * -w[1] + q[1] * w[0], all = rings.flat(), A = all.map(over), B = all.map(wide), deep = Math.max(...A) - Math.min(...A), across = Math.max(...B) - Math.min(...B), far = Math.max(...A), near = Math.min(...A);
       let hid = 0; if (r) for (const o of s.objects) { if (o.room_id !== r.id) continue; const at = over([o.position_m[0], o.position_m[2]]), half = o.size_m[2] / 2, top = Math.min(o.size_m[1], 2.7);
         if (o.support?.kind === "wall") hid += at - near < 0.3 ? 0.08 : 0; else if ((o.support?.kind || "floor") === "floor") hid += (o.size_m[0] * Math.min(top * SLANT, Math.max(0, far - at - half))) / Math.max(1, deep * across); }
-      const score = Math.min(1480 / across, (r ? 498 : 768) / (deep + 2.7 * SLANT)) * (1 - Math.min(0.9, hid)) * (n ? 1 : 1.1); if (!best || score > best[0]) best = [score, w];
+      const score = Math.min(1480 / across, (r ? 584 : 768) / (deep + (r ? 2.7 : 1) * SLANT)) * (1 - Math.min(0.9, hid)) * (n ? 1 : 1.1); if (!best || score > best[0]) best = [score, w];
     }
     return [best[1][0], -best[1][1]];
   }
