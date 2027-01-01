@@ -55,6 +55,11 @@ def test_only_what_was_taken_may_be_missing():
     assert cut.lost(was, now((96, 4800.0), box=(0, 0, 0, 9, 10, 10)), 4) == []
     assert cut.lost(was, now((95, 4800.0)), 4) and cut.lost(was, now((96, 5200.0)), 4) and cut.lost(was, now((96, 4800.0), (40, 700.0)), 4)
     assert cut.lost(was, now((96, 4800.0), green=[1, 1.0]), 4) and cut.lost(was, now((96, 4800.0), box=(0, 0, 0, 11, 10, 10)), 4)
+    # A model of nothing but what is to go keeps a speck (no model may be empty), and no more than that.
+    only, box = {"materials": {"rooms": [504, 9000.0]}, "box": [0, 0, 0, 10, 10, 10]}, [0, 0, 0, 0.02, 0.02, 0]
+    assert cut.lost(only, {"materials": {"rooms": [1, 0.0002]}, "box": box}, 504) == []
+    assert cut.lost(only, {"materials": {"rooms": [1, 40.0]}, "box": box}, 504) and cut.lost(only, {"materials": {"rooms": [2, 0.0004]}, "box": box}, 504)
+    assert cut.lost(only, {"materials": {"rooms": [1, 0.0002]}, "box": box}, 502)
 
 
 def test_the_ways_through_an_opening_cross_its_wall():
