@@ -79,7 +79,7 @@ return lerp(C, C * Dye, saturate(Life.b * 1.02));
 """
 HAIR_HLSL = r"""
 float Each = saturate(Point.g * 1.05);
-float3 C = Colour * (0.30 + 1.45 * Each) * (0.62 + 0.80 * Strand.g);
+float3 C = Colour * (0.72 + 0.50 * Each) * (0.74 + 0.36 * Strand.g);
 return C;
 """
 
@@ -378,7 +378,13 @@ def note(source: Path, path: Path) -> None:
 def clear(source: Path, content: Path) -> None:
     """Before the editor (python3 player_setup.py <source> <Content>): the files of pieces that are to come in anew. From inside, an old
     mesh could not be taken away: it stays under its name."""
+    import shutil
     had = json.loads((source / "in.json").read_text()) if (source / "in.json").is_file() else {}
+    for body in sorted((source / "ready").glob("*_player_01.glb")):
+        there = content / f"KerbsideRuntime/Player/{body.stem}"
+        if there.is_dir() and had.get(body.stem) != _print(body):        # (new joints: its moves hold the old ones' places)
+            shutil.rmtree(there)
+            print("all anew:", body.stem)
     for glb in sorted((source / "ready").glob("*.glb")):
         sex, piece = glb.stem.split("__") if "__" in glb.stem else (glb.stem.split("_")[0], "")
         there = content / f"KerbsideRuntime/Player/{sex}_player_01/{'P_' + piece if piece else 'Body'}.uasset"

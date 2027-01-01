@@ -96,6 +96,7 @@ private:
     FQuat Hung[2][3];
     const UAnimSequence* HungOf = nullptr;
     void HangArms(FPoseContext& Output, float Share, float Walking);
+    float Hang = 7.f, HungAt = -1.f;      // (degrees; and what Hung was made for)
     FKerbsideLimbs Limbs;
     FKerbsideLimbs::FBones LimbBones;
 };
@@ -153,6 +154,8 @@ public:
      *  itself so much: clear of the clothes. (Standing, 158 of 208 hands were over 2 cm in their trousers or skirts; docs/199 has the
      *  rest.) */
     static constexpr float HangAt = .6f, HangOut = 7.f, WalkOut = 7.f;
+    /** This body's own HangOut: yours wears closer trousers, and may have its hands nearer. */
+    float Hang = HangOut;
     /** The page plays its step turns this much faster than they were made (module 26 WALK_TURN_MOVE_SPEED). */
     static constexpr float StepTurnRate = 1.5f;
     /** How far a mouth wide open turns the jaw (radians; npc-figures.mjs, the other way round in Unreal's axes). */

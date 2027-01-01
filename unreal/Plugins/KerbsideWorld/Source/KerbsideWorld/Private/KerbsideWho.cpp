@@ -14,6 +14,7 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
+#include "KerbsideGaitAnim.h"
 #include "KerbsideJson.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsidePen.h"
@@ -194,6 +195,8 @@ void UKerbsideWho::Wear(bool bNewBody)
     USkeletalMeshComponent* Mesh = Who->GetMesh();
     if (bNewBody || Mesh->GetSkeletalMeshAsset() != Body) KerbsideDresser::Undress(Mesh);
     Who->WearBody(Body, FKerbsidePerson::BaseCm(Person->bMale), Person->Height, KerbsideDresser::SoleCm(Person->Shoes), Called);
+    // (Close to the body, and clear of wider hips.)
+    if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(Mesh->GetAnimInstance())) Gait->Hang = 2.5f + 4.5f * FMath::Max3(0.f, Person->Of(TEXT("Weight")), Person->Of(TEXT("Curves")));
     KerbsideDresser::Dress(Mesh, *Person, true, Tried_On.Num() ? &Tried_On : nullptr);
 }
 
@@ -592,7 +595,7 @@ void UKerbsideWho::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
     case EStep::Sex:
         Key(TEXT("Woman"), L, Y + 8.f, (W - 12.f) * .5f, 86.f, TEXT("sex:f"), true, Me.bMale ? Field : Blue, 21.f);
         Key(TEXT("Man"), L + (W + 12.f) * .5f, Y + 8.f, (W - 12.f) * .5f, 86.f, TEXT("sex:m"), true, Me.bMale ? Blue : Field, 21.f);
-        P.Say(TEXT("Hold the mouse beside this and move it to turn round."), L, Y + 120.f, 15.f, Soft);
+        P.Say(TEXT("Drag to turn."), L, Y + 120.f, 15.f, Soft);
         if (!bEditing && bOwnBody) P.Say(TEXT("You can change all of it later, on your phone."), L, Y + 144.f, 15.f, Soft);
         break;
     case EStep::Skin:

@@ -221,16 +221,16 @@ void FKerbsideGaitProxy::HangArms(FPoseContext& Output, float Share, float Walki
         const FVector Side = (Whole.GetComponentSpaceTransform(Mine).GetLocation() - Whole.GetComponentSpaceTransform(Other).GetLocation()).GetSafeNormal2D();
         return FVector::CrossProduct(-FVector::UpVector, Side).GetSafeNormal();
     };
-    if (HungOf != Walk)
+    if (HungOf != Walk || HungAt != Hang)
     {
-        HungOf = Walk;
+        HungOf = Walk; HungAt = Hang;
         FPoseContext As(Output);
         FAnimationPoseData From(As);
         Walk->GetAnimationPose(From, FAnimExtractContext(double(UKerbsideGaitAnim::HangAt * Walk->GetPlayLength()), false, {}, true));
         FCSPose<FCompactPose> Whole; Whole.InitPose(As.Pose);
         for (int32 S = 0; S < 2; ++S)
         {
-            Hung[S][0] = FQuat(Away(Whole, Arm[S][0], Arm[1 - S][0]), FMath::DegreesToRadians(UKerbsideGaitAnim::HangOut)) * Whole.GetComponentSpaceTransform(Arm[S][0]).GetRotation();
+            Hung[S][0] = FQuat(Away(Whole, Arm[S][0], Arm[1 - S][0]), FMath::DegreesToRadians(Hang)) * Whole.GetComponentSpaceTransform(Arm[S][0]).GetRotation();
             for (int32 J = 1; J < 3; ++J) Hung[S][J] = As.Pose[Arm[S][J]].GetRotation();
         }
     }
@@ -258,6 +258,7 @@ void FKerbsideGaitProxy::PreUpdate(UAnimInstance* Instance, float DeltaSeconds)
             if (const FKerbsideMoves* Book = FKerbsideMoves::Get()) { FKerbsideTurns First; Book->Sample(*Gait->Move, Gait->MoveTime, First); Was.Hips.X = First.Hips.X; Was.Hips.Z = First.Hips.Z; }
         Gait->MoveTurned = 0.f; Gait->bMoveJoined = false;
     }
+    Hang = Gait->Hang;
     Wear = Gait->Wear; Move = Gait->Move; MoveTime = Gait->MoveTime; MoveShare = Gait->Wear.IsValid() && Gait->Move ? Gait->MoveShare : 0.f; Touch = Gait->Touch; Holds = Gait->Holds;
     if (Walk != Gait->Clips.Walk) { IdleTime = Gait->Start; Stride = FMath::Frac(Gait->Start); }
     Idle = Gait->Clips.Idle ? Gait->Clips.Idle.Get() : Gait->Clips.Walk.Get();

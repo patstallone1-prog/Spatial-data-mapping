@@ -189,6 +189,11 @@ def shapes_at(body: Body, i: np.ndarray, w: np.ndarray, turn: bool, only: set[st
     return out
 
 
+#: Humanoit's shoulders are an athlete's: 34 cm between a woman's arms, where 31 is usual, and a head looked small on them. Each arm is this much further in (m).
+NARROW = {"female": 0.016, "male": 0.013}
+ARM = ("Arm", "ForeArm", "Hand")
+
+
 class Maker:
     """A GLB with one skin and parts that have shapes."""
     def __init__(self, like: Glb, hinge: np.ndarray | None = None):
@@ -197,10 +202,26 @@ class Maker:
         skin = like.j["skins"][0]
         order, back = list(skin["joints"]), like.read(skin["inverseBindMatrices"]).astype("<f4")
         self.names = [bare(like.j["nodes"][i]["name"]) for i in order]
+        from wear_human import worlds
+        world = worlds(like.j)[0]
+        # (joint by joint: how far what moves with it goes in)
+        self.inward = np.zeros((len(order) + 1, 3))
+        for side in ("Left", "Right"):
+            by = np.array([-np.sign(world[order[self.names.index(f"{side}Arm")]][0, 3]) * Maker.by, 0, 0])
+            for k, n in enumerate(self.names):
+                if n.startswith(side) and n[len(side):].startswith(ARM):
+                    self.inward[k] = by
+                    m = back[k].reshape(4, 4).T
+                    m[:3, 3] -= m[:3, :3] @ by
+                    back[k] = m.T.reshape(16)
+                elif n == f"{side}Shoulder":
+                    self.inward[k] = by * 0.45
+                    up = world[order[k]][:3, :3]
+            node = self.j["nodes"][order[self.names.index(f"{side}Arm")]]
+            node["translation"] = (np.array(node["translation"], float) + np.linalg.inv(up) @ by).tolist()
         if hinge is not None:            # (Humanoit's bodies have no joint for the jaw: a movement of the face does it)
-            from wear_human import worlds
             head = order[self.names.index("Head")]
-            at = np.linalg.inv(worlds(like.j)[0][head]) @ np.r_[hinge, 1]
+            at = np.linalg.inv(world[head]) @ np.r_[hinge, 1]
             self.j["nodes"].append({"name": "Jaw", "translation": at[:3].tolist()})
             self.j["nodes"][head]["children"] = [*self.j["nodes"][head].get("children", []), len(self.j["nodes"]) - 1]
             order.append(len(self.j["nodes"]) - 1)
@@ -213,6 +234,8 @@ class Maker:
             for k in ("mesh", "skin", "weights"):
                 n.pop(k, None)
         self.prims, self.shapes, self.hinge = [], [], hinge
+
+    by = 0.0        # NARROW, for the sex that is made
 
     def put(self, a: np.ndarray, kind: str, component: int, bounds: bool = False) -> int:
         while len(self.blob) % 4:
@@ -232,6 +255,7 @@ class Maker:
         ids, weights = np.take_along_axis(ids, order, 1), np.take_along_axis(weights, order, 1)
         weights = weights / np.maximum(weights.sum(1, keepdims=True), 1e-9)
         ids = np.where(weights > 0, ids, 0)
+        p = p + np.einsum("vk,vkc->vc", weights, self.inward[ids])
         a = {"POSITION": self.put(p.astype("<f4"), "VEC3", 5126, True), "NORMAL": self.put(n.astype("<f4"), "VEC3", 5126), "TEXCOORD_0": self.put(uv.astype("<f4"), "VEC2", 5126),
              "JOINTS_0": self.put(ids.astype("<u2"), "VEC4", 5123), "WEIGHTS_0": self.put(weights.astype("<f4"), "VEC4", 5126)}
         for k, extra in enumerate(more):
@@ -341,7 +365,7 @@ COLLARS = ("Tee", "LongSleeve", "Sweater")
 
 
 #: How far a garment stands off the body, as a share of how Humanoit cut it: made for a large man, it hung on everybody like a tent.
-SLIMMER = {"Tee": 0.72, "Sweater": 0.62, "Hoodie": 0.75}
+SLIMMER = {"Tee": 0.66, "Sweater": 0.55, "Hoodie": 0.68, "LongSleeve": 0.8, "Jacket": 0.85}
 
 
 def slimmer(body: Body, p: np.ndarray, share: float) -> np.ndarray:
@@ -392,13 +416,13 @@ def longer(body: Body, p: np.ndarray, by: float) -> np.ndarray:
     return at + out * (np.maximum(want - gap, 0) * np.minimum(down * 4, 1))[:, None]
 
 
-def collared(body: Body, p: np.ndarray) -> np.ndarray:
+def collared(body: Body, p: np.ndarray, hood: bool = False) -> np.ndarray:
     far, i = cKDTree(body.p).query(p)
     by = np.clip((p[:, 1] - (body.p[:, 1].max() - 0.37)) / 0.05, 0, 1) * np.clip((0.15 - np.hypot(p[:, 0], p[:, 2] * 0.8)) / 0.05, 0, 1) * np.clip((far - 0.007) / 0.004, 0, 1) * np.clip((np.abs(p[:, 0]) - 0.035) / 0.035, 0, 1)
     want = 0.007 + 0.4 * (far - 0.007)
     # (And the shoulders: cut wide, they stood up like pads once the arms hang.)
-    sides = np.clip((p[:, 1] - (body.p[:, 1].max() - 0.50)) / 0.10, 0, 1) * np.clip((np.abs(p[:, 0]) - 0.09) / 0.05, 0, 1) * np.clip((0.40 - np.abs(p[:, 0])) / 0.10, 0, 1) * np.clip((far - 0.007) / 0.006, 0, 1)
-    by = np.maximum(by, sides)
+    sides = np.clip((p[:, 1] - (body.p[:, 1].max() - 0.50)) / 0.10, 0, 1) * np.clip((np.abs(p[:, 0]) - 0.09) / 0.05, 0, 1) * np.clip((0.52 - np.abs(p[:, 0])) / 0.10, 0, 1) * np.clip((far - 0.007) / 0.006, 0, 1)
+    by = sides if hood else np.maximum(by, sides)
     # (And never nearer than this to the chest, where the skin goes on a little under the hem.)
     bare_ = np.clip((p[:, 1] - (body.p[:, 1].max() - 0.40)) / 0.05, 0, 1)
     p = p + body.n[i] * (np.maximum(0.008 - far, 0) * bare_)[:, None]
@@ -529,6 +553,7 @@ def hair_place(sex: str, p: np.ndarray, from_head: bool = False) -> np.ndarray:
 
 def main(sex: str, want: list[str]) -> None:
     body = Body(sex)
+    Maker.by = NARROW[sex]
     low = Glb(P / f"low/{sex}.glb")
     (P / "ready").mkdir(exist_ok=True)
     outfit = CROWD / f"{sex}_01.glb"
@@ -623,8 +648,8 @@ def main(sex: str, want: list[str]) -> None:
                     p = tucked(body, p, band)
                 elif name == "Jacket":              # (the vest only)
                     p = np.where(c[:, 1:2] > 0.5, tucked(body, longer(body, p, 0.10), band), p)
-                if name in COLLARS:
-                    p = collared(body, p)
+                if name in COLLARS or name == "Hoodie":
+                    p = collared(body, p, name == "Hoodie")
                 i, w = body.round(p, ids, w0, theirs)
                 tri, bones = g.read(q["indices"])[:, 0].astype(int).reshape(-1, 3), (on_order(theirs, names)[ids], w0)
                 if name not in HIDES["Shoes"] and name not in ("Glasses", "Beanie"):
