@@ -1655,6 +1655,8 @@ export class CityWorld {
     } else if (kind === "hit_object") {
       // Into a wall, a pole, a thing on the street: your own car's to bear.
       out.mine = damageMine(speed);
+      // (Told by Unreal, with what you went through; the page tells of that by itself: occupant_hurt.)
+      if (wear) { const harm = this.occupantHurt(p, Math.max(0, Math.min(45, +wear.mine || 0)), `a crash at ${Math.round(speed * 2.237)} mph`); if (harm.hurt) { out.hurt = harm.hurt; out.injury = harm.injury; } if (harm.died) out.died = harm.died; }
     } else throw new CityError("no such collision");
     this.log("collision", { player: pid, kind, speed });
     return { ...out, vitals: p.vitals, injuries: p.injuries.slice(-3) };

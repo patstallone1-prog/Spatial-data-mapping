@@ -9,7 +9,7 @@
 //   drive()               {dmg, pace, pull, smoke} of the one you are in, for the snapshot
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { ailsOf, blowOn, bodyFor, crushOf, CRUSH, damaged, lineInto, marksFrom, metBy, repairOf, THINGS, wayInCar, zoneOfWay } from "../../docs/city/car-crash.mjs";
+import { ailsOf, blowOn, bodyFor, crushOf, CRUSH, damaged, lineInto, marksFrom, metBy, repairOf, shotAt, THINGS, wayInCar, zoneOfWay } from "../../docs/city/car-crash.mjs";
 import { carName } from "../../docs/city/cars.mjs";
 import { damageLevel } from "../../docs/city/crash.mjs";
 import { halfOf, rowOf } from "../../docs/city/car-dents.mjs";
@@ -73,7 +73,7 @@ export class CarCrashes {
     const r = await P.send("collision", q && city && !theirs
       ? { kind: "hit_vehicle", blow, speed: hard, wear: lost, own: Math.abs(own), other: Math.abs(other.v), car: mine.id, drove, where, vehicle: { id: q.id, plate: q.plate, model: q.model || null, shade: q.shade ?? 0, x: q.x, z: q.z, yaw: q.yaw || 0, parked: Boolean(q.parked), driver: q.parked ? null : owner, driverName: who?.name } }
       : { kind: "hit_object", blow, speed: lost.mine, wear: lost, car: mine.id, drove, where: { mine: where.mine } });
-    if (!r.ok) { P.notify(r.error); return { ok: false, error: r.error }; }
+    await P.fresh?.(); if (!r.ok) { P.notify(r.error); return { ok: false, error: r.error }; }
     if (owner && q && !q.parked && hard >= 1.2) P.bumped = { id: q.id, owner, t: P.now(), speed: hard, x: q.x, z: q.z, yaw: q.yaw || 0 };
     if (r.offence) P.police.crime(r.offence, { x: met.x, z: met.z }, { victim: owner ? { id: owner, name: who?.name } : null, unseenVictim: Boolean(owner), plate: mine.plate });
     P.look = 0;
@@ -117,8 +117,8 @@ export class CarCrashes {
   }
   async shot(hit) {
     const { v, mark, pane } = hit, P = this.play; P.sounds.hear(pane ? "glass" : "crash_small", v);
-    if (v.vehicle || P.world()?.registry?.assets?.get(v.id)) await P.send("shot_car", { vehicle: { id: v.id, plate: v.plate || null, model: v.model, shade: v.shade ?? 0 }, mark, pane });
-    else { const r = this.units.get(v.id) || { condition: 100 }, { shotAt } = await import("../../docs/city/car-crash.mjs"); r.damage = shotAt(r.damage, mark, pane, { model: v.model, shade: v.shade ?? 0 }); this.units.set(v.id, r); }
+    if (v.vehicle || P.world()?.registry?.assets?.get(v.id)) await P.send("shot_car", { vehicle: { id: v.id, plate: v.plate || null, model: v.model, shade: v.shade ?? 0 }, mark, pane }).then(() => P.fresh?.());
+    else { const r = this.units.get(v.id) || { condition: 100 }; r.damage = shotAt(r.damage, mark, pane, { model: v.model, shade: v.shade ?? 0 }); this.units.set(v.id, r); }
   }
 
   // ---- the repair shop -------------------------------------------------------------------------------
@@ -134,7 +134,7 @@ export class CarCrashes {
     return out;
   }
   async repair(place, vehicle) {
-    const P = this.play, r = await P.send("repair_car", { place: { id: String(place.id), x: place.x, z: place.z }, vehicle }); if (!r.ok) return r;
+    const P = this.play, r = await P.send("repair_car", { place: { id: String(place.id), x: place.x, z: place.z }, vehicle }); await P.fresh?.(); if (!r.ok) return r;
     this.told = false; P.notify(`Paid ${this.R.fmt(r.total)}. Your car is like new.`); return r;
   }
 }
