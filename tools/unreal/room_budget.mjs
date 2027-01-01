@@ -45,7 +45,7 @@ export function roomBudget(THREE, group, { budget = 12000, holds = () => false, 
     const tris = (o.geometry.index ? o.geometry.index.count : pos.count) / 3 * (o.isInstancedMesh ? o.count : 1);
     box.setFromObject(o).getSize(size);
     const held = holds(o), need = !held && needed(o, group);
-    // (A potted plant goes or stays whole: its pot, the smaller part, was left out and the leaves hung in the air, 119 times.)
+    // (A potted plant goes or stays whole: its pot, the smaller part, was left out and the leaves hung in the air, 120 times.)
     const pot = plantOf(o, group), with_ = pot && pieces.find((p) => p.pot === pot);
     if (with_) { with_.all.push(o); with_.tris += tris; box.union(with_.box).getSize(size); with_.box.copy(box); with_.volume = Math.max(size.x, 0.01) * Math.max(size.y, 0.01) * Math.max(size.z, 0.01); return; }
     pieces.push({ o, all: [o], pot, box: box.clone(), tris, held, need, rank: held ? 2 : need ? 1 : 0, volume: Math.max(size.x, 0.01) * Math.max(size.y, 0.01) * Math.max(size.z, 0.01) });

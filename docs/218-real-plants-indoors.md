@@ -4,7 +4,7 @@ The owner, 1 January 2027: "make sure none of the decorative bushes in stores ar
 
 **What was wrong.** A plant without a model of its own was drawn as a pot with one ball, 14 by 10 faces, stretched tall
 (`docs/inferred-interiors/renderer.mjs`). In homes the export's limit then left out the smaller part, the pot, and the ball hung
-in the air: 119 of the 372 in the map.
+in the air: 120 of the 372 in the map.
 
 **What stands there now.** `docs/inferred-interiors/house-plants.mjs` picks a plant by the thing's name and fits it to its place: a
 bush, a dracaena, two ferns, hydrangeas and lavender on the floor; small ferns and flowers on shelves. They are scans and models that
