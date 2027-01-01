@@ -81,6 +81,7 @@ float3 Dye = Whose.r >= Whose.g ? Main : Under;
 float3 C = Base * 1.38;
 return lerp(C, C * Dye, saturate(Life.b * 1.02));
 """
+SHADE_HLSL = "return lerp(0.55, 1.0, saturate(Life.r));"
 HAIR_HLSL = r"""
 float Each = saturate(Point.g * 1.05);
 float3 C = Colour * (0.72 + 0.50 * Each) * (0.74 + 0.36 * Strand.g);
@@ -148,7 +149,7 @@ def master(kind: str, sample: dict):
     import skins
     path = f"{LOOKS}/M_KerbsidePlayer_{kind}"
     pores_hlsl = people_setup.PORES_HLSL.replace(*PORES_EDGE)
-    code = {"skin": SKIN_HLSL + RELIEF_HLSL + HIDE_HLSL + SHORTS_HLSL + pores_hlsl + SHINE_HLSL, "piece": PIECE_HLSL, "hair": HAIR_HLSL, "fuzz": HAIR_HLSL + "2", "eyes": "4", "teeth": "1"}[kind] + VERSION
+    code = {"skin": SKIN_HLSL + RELIEF_HLSL + HIDE_HLSL + SHORTS_HLSL + pores_hlsl + SHINE_HLSL, "piece": PIECE_HLSL + SHADE_HLSL, "hair": HAIR_HLSL, "fuzz": HAIR_HLSL + "2", "eyes": "4", "teeth": "1"}[kind] + VERSION
     mark, found = hashlib.sha256(code.encode()).hexdigest()[:16], _load(path)
     if found and _lib().get_metadata_tag(found, SOURCE_TAG) == mark:
         return found
@@ -227,7 +228,8 @@ def master(kind: str, sample: dict):
                                  "Main": (colour("Main", .5, .5, .5, 1), ""), "Under": (colour("Under", .8, .8, .8, 1), "")}), "", prop.MP_BASE_COLOR)
         give(tex("Relief", "n"), "RGB", prop.MP_NORMAL)
         give(life, "G", prop.MP_ROUGHNESS)
-        give(life, "R", prop.MP_AMBIENT_OCCLUSION)
+        # (Never black: at the finer steps of picture quality it is all the light there is in the shade.)
+        give(custom(SHADE_HLSL, {"Life": (life, "RGB")}, "1"), "", prop.MP_AMBIENT_OCCLUSION)
         constant(0.22, prop.MP_SPECULAR)
     elif kind in ("hair", "fuzz"):
         if kind == "hair":

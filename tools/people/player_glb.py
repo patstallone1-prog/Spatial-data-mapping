@@ -364,6 +364,57 @@ def eased(body: Body, name: str, names: list[str], p: np.ndarray, tri: np.ndarra
 COLLARS = ("Tee", "LongSleeve", "Sweater")
 
 
+def under_cloth(p: np.ndarray, n: np.ndarray, tri: np.ndarray, reach: float = 0.008) -> np.ndarray:
+    """How far (m) the next layer of the same garment lies over each of its points, along the way the point faces; inf where there is none."""
+    a, e1, e2 = p[tri[:, 0]], p[tri[:, 1]] - p[tri[:, 0]], p[tri[:, 2]] - p[tri[:, 0]]
+    normal = np.cross(e1, e2)
+    normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-12)
+    _, near = cKDTree(p[tri].mean(1)).query(p, 40)
+    over = np.full(len(p), np.inf)
+    for k in range(near.shape[1]):
+        t = near[:, k]
+        h = np.cross(n, e2[t])
+        det = np.einsum("ij,ij->i", e1[t], h)
+        ok = np.abs(det) > 1e-10
+        inv, to = 1 / np.where(ok, det, 1), p - a[t]
+        u, c = np.einsum("ij,ij->i", to, h) * inv, np.cross(to, e1[t])
+        v, far = np.einsum("ij,ij->i", n, c) * inv, np.einsum("ij,ij->i", e2[t], c) * inv
+        own = np.linalg.norm(p[tri[t]] - p[:, None], axis=2).min(1) < 1e-5
+        ok &= ~own & (u > -0.02) & (v > -0.02) & (u + v < 1.02) & (far > -0.004) & (far < reach) & (np.einsum("ij,ij->i", normal[t], n) > 0.5)
+        over = np.where(ok, np.minimum(over, far), over)
+    return over
+
+
+def apart(p: np.ndarray, n: np.ndarray, tri: np.ndarray, covered_: np.ndarray, gap: float = 0.0035) -> np.ndarray:
+    """A garment's under layer (the shirt's cloth under its rib) that lay in the upper one, drawn back behind it: it came through in spots.
+    ``covered_``: the points that were baked as covered, which says which of the two layers is the under one."""
+    over = under_cloth(p, n, tri)
+    back = np.where(covered_ & np.isfinite(over), np.clip(gap - over, 0, gap + 0.004), 0)
+    _, same = np.unique((p * 1e5).round().astype(int), axis=0, return_inverse=True)     # (the two sides of a seam in the picture go together)
+    most = np.zeros(same.max() + 1)
+    np.maximum.at(most, same.ravel(), back)
+    return p - n * most[same.ravel()][:, None]
+
+
+def even_light(file: Path) -> None:
+    """What the bake found black only because another layer lies on it takes the light of what is round it. In the finer steps of picture
+    quality this is all the light a place gets in the shade, and it was pitch black at a collar. (The first bake is kept beside it: .baked)"""
+    from skin_life import soft
+    first = file.with_suffix(".baked")
+    if not first.is_file():
+        first.write_bytes(file.read_bytes())
+    im = np.asarray(Image.open(first).convert("RGBA"), np.float32) / 255
+    ao = im[:, :, 0]
+    good = (ao > 0.45).astype(np.float32)
+    fill = np.ones_like(ao) * 0.9
+    for r in (64, 24, 8):                                   # (the nearest that is known, last)
+        w = soft(good, r)
+        fill = np.where(w > 0.02, soft(ao * good, r) / np.maximum(w, 1e-6), fill)
+    im = im.copy()
+    im[:, :, 0] = np.clip(np.where(good > 0, ao, np.maximum(fill, 0.7)), 0, 1)
+    Image.fromarray((im * 255 + 0.5).astype(np.uint8)).save(file)
+
+
 #: How far a garment stands off the body, as a share of how Humanoit cut it: made for a large man, it hung on everybody like a tent.
 SLIMMER = {"Tee": 0.66, "Sweater": 0.55, "Hoodie": 0.68, "LongSleeve": 0.8, "Jacket": 0.85}
 
@@ -713,8 +764,14 @@ def main(sex: str, want: list[str]) -> None:
                     p = np.where(c[:, 1:2] > 0.5, tucked(body, longer(body, p, 0.10), band), p)
                 if name in COLLARS or name == "Hoodie":
                     p = collared(body, p, name == "Hoodie")
-                i, w = body.round(p, ids, w0, theirs)
                 tri, bones = g.read(q["indices"])[:, 0].astype(int).reshape(-1, 3), (on_order(theirs, names)[ids], w0)
+                picture = P / f"low/{sex}-{name}.life.png"
+                even_light(picture)
+                dark = np.asarray(Image.open(picture.with_suffix(".baked")).convert("RGB"), np.float32)[:, :, 0] / 255
+                at = np.clip((g.read(a["TEXCOORD_0"]).astype(float) % 1 * len(dark)).astype(int), 0, len(dark) - 1)
+                if name in HIDES["Tee"] + HIDES["Long"] + HIDES["Dress"]:
+                    p = apart(p, g.read(a["NORMAL"]).astype(float), tri, dark[at[:, 1], at[:, 0]] < 0.3)
+                i, w = body.round(p, ids, w0, theirs)
                 if name not in HIDES["Shoes"] and name not in ("Glasses", "Beanie"):
                     bones = eased(body, name, names, p, tri, *bones)
                 m.part("human_piece", p, g.read(a["NORMAL"]).astype(float), g.read(a["TEXCOORD_0"]).astype(float), tri, *bones, shapes_at(body, i, w, False), c, two_sided=True)

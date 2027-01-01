@@ -119,3 +119,33 @@ def test_pieces_get_their_own_cuts(setup):
     assert {"body", "hair", "fuzz", "piece"} == set(setup.LODS)
     for cuts in setup.LODS.values():
         assert cuts[0] == (1.0, 1.0) and [s for s, _ in cuts] == sorted((s for s, _ in cuts), reverse=True)
+
+
+def test_a_shirts_cloth_stays_behind_its_rib(maker):
+    """Two layers of one garment, the under one baked as covered: it goes back behind the other, also where it had come through."""
+    np = pytest.importorskip("numpy")
+    x, y = (v.ravel() for v in np.meshgrid(np.arange(6) * 0.01, np.arange(6) * 0.01))
+    sheet = lambda z: np.c_[x, y, z]  # noqa: E731
+    faces = np.array([t for r in range(5) for c in range(5) for t in ((r * 6 + c, r * 6 + c + 1, r * 6 + c + 7), (r * 6 + c, r * 6 + c + 7, r * 6 + c + 6))])
+    under = np.where(np.arange(36) % 2, 0.0005, -0.0005)                # (in front here, behind there)
+    p = np.r_[sheet(under), sheet(np.zeros(36))]
+    now = maker.apart(p, np.tile([0.0, 0, 1], (72, 1)), np.r_[faces, faces + 36], np.arange(72) < 36)
+    assert np.allclose(now[36:], p[36:])                                # the rib is where it was
+    assert (now[:36, 2] < -0.003).all() and np.allclose(now[:36, :2], p[:36, :2])
+
+
+def test_no_place_on_a_garment_is_black_for_being_covered(maker, tmp_path, setup):
+    np = pytest.importorskip("numpy")
+    from PIL import Image
+
+    im = np.full((128, 128, 4), 255, np.uint8)
+    im[:, :, 0] = 240
+    im[60:70, :, 0] = 0                                                  # (the ring under a collar)
+    im[:20, :20, 1] = 90
+    file = tmp_path / "female-Tee.life.png"
+    Image.fromarray(im).save(file)
+    for _ in range(2):                                                   # (made again from the bake, not from itself)
+        maker.even_light(file)
+        now = np.asarray(Image.open(file))
+        assert now[:, :, 0].min() > 225 and (now[:, :, 1:] == im[:, :, 1:]).all()
+    assert "lerp(0.55, 1.0" in setup.SHADE_HLSL and "SHADE_HLSL" in SETUP.split("MP_AMBIENT_OCCLUSION")[1]
