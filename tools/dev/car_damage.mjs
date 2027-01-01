@@ -13,7 +13,7 @@ import { addMarks, WHEELS } from "../../docs/city/car-dents.mjs";
 import * as V from "../../docs/city/vehicles.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../.."), args = Object.fromEntries(process.argv.slice(2).reduce((out, a, i, all) => (a.startsWith("--") ? [...out, [a.slice(2), all[i + 1]]] : out), []));
-if (!args.out) throw new Error("--out is needed");
+if (!args.out && !args.rows) throw new Error("--out is needed");
 const list = (v, d) => String(v ?? d).split(",").filter(Boolean), dimsOf = (id) => V.CAR_MODELS[id]?.dims || V.VEHICLE_DIMS[Object.entries(V.FLEET_FOR).find(([, f]) => f === id)[0]];
 const CASES = {
   new: () => null,
@@ -25,6 +25,11 @@ const CASES = {
   shot: ([w, , l]) => ({ glass: [0, 0, 0, 0], marks: [...Array.from({ length: 7 }, (_, i) => ["h", w / 2, 0.55 + 0.11 * (i % 3), -0.9 + i * 0.27, -1, 0, 0.1]), ["h", 0.2, 1.1, -l * 0.18, -0.1, -0.2, 0.97], ["h", -0.3, 1.18, -l * 0.16, 0.1, -0.2, 0.97]] }),
 };
 const ids = list(args.ids, "civic"), cases = list(args.cases, "nudge,wall,pole,side,rear,shot"), views = { side: ["flank", "side"], rear: ["rear", "side"], shot: ["flank", "high"], street: ["street"] };
+// --rows <file>: no pictures, but the same cars as a file for Unreal's own row of them (Kerbside.Hurt, KerbsidePlay.cpp).
+if (args.rows) {
+  const { halfOf, rowOf } = await import("../../docs/city/car-dents.mjs"), lines = ids.flatMap((id) => cases.map((name) => { const dims = dimsOf(id), d = CASES[name]([2 * WHEELS[id][3], ...dims.slice(1)]); return [id, args.colour || "#1f4f8c", args.turn || "150", ...(d ? [Buffer.from(halfOf(rowOf({ ...d, marks: addMarks([], d.marks, dims, id), scratch: 0.4 }, dims, id)).buffer).toString("base64")] : [])].join(" "); }));
+  fs.writeFileSync(args.rows, lines.join("\n")); console.log(args.rows, lines.length); process.exit(0);
+}
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "car-damage-")), jobs = ids.flatMap((id) => cases.map((name) => ({ id, name }))), steps = jobs.flatMap(({ id, name }, i) => {
   const d = CASES[name]([2 * WHEELS[id][3], ...dimsOf(id).slice(1)]), damage = d && { ...d, marks: addMarks([], d.marks, dimsOf(id), id), scratch: 0.4 }, file = path.join(tmp, `${i}.js`);
   fs.writeFileSync(file, `try { return { id: ${JSON.stringify(id)}, name: ${JSON.stringify(name)}, ...(await window.shoot(${JSON.stringify({ id, damage, views: args.views ? list(args.views) : views[name] || ["front", "high", "close", "side"], ...(args.colour ? { colour: args.colour } : {}) })})) }; } catch (e) { return { error: String(e.stack || e) }; }`);

@@ -227,6 +227,17 @@ FString AKerbsideLiveCity::VehicleOf(const UPrimitiveComponent* Part, FKerbsideB
     return FString();
 }
 
+#if !UE_BUILD_SHIPPING
+bool AKerbsideLiveCity::ExampleOf(FName Model, const FLinearColor& Paint, FTaken& Out) const
+{
+    if (!MeshesOf.Contains(Model)) return false;
+    FAgent A; A.Model = Model; A.Kind = TEXT("car"); A.Paint = Paint; A.bParked = true;
+    FillTaken(TEXT("example:") + Model.ToString(), A, Out);
+    const float* Offset = YawOf.Find(Model); Out.Turn = (Offset ? *Offset : 90.f) + ImportYaw;
+    return true;
+}
+#endif
+
 void AKerbsideLiveCity::Shove(const FString& Id, const FKerbsideBody2D& After)
 {
     FAgent* A = Vehicles.Find(Id);

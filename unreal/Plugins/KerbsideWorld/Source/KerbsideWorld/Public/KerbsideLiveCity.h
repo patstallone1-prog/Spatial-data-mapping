@@ -236,6 +236,10 @@ public:
     /** You ran into it: it goes off so, there and then. */
     void Shove(const FString& Id, const struct FKerbsideBody2D& After);
     static constexpr double ShovedS = .9;
+#if !UE_BUILD_SHIPPING
+    /** A car of this model and paint, as one taken from the street would be (pictures only: Kerbside.Hurt). */
+    bool ExampleOf(FName Model, const FLinearColor& Paint, FTaken& Out) const;
+#endif
     /** Where a bonnet is that smokes, in the model's frame (cm): over its front wheels. */
     static FTransform BonnetOf(const FBox& Box);
     /** Those within ``WithinCm`` of a place, by id, and where their feet are. */

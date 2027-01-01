@@ -38,6 +38,7 @@
 #include "KerbsideWorldActors.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
+#include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundWave.h"
@@ -301,6 +302,31 @@ FVector AKerbsideCar::GetVelocity() const
     return Body ? Body->GetComponentVelocity() : FVector::ZeroVector;
 }
 
+#if !UE_BUILD_SHIPPING
+// "Kerbside.Drive <gas> <wheel>": the pedals held for you. "Kerbside.Hurt <file>": cars with what the file says on them, in a row ahead
+// (a line each: model, #paint, turned so many degrees, its marks as the sidecar sends them; tools/dev/car_damage.mjs --rows). Both
+// for the picture tour only.
+static TAutoConsoleVariable<FString> HeldPedals(TEXT("Kerbside.Drive"), TEXT(""), TEXT("gas and wheel, -1..1 (pictures only)"));
+static FAutoConsoleCommandWithWorldAndArgs HurtRow(TEXT("Kerbside.Hurt"), TEXT("damaged cars in a row ahead (pictures only)"), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+{
+    AKerbsidePlay* Play = AKerbsidePlay::In(World); AKerbsideLiveCity* City = Play ? Play->City.Get() : nullptr; UKerbsideCarMarks* Marks = UKerbsideCarMarks::In(World);
+    const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr; const APawn* Me = PC ? PC->GetPawn() : nullptr; TArray<FString> Lines;
+    for (TActorIterator<AKerbsideCar> It(World); It; ++It) if (It->Id.StartsWith(TEXT("example:"))) It->Destroy();
+    if (!City || !Marks || !Me || !Args.Num() || !FFileHelper::LoadFileToStringArray(Lines, *Args[0])) return;
+    const FRotator Way(0.f, Me->GetActorRotation().Yaw, 0.f); const FVector Ahead = Way.Vector(), Right = FRotationMatrix(Way).GetUnitAxis(EAxis::Y); const float Apart = Args.Num() > 1 ? FCString::Atof(*Args[1]) : 330.f;
+    for (int32 I = 0; I < Lines.Num(); ++I)
+    {
+        TArray<FString> P; AKerbsideLiveCity::FTaken Of; FLinearColor Colour;
+        if (Lines[I].ParseIntoArrayWS(P) < 3 || !Paint(P[1], Colour) || !City->ExampleOf(FName(*P[0]), Colour, Of)) { UE_LOG(LogTemp, Warning, TEXT("Kerbside hurt: line %d is no car"), I); continue; }
+        Of.Id += FString::Printf(TEXT(":%d"), I); Of.Dmg = P.Num() > 3 ? I + 1 : 0;
+        if (Of.Dmg) Marks->Take(Of.Id, Of.Dmg, P[3]);
+        FActorSpawnParameters Params; Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn; Params.ObjectFlags |= RF_Transient;
+        const FVector At = Me->GetActorLocation() + Ahead * 700.f + Right * ((I - (Lines.Num() - 1) * .5f) * Apart);
+        if (AKerbsideCar* Car = World->SpawnActor<AKerbsideCar>(AKerbsideCar::StaticClass(), FTransform(FRotator(0.f, Way.Yaw + FCString::Atof(*P[2]), 0.f), At + FVector(0.0, 0.0, 20.0)), Params)) { Car->Id = Of.Id; Car->Wear(Of, City->PlayMaterial.LoadSynchronous()); }
+    }
+}));
+#endif
+
 void AKerbsideCar::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
@@ -314,6 +340,9 @@ void AKerbsideCar::Tick(float DeltaSeconds)
         Throttle = Down(EKeys::W, EKeys::Up); Brake = Down(EKeys::S, EKeys::Down);
         Steer = Down(EKeys::D, EKeys::Right) - Down(EKeys::A, EKeys::Left);
         bHand = Player->IsInputKeyDown(EKeys::SpaceBar);
+#if !UE_BUILD_SHIPPING
+        if (FString Gas, Wheel; HeldPedals.GetValueOnGameThread().TrimStartAndEnd().Split(TEXT(" "), &Gas, &Wheel)) { Throttle = FMath::Max(0.f, FCString::Atof(*Gas)); Brake = FMath::Max(0.f, -FCString::Atof(*Gas)); Steer = FCString::Atof(*Wheel); }
+#endif
         // Short of the end of the map it brakes by itself, whatever the pedal says (AKerbsideWorldEdge).
         if (const TActorIterator<AKerbsideWorldEdge> Edge(GetWorld()); Edge && Edge->Tiles.Num())
         {
