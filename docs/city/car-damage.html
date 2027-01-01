@@ -1,0 +1,76 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Car damage</title>
+<!-- A damaged car, drawn by the very text Unreal's materials are made of (tools/unreal/car_damage.hlsl), for looking at it without
+     Unreal: window.shoot({ id, damage, views, paint }) -> { png }. tools/dev/car_damage.mjs writes the pictures. -->
+<style>html,body{margin:0;background:#8f9aa3}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three-0.160.0/three.module.min.js","three/addons/":"../vendor/three-0.160.0/examples/jsm/"}}</script>
+</head><body>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import * as V from "./vehicles.mjs";
+import { ROW, rowOf } from "./car-dents.mjs";
+const HLSL = window.__HLSL || await (await fetch("../../tools/unreal/car_damage.hlsl")).text();
+const AS_GLSL = `
+#define float2 vec2
+#define float3 vec3
+#define float4 vec4
+#define lerp mix
+#define frac fract
+#ifndef saturate
+#define saturate(x) clamp(x, 0.0, 1.0)
+#endif
+#define atan2(y, x) atan(y, x)
+#define KD_TEX sampler2D KdT
+#define KD_ARG KdT
+#define KD_LOAD(x, y) texelFetch(KdT, ivec2(int(x), int(y)), 0)
+#define KD_SAMPLE(at) textureLod(KdT, (at) / vec2(288.0, 9.0), 0.0)
+`;
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); renderer.setScissorTest(true); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; document.body.appendChild(renderer.domElement);
+// (A plain street to shine in: sky over a dark ground, with a row of houses along the horizon.)
+const around = new THREE.Scene(); around.add(new THREE.Mesh(new THREE.SphereGeometry(50, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: "varying vec3 v; void main() { v = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+  fragmentShader: "varying vec3 v; void main() { vec3 d = normalize(v); float a = atan(d.z, d.x), house = 0.13 + 0.07 * step(0.0, sin(a * 9.0)) + 0.05 * step(0.3, sin(a * 23.0)); vec3 c = d.y > house ? mix(vec3(0.95, 1.0, 1.05), vec3(0.28, 0.47, 0.85), smoothstep(house, 0.8, d.y)) : d.y > 0.0 ? vec3(0.32, 0.29, 0.26) * (0.7 + 0.5 * step(0.0, sin(a * 60.0))) : vec3(0.1); gl_FragColor = vec4(c, 1.0); }" })));
+const env = new THREE.PMREMGenerator(renderer).fromScene(around, 0).texture;
+const all = [...Object.keys(V.CAR_MODELS).map((id) => ({ source: "car", id, kind: V.CAR_MODELS[id].kind })), ...Object.entries(V.FLEET_FOR).map(([kind, id]) => ({ source: "fleet", id, kind }))];
+function hurt(material, kind, table) {
+  const m = material.clone(); m.onBeforeCompile = (s) => {
+    s.uniforms.kdT = { value: table };
+    s.vertexShader = s.vertexShader.replace("#include <common>", `#include <common>\n${AS_GLSL}\nuniform sampler2D kdT; varying vec3 vKp, vKn;\n${HLSL}`)
+      .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nvKp = (modelMatrix * vec4(position, 1.0)).xyz; vKn = normalize(mat3(modelMatrix) * normal);")
+      .replace("#include <begin_vertex>", kind === "wheel" ? "#include <begin_vertex>" : "vec3 transformed = (inverse(modelMatrix) * vec4(vKp + KdMove(kdT, vKp, 0.0), 1.0)).xyz;");
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\n${AS_GLSL}\nuniform sampler2D kdT; varying vec3 vKp, vKn;\n${HLSL}`)
+      .replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>\nvec3 kN = normalize(vKn); ${kind === "paint" ? `vec4 kd = KdPaint(kdT, vKp, kN, 0.0);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.37, 0.38), kd.x); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.62, 0.63), kd.y); diffuseColor.rgb *= 1.0 - kd.z * 0.98;
+        metalnessFactor = mix(metalnessFactor, 0.9, kd.y * (1.0 - kd.z)); roughnessFactor = mix(roughnessFactor, 0.6, max(kd.x, kd.w * 0.6)); roughnessFactor = mix(roughnessFactor, 0.42, kd.y);`
+        : kind === "glass" ? "vec4 kg = KdGlass(kdT, vKp, kN, 0.0); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.62, 0.6), kg.x * 0.85); roughnessFactor = mix(roughnessFactor, 0.5, kg.x); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.006), kg.y); roughnessFactor = mix(roughnessFactor, 1.0, kg.y); diffuseColor.a = 1.0;"
+        : kind === "lamp" ? "float kl = KdLamp(kdT, vKp, 0.0); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03) + 0.25 * step(0.75, KdNoise(vKp * 60.0)), kl); roughnessFactor = mix(roughnessFactor, 0.6, kl);" : ""}`)
+      .replace("#include <normal_fragment_maps>", kind === "wheel" ? "" : `vec3 kF = KdFace(kdT, vKp, kN, 0.0); ${kind === "paint" ? "kF = normalize(kF + KdHoles(kdT, vKp, kN, 0.0));" : kind === "glass" ? "kF = normalize(kF + vec3(kg.z, kg.w, kg.z));" : ""}
+        normal = normalize((viewMatrix * vec4(kF, 0.0)).xyz) * (gl_FrontFacing ? 1.0 : 1.0);`);
+    if (kind === "paint") s.fragmentShader = s.fragmentShader.replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat *= 1.0 - max(max(kd.x, kd.y), kd.z); material.clearcoatRoughness = mix(material.clearcoatRoughness, 0.35, kd.w);\n#endif");
+    if (kind === "paint") s.fragmentShader = s.fragmentShader.replace("#include <clearcoat_normal_fragment_begin>", "#ifdef USE_CLEARCOAT\nvec3 clearcoatNormal = normal;\n#endif");
+  };
+  m.customProgramCacheKey = () => `kd-${kind}-${material.type}`; return m;
+}
+async function shoot({ id = "civic", damage = null, paint = 0.37, colour = null, views = ["front", "side", "high"], flat = false } = {}) {
+  const body = all.find((b) => b.id === id), dims = V.bodyDims(body), scene = new THREE.Scene(); scene.background = new THREE.Color(0xaab6c2); scene.environment = env;
+  const sun = new THREE.DirectionalLight(0xfff1de, 3.2); sun.position.set(-5, 9, -7); sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8 }); sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005; scene.add(sun);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x55534f, roughness: 0.95 })); ground.receiveShadow = true; scene.add(ground);
+  const table = new THREE.DataTexture(rowOf(damage, dims, id), ROW.wide, ROW.high, THREE.RGBAFormat, THREE.FloatType); table.minFilter = table.magFilter = THREE.LinearFilter; table.needsUpdate = true; renderer.getContext().getExtension("OES_texture_float_linear");
+  const gltf = await loader.loadAsync("../" + V.bodyFile(body, "full")), parts = V.fleetParts(THREE, gltf, {}), info = [];
+  for (const part of parts) {
+    const name = part.name, kind = part.glass || name === "glass" ? "glass" : name.startsWith("lamp") ? "lamp" : name.startsWith("tyre") ? "wheel" : part.tint || name === "body" ? "paint" : "other";
+    let mat = kind === "glass" ? new THREE.MeshPhysicalMaterial({ color: 0x0c0f11, roughness: 0.05 }) : new THREE.MeshPhysicalMaterial({ vertexColors: Boolean(part.geometry.attributes.color), color: kind === "paint" ? new THREE.Color(colour || V.paintOf(body.kind, paint)) : 0xffffff, map: part.material?.map || null, roughness: kind === "paint" ? 0.42 : name.startsWith("metal") ? 0.3 : 0.55, metalness: name.startsWith("metal") ? 0.9 : 0, clearcoat: kind === "paint" ? 1 : 0, clearcoatRoughness: 0.06, side: THREE.DoubleSide });
+    // (The wheels that share a part with the body are told apart by the page's own rig: left as they were.)
+    if (damage) mat = hurt(mat, kind, table);
+    const g = part.geometry.clone(); for (const k of Object.keys(g.attributes)) if (!["position", "normal", "uv", "color"].includes(k)) g.deleteAttribute(k);
+    const mesh = new THREE.Mesh(g, mat); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; scene.add(mesh); info.push(`${name}:${kind}:${Math.round((g.index ? g.index.count : g.attributes.position.count) / 3)}`);
+  }
+  const [w, h, l] = dims, R = l * 0.95, SET = { front: [[-R * 0.62, 1.35, -R * 0.98], [0, 0.55, -l * 0.18]], side: [[R * 0.98, 1.3, -R * 0.25], [0, 0.6, 0]], high: [[-R * 0.45, 2.7, -R * 0.75], [0, 0.5, -l * 0.2]], rear: [[R * 0.6, 1.4, R * 0.95], [0, 0.6, l * 0.2]], close: [[-w * 0.35, 1.0, -l / 2 - 1.3], [0, 0.6, -l / 2 + 0.5]], flank: [[w / 2 + 1.5, 1.0, -0.5], [w / 2, 0.75, 0.1]], street: [[-7.5, 1.7, -9], [0, 0.6, 0]] };
+  const CW = 800, CH = 500, cols = Math.min(2, views.length), rows = Math.ceil(views.length / cols), cam = new THREE.PerspectiveCamera(34, CW / CH, 0.03, 200); renderer.setSize(CW * cols, CH * rows);
+  views.forEach((name, i) => { const [e, t] = SET[name], x = (i % cols) * CW, y = (rows - 1 - Math.floor(i / cols)) * CH; renderer.setViewport(x, y, CW, CH); renderer.setScissor(x, y, CW, CH); cam.position.set(...e); cam.lookAt(...t); renderer.render(scene, cam); });
+  return { png: renderer.domElement.toDataURL("image/jpeg", 0.9), info, errors: renderer.info.programs.map((p) => p.diagnostics).filter((d) => d && !d.runnable).map((d) => [d.programLog, d.vertexShader?.log, d.fragmentShader?.log].join("\n").slice(0, 1500)) };
+}
+window.shoot = shoot; window.__ready = true;
+</script></body></html>

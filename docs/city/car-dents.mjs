@@ -8,7 +8,7 @@
 //
 // The method -- an obstacle pushed into a lattice round the car, the metal beside it dragged along, the sheet folding where the
 // field shortens it, the cabin and the wheels holding -- is that of Open Road's Deformer (github.com/daranjacquet/open-road, MIT,
-// (c) 2026 Open Road contributors: licences in server/live/licences/SOURCES.txt), written anew here: worked out from the marks each
+// (c) 2026 Open Road contributors: its licence goes with the helper, tools/unreal/bundle_helper.mjs SOURCES), written anew here: worked out from the marks each
 // time and never kept, so a car bends the same after a restart.
 //
 // Pure. The car's frame is its model's: x to its right, y up from the road, z to its rear, metres, from the middle of its box.
@@ -36,17 +36,18 @@ export const DENTS = Object.freeze({
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), mm = (x) => Math.round(x * 1000) / 1000;
 const num = (x, a, b) => (Number.isFinite(+x) ? clamp(+x, a, b) : 0);
 
-//: Where each body's wheels are: [z of the front pair, z of the rear, radius], metres (the models' own hubs, tools/unreal/car_wheels.mjs).
+//: Where each body's wheels are: [z of the front pair, z of the rear, radius], metres (the models' own hubs, tools/unreal/car_wheels.mjs),
+//: and how far out its doors are (a model's width is over its mirrors).
 export const WHEELS = Object.freeze({
-  bus: [-3.612, 2.702, 0.468], civic: [-1.351, 1.34, 0.348], cuore: [-1.224, 1.381, 0.292], e450: [-2.625, 1.368, 0.375], frontier: [-1.75, 1.321, 0.416], glk: [-1.453, 1.314, 0.369],
-  jeep: [-1.308, 1.343, 0.364], porsche: [-1.22, 1.162, 0.328], promaster: [-2.182, 1.895, 0.359], sonata: [-1.48, 1.338, 0.3], truck: [-2.767, 1.789, 0.351],
+  bus: [-3.612, 2.702, 0.468, 1.2], civic: [-1.351, 1.34, 0.348, 0.9], cuore: [-1.224, 1.381, 0.292, 0.78], e450: [-2.625, 1.368, 0.375, 1.265], frontier: [-1.75, 1.321, 0.416, 1], glk: [-1.453, 1.314, 0.369, 0.935],
+  jeep: [-1.308, 1.343, 0.364, 0.863], porsche: [-1.22, 1.162, 0.328, 0.9], promaster: [-2.182, 1.895, 0.359, 1.04], sonata: [-1.48, 1.338, 0.3, 0.9], truck: [-2.767, 1.789, 0.351, 1],
 });
-export const wheelsOf = (body, dims) => WHEELS[body] || [-dims[2] * 0.3, dims[2] * 0.3, 0.34];
+export const wheelsOf = (body, dims) => WHEELS[body] || [-dims[2] * 0.3, dims[2] * 0.3, 0.34, dims[0] / 2 - 0.08];
 
 //: The same mark with nothing in it that could not be (a mark comes from Unreal): null for none at all.
-export function cleanMark(m, dims) {
+export function cleanMark(m, dims, body = null) {
   if (!Array.isArray(m)) return null;
-  const [w, h, l] = dims, X = w / 2 + 0.1, Z = l / 2 + 0.1, at = (i) => [mm(num(m[i], -X, X)), mm(num(m[i + 1], 0, h + 0.1)), mm(num(m[i + 2], -Z, Z))];
+  const [, h, l] = dims, X = wheelsOf(body, dims)[3], Z = l / 2, at = (i) => [mm(num(m[i], -X, X)), mm(num(m[i + 1], 0, h)), mm(num(m[i + 2], -Z, Z))];
   const way = (i) => { const v = [num(m[i], -1, 1), num(m[i + 1], -1, 1), num(m[i + 2], -1, 1)], n = Math.hypot(...v); return n > 0.1 ? v.map((q) => mm(q / n)) : null; };
   if (m[0] === "d") { const n = way(4), depth = num(m[7], 0, deepest(n || [0, 0, 1], dims)); return n && depth >= 0.004 ? ["d", ...at(1), ...n, mm(depth), mm(num(m[8], 0, 6)), mm(num(m[9], 0, h)), mm(num(m[10] ?? h, 0, 9))] : null; }
   if (m[0] === "s") { const a = at(1), b = at(4); return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) > 0.02 ? ["s", ...a, ...b, mm(num(m[7], 0.01, 0.3)), mm(num(m[8], 0, 1))] : null; }
@@ -75,10 +76,10 @@ function join(a, b, dims) {
 const mostAlike = (a, b) => (a[0] !== "d" ? 1 : a[4] * b[4] + a[5] * b[5] + a[6] * b[6]);
 
 //: The marks with ``more`` put to them: a blow where one was goes deeper there, and there are never more than DENTS.most.
-export function addMarks(marks, more, dims) {
+export function addMarks(marks, more, dims, body = null) {
   const out = (marks || []).map((m) => [...m]);
   for (const raw of more || []) {
-    const m = cleanMark(raw, dims); if (!m) continue;
+    const m = cleanMark(raw, dims, body); if (!m) continue;
     const near = m[0] === "d" ? out.findIndex((q) => q[0] === "d" && apart(q, m) < 0.25 && mostAlike(q, m) > 0.8) : -1;
     if (near >= 0) out[near] = join(out[near], m, dims); else out.push(m);
     const same = out.map((q, i) => [q, i]).filter(([q]) => q[0] === m[0]);
@@ -92,15 +93,15 @@ export function addMarks(marks, more, dims) {
 
 //: What the books' own word for a crash looks like as marks, for the ones nobody measured (two of the city's cars, far off):
 //: ``where`` is crash.mjs impactOn's {zone, bias, at, level, wide}. ``face``: what it was: "wall", "post" or "car".
-export function marksOf(where, dims, { speed = 0, height = 0.55, scraped = true } = {}) {
-  const [w, h, l] = dims, zone = where?.zone || "front", end = zone === "front" || zone === "rear", sign = zone === "front" || zone === "left" ? -1 : 1;
+export function marksOf(where, dims, { speed = 0, height = 0.55, scraped = true, body = null } = {}) {
+  const [, h, l] = dims, w = 2 * wheelsOf(body, dims)[3], zone = where?.zone || "front", end = zone === "front" || zone === "rear", sign = zone === "front" || zone === "left" ? -1 : 1;
   const level = Number.isFinite(where?.level) ? where.level : speed < 3.5 ? 0 : speed < 7 ? 0.08 + 0.2 * (speed - 3.5) / 3.5 : 0.3 + 0.7 * clamp((speed - 7) / 13, 0, 1);
   const bias = clamp(where?.bias || 0, -1, 1), at = clamp(where?.at || 0, -1, 1), wide = where?.wide ?? 1, n = end ? [0, 0, -sign] : [-sign, 0, 0];
   const p = end ? [bias * w * 0.4, Math.min(height, h * 0.45), sign * l / 2] : [sign * w / 2, Math.min(height, h * 0.45), at * l * 0.42];
   const across = end ? w : l, half = end ? (wide >= 0.95 && Math.abs(bias) < 0.25 ? 0 : Math.max(0.1, wide * across * 0.5)) : Math.max(0.15, Math.min(0.95, wide * across * 0.5)), out = [];
   const depth = level * deepest(n, dims); if (depth >= 0.008) out.push(["d", ...p, ...n, depth, half, 0.15, Math.min(h, height + 0.45)]);
   if (scraped) { const s = 0.18 + 0.5 * Math.max(level, 0.2), deep = clamp(0.35 + level, 0, 1); out.push(end ? ["s", p[0] - s, p[1], p[2], p[0] + s, p[1] + 0.02, p[2], 0.07, deep] : ["s", p[0], p[1], p[2] - s * 1.6, p[0], p[1] + 0.03, p[2] + s * 1.6, 0.07, deep]); }
-  return out.map((m) => cleanMark(m, dims)).filter(Boolean);
+  return out.map((m) => cleanMark(m, dims, body)).filter(Boolean);
 }
 
 //: The lattice's box: its low corner, and the steps between its places.
@@ -113,15 +114,16 @@ export function latticeOf(dims) {
 //: up, then along. Null for a car nothing has been pushed into.
 export function fieldOf(marks, dims, body = null) {
   const dents = (marks || []).filter((m) => m[0] === "d"); if (!dents.length) return null;
-  const K = DENTS, [w, h, l] = dims, { lo, step, n: [NX, NY, NZ] } = latticeOf(dims), out = new Float32Array(NX * NY * NZ * 4), [zf, zr, r] = wheelsOf(body, dims);
+  const K = DENTS, h = dims[1], { lo, step, n: [NX, NY, NZ] } = latticeOf(dims), out = new Float32Array(NX * NY * NZ * 4), [zf, zr, r, skin] = wheelsOf(body, dims);
   const gauss = (past, s) => (past <= 0 ? 1 : Math.exp(-(past * past) / (s * s)));
   for (const [, px, py, pz, nx, ny, nz, depth, half, low, high] of dents) {
     const reach = K.reach_m + K.reach * depth, beside = K.beside_m + K.beside * depth, above = K.above_m + 0.5 * depth, across = [-nz, nx], al = Math.hypot(...across) || 1;
     for (let k = 0, o = 0; k < NZ; k += 1) for (let j = 0; j < NY; j += 1) for (let i = 0; i < NX; i += 1, o += 4) {
       const x = lo[0] + i * step[0], y = lo[1] + j * step[1], z = lo[2] + k * step[2], dx = x - px, dy = y - py, dz = z - pz;
-      const s = Math.max(0, dx * nx + dy * ny + dz * nz); if (s >= Math.max(reach, depth)) continue;
-      // Out to the front of what came in, or dragged after it: whichever is more.
-      const t = 1 - s / reach, push = Math.max(depth - s, t > 0 ? depth * t * t * (1.5 - 0.5 * t) : 0); if (push <= 0) continue;
+      // Given way all along its reach, most in front: never so steep that the metal would lie in layers on itself, and always clear
+      // of what came in.
+      const s = Math.max(0, dx * nx + dy * ny + dz * nz), t = 1 - s / reach; if (t <= 0) continue;
+      const push = depth * t * t * (1.5 - 0.5 * t);
       const u = Math.abs(dx * across[0] + dz * across[1]) / al;
       const g = Math.abs(ny) > 0.7 ? gauss(Math.hypot(dx, dz) - half, beside + 0.15) : (half > 0 ? gauss(u - half, beside) : 1) * (half > 0 || high < h ? gauss(Math.max(y - high, low - y), above) : 1);
       const go = push * g; if (go < 1e-4) continue;
@@ -131,14 +133,15 @@ export function fieldOf(marks, dims, body = null) {
       if (Math.abs(nz) > 0.6 && depth > 0.1) { const tall = clamp((y / h - 0.32) / 0.2, 0, 1), fold = Math.sin(Math.PI * clamp((1 - s / reach) * 1.1, 0, 1)) * depth * 0.3 * g * tall; out[o + 1] = Math.max(out[o + 1], fold); }
     }
   }
-  hold(out, dims, [zf, zr, r]);
+  // (Eased where the wings are held by the wheels and the bonnet beside them is not, and held again.)
+  hold(out, dims, [zf, zr, r, skin]); ease(out, NX, NY, NZ); hold(out, dims, [zf, zr, r, skin]);
   shorten(out, step, NX, NY, NZ);
   return out;
 }
 //: The tyres and the people inside stay where they are: bodywork stops short of a wheel, and the cabin gives at its skin only.
-function hold(F, dims, [zf, zr, r]) {
-  const K = DENTS, [w, h, l] = dims, { lo, step, n: [NX, NY, NZ] } = latticeOf(dims), inner = w / 2 - 0.34, over = 2 * r + 0.05;
-  const cabin = { x: w / 2 - 0.22, z0: Math.max(zf + r + 0.15, -l / 2 + 0.25), z1: Math.min(zr + 0.1, l / 2 - 0.3), y0: 0.25, y1: h - 0.14 };
+function hold(F, dims, [zf, zr, r, skin]) {
+  const K = DENTS, [, h, l] = dims, { lo, step, n: [NX, NY, NZ] } = latticeOf(dims), inner = skin - 0.26, over = 2 * r + 0.05;
+  const cabin = { x: skin - 0.16, z0: Math.max(zf + r + 0.15, -l / 2 + 0.25), z1: Math.min(zr + 0.1, l / 2 - 0.3), y0: 0.25, y1: h - 0.14 };
   for (let k = 0, o = 0; k < NZ; k += 1) for (let j = 0; j < NY; j += 1) for (let i = 0; i < NX; i += 1, o += 4) {
     const x = lo[0] + i * step[0], y = lo[1] + j * step[1], z = lo[2] + k * step[2];
     if (Math.abs(x) > inner - step[0] * 0.5 && y < over + step[1] * 0.5) for (const at of [zf, zr]) {
@@ -156,6 +159,13 @@ function hold(F, dims, [zf, zr, r]) {
     }
     // (Nothing under the road.)
     F[o + 1] = Math.max(F[o + 1], Math.min(0, 0.08 - y));
+  }
+}
+function ease(F, NX, NY, NZ) {
+  const was = Float32Array.from(F), by = [4, 4 * NX, 4 * NX * NY], n = [NX, NY, NZ];
+  for (let k = 0, o = 0; k < NZ; k += 1) for (let j = 0; j < NY; j += 1) for (let i = 0; i < NX; i += 1, o += 4) for (let c = 0; c < 3; c += 1) {
+    let sum = was[o + c] * 6, w = 6; for (let a = 0; a < 3; a += 1) { const q = [i, j, k][a]; if (q > 0) { sum += was[o - by[a] + c]; w += 1; } if (q < n[a] - 1) { sum += was[o + by[a] + c]; w += 1; } }
+    F[o + c] = sum / w;
   }
 }
 //: How much the field shortens the sheet at each place, along the axis it does so most (Open Road's computeCompression).

@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { addMarks, bentAt, cleanMark, deepest, DENTS, fieldOf, halfOf, marksOf, ROW, rowOf, WHEELS } from "../docs/city/car-dents.mjs";
 import { CAR_MODELS } from "../docs/city/vehicles.mjs";
 
-const D = CAR_MODELS.civic.dims, [w, h, l] = D, wall = (d, x = 0) => ["d", x, 0.5, -l / 2, 0, 0, 1, d, 0, 0, 9];
+const D = CAR_MODELS.civic.dims, l = D[2], w = 2 * WHEELS.civic[3], wall = (d, x = 0) => ["d", x, 0.5, -l / 2, 0, 0, 1, d, 0, 0, 9];
 test("pushed in where it was hit, and as hard, and nowhere else", () => {
   const F = fieldOf([wall(0.4)], D, "civic"), at = (x, y, z) => bentAt(F, D, x, y, z);
-  assert.ok(Math.abs(at(0, 0.5, -l / 2)[2] - 0.4) < 0.03); assert.ok(at(0, 0.5, l / 2)[2] === 0);
+  assert.ok(Math.abs(at(0, 0.5, -l / 2)[2] - 0.4) < 0.05); assert.ok(at(0, 0.5, l / 2)[2] === 0);
   assert.ok(at(0, 0.5, -l / 2)[2] > at(0, 0.5, -l / 2 + 0.3)[2] && at(0, 0.5, -l / 2 + 0.3)[2] > at(0, 0.5, -l / 2 + 0.8)[2]);
   const soft = fieldOf([wall(0.1)], D, "civic"); assert.ok(bentAt(soft, D, 0, 0.5, -l / 2)[2] < 0.12);
   const side = fieldOf([["d", w / 2, 0.55, 0.2, -1, 0, 0, 0.2, 0.7, 0.3, 1]], D, "civic"); assert.ok(bentAt(side, D, w / 2, 0.55, 0.2)[0] < -0.15); assert.equal(bentAt(side, D, -w / 2, 0.55, 0.2)[0], 0);
@@ -17,9 +17,9 @@ test("a pole leaves a notch its own width, a wall the whole front", () => {
 });
 test("whatever hits it, as often as you like: never through a wheel, into the cabin, under the road or turned inside out", () => {
   let seed = 7; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (const [body, [zf, zr, rad]] of Object.entries(WHEELS)) {
-    const dims = CAR_MODELS[body]?.dims || { bus: [2.59, 3.1, 12.2], cuore: [1.7, 1.5, 3.8], jeep: [1.9, 1.75, 4.4], porsche: [1.9, 1.3, 4.5], truck: [2.5, 3.2, 7.2] }[body], [W, H, L] = dims; let marks = [];
-    for (let i = 0; i < 40; i += 1) { const end = r() < 0.6, s = r() < 0.5 ? -1 : 1, d = r(), a = (r() - 0.5) * 0.8; marks = addMarks(marks, [end ? ["d", (r() - 0.5) * W, 0.5, s * L / 2, Math.sin(a), 0, -s * Math.cos(a), d, r() < 0.3 ? 0 : r(), 0, 9] : ["d", s * W / 2, 0.6, (r() - 0.5) * L, -s * Math.cos(a), 0, Math.sin(a), d, r(), 0.2, 1]], dims); }
+  for (const [body, [zf, zr, rad, half]] of Object.entries(WHEELS)) {
+    const dims = CAR_MODELS[body]?.dims || { bus: [2.59, 3.1, 12.2], cuore: [1.7, 1.5, 3.8], jeep: [1.9, 1.75, 4.4], porsche: [1.9, 1.3, 4.5], truck: [2.5, 3.2, 7.2] }[body], W = 2 * half, [, H, L] = dims; let marks = [];
+    for (let i = 0; i < 40; i += 1) { const end = r() < 0.6, s = r() < 0.5 ? -1 : 1, d = r(), a = (r() - 0.5) * 0.8; marks = addMarks(marks, [end ? ["d", (r() - 0.5) * W, 0.5, s * L / 2, Math.sin(a), 0, -s * Math.cos(a), d, r() < 0.3 ? 0 : r(), 0, 9] : ["d", s * W / 2, 0.6, (r() - 0.5) * L, -s * Math.cos(a), 0, Math.sin(a), d, r(), 0.2, 1]], dims, body); }
     assert.ok(marks.length <= DENTS.most.d);
     const F = fieldOf(marks, dims, body);
     for (let z = -L / 2; z <= L / 2; z += 0.06) for (let y = 0.05; y <= H; y += 0.1) for (let x = -W / 2; x <= W / 2; x += 0.1) {

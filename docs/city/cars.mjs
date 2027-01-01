@@ -87,5 +87,6 @@ export function readCars(V, money = (v) => v) {
     const c = V.cars[m.car]; if (!c) continue;
     for (const k of ["price", "top_kmh", "kg", "fuel", "l_per_100km", "kwh_per_100km", "seats"]) if (c[k] !== undefined) m[k] = c[k]; else delete m[k];
   }
+  for (const k of ["hour", "glass", "paint", "works", "round"]) if (V.repair) V.repair[k] = money(V.repair[k]);
   return V;
 }
