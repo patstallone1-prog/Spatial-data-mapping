@@ -37,7 +37,7 @@ Blueprint classes without acquiring or assembling anything. Check every name is 
 in the report; a process exit code alone does not establish success.
 
 Finally run `characters_setup.py` inside the editor with `KERBSIDE_REQUIRE_METAHUMANS=1`.
-It discovers both the original `Unpacked/Ada` and the new `Built/<Name>` directories,
+It discovers the new `Built/<Name>` directories (Ada is left out: nobody plays her any more, docs/219-player.md),
 refuses an incomplete ten-MetaHuman roster, and writes the native player's config.
 No mannequin substitution is allowed in this strict mode. Binary assets remain in
 the Unreal project, outside Git. This does not convert native assets into browser avatars.
