@@ -4,7 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 const P = process.env.KERBSIDE_PLAYER || "/Volumes/HP P700 1/Kerbside/playtest-0101/person"; process.chdir(P);
 const { open, say, H } = await import(P + "/tools/hum.mjs"), { unzipSync } = await import(H + "/src/node_modules/fflate/esm/index.mjs");
 const book = JSON.parse(readFileSync(new URL("player.json", import.meta.url), "utf8")), [sex, ...only] = process.argv.slice(2);
-const all = Object.entries({ ...book.clothes, ...book.beards, ...book.brows, ...book.hair }).filter(([n, p]) => (!p.only || p.only === sex) && (only.length ? only.includes(n) : !existsSync(`${P}/raw/${sex}-${n}.glb`)));
+const all = Object.entries({ ...book.clothes, ...book.beards, ...book.brows, ...book.hair }).filter(([n, p]) => (!p.only || p.only === sex) && (only.length ? only.includes(n) : !(existsSync(`${P}/raw/${sex}-${n}.glb`) || p.of)));
 //: Without the meshes not wanted (the body under the clothes is in <sex>.glb), and without their pictures.
 function only_of(glb, keep) {
   const n = glb.readUInt32LE(12), j = JSON.parse(glb.subarray(20, 20 + n)), bin = glb.subarray(28 + n), parts = [], map = new Map(); let at = 0;

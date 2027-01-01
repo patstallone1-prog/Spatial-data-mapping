@@ -187,6 +187,45 @@ for f in head_faces:
 usual = float(np.median(list(big.values())))
 folded = [f for f, a in big.items() if (a < usual * 0.06 or a > usual * 7) and me.polygons[f].center.z < headz + 0.11]
 inner = set(inner) | set(folded)
+
+
+def doubled(faces, size=2048):
+    """Faces that lie under another in the layout (a nostril's wing, a lip's inside): of two, the one that looks less outward."""
+    owner, face_out = np.full((size, size), -1, np.int64), np.full(len(me.polygons), -9.0)
+    under = set()
+    shape = {}
+    for f in faces:
+        p = me.polygons[f]
+        t = np.array([uv.data[k].uv for k in p.loop_indices]) * size
+        out = Vector((p.center.x - cx, p.center.y - cy, 0)).normalized()
+        face_out[f] = p.normal.dot(out)
+        mid = t.mean(0)
+        t = mid + (t - mid) * 0.9
+        shape[f] = t
+    for f in sorted(faces, key=lambda f: -face_out[f]):
+        t = shape[f]
+        x0, y0 = np.floor(t.min(0)).astype(int)
+        x1, y1 = np.ceil(t.max(0)).astype(int) + 1
+        x, y = np.meshgrid(np.arange(max(0, x0), min(size, x1)) + 0.5, np.arange(max(0, y0), min(size, y1)) + 0.5)
+        if not x.size:
+            continue
+        d = (t[1, 1] - t[2, 1]) * (t[0, 0] - t[2, 0]) + (t[2, 0] - t[1, 0]) * (t[0, 1] - t[2, 1])
+        if abs(d) < 1e-9:
+            continue
+        a = ((t[1, 1] - t[2, 1]) * (x - t[2, 0]) + (t[2, 0] - t[1, 0]) * (y - t[2, 1])) / d
+        b = ((t[2, 1] - t[0, 1]) * (x - t[2, 0]) + (t[0, 0] - t[2, 0]) * (y - t[2, 1])) / d
+        hit = (a >= 0) & (b >= 0) & (a + b <= 1)
+        cells = owner[y[hit].astype(int), x[hit].astype(int)]
+        if (cells >= 0).any():
+            under.add(f)
+        else:
+            owner[y[hit].astype(int), x[hit].astype(int)] = f
+    return under
+
+
+twice = doubled([f for f in head_faces if f not in inner])
+inner |= twice
+say("laid over others", len(twice))
 say("head laid out", len(head_faces) - len(inner), "folds", len(inner))
 smart(skin, (0.004, 0.004, 0.996, 0.262), faces=sorted(inner))
 smart(skin, (0.002, 0.002, 0.998, 0.998), margin=0.002, faces=rest_faces)
@@ -275,6 +314,9 @@ for o, name, size in ((skin, "skin", SIZE), (below, "body", SIZE // 2)):
     surface(o, f"human_{name}", c, n, ao)
     bake(o, [body], c, "DIFFUSE")
     bake(o, [body], n, "NORMAL")
+    # (Once more from right at the surface: where two lips touch, the other lip was what was found.)
+    bake(o, [body], c, "DIFFUSE", 0.0006, 0.0002, False)
+    bake(o, [body], n, "NORMAL", 0.0006, 0.0002, False)
     shades.append((o, ao))
 tc = picture("teeth_c", 512, True)
 surface(tl, "human_teeth", tc)

@@ -26,7 +26,7 @@ P = Path(os.environ.get("KERBSIDE_PLAYER", "/Volumes/HP P700 1/Kerbside/playtest
 CROWD = Path(os.environ.get("KERBSIDE_CROWD_OUTFITS", "/Users/elialbukerk/Projects/Applications/kerbside-ground-weather-1220/build/unreal-crowd"))
 BOOK = json.loads((Path(__file__).parent / "player.json").read_text())
 #: What of the skin each kind of clothes hides, in the order the skin's points say it: colour r g b a, then the second uvs and the third.
-HIDES = {"Tee": ("Tee",), "Long": ("LongSleeve", "Sweater", "Hoodie", "Shirt", "Jacket"), "Jeans": ("Jeans",), "Shorts": ("Shorts",), "Skirt": ("Skirt",), "Shoes": ("HighTops", "Runners", "Boots"), "Dress": ("Dress", "SummerDress")}
+HIDES = {"Tee": ("Tee",), "Long": ("LongSleeve", "Sweater", "Hoodie", "Jacket"), "Jeans": ("Jeans",), "Shorts": ("Shorts",), "Skirt": ("Skirt",), "Shoes": ("HighTops", "Runners", "Boots"), "Dress": ("Dress", "SummerDress")}
 SHAPES = [*BOOK["shapes"], "Blink"]
 LEAST = 0.00015     # (m: a shape smaller than this on a piece is left out of it)
 
@@ -107,6 +107,9 @@ class Body:
                         d[a:a + b] = np.c_[v[a:a + b], np.ones(b)] @ head[:3].T - base[a:a + b]
             if size[1] > size[0]:
                 d = -d
+            # (A face goes further than Humanoit's own slider does: at its ends two people still looked like brothers.)
+            if name != "Aged" and any(k.startswith("face.") for k in BOOK["shapes"][name]):
+                d = d * BOOK["reach"]
             self.raw[name] = d
             self.moves[name] = d[s:s + c]
             self.turns[name] = smooth_normals(self.p + self.moves[name], tri, self.same) - self.n
@@ -273,7 +276,20 @@ def covered(body: Body, p: np.ndarray, n: np.ndarray, cloth: list[tuple[np.ndarr
     bare_ = np.array([not hit[i] and np.mean(~hit[k]) >= 0.5 for i, k in enumerate(near)])
     if not bare_.any():
         return np.ones(len(p))
-    return np.clip(cKDTree(p[bare_]).query(p)[0] / (2 * edge), 0, 1)
+    # (A collar stands off the neck, and one sees down into it: there the skin goes on for longer.)
+    top = np.clip((p[:, 1] - (p[:, 1].max() - 0.36)) / 0.04, 0, 1)
+    return np.clip(cKDTree(p[bare_]).query(p)[0] / (2 * (edge + 0.045 * top)), 0, 1)
+
+
+#: What has a close neck: laid nearer to it, or the street shows between the two.
+COLLARS = ("Tee", "LongSleeve", "Sweater")
+
+
+def collared(body: Body, p: np.ndarray) -> np.ndarray:
+    far, i = cKDTree(body.p).query(p)
+    by = np.clip((p[:, 1] - (body.p[:, 1].max() - 0.37)) / 0.05, 0, 1) * np.clip((0.15 - np.hypot(p[:, 0], p[:, 2] * 0.8)) / 0.05, 0, 1) * np.clip((far - 0.007) / 0.004, 0, 1) * np.clip((np.abs(p[:, 0]) - 0.035) / 0.035, 0, 1)
+    want = 0.007 + 0.4 * (far - 0.007)
+    return p + (body.p[i] - p) * (by * (1 - want / np.maximum(far, 1e-6)))[:, None]
 
 
 def ribbons(g: Glb, keep: int, wide: float, steps: int):
@@ -460,6 +476,8 @@ def main(sex: str, want: list[str]) -> None:
                 a = q["attributes"]
                 p, ids = g.read(a["POSITION"]).astype(float), g.read(a["JOINTS_0"]).astype(int)
                 w0 = g.read(a["WEIGHTS_0"]).astype(float)
+                if name in COLLARS:
+                    p = collared(body, p)
                 i, w = body.round(p, ids, w0, theirs)
                 c = g.read(a["COLOR_0"]).astype(float) if "COLOR_0" in a else np.tile([1.0, 0, 0, 1], (len(p), 1))
                 m.part("human_piece", p, g.read(a["NORMAL"]).astype(float), g.read(a["TEXCOORD_0"]).astype(float), g.read(q["indices"])[:, 0].astype(int).reshape(-1, 3), on_order(theirs, names)[ids], w0, shapes_at(body, i, w, False), c, two_sided=True)

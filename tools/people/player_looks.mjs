@@ -15,7 +15,7 @@ for (const name of ["female_01", "female_02", "female_03", "female_04", "female_
   const shape = {};
   for (const [slider, by] of Object.entries(book.shapes)) {
     if (slider === "Aged") continue;
-    const [id, size] = Object.entries(by)[0], v = Math.max(-1, Math.min(1, ((values[id] ?? 0) - (base[id] ?? 0)) / size));
+    const [id, size] = Object.entries(by)[0], v = Math.max(-1, Math.min(1, ((values[id] ?? 0) - (base[id] ?? 0)) / (id.startsWith("face.") ? size * book.reach : size)));
     if (Math.abs(v) >= 0.02) shape[slider] = Number(v.toFixed(2));
   }
   const old = { v: 2, look: name, name: "", sex, skin: who.look.skin, age: who.look.age ? 66 : 30, hair: HAIR[who.hair.family](who.hair), hairColour: who.hair.color, height: who.set["body.0"], shape };

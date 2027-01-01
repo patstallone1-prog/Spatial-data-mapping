@@ -240,7 +240,7 @@ void KerbsideDresser::Dress(USkeletalMeshComponent* Body, const FKerbsidePerson&
     const FLinearColor Tone = Ink(P.Skin), Hair = Ink(P.HairColour), Beard = P.BeardColour.IsEmpty() ? Hair : Ink(P.BeardColour);
     const float Aged = FKerbsidePerson::Aged(P.Age), Depth = FKerbsidePerson::DepthOf(Tone);
     const auto Is = [](const FString& A, std::initializer_list<const TCHAR*> Of) { for (const TCHAR* B : Of) if (A == B) return 1.f; return 0.f; };
-    const FLinearColor HideA(Is(Top, { TEXT("Tee") }), Is(Top, { TEXT("LongSleeve"), TEXT("Sweater"), TEXT("Hoodie"), TEXT("Shirt"), TEXT("Jacket") }), Is(Bottom, { TEXT("Jeans") }), Is(Bottom, { TEXT("Shorts") }));
+    const FLinearColor HideA(Is(Top, { TEXT("Tee") }), Is(Top, { TEXT("LongSleeve"), TEXT("Sweater"), TEXT("Hoodie"), TEXT("Jacket") }), Is(Bottom, { TEXT("Jeans") }), Is(Bottom, { TEXT("Shorts") }));
     const FLinearColor HideB(Is(Bottom, { TEXT("Skirt") }), Is(Shoes, { TEXT("HighTops"), TEXT("Runners"), TEXT("Boots") }), IsDress(Top) ? 1.f : 0.f, 0.f);
     Shaped(Body, P);
     Give(Body, [&](const FString& Slot, UMaterialInstanceDynamic* M)

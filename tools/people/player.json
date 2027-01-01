@@ -228,24 +228,6 @@
    ],
    "triangles": 11000
   },
-  "Shirt": {
-   "wears": [
-    [
-     "cargo",
-     "#dcdcdc"
-    ],
-    [
-     "checkShirt",
-     null,
-     115
-    ]
-   ],
-   "drops": [
-    "cargo",
-    "jeans"
-   ],
-   "triangles": 9500
-  },
   "Jacket": {
    "wears": [
     [
@@ -281,11 +263,16 @@
   "Shorts": {
    "wears": [
     [
-     "cutoff",
+     "cargo",
      "#dcdcdc"
     ]
    ],
-   "triangles": 7000
+   "of": "Jeans",
+   "above": {
+    "female": 0.472,
+    "male": 0.506
+   },
+   "triangles": 8000
   },
   "Skirt": {
    "only": "female",
@@ -551,5 +538,11 @@
     "appearance.browTaper": 80
    }
   }
+ },
+ "reach": 1.6,
+ "withWeight": {
+  "Cheeks": 0.3,
+  "FaceWidth": 0.16,
+  "JawWidth": 0.1
  }
 }

@@ -35,7 +35,7 @@ def only(*obs):
 
 def garment(name, rule):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.ops.import_scene.gltf(filepath=f"{P}/raw/{SEX}-{name}.glb")
+    bpy.ops.import_scene.gltf(filepath=f"{P}/raw/{SEX}-{rule.get('of', name)}.glb")
     arm = next(o for o in bpy.data.objects if o.type == "ARMATURE")
     arm.data.pose_position = "REST"
     whole = [o for o in bpy.data.objects if o.type == "MESH" and "Icosphere" not in o.name]
@@ -57,6 +57,16 @@ def garment(name, rule):
         bm.from_mesh(c.data)
         bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index not in big], context="FACES")
         bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0003)
+        if "above" in rule:                  # (cut off there, as shorts are; the hem turned in)
+            bmesh.ops.bisect_plane(bm, geom=[*bm.verts, *bm.edges, *bm.faces], plane_co=(0, 0, rule["above"][SEX]), plane_no=(0, 0, 1), clear_inner=True)
+            hem = [e for e in bm.edges if e.is_boundary and all(abs(v.co.z - rule["above"][SEX]) < 0.001 for v in e.verts)]
+            made = [v for v in bmesh.ops.extrude_edge_only(bm, edges=hem)["geom"] if isinstance(v, bmesh.types.BMVert)]
+            for side in (1, -1):
+                leg = [v for v in made if v.co.x * side > 0]
+                mid = sum((v.co for v in leg), start=leg[0].co * 0) / max(1, len(leg))
+                for v in leg:
+                    v.co += (mid - v.co).normalized() * 0.006
+                    v.co.z += 0.022
         bm.to_mesh(c.data)
         bm.free()
         attr = c.data.color_attributes.new("Whose", "BYTE_COLOR", "POINT")
@@ -210,7 +220,7 @@ def garment(name, rule):
 
 
 for name, rule in BOOK.items():
-    if (not WANT or name in WANT) and os.path.exists(f"{P}/raw/{SEX}-{name}.glb"):
+    if (not WANT or name in WANT) and os.path.exists(f"{P}/raw/{SEX}-{rule.get('of', name)}.glb"):
         try:
             garment(name, rule)
         except Exception as e:  # noqa: BLE001

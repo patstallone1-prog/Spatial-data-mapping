@@ -13,8 +13,10 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:
     import unreal
 except ImportError:  # (tests read the plain parts)
@@ -256,21 +258,31 @@ def look(name: str, kind: str, sample: dict, textures: dict, colours: dict | Non
     return mi
 
 
-def cuts(mesh, rows_of: tuple) -> int:
-    system = unreal.get_editor_subsystem(unreal.SkeletalMeshEditorSubsystem)
-    rows = []
-    for k, (share, screen) in enumerate(rows_of):
-        row, size, cut = unreal.SkeletalMeshLODInfo(), unreal.PerPlatformFloat(), unreal.SkeletalMeshOptimizationSettings()
-        size.set_editor_property("default", screen)
-        row.set_editor_property("screen_size", size)
-        row.set_editor_property("lod_hysteresis", 0.02)
-        cut.set_editor_property("num_of_triangles_percentage", share)
-        cut.set_editor_property("max_bones_per_vertex", 4 if k < 2 else 2)
-        cut.set_editor_property("remap_morph_targets", True)
-        row.set_editor_property("reduction_settings", cut)
-        rows.append(row)
-    mesh.set_editor_property("lod_info", rows)
-    if not system.regenerate_lod(mesh, len(rows_of), False, False):
+def cuts(mesh, kind: str) -> int:
+    """The coarser cuts (LODS), as one asset of settings a kind: what a mesh has of its own cannot be written from here."""
+    system, path = unreal.get_editor_subsystem(unreal.SkeletalMeshEditorSubsystem), f"{LOOKS}/Cuts_{kind}"
+    mark, found = hashlib.sha256(repr(LODS[kind]).encode()).hexdigest()[:16], _load(path)
+    if found is None:
+        factory = unreal.DataAssetFactory()
+        factory.set_editor_property("data_asset_class", unreal.SkeletalMeshLODSettings)
+        found = unreal.AssetToolsHelpers.get_asset_tools().create_asset(path.rsplit("/", 1)[1], LOOKS, unreal.SkeletalMeshLODSettings, factory)
+    if _lib().get_metadata_tag(found, SOURCE_TAG) != mark:
+        rows = []
+        for k, (share, screen) in enumerate(LODS[kind]):
+            row, size, cut = unreal.SkeletalMeshLODGroupSettings(), unreal.PerPlatformFloat(), unreal.SkeletalMeshOptimizationSettings()
+            size.set_editor_property("default", screen)
+            row.set_editor_property("screen_size", size)
+            row.set_editor_property("lod_hysteresis", 0.02)
+            cut.set_editor_property("num_of_triangles_percentage", share)
+            cut.set_editor_property("max_bones_per_vertex", 4 if k < 2 else 2)
+            cut.set_editor_property("remap_morph_targets", True)
+            row.set_editor_property("reduction_settings", cut)
+            rows.append(row)
+        found.set_editor_property("lod_groups", rows)
+        _lib().set_metadata_tag(found, SOURCE_TAG, mark)
+        _lib().save_loaded_asset(found, only_if_is_dirty=False)
+    mesh.set_editor_property("lod_settings", found)
+    if not system.regenerate_lod(mesh, len(LODS[kind]), False, False):
         raise RuntimeError(f"Kerbside player: {mesh.get_name()} has no coarser cuts")
     return system.get_lod_count(mesh)
 
@@ -333,10 +345,10 @@ def dress(mesh, looks: dict) -> None:
             _lib().delete_asset(was.get_path_name().split(".")[0])
 
 
-def settle(mesh, path: Path, rows: tuple) -> dict:
+def settle(mesh, path: Path, kind: str) -> dict:
     """The coarser cuts, then the mark that says it is all done."""
     system = unreal.get_editor_subsystem(unreal.SkeletalMeshEditorSubsystem)
-    levels = cuts(mesh, rows)
+    levels = cuts(mesh, kind)
     shapes = len(mesh.get_editor_property("morph_targets"))
     _lib().set_metadata_tag(mesh, SOURCE_TAG, _print(path))
     _lib().save_loaded_asset(mesh, only_if_is_dirty=False)
@@ -372,7 +384,7 @@ def import_player(source: Path) -> dict:
         if new:
             dress(mesh, looks)
             lib.delete_directory(f"{folder}/In_Body")
-            out[person] = settle(mesh, path, LODS["body"])
+            out[person] = settle(mesh, path, "body")
         skeleton = mesh.get_editor_property("skeleton")
         for path in sorted(ready.glob(f"{sex}__*.glb")):
             _, piece = piece_of(path.stem)
@@ -388,7 +400,14 @@ def import_player(source: Path) -> dict:
                 worn = {"human_piece": look(f"{sex}_{piece}", "piece", sample, {"Picture": mine["c"], "Relief": mine["n"], "Life": mine["life"]})}
             dress(part, worn)
             lib.delete_directory(f"{folder}/In_P_{piece}")
-            out[path.stem] = settle(part, path, LODS[kind])
+            out[path.stem] = settle(part, path, kind)
+    # The moves the city's people were given later (crime_models.mjs clips, work), on the player's own joints.
+    import crime_setup
+    import work_setup
+    people_setup.FOLDER = crime_setup.FOLDER = FOLDER
+    for folder, moves in (("clips", crime_setup.MOVES), ("work", work_setup.MOVES)):
+        if (ready / folder).is_dir():
+            unreal.log(f"KERBSIDE PLAYER {folder}: {crime_setup.import_clips(ready / folder, moves)}")
     if out:
         report = Path(unreal.Paths.project_saved_dir()) / "KerbsideValidation/player.json"
         report.parent.mkdir(parents=True, exist_ok=True)

@@ -114,8 +114,10 @@ def eye_picture(sex: str) -> None:
     pupil = (eyes[..., 0] < 9) & (np.hypot(u - 0.5, v - 0.5) < 0.2)
     r = np.hypot(u - u[pupil].mean(), v - v[pupil].mean())
     small = float(np.sqrt(pupil.mean() / np.pi))
-    brown = (np.hypot(eyes[..., 1], eyes[..., 2] - 10) > 14) & (eyes[..., 0] < 70) & (r < 0.3) & (r > small)
-    wide = float(np.percentile(r[brown], 96))
+    # (Its rim: where the white begins.)
+    rings = [float(np.median(eyes[..., 0][(r >= a) & (r < a + 0.004)])) for a in np.arange(0, 0.4, 0.004)]
+    white = float(np.percentile(rings, 92))
+    wide = next(k * 0.004 for k in range(int(0.16 / 0.004), 100) if rings[k] > rings[int(0.15 / 0.004)] + 0.6 * (white - rings[int(0.15 / 0.004)]))
     iris = np.clip((wide + 0.012 - r) / 0.012, 0, 1) * np.clip((r - small - 0.004) / 0.008, 0, 1)
     eyes[..., 1:] *= 1 - iris[..., None]
     mid = float(np.median(eyes[..., 0][iris > 0.9]))
