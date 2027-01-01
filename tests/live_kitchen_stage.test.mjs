@@ -37,3 +37,7 @@ test("the picture run's states are what they are called, in every kind of kitche
     if (kind === "american" && state === "cooking") assert.ok(is.includes("cooking"), is.join()); if (kind === "american" && state === "burning") assert.ok(is.includes("burning") || is.includes("burnt"), is.join());
   }
 });
+test("Unreal calls a thing done, too long and burnt where the rules do", () => {
+  const h = readFileSync(new URL("../unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Public/KerbsideKitchen.h", import.meta.url), "utf8"), D = R.kitchen.doneness, n = h.match(/Done\(float K\) \{ return K < ([\d.]+)f \? 0 : K <= ([\d.]+)f \? 1 : K < ([\d.]+)f/).slice(1).map(Number);
+  assert.deepEqual(n, [...D.right, D.burnt_above]);
+});

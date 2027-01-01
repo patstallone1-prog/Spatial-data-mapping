@@ -9,6 +9,7 @@
 #include "KerbsideGlass.h"
 #include "KerbsideMoves.h"
 #include "KerbsideGaitAnim.h"
+#include "KerbsideKitchen.h"
 #include "KerbsideJson.h"
 #include "KerbsidePlay.h"
 #include "KerbsideWorldActors.h"
@@ -470,10 +471,13 @@ void AKerbsideLiveCity::SendPlayer(double Now)
     const APawn* Pawn = PC ? PC->GetPawn() : nullptr;
     if (!Pawn) return;
     LastPlayer = Now;
-    const FVector At = Pawn->GetActorLocation(), V = Pawn->GetVelocity();
+    FVector At = Pawn->GetActorLocation(), V = Pawn->GetVelocity();
+    float Yaw = Pawn->GetActorRotation().Yaw;
+    // (At a kitchen's counter you are still in the room you went to work from.)
+    if (const UKerbsideKitchen* Kitchen = UKerbsideKitchen::In(GetWorld()); Kitchen && Kitchen->RoomPlace(At, Yaw)) V = FVector::ZeroVector;
     const bool bDriving = !Pawn->IsA<ACharacter>();
     Post(FString::Printf(TEXT("{\"op\":\"player\",\"ue\":{\"x\":%.1f,\"y\":%.1f,\"z\":%.1f,\"yaw\":%.2f,\"speed\":%.1f,\"vx\":%.1f,\"vy\":%.1f},\"driving\":%s}"),
-                         At.X, At.Y, At.Z, Pawn->GetActorRotation().Yaw, V.Size2D(), V.X, V.Y, bDriving ? TEXT("true") : TEXT("false")), FString());
+                         At.X, At.Y, At.Z, Yaw, V.Size2D(), V.X, V.Y, bDriving ? TEXT("true") : TEXT("false")), FString());
 }
 
 void AKerbsideLiveCity::SendCommand(const FString& Command, const FString& ArgsJson)

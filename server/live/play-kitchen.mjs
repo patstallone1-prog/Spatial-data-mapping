@@ -58,7 +58,7 @@ export class LiveKitchen {
       case "kitchen_touch": r = await L.touch(Number(body.id)); break;
       case "kitchen_choose": r = L.choose(String(body.id)); break;
       case "kitchen_bin": r = await L.bin(Number(body.n)); break;
-      case "kitchen_serve": r = await L.serve(); if (r.ok) { U.first = false; if (r.review) P.notify(r.review); } break;
+      case "kitchen_serve": r = await L.serve(); if (r.ok) U.first = false; break;
       case "kitchen_read": U.first = false; r = { ok: true }; break;
       case "kitchen_stay": U.ask = false; r = { ok: true }; break;
       case "kitchen_end": if (body.sure) { await this.end(); r = { ok: true }; } else { U.ask = true; r = { ok: true }; } break;
@@ -76,6 +76,8 @@ export class LiveKitchen {
     if (U.sample) return;
     if (!p.clocked) { const why = p.let_go && now - (this.toldGo ?? -Infinity) > 60_000 && !p.job ? "You have been let go." : "You were sent home: nothing was done for a long while."; this.toldGo = now; this.close(); P.notify(why); return; }
     if (P.hold || P.car.active || P.courtroom.active || P.police.chase?.on || p.injured || P.moment?.kind === "fatal") { this.end(); return; }
+    // (What the owner of the place has to say about your work: on the kitchen's own screen, where you would see it.)
+    const news = p.kitchen_news?.at(-1); if (news && news.at > (U.heard ??= P.world().now)) { U.heard = news.at; U.line.say(news.text); }
     const L = U.line, late = L.k.tickets.some((t) => L.left(t).secs <= 0);
     if (!U.asking && (now - U.asked > ASK_MS || (late && now - U.asked > 300))) {
       U.asking = true; U.asked = now;
@@ -84,6 +86,6 @@ export class LiveKitchen {
   }
   snapshot() {
     const U = this.up; if (!U) return null; const T = U.line.told(), stations = U.line.k.stations.map((s) => s.id);
-    return { n: U.n, at: this.play.now(), ...T, things: spotsOf(this.R, stations, T, (U.stage ||= stageOf(stations))), plates: platesOf(T), first: U.first ? FIRST : [], ask: U.ask ? "End your shift?" : null, shut: !T.busy && !T.tickets.length, did: U.did };
+    return { n: U.n, at: this.play.now(), ...T, result: T.result && { ...T.result, tip_word: T.result.tip > 0 ? `${this.R.fmt(T.result.tip)} tip` : "No tip" }, things: spotsOf(this.R, stations, T, (U.stage ||= stageOf(stations))), plates: platesOf(T), first: U.first ? FIRST : [], ask: U.ask ? "End your shift?" : null, shut: !T.busy && !T.tickets.length, did: U.did };
   }
 }
