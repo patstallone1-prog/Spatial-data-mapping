@@ -70,7 +70,10 @@ export class CarCrashes {
     if (q) this.shove(q, a, A, other, B, met, w, hard, own);
     // A patrol car, an ambulance: no book is kept of them, and the blow is on them all the same.
     const city = q && (q.vehicle || q.id && P.world()?.registry?.assets?.get(q.id)) , theirs = q && P.world()?.registry?.assets?.get(q.id);
-    if (q && (theirs || !city)) { const r = theirs ? theirs.attrs : this.units.get(q.id) || { condition: 100 }; r.damage = damaged(r.damage, where.other, { model: q.model, shade: q.shade ?? 0, speed: hard }); r.condition = Math.max(1, (r.condition ?? 100) - Math.round(lost.other * 4)); if (!theirs) this.units.set(q.id, r); }
+    // One you took and left: the city keeps what is on it, as on any other of its cars.
+    const left = q && !q.vehicle && !theirs && P.had?.has(q.id);
+    if (left) await P.send("collision", { kind: "hit_object", blow: `${Math.round(P.t0)}:${n}:left`, speed: lost.other, drove: { id: q.id, plate: q.plate, model: q.model, shade: q.shade ?? 0 }, where: { mine: where.other } });
+    if (q && !left && (theirs || !city)) { const r = theirs ? theirs.attrs : this.units.get(q.id) || { condition: 100 }; r.damage = damaged(r.damage, where.other, { model: q.model, shade: q.shade ?? 0, speed: hard }); r.condition = Math.max(1, (r.condition ?? 100) - Math.round(lost.other * 4)); if (!theirs) this.units.set(q.id, r); }
     const owner = q?.vehicle?.owner || null, who = owner && P.live.roster.people.get(owner), blow = `${Math.round(P.t0)}:${n}`, drove = mine.own ? null : { id: mine.id, plate: mine.plate, model: mine.model, shade: mine.shade };
     const r = await P.send("collision", q && city && !theirs
       ? { kind: "hit_vehicle", blow, speed: hard, wear: lost, own: Math.abs(own), other: Math.abs(other.v), car: mine.id, drove, where, vehicle: { id: q.id, plate: q.plate, model: q.model || null, shade: q.shade ?? 0, x: q.x, z: q.z, yaw: q.yaw || 0, parked: Boolean(q.parked), driver: q.parked ? null : owner, driverName: who?.name } }

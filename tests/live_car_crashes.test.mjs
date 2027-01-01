@@ -61,6 +61,13 @@ test("a wall, a pole and a parked car: yours bends where it was hit, theirs is s
   // The same after the city is shut and opened again.
   const again = CityWorld.fromJSON(R, JSON.parse(JSON.stringify(c.rec.world.toJSON()))); assert.deepEqual(again.registry.get(id).attrs.damage, attrs().damage); assert.deepEqual(again.harm.get(parked.id).damage, theirs.damage);
 });
+test("a stolen car you left is run into where it stands, and the city keeps what that did to it", async () => {
+  const c = await city(), P = c.play, v = P.shownVehicles.find((q) => q.parked && q.vehicle && q.model !== "bike"); (P.had ||= new Map()).set("left-one", { model: "sedan", plate: "7ABC123", shade: 0 });
+  Object.assign(P.car, { vehicle: v.id, model: v.model, plate: v.plate }); at(c, v.x, v.z, 0, 11);
+  const r = await P.act({ act: "crash", n: 7, what: "car", id: "left-one", at: [v.x, v.z - 2.3, 0.55], way: [0, 1], v: 11, slip: [0, 0], me: [v.x, v.z, 0], own: 11, them: [v.x, v.z - 4.6, 0] });
+  assert.ok(r.ok && r.dmg > 0, r.error); assert.ok(P.crashes.dmg("left-one") > 0); assert.ok(P.world().harm.get("left-one").damage.marks.length > 0);
+});
+
 test("a shot goes into the car in front of you and nobody behind it", async () => {
   const c = await city(), P = c.play, v = P.shownVehicles.find((q) => q.parked && q.vehicle && q.model !== "bike"), yaw = v.yaw || 0, out = [Math.cos(yaw), -Math.sin(yaw)]; c.at.ms += 600_000; c.to(v.x + out[0] * 5, v.z + out[1] * 5);
   const from = { x: P.at.x, y: P.at.y + 1.5, z: P.at.z }, d = { x: -out[0] * 0.98, y: -0.18, z: -out[1] * 0.98 }, hit = P.crashes.inLine(from, d, 60); assert.ok(hit, "met"); assert.equal(hit.v.id, v.id); assert.ok(hit.m > 2.5 && hit.m < 5); const got = []; const send = P.send; P.send = async (...a) => { const r = await send(...a); got.push([a[0], r]); return r; }; await P.crashes.shot(hit); await P.fresh(); assert.ok(got.every(([, r]) => r.ok), JSON.stringify(got));
