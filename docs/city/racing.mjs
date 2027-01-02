@@ -92,6 +92,8 @@ export function field({ races = 0, wins = 0, last = [], u = Math.random } = {}) 
   if (!races) return [byId.get("founder")];
   const at = clamp(Math.floor(wins * 0.9 + Math.max(0, races - wins) * 0.15), 0, DRIVERS.length - 2), pool = DRIVERS.slice(1).map((d, i) => ({ d, w: Math.exp(-(((i - at) / 1.6) ** 2)) * (last.includes(d.id) ? 0.35 : 1) })), out = [], many = races < 2 ? 1 : races < 5 ? 2 : 3;
   while (out.length < many && pool.length) { let r = u() * pool.reduce((a, q) => a + q.w, 0), i = 0; while (i < pool.length - 1 && (r -= pool[i].w) > 0) i += 1; out.push(pool.splice(i, 1)[0].d); }
+  // (Not the same lot twice running: one of them has gone home.)
+  if (pool.length && out.length === last.length && out.every((d) => last.includes(d.id))) out[Math.floor(u() * out.length)] = pool.sort((a, b) => b.w - a.w)[0].d;
   return out.sort((a, b) => a.level - b.level);
 }
 //: A car of theirs that goes with yours: nobody brings a sports car to a race with a van, nor the other way about.
@@ -182,7 +184,7 @@ export class Race {
     const i = Math.max(0, e.s / st), over = e.time !== null;
     const hand = 0.97 + 0.07 * D.late; let want = look(e.P.lim, i + e.v * 0.12 / st) * hand;
     // (Over the line: it rolls on and stands, one behind the other.)
-    if (over) want = Math.min(want, Math.max(0, Math.sqrt(Math.max(0, 2 * 3.2 * (C.length + 58 - 7.5 * ((e.place || 1) - 1) - e.s))) - 0.4)); else { const lead = this.wish(e) - e.s, feel = this.me.gone || this.me.time !== null ? e.v : this.me.v, near = clamp(1 - Math.abs(lead) / 120, 0, 1); want = Math.min(want, Math.max(look(e.P.v, i) * 0.5, lead > 0 ? 99 : feel * near + look(e.P.v, i) * (1 - near) + lead * 0.24 + (lead > 0 ? 1 : 0))); }
+    if (over) want = Math.min(want, Math.max(0, Math.sqrt(Math.max(0, 2 * 3.2 * (C.length + 58 - 7.5 * ((e.place || 1) - 1) - e.s))) - 0.4)); else { const lead = this.wish(e) - e.s, feel = this.me.gone || this.me.time !== null ? e.v : this.me.v, near = clamp(1 - Math.abs(lead) / 120, 0, 1); want = Math.min(want, Math.max(look(e.P.v, i) * 0.28, lead > 0 ? 99 : feel * near + look(e.P.v, i) * (1 - near) + lead * 0.24 + (lead > 0 ? 1 : 0))); }
     // (Where the street is one car wide nobody passes: one behind the other, and slower.)
     const room = Math.min(q.left + q.right, C.at(e.s + 8).left + C.at(e.s + 8).right, C.at(e.s + 16).left + C.at(e.s + 16).right), tight = room < 2.6; if (tight) want *= 0.9;
     // Which side: its own, wandering a little, and wherever nobody is.
