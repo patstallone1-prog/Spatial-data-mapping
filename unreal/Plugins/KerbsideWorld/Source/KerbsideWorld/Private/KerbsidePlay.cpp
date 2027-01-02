@@ -29,6 +29,7 @@
 #include "KerbsideCornerMap.h"
 #include "KerbsideCourt.h"
 #include "KerbsideCrime.h"
+#include "KerbsideGapLog.h"
 #include "KerbsideGlass.h"
 #include "KerbsideHoops.h"
 #include "KerbsideJson.h"
@@ -569,7 +570,7 @@ void AKerbsidePlay::Read(const TSharedPtr<FJsonObject>& Play)
     for (const TSharedPtr<FJsonValue>& V : *Arr(Moment, TEXT("lines"))) if (V.IsValid() && V->Type == EJson::String) MomentLines.Add(V->AsString());
     Hints.Reset();
     for (const auto& O : Objects(Play, TEXT("hints"))) if (Hints.Num() < HintsMost) Hints.Add({ Str(O, TEXT("id")), Str(O, TEXT("word")), static_cast<int32>(Num(O, TEXT("n"))), Float(O, TEXT("gain")), Str(O, TEXT("say")) });
-    { FString Now_; for (const FHint& H : Hints) Now_ += H.Id + TEXT("|"); if (Now_ != HintsWere) { HintsWere = Now_; HintsAt = GetWorld()->GetRealTimeSeconds(); } }   // (new ones fade in)
+    { FString Now_; for (const FHint& H : Hints) Now_ += H.Id + TEXT("|"); if (Now_ != HintsWere) { if (Hints.Num()) { int32 In = 0; for (const FHint& H : Hints) In += H.N > 0 && Ready.Contains(H.N); FKerbsideGapLog::Tell(FString::Printf(TEXT("%d choices stand there, %d of them with their voice ready"), Hints.Num(), In)); } HintsWere = Now_; HintsAt = GetWorld()->GetRealTimeSeconds(); } }   // (new ones fade in)
     for (const FHint& H : Hints) if (H.N > 0) FetchLine(H.N);
     if (Now - PickedAt < 1.0 && Hints.Num() == PickedFrom.Num())
     {
@@ -867,6 +868,7 @@ void AKerbsidePlay::SayLine(int32 Number, TConstArrayView<uint8> Ulaw, const FVe
     Line->SoundGroup = SOUNDGROUP_Voice;
     Line->bLooping = false;
     Line->QueueAudio(Pcm.GetData(), Pcm.Num());
+    FKerbsideGapLog::Tell(FString::Printf(TEXT("%s begin to speak, for %.2f s"), Mine.Contains(Number) ? TEXT("you") : TEXT("they"), Line->Duration));
     const APawn* Pawn = GetWorld()->GetFirstPlayerController() ? GetWorld()->GetFirstPlayerController()->GetPawn() : nullptr;
     UAudioComponent* Voice = PlayAt(Line, nullptr, Gain, 1.f, true, FVector(At.X, At.Y, (Pawn ? Pawn->GetActorLocation().Z : 0.0) + 65.0));
     if (!Voice) return;

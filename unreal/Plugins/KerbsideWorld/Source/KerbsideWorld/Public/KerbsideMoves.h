@@ -356,6 +356,8 @@ private:
     TArray<FFoe> Foes;
     TArray<FName> Recent;
     FScene Scene;
+    /** What of this blow the log has been told (KerbsideGapLog.h). */
+    int32 GapSaid = 0;
     int32 Numbers = 0, AskedLast = 0, SceneDone = 0, KnockedLast = 0;
     double PressedAt = -10.0;
     bool bPressedTool = false;

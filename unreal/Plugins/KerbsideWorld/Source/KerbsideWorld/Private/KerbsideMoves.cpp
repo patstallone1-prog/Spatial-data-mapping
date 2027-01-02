@@ -11,6 +11,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "KerbsideGaitAnim.h"
+#include "KerbsideGapLog.h"
 #include "KerbsideGlass.h"
 #include "KerbsideJson.h"
 #include "KerbsideLiveCity.h"
@@ -1175,6 +1176,21 @@ void UKerbsideMoves::Step(float Dt)
         if (Now >= P.Ends && (P.bLetGo || !P.Move->bHold)) { Finish(P); Acting.RemoveAt(I); }
     }
     Touches(Now);
+    if (FKerbsideGapLog::On())
+    {
+        const auto Once = [this](int32 Bit, const TCHAR* What) { if (!(GapSaid & Bit)) { GapSaid |= Bit; FKerbsideGapLog::Tell(What); } };
+        const AKerbsideWalker* You = Cast<AKerbsideWalker>(GetWorld()->GetFirstPlayerController() ? GetWorld()->GetFirstPlayerController()->GetPawn() : nullptr);
+        if (const FActing* P = You ? ActingOf(You) : nullptr)
+        {
+            if (Now >= P->Begins) Once(1, TEXT("your arm is on its way"));
+            if (P->IsFree(Now)) { Once(8, TEXT("the keys are yours again")); if (You->GetVelocity().Size2D() > 60.0) Once(16, TEXT("you walk")); }
+        }
+        for (const FBout& B : Bouts) if (B.bYours && B.Number == Numbers)
+        {
+            if (const FActing* O = ActingOf(B.B.Get()); O && O->Bout == B.Number && O->bBegun) Once(2, TEXT("the other reacts"));
+            if (Now >= B.Lands) Once(4, TEXT("it lands"));
+        }
+    }
     for (int32 I = Bouts.Num() - 1; I >= 0; --I)
     {
         FBout& B = Bouts[I];
@@ -1205,6 +1221,7 @@ bool UKerbsideMoves::Strike(AKerbsideWalker* You, bool bTool)
         if (!P->IsFree(Now) && !(P->bA && P->Move->Early > 0.f && Now > P->Ends - P->Move->Early)) { PressedAt = Now; bPressedTool = bTool; return true; }
     }
     if (You->GetCharacterMovement()->IsFalling()) return true;
+    FKerbsideGapLog::Key(TEXT("a blow")); GapSaid = 0;
     AActor* Them = InFront(You, bTool);
     if (!Them || !Fight(You, Them, true, bTool, false)) Air(You, bTool);
     return true;

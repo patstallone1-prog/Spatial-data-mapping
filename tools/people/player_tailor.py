@@ -387,8 +387,10 @@ def trimmed(p: np.ndarray, tri: np.ndarray, rim: np.ndarray, mine: np.ndarray, d
 TUCKED = 0.005
 
 
-def inside(skin: Skin, p: np.ndarray, over_: list[np.ndarray], band: np.ndarray) -> np.ndarray:
-    """What is tucked in lies half a centimetre inside the trousers it goes into, from their very edge down, and no deeper than the skin lies there.
+def inside(skin: Skin, p: np.ndarray, over_: list[np.ndarray], band: np.ndarray, high: np.ndarray | None = None) -> np.ndarray:
+    """What is tucked in lies half a centimetre inside the trousers it goes into, from just over their edge down (its points lie up to
+    5 cm apart: a corner left where it was carried the cloth out over the band), and at most a centimetre under where the skin lies (the trousers hide it there).
+    ``high``: how high the highest of them reaches; between the two it lies inside that one, and off the skin.
     (With a quarter of one, begun under the edge, a man's shirt came out between his belt loops in teeth: docs/232-body.md.)"""
     _, out, far = skin.hips(p)
     room = np.full(len(p), 1.0)
@@ -398,9 +400,9 @@ def inside(skin: Skin, p: np.ndarray, over_: list[np.ndarray], band: np.ndarray)
         to = cloth[k] - p[:, None]
         along = np.einsum("vkc,vc->vk", to, out)
         beside = np.linalg.norm(to - along[:, :, None] * out[:, None], axis=2)
-        room = np.minimum(room, np.where((beside < 0.02) & (np.abs(along) < 0.03), along, 1).min(1))
-    pull = np.minimum(np.maximum(TUCKED - room, 0), np.maximum(far + 0.0055, 0))
-    return p - out * (pull * smooth((band + 0.006 - p[:, 1]) / 0.010))[:, None]
+        room = np.minimum(room, np.where((beside < 0.034) & (np.abs(along) < 0.03), along, 1).min(1))
+    pull = np.minimum(np.maximum(TUCKED - room, 0), np.maximum(far + np.where(p[:, 1] < band, 0.0105, -0.001), 0))
+    return p - out * (pull * smooth(((band if high is None else high) + 0.032 - p[:, 1]) / 0.014))[:, None]
 
 
 def turned(p: np.ndarray, q: np.ndarray, n: np.ndarray, tri: np.ndarray, normals) -> np.ndarray:

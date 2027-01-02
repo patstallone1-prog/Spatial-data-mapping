@@ -1,6 +1,7 @@
 // The mouse pointer, what it can press, and the phone (docs/167-unreal-systems.md): the page's phone
 // (docs/city/phone.mjs) drawn on the HUD from what server/live/phone.mjs says is on its screen.
 #include "GameFramework/PlayerInput.h"
+#include "KerbsideGapLog.h"
 #include "KerbsideArms.h"
 #include "KerbsideChoices.h"
 #include "KerbsideCornerMap.h"
@@ -322,6 +323,7 @@ void AKerbsidePlay::Pressed(const FString& What, const FString& Id)
     PressedId = Id; PressedAt = Now;
     if (What == TEXT("pick"))
     {
+        FKerbsideGapLog::Key(TEXT("a choice"));
         const int32 Spoken = SayMine(Id);      // (in your own voice, now: the city hears that it has been said)
         // Picked: off the screen now, not when the city has answered.
         PickedFrom.Reset(); for (const FHint& H : Hints) PickedFrom.Add(H.Id);
