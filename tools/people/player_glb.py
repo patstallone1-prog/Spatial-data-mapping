@@ -494,6 +494,7 @@ def garment(sex: str, name: str, body: Body, order: tuple[str, ...]) -> list[dic
             if name == "LongSleeve" or vest.any():
                 bands = [[q["p"] for q in garment(sex, b, body, order)] for b in ("Jeans", "Shorts")]
                 q = tailor.inside(skin, p, [q for b in bands for q in b], rim, np.max([tailor.rim(b, p, band) for b in bands], 0))
+                q = q + skin.hips(q)[1] * (tailor.room(q, f"{sex} {name} tucked") * cm)[:, None]
                 mine = vest if vest.any() else limbs[:, 1] + limbs[:, 2] < 0.5
                 p = np.where(mine[:, None], q, p)
                 # (What is deep in the trousers nobody sees, and it came through them when one bent down.)

@@ -87,7 +87,7 @@ def test_every_sole_lands_whole_on_a_tread(walk, riser, tread, way):
         assert got["reach"] < 62, (what, "a leg too far out", got)
         assert got["lag"] < 3.0, (what, "the body off its line", got)
         on, most = got["on"], 1 if speed < 110 else 2
-        assert on[-1] == n and all(0 <= b - a <= most for a, b in zip(on, on[1:])), (what, "steps taken", on)
+        assert on[-1] == n and all(0 <= b - a <= most for a, b in itertools.pairwise(on)), (what, "steps taken", on)
         if speed < 110:
             assert set(range(n + 1)) <= set(on), (what, "a step passed over", on)
             assert all(on.count(k) == 1 for k in range(1, n)), (what, "a step stood on twice", on)
@@ -99,7 +99,7 @@ def test_from_a_walk_to_a_run_and_back_on_the_steps(walk, riser, tread, way):
     for after, fps in itertools.product((0.4, 0.9, 1.3), (30, 60)):
         got, what = walk(riser, tread, 16, way, 80, fps, after), f"{riser}/{tread} way {way}, changed every {after} s, {fps} fps"
         assert got["off"] == 0 and got["high"] < 0.5 and got["through"] < 1.0 and got["jerk"] < 0.6 and got["reach"] < 62, (what, got)
-        assert got["on"][-1] == 16 and all(0 <= b - a <= 2 for a, b in zip(got["on"], got["on"][1:])), (what, got["on"])
+        assert got["on"][-1] == 16 and all(0 <= b - a <= 2 for a, b in zip(got["on"], got["on"][1:], strict=False)), (what, got["on"])
 
 
 LIBRARY = Path("/Volumes/HP P700 1/Kerbside/playtest-0102/body-work/moves")
@@ -114,6 +114,6 @@ def test_the_strides_are_the_captured_ones():
     for name, clip in (("StairsUp", "Climbs"), ("StairsDown", "Goes"), ("StairsLeap", "Leaps")):
         down, up = re.search(clip + r" = \{ \{ ([^}]+) \}, \{ ([^}]+) \}", text).groups()
         want = said[name]["stands"]
-        for foot, d, u in zip(("LeftFoot", "RightFoot"), down.split(","), up.split(",")):
+        for foot, d, u in zip(("LeftFoot", "RightFoot"), down.split(","), up.split(","), strict=False):
             for got, is_ in ((float(d.strip().rstrip("f")), want[foot][0]), (float(u.strip().rstrip("f")), want[foot][1])):
                 assert abs((got - is_ + 0.5) % 1 - 0.5) < 0.07, (name, foot, got, is_)
