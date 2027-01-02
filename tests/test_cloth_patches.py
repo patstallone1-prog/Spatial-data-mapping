@@ -7,7 +7,7 @@ import pytest
 
 pytest.importorskip("scipy")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools/people"))
-import patches  # noqa: E402
+import patches
 
 RED, GREY, SIZE = (160, 70, 45), (105, 105, 90), 256
 
