@@ -54,6 +54,32 @@ def _box(mesh):
     return [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z]
 
 
+def clear_glass():
+    """A shower's glass: pale where one looks along it, next to nothing head on, lit by the room it stands in."""
+    path = f"{FOLDER}/Shells/M_KerbsideClearGlass"
+    lib, mel = unreal.EditorAssetLibrary, unreal.MaterialEditingLibrary
+    if lib.does_asset_exist(path):
+        return lib.load_asset(path)
+    folder, name = path.rsplit("/", 1)
+    made = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, folder, unreal.Material, unreal.MaterialFactoryNew())
+    made.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    made.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_VOLUMETRIC_NON_DIRECTIONAL)
+    made.set_editor_property("two_sided", True)
+    tint = mel.create_material_expression(made, unreal.MaterialExpressionConstant3Vector, -400, 0)
+    tint.set_editor_property("constant", unreal.LinearColor(0.72, 0.78, 0.77, 1))
+    edge = mel.create_material_expression(made, unreal.MaterialExpressionFresnel, -400, 200)
+    edge.set_editor_property("exponent", 3.0)
+    edge.set_editor_property("base_reflect_fraction", 0.08)
+    some = mel.create_material_expression(made, unreal.MaterialExpressionMultiply, -200, 200)
+    some.set_editor_property("const_b", 0.45)
+    mel.connect_material_expressions(edge, "", some, "A")
+    mel.connect_material_property(tint, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    mel.connect_material_property(some, "", unreal.MaterialProperty.MP_OPACITY)
+    mel.recompile_material(made)
+    lib.save_asset(path, only_if_is_dirty=False)
+    return made
+
+
 def bring_in(file: Path, want: str, surfaces, *, shell=False, hold=False, looks=None) -> bool:
     """One model. False: this very file was in already."""
     import surfaces_setup
@@ -80,8 +106,11 @@ def bring_in(file: Path, want: str, surfaces, *, shell=False, hold=False, looks=
             if looks is not None:  # (a home's walls: the materials all homes share)
                 mesh.set_material(i, looks[own.get_name()])
                 continue
-            if own is None or surfaces_setup.see_through(own, "furnishing"):  # (glass stays as it came)
-                solid = solid and own is None
+            if own is None:
+                continue
+            if surfaces_setup.see_through(own, "furnishing"):  # (glass as it came is black in a room: UE 5.8 lets color through it, and no light on it)
+                solid = False
+                mesh.set_material(i, clear_glass())
                 continue
             mesh.set_material(i, surfaces.look(own, "interior" if shell else "furnishing", indoors=True)[0])
     library = unreal.KerbsideWorldLibrary
@@ -97,6 +126,21 @@ def bring_in(file: Path, want: str, surfaces, *, shell=False, hold=False, looks=
     else:  # (nothing of what came along with it is used)
         lib.delete_directory(parts)
     return True
+
+
+def curtains(came: Path, told: dict, surfaces, yaw: float):
+    """The curtains' few shared lengths and their cloths, and the list that will say where they hang."""
+    lib = unreal.EditorAssetLibrary
+    _looks = f"{FOLDER}/Shells/SM_curtain_looks"
+    bring_in(came / "shells" / "SM_curtain_looks.glb", _looks, surfaces, shell=True)
+    cloths = {str(s.material_slot_name): s.material_interface for s in lib.load_asset(_looks).get_editor_property("static_materials")}
+    for name in told["curtains"]["units"]:
+        bring_in(came / "shells" / f"{name}.glb", f"{FOLDER}/Shells/{name}", surfaces, shell=True, looks={"cloth": next(iter(cloths.values()))})
+    made = _asset(f"{FOLDER}/CurtainList", unreal.KerbsideHomeCurtainList)
+    made.set_editor_property("units", [lib.load_asset(f"{FOLDER}/Shells/{n}") for n in told["curtains"]["units"]])
+    made.set_editor_property("cloths", [cloths[c] for c in told["curtains"]["cloths"]])
+    made.set_editor_property("import_yaw", yaw)
+    return made
 
 
 def _asset(path: str, cls):
@@ -138,6 +182,7 @@ def main() -> None:
         pairs = [(box, _box(mesh)) for _, want, _, box in files if box and lib.does_asset_exist(want) and (mesh := lib.load_asset(want))]
         done["yaw"] = yaw = yaw_of(pairs)
         everything = _asset(f"{FOLDER}/HomeList", unreal.KerbsideHomeList)
+        hung = curtains(came, told, surfaces, yaw) if told.get("curtains") else None
         # (The models lie in two folders: each name is given with its own.)
         for h in told["homes"]:
             text = json.loads((came / "homes" / f"{h['id']}.json").read_text())
@@ -152,7 +197,11 @@ def main() -> None:
             lib.save_loaded_asset(rooms, only_if_is_dirty=False)
             everything.put(rooms)
             done["homes"] += 1
+            if hung is not None and not hung.put(h["id"], unreal.Vector(*text["at"]), [float(v) for q in text["curtains"] for v in q]):
+                done["failed"].append(f"{h['id']}: its curtains name what there is not")
         lib.save_loaded_asset(everything, only_if_is_dirty=False)
+        if hung is not None:
+            lib.save_loaded_asset(hung, only_if_is_dirty=False)
     unreal.log_warning(f"Kerbside homes: {json.dumps(done)}")
 
 

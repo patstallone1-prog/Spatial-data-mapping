@@ -38,7 +38,7 @@ export async function shellOf(built,house,{thick=.28,lining=.085}={}){
   // (A picture that is still on its way would leave its cloth or wood plain.)
   const coming=[];built.group.traverse(o=>{if(o.isMesh&&!isFurniture(o))for(const m of Array.isArray(o.material)?o.material:[o.material])if(m?.map&&!floorSet(m))coming.push(m.map);});
   for(let i=0;i<200&&coming.some(t=>!t.image?.width);i++)await new Promise(r=>setTimeout(r,50));
-  const meshes=[];built.group.traverse(o=>{if(o.isMesh&&o.visible&&!isFurniture(o)&&!marked(o,u=>u.editorTarget?.type==='window'||['canonical_balcony','canonical_window'].includes(u.surface)))meshes.push(o);});
+  const meshes=[];built.group.traverse(o=>{if(o.isMesh&&o.visible&&!isFurniture(o)&&!marked(o,u=>u.editorTarget?.type==='window'||['canonical_balcony','canonical_window','curtains'].includes(u.surface)))meshes.push(o);});
   for(const o of meshes){
     const g=o.geometry,P=g.attributes.position,N=g.attributes.normal,U=g.attributes.uv,C=g.attributes.color,mats=Array.isArray(o.material)?o.material:[o.material],count=g.index?g.index.count:P.count;
     const groups=g.groups.length&&Array.isArray(o.material)?g.groups:[{start:0,count,materialIndex:0}],outer=marked(o,u=>u.editorTarget?.type==='exterior');

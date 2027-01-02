@@ -46,3 +46,22 @@ def test_a_storey_without_a_stair_is_shut_and_its_curtains_are_drawn(plans):
 def test_what_hangs_on_by_a_corner_is_shut(plans):
     p = plans["257011030"]
     assert any(w.get("shut") for w in p["envelope"]["windows"]) and all(s["rooms"] for s in p["storeys"])
+
+
+def test_a_crooked_bathroom_still_gets_its_toilet_and_basin(plans):
+    """A niche at the door of 0.57 m: the furnishing's own grid did not pass it, and refused every place in the room."""
+    for home in plans.values():
+        for storey in home["storeys"]:
+            for room in storey["rooms"]:
+                if room["kind"] == "full_bathroom" and room["area_m2"] > 4.5:
+                    roles = {o["role"] for o in storey["objects"] if o["room_id"] == room["id"]}
+                    assert {"toilet", "bath_sink"} <= roles, (home["id"], room["id"], roles)
+
+
+def test_no_print_twice_and_ceilings_of_a_usual_height(plans):
+    for home in plans.values():
+        flats = {r["id"]: r.get("unit") for f in home["storeys"] for r in f["rooms"]}
+        prints = [(flats.get(o["room_id"]), o["asset"]["id"]) for f in home["storeys"] for o in f["objects"] if o["role"] == "wall_art"]
+        assert len(prints) - len(set(prints)) <= 0.06 * len(prints), home["id"]
+        for f in home["storeys"]:
+            assert f["ceiling_m"] <= max(2.95, max((w["head"] for w in f.get("windows", [])), default=0) + 0.4) or f["ceiling_m"] < f["height_m"]

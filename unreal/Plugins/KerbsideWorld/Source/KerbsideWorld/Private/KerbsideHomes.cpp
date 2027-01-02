@@ -91,7 +91,8 @@ bool UKerbsideHomeRooms::ReadFile(const FString& Json, const FString& Folder, fl
     if (Origin.Num() != 3) return false;
     Home = O->GetStringField(TEXT("id")); At = FVector(Origin[0], Origin[1], Origin[2]); High = O->GetNumberField(TEXT("high")); ImportYaw = InImportYaw;
     Shell = MeshAt(O->GetStringField(TEXT("shell"))); Hold = MeshAt(O->GetStringField(TEXT("hold")));
-    Foot.Reset(); Models.Reset(); Drawn.Reset(); Pieces.Reset(); Lamps.Reset(); LampLight.Reset(); BoxYaws.Reset(); BoxCounts.Reset(); Boxes.Reset();
+    Foot.Reset(); Models.Reset(); Drawn.Reset(); Pieces.Reset(); Lamps.Reset(); LampLight.Reset(); BoxYaws.Reset(); BoxCounts.Reset(); Boxes.Reset(); Shades.Reset();
+    for (const TSharedPtr<FJsonValue>& V : ArrayOf(O, TEXT("shades"))) if (const TArray<double> N = NumbersOf(V); N.Num() == ShadeNumbers) for (const double One : N) Shades.Add(static_cast<float>(One));
     for (const TSharedPtr<FJsonValue>& V : ArrayOf(O, TEXT("foot"))) if (const TArray<double> N = NumbersOf(V); N.Num() == 2) Foot.Add(FVector2D(N[0], N[1]));
     for (const TSharedPtr<FJsonValue>& V : ArrayOf(O, TEXT("models"))) { const TSharedPtr<FJsonObject> M = V->AsObject(); Models.Add(MeshAt(M->GetStringField(TEXT("mesh")))); Drawn.Add(M->GetNumberField(TEXT("drawn_cm"))); }
     for (const TSharedPtr<FJsonValue>& V : ArrayOf(O, TEXT("pieces")))
@@ -393,6 +394,29 @@ void UKerbsideHomes::Tick(float Dt)
         if ((FPlatformTime::Seconds() - From) * 1000.0 > BudgetMs) break;
     }
     Worst = FMath::Max(Worst, (FPlatformTime::Seconds() - From) * 1000.0);
+}
+
+int32 UKerbsideHomes::Nearest(const FVector& Point, double& OutCm) const
+{
+    int32 Best = INDEX_NONE; OutCm = UE_BIG_NUMBER;
+    if (List)
+        for (const TPair<int32, FUp>& H : Up)
+            if (H.Value.Rooms && H.Value.Step > 0)
+                if (const double Cm = FMath::Sqrt(List->Homes[H.Key].Box.ComputeSquaredDistanceToPoint(Point)); Cm < OutCm) { OutCm = Cm; Best = H.Key; }
+    return Best;
+}
+
+bool UKerbsideHomes::ShadesOf(int32 Which, TArray<FTransform>& Walls, TArray<FTransform>& Floors) const
+{
+    const FUp* H = Up.Find(Which);
+    const UKerbsideHomeRooms* R = H && H->Step > 0 ? H->Rooms.Get() : nullptr;
+    if (!R) return false;
+    for (int32 I = 0; I + UKerbsideHomeRooms::ShadeNumbers <= R->Shades.Num(); I += UKerbsideHomeRooms::ShadeNumbers)
+    {
+        const float* N = &R->Shades[I];
+        (N[7] > .5f ? Floors : Walls).Emplace(FRotator(0.0, N[6], 0.0), R->At + FVector(N[0], N[1], N[2]), FVector(N[3], N[4], N[5]) / 100.0); // (the engine's cube is a meter)
+    }
+    return true;
 }
 
 void UKerbsideHomes::LampsRound(const FVector& Eye, double Cm, TArray<FKerbsideHomeLamp>& Out) const
