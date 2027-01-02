@@ -1305,7 +1305,7 @@ export class City {
         x = k.x - k.nx * (width / 2 + P.kerb_gap_m); z = k.z - k.nz * (width / 2 + P.kerb_gap_m);
         if (this.kerbside.kerbParking?.(k.x, k.z, ax, az, halfLen, kind)) continue;
       } else if (this.kerbside && P.need_kerb && this.kerbside.covers?.(px, pz) !== false) continue;   // (past the ground that was drawn, no kerb is known: by the street's width)
-      if (this.atGarage(x, z, ax, az, halfLen, rx, rz) || this.atStop(x, z, ax, az, halfLen)) continue;
+      if (this.atGarage(x, z, ax, az, halfLen, rx, rz) || this.atStop(x, z, ax, az, halfLen) || this.onStripes?.(x, z, ax, az, halfLen, width)) continue;
       if (this.clashes(x, z, ax, az, halfLen, hold, vehicle.id)) continue;
       if (legal++ < pickOf) continue;
       if (resident || win) this.take(x, z, ax, az, halfLen, hold, vehicle.id);
@@ -3423,7 +3423,9 @@ export class City {
     if (ring > 0 && residents.length > (this.R.density?.scan_ring_over ?? 30000)) {
       const pl = this.roster.places, lim = reach + ring;
       const close = (id) => { const q = id && pl.get(id); return Boolean(q) && Math.abs(q.x - focus.x) < lim && Math.abs(q.z - focus.z) < lim; };
-      residents = residents.filter((p) => close(p.home) || close(p.work));
+      // (And whoever was in the last look: a car parked in front of you was gone when one more step took you out of reach of its
+      // owner's home, 2 January 2027. They go from it by their own doing, or when you are far from them.)
+      residents = residents.filter((p) => close(p.home) || close(p.work) || this.lookedAt?.has(p.id));
       const kept = new Set(residents.map((p) => p.id));
       cars = cars.filter((v) => !this.roster.people.has(v.owner) || kept.has(v.owner));
     }
@@ -3510,6 +3512,7 @@ export class City {
     if (S.i < S.P.length || S.j < S.V.length) return null;
     for (const [id, list] of S.courts) list.sort((a, b) => hash32(a, id) - hash32(b, id) || (a < b ? -1 : 1));
     this.courtNow = S.courts;
+    this.lookedAt = new Set(); for (const e of S.people) this.lookedAt.add(e.p.id); for (const e of S.vehicles) if (e.v.owner) this.lookedAt.add(e.v.owner);
     this._scan = null;
     return { time: t0, people, vehicles, garaged: S.garaged };
   }

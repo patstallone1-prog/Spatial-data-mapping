@@ -87,17 +87,17 @@ export class CarCrashes {
     if (left) await P.send("collision", { kind: "hit_object", blow: `${nth}:left`, speed: lost.other, drove: { id: q.id, plate: q.plate, model: q.model, shade: q.shade ?? 0 }, where: { mine: where.other } });
     if (q && !left && !theirs && !city) { const r = this.units.get(q.id) || { condition: 100 }; r.damage = damaged(r.damage, where.other, { model: q.model, shade: q.shade ?? 0, speed: hard }); r.condition = Math.max(1, (r.condition ?? 100) - Math.round(lost.other * 4)); this.units.set(q.id, r); }
     const owner = q?.vehicle?.owner || null, who = owner && P.live.roster.people.get(owner), blow = nth, drove = mine.own ? null : { id: mine.id, plate: mine.plate, model: mine.model, shade: mine.shade };
+    // (Foot down, you catch up with it two or three times more: that is one crash to you, and one offence. What it does to the cars counts.)
+    const again = Boolean(q && this.said?.id === q.id && this.said.car === mine.id && P.now() - this.said.t < 5000 && hard <= this.said.hard); if (q && hard >= 3 && !again) this.said = { id: q.id, car: mine.id, t: P.now(), hard };
     const r = await P.send("collision", q && city && !theirs
-      ? { kind: "hit_vehicle", blow, speed: hard, wear: lost, own: Math.abs(own), other: Math.abs(other.v), car: mine.id, drove, where, vehicle: { id: q.id, plate: q.plate, model: q.model || null, shade: q.shade ?? 0, x: q.x, z: q.z, yaw: q.yaw || 0, parked: Boolean(q.parked), driver: q.parked ? null : owner, driverName: who?.name } }
+      ? { kind: "hit_vehicle", blow, again, speed: hard, wear: lost, own: Math.abs(own), other: Math.abs(other.v), car: mine.id, drove, where, vehicle: { id: q.id, plate: q.plate, model: q.model || null, shade: q.shade ?? 0, x: q.x, z: q.z, yaw: q.yaw || 0, parked: Boolean(q.parked), driver: q.parked ? null : owner, driverName: who?.name } }
       : { kind: "hit_object", blow, speed: lost.mine, wear: lost, car: mine.id, drove, where, ...(theirs ? { second: { id: q.id } } : {}) });
     await P.fresh?.(); if (!r.ok) { P.notify(r.error); return { ok: false, error: r.error }; }
     if (owner && q && !q.parked && hard >= 1.2) P.bumped = { id: q.id, owner, t: P.now(), speed: hard, x: q.x, z: q.z, yaw: q.yaw || 0 };
     if (r.offence && !P.race?.passes(r.offence)) P.police.crime(r.offence, { x: met.x, z: met.z }, { victim: owner ? { id: owner, name: who?.name } : null, unseenVictim: Boolean(owner), plate: mine.plate });
     P.look = 0;
-    // (Foot down, you catch up with it two or three times more: that is one crash to you.)
-    const told = q && this.said?.id === q.id && P.now() - this.said.t < 5000 && hard <= this.said.hard; if (q && hard >= 3 && !told) this.said = { id: q.id, t: P.now(), hard };
-    if (!r.died && q && hard >= 3 && !told) P.notify(`Crash at ${Math.round(hard * MPH)} mph into ${q.plate || "a car"}: ${r.vehicle || r.second ? `it is ${(r.vehicle || r.second).state === "fine" ? "dented" : (r.vehicle || r.second).state}` : "it is damaged"}.${r.hurt ? ` -${r.hurt} health.` : ""}`);
-    else if (!r.died && r.hurt && !told) P.notify(`Crash at ${Math.round(hard * MPH)} mph. -${r.hurt} health.`);
+    if (!r.died && q && hard >= 3 && !again) P.notify(`Crash at ${Math.round(hard * MPH)} mph into ${q.plate || "a car"}: ${r.vehicle || r.second ? `it is ${(r.vehicle || r.second).state === "fine" ? "dented" : (r.vehicle || r.second).state}` : "it is damaged"}.${r.hurt ? ` -${r.hurt} health.` : ""}`);
+    else if (!r.died && r.hurt && !again) P.notify(`Crash at ${Math.round(hard * MPH)} mph. -${r.hurt} health.`);
     if (mine.own && !this.told && damageLevel(this.record(mine.id)?.damage) === "crumpled") { this.told = true; P.notify("Your car is badly damaged. A repair shop can make it like new."); }
     return { ok: true, dmg: this.dmg(mine.id), row: this.row(mine.id, mine), harm: this.harm(mine.id, mine) };
   }

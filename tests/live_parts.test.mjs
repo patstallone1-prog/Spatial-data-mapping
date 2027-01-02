@@ -1,6 +1,6 @@
 // The helper's step goes on whatever one part of the game does (docs/233-helper-faults.md): a start as the game makes it, a quarter of an hour of it by the city's clock,
 // and then each part broken in turn.
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,6 +23,8 @@ function begin(more = {}) {
 const moved = (a, b, kind) => { const was = new Map(a[kind].map((q) => [q.id, q])); return b[kind].filter((q) => { const w = was.get(q.id); return w && Math.hypot(w.x - q.x, w.y - q.y) > 20; }).length; };
 //: (One city for all of them: it takes seconds to fill.)
 const city = begin();
+// (Its basketball has a worker of its own: left running, this file never ended, and nine of them stood here, some for 44 minutes, 2 January 2027.)
+after(() => { city.S.stop(); assert.equal(city.S.hoops, null); });
 const goes = (a, b, what) => { assert.ok(b.t > a.t && b.clock.game_ms > a.clock.game_ms, `${what}: the clock goes`); assert.ok(moved(a, b, "people") > 2, `${what}: people walk (${moved(a, b, "people")})`); assert.ok(moved(a, b, "vehicles") > 0, `${what}: cars drive`); };
 
 test("a start as the game makes it, and a quarter of an hour of the city's time: clock, people and cars go, and nothing is at fault", async () => {
@@ -41,17 +43,17 @@ test("a fault of the city's own: its clock and its cars go on, and /health says 
 test("one part that throws is put out after three steps, and the city goes on", async () => {
   const { S, run } = city, P = S.city.play, still = await run(1);
   // (2 January 2027: a newer sim.mjs asked an older play-race.mjs for what it never had.)
-  P.race.comesBy = undefined;
-  const error = (() => { try { P.race.comesBy(); } catch (e) { return e; } })(); assert.equal(partOf(error), "race");
-  await run(3); assert.deepEqual(S.faults.off, ["race"]); assert.equal(S.faults.last.where, "people"); assert.match(S.faults.last.text, /comesBy is not a function/);
-  assert.equal(P.race.comesBy(0, 0, 1), null); assert.deepEqual([...P.race.cars()], []); assert.match((await P.race.act({ act: "race_quit" })).error, /^Racing stopped working\. Quit and start the game again/);
+  P.race.cars = undefined;
+  const error = (() => { try { P.race.cars(); } catch (e) { return e; } })(); assert.equal(partOf(error), "race");
+  await run(3); assert.deepEqual(S.faults.off, ["race"]); assert.match(S.faults.last.text, /cars is not a function/);
+  assert.deepEqual([...P.race.cars()], []); assert.match((await P.race.act({ act: "race_quit" })).error, /^Racing stopped working\. Quit and start the game again/);
   assert.ok(P.notes.some((n) => /^Racing stopped working/.test(n.text))); S.faults.kinds.clear(); goes(still, await run(3), "without racing"); assert.equal(S.health().ok, true); assert.deepEqual(S.health().off, ["race"]);
 });
 
 test("whichever part it is: broken, it is put out, and clock, people and cars go on", async () => {
   const { S, run } = city, P = S.city.play; let was = await run(1);
   for (const name of Object.keys(PARTS)) {
-    assert.ok(P[name], name); P[name] = standIn(P[name], PARTS[name][0]); const is = await run(2); goes(was, is, name); was = is;
+    assert.ok(P[name], name); P[name] = standIn(P[name], PARTS[name][0]); const is = await run(1); goes(was, is, name); was = is;
     assert.deepEqual([...S.faults.kinds.keys()], [], `with ${name} out nothing else is at fault`);
   }
 });

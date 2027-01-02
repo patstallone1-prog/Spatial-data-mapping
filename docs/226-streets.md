@@ -31,15 +31,41 @@ Four places, three hours of the day, five real minutes each (an hour is two to t
 
 | | before | after |
 |---|---|---|
-| crossings of a street | 1,671 | 1,090 |
-| without stripes | 1,011 | 14 |
-| of those, more than 1 m in from the curb | not measured | 3 |
-| stood still over 75 s | 81 | 2 |
-| reached the end of their walk | 391 | 449 |
-| people seen on foot | 2,396 | 2,191 |
+| crossings of a street | 1,671 | 950 |
+| without stripes | 1,011 | 12 |
+| of those, more than 1 m in from the curb | not measured | 4 |
+| stood still over 75 s | 81 | 1 |
+| reached the end of their walk | 391 | 335 |
+| people seen on foot | 2,396 | 1,938 |
 
-The three: a service lane 3 m wide at (-721, 554), twice, and 3.3 m of street at (-1473, -352). Who steps aside for
+The four: a service lane 3 m wide at (-721, 554), twice, and 3.5 to 3.9 m of street at (-1474, -352), twice. Who steps aside for
 another is no longer carried off the sidewalk where the curb comes in (`walk-rails.mjs`).
+
+Ways over a median or a corner lead by its "islands"; the file names them by crossing and end. And two people who
+"stood still" were on a walk of no length, between two doors at one corner, spread over minutes: it is walked now at their own pace.
+
+## No crowd on one piece of sidewalk
+
+Chestnut Street on a Sunday at noon had 25 people on the fullest 50 m of sidewalk, and up to 20 within 5 m of each other.
+It was so before the crossings' rule as well: many days lead to the same restaurants. Now:
+
+- everybody has their own taste in ways (`WALK.taste`): up to 35 % longer, or up to 120 m, is as good to them, so both sides and other crossings are used;
+- a piece of 50 m holds 12 (`server/live/crowd.mjs`). A walk that would begin into a full one is not shown. Nobody already seen is taken away.
+
+| Chestnut, Sunday 11:48, 130 m round | before | now |
+|---|---|---|
+| people outdoors | 215 | 146 |
+| waiting to cross | 27 | 10 |
+| on the fullest 50 m, mean (most) | 25 (32) | 14 (20) |
+| most within 5 m of each other, middle (worst) | 14 (20) | 9 (12) |
+
+## Nobody in a wall, nobody sitting on air
+
+A door in a court behind the house is gone to through the house: in at the front, and not seen in the rooms (`outside`). In the
+test of the new parts 3 of 3,000 sightings on foot are in a wall, 38 of 3,800 before.
+
+The people sitting in the air by Marina Boulevard belonged to the event on Marina Green, whose circle reached over the curb. It is
+on the grass now, and in Unreal nobody sits down there, for no seat is drawn (`lawnSeats`). On the page they still sit on the lawn.
 
 ## The map's mends
 
@@ -49,8 +75,9 @@ models in the map itself, read out of their own files (`map_pieces.py`):
 - **Openings** (`street_mends.py`). A tree's opening is a thin sheet over the sidewalk, which runs on under it;
   on the page depth offsets tell them apart, Unreal has none. Of 2,824 the sidewalk came through 661; in the middle
   case they were a millimetre or two apart. 2,320 go up until 8 mm lie between, with their earth, grate and pebbles.
-- **Poles** (`street_mends.py`). Of 3,776 poles 50 reached over the street. 45 go to the nearest place behind a curb, with
-  what hangs on them and the ends of their wires; five with no sidewalk near (three posts, two trolley poles without a wire) are taken out.
+- **Poles** (`street_mends.py`). Of 3,776 poles 49 reached over the street. 44 go to the nearest place behind a curb, with
+  what hangs on them and the ends of their wires; five with no sidewalk near (three posts, two trolley poles without a wire) are taken out. The lenses and lamps' lights go along; the collision is the model's own triangles and so goes too.
+- **Shelters.** One of the four that reach over a curb stands in the roadway, (-1309, 594): it goes 1.05 m in. Two stand on boarding platforms and one on the sidewalk, and stay.
 - **Leaves** (`leaves_plan.py`, `leaves_model.py`). Twelve small drifts of scanned leaves (ambientCG, CC0), four kinds by the
   tree, laid 30,800 times under 5,592 trees and along the gutters; drawn to 55 m, no shadow, no collision. None under
   palms and conifers, in houses, on stripes or in the middle of a street.

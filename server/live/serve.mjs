@@ -198,6 +198,8 @@ export class LiveSidecar {
     this.faults.write(`live city ready in ${((this.now() - this.started) / 1000).toFixed(1)} s`);
     return this;
   }
+  //: What keeps a process alive is let go: its timer and the basketball's worker. A test that made one ends with this.
+  stop() { clearInterval(this.timer); this.timer = null; this.hoops?.stop(); this.hoops = null; }
   step() {
     if (!this.ready) return null;
     const t0 = performance.now(); this.steppedAt = this.now();
@@ -281,7 +283,7 @@ export class LiveSidecar {
       this.economy?.setPosition(p.x, p.z);
       return { status: 200, body: { ok: true } };
     }
-    if (body.act === "race_try" && process.env.KERBSIDE_TRY === "1") return { status: 200, body: await (await import("./race-try.mjs")).raceTry(this) };   // (a tour's save only)
+    if (body.act === "race_try" && process.env.KERBSIDE_TRY === "1") return { status: 200, body: await (await import("./race-try.mjs")).raceTry(this, { skip: body.skip === true }) };   // (a tour's save only)
     if (typeof body.act === "string") {
       try { const out = await this.city.play.act(actFrom(body)); this.stepNow(body.act); return { status: 200, body: out?.phone ? { ...out, phone: phoneInUnreal(out.phone) } : out?.map ? { ...out, map: mapInUnreal(out.map) } : out }; } catch (error) { this.faults.note(error, `the act ${body.act.slice(0, 40)}`); return { status: 500, body: { ok: false, error: error.message } }; }
     }
@@ -382,7 +384,7 @@ export function start({ port = DEFAULT_PORT, host = "127.0.0.1", ...opts } = {})
           try { sidecar.step(); } catch (error) { sidecar.skipped(error); } finally { busy = false; }
         }, STEP_MS);
       });
-      done({ server, sidecar, port: server.address().port, close: () => { clearInterval(sidecar.timer); sidecar.hoops?.stop(); server.close(); } });
+      done({ server, sidecar, port: server.address().port, close: () => { sidecar.stop(); server.close(); } });
     });
   });
 }

@@ -58,5 +58,11 @@ export function stripesOf(doc) {
     }
     return worst;
   };
-  return { at, near, bare, colors: doc.colors, squares: squares.size };
+  //: Whether a car ``halfLen`` to either end and ``width`` wide at (x, z) along (ax, az) would stand on stripes (a hand's breadth of them is let go).
+  const under = (x, z, ax, az, halfLen, width, step = 0.4) => {
+    const w = width / 2 - 0.15, l = halfLen + 0.1, n = Math.ceil((2 * l) / step); let on = 0;
+    for (let i = 0; i <= n; i += 1) for (const b of [-w, 0, w]) { const a = -l + (2 * l * i) / n; if (at(x + ax * a - az * b, z + az * a + ax * b) && (on += 1) > 1) return true; }
+    return false;
+  };
+  return { at, near, bare, under, colors: doc.colors, squares: squares.size };
 }
