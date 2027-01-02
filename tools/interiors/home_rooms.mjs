@@ -59,12 +59,13 @@ export function homeOf(house, { origin, floor, frame }) {
   return { schema: "kerbside.home-rooms/1", id, at: [cm(x), cm(z), cm(floor)], foot: ring.slice(0, -1).map((p) => [cm(p[0]), cm(-p[1])]), high: cm(top), shell: `SM_home_${id}`, hold: `SM_home_${id}_hold`, models: models.map((m) => ({ mesh: m.mesh, drawn_cm: m.drawn_cm })), pieces, boxes: boxesOf(house), lamps, _models: models };
 }
 
-//: The pictures of one home as the game's own tour has them (AKerbsideWalker::LoadTour): from the street, in every room, up each stair.
-export function tourOf({ id, street: [x, y, yaw], looks, climbs }) {
-  const stand = (q) => `!Kerbside.StandIn ${q.slice(1, 5).map(r1).join(" ")}`, out = ["!Kerbside.Tutorial done", "!Kerbside.Homes 0", `street-before,${x},${y},${yaw},6,1,14,0`, "!Kerbside.Homes 1", `street,${x},${y},${yaw},6,1,16,0`, "!Kerbside.HomesTold", `street-up,${x},${y},${yaw},24,1,4,0`];
-  const nth = Math.ceil(looks.length / 36); // (a house of flats: every other look will do)
-  for (const [i, q] of looks.entries()) if (i % nth === 0) out.push(stand(q), `${q[0]},-,0,0,0,1,3,0`);
-  for (const q of climbs) out.push(stand(q), `${q[0]}-foot,-,0,0,0,1,2.5,0`, `${q[0]}-up,-,0,0,0,1,3.5,3.2`);
+//: The pictures of one home as the game's own tour has them: (AKerbsideWalker::LoadTour): from the street and up at it, in every room
+//: from a corner, up each stair. ``homes`` 0: the same walk with the city as it was, to compare frames and memory. ``some``: only these kinds.
+export function tourOf({ id, street: [x, y, yaw], looks, climbs, homes = 1, hour = 13, some = null }) {
+  const stand = (q) => `!Kerbside.StandIn ${q.slice(1, 5).map(r1).join(" ")}`, out = ["!Kerbside.Tutorial done", `!Kerbside.Hour ${hour}`, `!Kerbside.Homes ${homes}`, `street,${x},${y},${yaw},6,1,14,0`, "!Kerbside.HomesTold", `street-up,${x},${y},${yaw},24,1,4,0`];
+  const wanted = looks.filter((q) => !some || some.some((k) => q[0].includes(`-${k}-`))), nth = Math.ceil(wanted.length / 30); // (a house of flats: every other room will do)
+  for (const [i, q] of wanted.entries()) if (i % nth === 0) out.push(stand(q), `${q[0]},-,0,0,0,1,3,0`);
+  if (!some) for (const q of climbs) out.push(stand(q), `${q[0]}-foot,-,0,0,0,1,2.5,0`, `${q[0]}-up,-,0,0,0,1,3.5,3.2`);
   return [...out, "!Kerbside.HomesTold", `street-again,${x},${y},${yaw},6,1,8,0`, ""].join("\n").replaceAll("street", `${id}-street`).replaceAll(/^(f\d|stairs)/gm, `${id}-$1`);
 }
 const within = (x, y, ring) => { let yes = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [a, b] = ring[i], [c, d] = ring[j]; if (b > y !== d > y && x < ((c - a) * (y - b)) / (d - b) + a) yes = !yes; } return yes; };
@@ -104,7 +105,7 @@ async function main() {
       const h = homeOf(house, { origin: known[id].origin_lon_lat, floor, frame });
       h.triangles = await write(path.join(out, "shells", `${h.shell}.glb`), h.shell, colored(shell.materials.map((m) => ({ ...m, picture: null })))); h.solid = await write(path.join(out, "shells", `${h.hold}.glb`), h.hold, [{ name: "hold", colour: [1, 1, 1], rough: 1, metal: 0, ...solid }]);
       // For the pictures: standing in each room from its way in and from its far corner, and at the foot of each stair.
-      const turn = (dx, dy) => r1((Math.atan2(-dy, dx) * 180) / Math.PI), looks = []; for (const r of made.rooms.filter((q) => !["stair", "closet"].includes(q.kind))) { const v = await page.run(`look.views(${r.level},${JSON.stringify(r.id)})`); const ring = house.storeys.find((f) => f.level === r.level).rooms.find((q) => q.id === r.id).polygon.coordinates[0]; if (!v.stuck) for (const [i, l] of v.looks.entries()) { l.at = furtherIn(l.at, l.to, (x, y) => within(x, y, ring)); looks.push([`f${r.level}-${r.kind}-${r.id.split(":").pop()}-${i ? "b" : "a"}`, h.at[0] + cm(l.at[0]), h.at[1] + cm(-l.at[1]), h.at[2] + cm(v.y), turn(l.to[0] - l.at[0], l.to[1] - l.at[1])]); } }
+      const turn = (dx, dy) => r1((Math.atan2(-dy, dx) * 180) / Math.PI), looks = []; for (const r of made.rooms.filter((q) => !["stair", "closet"].includes(q.kind))) { const v = await page.run(`look.views(${r.level},${JSON.stringify(r.id)})`); const ring = house.storeys.find((f) => f.level === r.level).rooms.find((q) => q.id === r.id).polygon.coordinates[0]; if (!v.stuck) for (const l of [v.corner || { ...v.looks[0], at: furtherIn(v.looks[0].at, v.looks[0].to, (x, y) => within(x, y, ring)) }]) { looks.push([`f${r.level}-${r.kind}-${r.id.split(":").pop()}`, h.at[0] + cm(l.at[0]), h.at[1] + cm(-l.at[1]), h.at[2] + cm(v.y), turn(l.to[0] - l.at[0], l.to[1] - l.at[1])]); } }
       const climbs = house.stairs.filter((q) => q.flights?.length).map((q) => { const f = q.flights[0], L = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]), ux = (f.b[0] - f.a[0]) / L, uy = (f.b[1] - f.a[1]) / L; return [`stairs-${q.from_level}`, h.at[0] + cm(f.a[0] - ux * 0.5), h.at[1] + cm(-(f.a[1] - uy * 0.5)), h.at[2] + cm(house.storeys[q.from_level].elevation_m), turn(ux, uy), cm(f.to_m - f.from_m)]; });
       const d = known[id], around = near(d), far = [1.5, 2.5, 3.5, 5, 7, 9].filter((m, i, l) => l.slice(0, i + 1).every((q) => !around.some((g) => within(d.door[0] + d.door_out[0] * (q + 0.5), d.door[1] + d.door_out[1] * (q + 0.5), g)))).at(-1) ?? 1.2;
       const street = [h.at[0] + cm(d.door[0] + d.door_out[0] * far), h.at[1] + cm(-(d.door[1] + d.door_out[1] * far)), turn(-d.door_out[0], -d.door_out[1])]; tours.push({ id, street, looks, climbs });
@@ -138,7 +139,8 @@ async function main() {
   for (const [, l] of all) if (l.picture) shown[l.picture] ||= `data:image/jpeg;base64,${fs.readFileSync(path.join(out, "pictures", `${l.picture}.jpg`)).toString("base64")}`;
   await write(path.join(out, "shells", "SM_home_looks.glb"), "SM_home_looks", all.map(([name, l], i) => ({ name, ...l, pos: new Float32Array([i, 0, 0, i + 0.5, 0, 0, i, 0.5, 0]), nor: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]), uv: new Float32Array([0, 0, 1, 0, 0, 1]), idx: new Uint32Array([0, 1, 2]) })), shown);
   fs.writeFileSync(path.join(out, "rooms.json"), JSON.stringify({ schema: "kerbside.home-rooms-list/1", homes, pieces }));
-  for (const t of tours) fs.writeFileSync(path.join(out, `home-${t.id}.tour`), tourOf(t));
+  // (The same walk without and with the new home, by day; then the lit rooms in the evening.)
+  for (const t of tours) for (const [name, more] of [["without", { homes: 0 }], ["with", {}], ["evening", { hour: 21, some: ["living", "kitchen", "dining", "primary_bedroom", "full_bathroom", "hallway"] }]]) fs.writeFileSync(path.join(out, `home-${t.id}-${name}.tour`), tourOf({ ...t, ...more }));
   console.log(`${homes.length} homes, ${n} models of ${Math.round(tris)} triangles`);
 }
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) await main();
