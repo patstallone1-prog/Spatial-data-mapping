@@ -30,7 +30,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tools.unreal.stripes_as_drawn import accessor, load  # noqa: E402
+from tools.unreal.stripes_as_drawn import accessor, load
 
 TILE_M = 250.0
 #: So much lies between the sidewalk and the sheet over it. At 4 mm the squares still came through from across the street.
@@ -168,7 +168,7 @@ def openings(sheets: list[np.ndarray], overs: list[np.ndarray], walk: Ground | N
     out, boxes = [], [(p[:, :, [0, 2]].min((0, 1)), p[:, :, [0, 2]].max((0, 1))) for p in overs]
     for p in sheets:
         lo, hi = p[:, :, [0, 2]].min((0, 1)), p[:, :, [0, 2]].max((0, 1))
-        n = int(math.ceil((hi - lo).max() / cell))
+        n = math.ceil((hi - lo).max() / cell)
         if n < 4:
             continue
         sheet, under = heights(p, lo[0], lo[1], n, cell), walk.heights(lo[0], lo[1], n, cell) if walk else np.full((n, n), -np.inf)
