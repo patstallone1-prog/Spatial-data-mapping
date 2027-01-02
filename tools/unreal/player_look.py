@@ -5,6 +5,7 @@ A file may also name a move and a moment of it (``"clip": "Kneel", "moment": 1.5
 (``"close": {"waist": [at what share of the height, from where round (degrees, 0: in front), how many cm high, and, if
 not level, at what share of the height the eye is]}``).
 Does by hand what KerbsidePerson.cpp does in the game; only to look at.
+Run on the M5 on 1 January 2027 its pictures came out black, the test cube too, lit or not: use the game's own pictures (-KerbsideWhoShots) instead.
 
 Run:  UnrealEditor-Cmd Kerbside.uproject -run=pythonscript -script=player_look.py -AllowCommandletRendering
 """
