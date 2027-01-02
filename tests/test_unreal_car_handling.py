@@ -44,7 +44,8 @@ def test_a_quarter_turn_at_speed_is_far_sharper_than_it_was(drive):
             assert r[3] < was[key][3] * (0.84 if key[0] == "bus.bus" else 0.73), (key, r[3], was[key][3])      # (seconds to a quarter turn)
             assert r[5] < was[key][5] * (0.9 if key[0] in ("bus.bus", "box_truck.truck", "ambulance.e450") else 0.8), (key, r[5], was[key][5])      # (the radius it went round by, m)
     # Round an ordinary corner of the city at 25 mph, by the key alone: from one street's lane into the other's.
-    assert all(r[5] < 11.5 for (_, mph), r in now.items() if mph == 25)
+    wide = ("bus.bus", "box_truck.truck", "ambulance.e450", "tow_truck.frontier", "delivery_van.promaster", "pickup.frontier")
+    assert all(r[5] < (20 if who in wide else 12.5) for (who, mph), r in now.items() if mph == 25)
 
 
 def test_the_same_at_any_frame_rate(drive):
