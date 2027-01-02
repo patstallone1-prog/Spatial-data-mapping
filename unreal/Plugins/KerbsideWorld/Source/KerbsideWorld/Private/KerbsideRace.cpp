@@ -36,6 +36,12 @@ bool UKerbsideRace::Holds(const UWorld* World)
     return Race && (Race->bPutting || Race->bCut || (Race->bOn && (Race->State == TEXT("count") || (Race->State == TEXT("grid") && Race->Phase == TEXT("race")))));
 }
 
+float UKerbsideRace::StoppingCm(const UWorld* World, float Speed)
+{
+    const UKerbsideRace* Race = In(World);
+    return Race && Race->bOn && !Race->bLost && Race->State == TEXT("race") ? RaceStoppingCm(Speed) : AKerbsideWorldEdge::StoppingCm(Speed);
+}
+
 FString UKerbsideRace::Clock(double Seconds)
 {
     const int32 Tenths = FMath::Max(0, FMath::FloorToInt32(Seconds * 10.0 + 1e-6));

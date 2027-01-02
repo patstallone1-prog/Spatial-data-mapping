@@ -334,7 +334,7 @@ void AKerbsideCar::Tick(float DeltaSeconds)
         if (const TActorIterator<AKerbsideWorldEdge> Edge(GetWorld()); Edge && Edge->Tiles.Num())
         {
             const float Way = FMath::Abs(Speed) > 30.f ? FMath::Sign(Speed) : Brake > 0.f ? -1.f : 1.f;
-            if (!Edge->Holds(FVector2D(GetActorLocation() + GetActorForwardVector() * Way * AKerbsideWorldEdge::StoppingCm(FMath::Abs(Speed)))) && (Throttle > 0.f || Brake > 0.f || FMath::Abs(Speed) > 30.f))
+            if (!Edge->Holds(FVector2D(GetActorLocation() + GetActorForwardVector() * Way * UKerbsideRace::StoppingCm(GetWorld(), FMath::Abs(Speed)))) && (Throttle > 0.f || Brake > 0.f || FMath::Abs(Speed) > 30.f))
             {
                 Do.bHold = true;
                 if (FMath::Abs(Speed) < 60.f) Edge->Say();

@@ -34,6 +34,10 @@ public:
     void DrawDark(AKerbsideHUD* Hud, UCanvas* Canvas) const;
     /** You are being put somewhere, or stand at the line before "Go": the car stays where it is. */
     static bool Holds(const UWorld* World);
+    /** How far ahead the end of the map is looked for at a speed (cm/s). In a race, on its course, no further than the hardest braking needs: the
+     *  street turns there, and the car was slowed in every bend that looks out of the map (the crooked block's, Marina Boulevard by the bay). */
+    static float StoppingCm(const UWorld* World, float Speed);
+    static constexpr float RaceStoppingCm(float Speed) { return 80.f + Speed * Speed / (2.f * 950.f); }
     /** At the line, racing, or just over it. */
     bool IsOn() const { return bOn; }
 
