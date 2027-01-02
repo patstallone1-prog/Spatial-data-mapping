@@ -116,6 +116,8 @@ public:
     static FVector Behind(const FVector& Was, const FVector& Moved, float Dt, float Rate);
     /** The body put on what is under it, after each frame's walk (UKerbsideMovement). */
     void SetOnGround(float DeltaSeconds);
+    /** How they are on a flight of steps. */
+    const FKerbsideStairWalk& OnStairs() const { return Stairs; }
     /** Wear roster entry Index; false if it is missing or will not load. */
     UFUNCTION(BlueprintCallable, Category="Kerbside|Character") bool WearCharacter(int32 Index);
     /** A body with its own clips on a mesh, so many times its size. */
