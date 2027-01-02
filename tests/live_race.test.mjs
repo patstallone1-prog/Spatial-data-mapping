@@ -37,6 +37,9 @@ test("he asks whether you want to race; three, two, one; the first one is free; 
 test("again, against others, for five; the speed cameras do not look; a car you run into drives on", async () => {
   await C.until(() => P.choices.is("race_after"), 200); assert.deepEqual(words(), ["Race again here", "Somewhere else"]); const had = money(), before = L.last; await choose("again"); await C.until(() => L.phase === "race" && L.race.state === "race", 600); await P.fresh(); assert.equal(had - money(), R.money(RACE.fee)); assert.notDeepEqual(L.last, before);
   const fines = C.sent.filter((s) => /fine|ticket|camera/.test(s[0])).length; await C.step(120); const e = L.race.rivals[0], s = e.s; assert.equal(L.struck(e.id, { vx: 3, vz: 1, w: 0.8 }), true); await C.step(60); assert.ok(e.s > s + 20, "it drives on"); assert.equal(C.sent.filter((q) => /fine|ticket|camera/.test(q[0])).length, fines);
+  // (As Unreal tells it: what you ran into is a rival. Your car keeps what it got; his is its own driver's.)
+  const f = L.race.rivals[0], hx = -Math.sin(f.yaw), hz = -Math.cos(f.yaw), sway = [f.sx || 0, f.sz || 0]; C.at.ms += 2000; const hit = await P.act({ act: "crash", n: 1, what: "car", id: f.id, at: [f.x - hx * 2.3, f.z - hz * 2.3, 0.5], way: [-hx, -hz], v: 9, slip: [0, 0], me: [f.x - hx * 4.7, f.z - hz * 4.7, f.yaw], own: 20, lies: [f.x, f.z, f.yaw] });
+  assert.ok(hit && hit.ok !== false, JSON.stringify(hit)); assert.ok(f.v > 0 && !P.wrecks.has(f.id)); await C.step(3); assert.equal(L.told().run.state, "race");
   assert.equal(L.struck("veh:somebody", { vx: 1, vz: 0, w: 0 }), false); assert.equal(L.hides({ id: "x", peer: true }), true, "another player's car is not to be seen now");
 });
 
@@ -54,4 +57,9 @@ test("the club is texted: it names a place, which is put into your map, and ther
 test("his words are the recorded ones, every one of them", () => {
   for (const group of ["hey", "pitch", "what", "meet", "no", "again"]) assert.ok(L.words.founder[group]?.every((w) => w.id.startsWith("race.") && w.t && w.m), group);
   let yes = null; const t = new RaceTalk({ who: {}, words: L.words, ctx: { seed: "a" }, done: (y) => { yes = y; } }); assert.ok(t.begin().then); const no = t.pick("leave"); no.line.deed(); assert.equal(yes, false); assert.ok(no.said.text && t.over);
+});
+
+test("what Unreal is told is in its own frame: where the car is put, and which model it is", async () => {
+  const { inUnreal } = await import("../server/live/serve.mjs"); L.stop(); L.ride = P.cars.read()[0].id; await L.lineUp("marina-green", { first: true, then: () => {} }); await C.step(1); const s = C.live.step(C.at.ms), put = s.play.race.put, u = inUnreal(s).play.race.put;
+  assert.ok(Math.abs(u.x - put.x * 100) < 1 && Math.abs(u.y - put.z * 100) < 1, JSON.stringify(u)); assert.ok(put.body && put.row && /^#[0-9a-f]{6}$/.test(put.paint), JSON.stringify(put)); assert.equal(u.n, put.n); L.stop();
 });
