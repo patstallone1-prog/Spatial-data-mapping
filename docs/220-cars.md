@@ -15,8 +15,9 @@ less past that. What an axle can hold is its share of the weight (`nose`), which
 
 - Front wheels that pull run wide; back wheels that push come round on the gas, a strong car's 20 to 40 degrees out, held there by the gas and the wheel.
 - The brake into a bend brings the back out a little, in a high, short car more.
-- The space bar locks the back wheels: at 40 mph with the wheel over the car is 70 degrees round in under a second. Steered the other way, off the gas, it
-  is straight again within a second and a half. To stop, use the brake: the hand brake takes twice as far.
+- The space bar locks the back wheels: at 40 mph with the wheel over a family car is 50 degrees round after 0.8 s, and its nose up to 75 degrees out of its way
+  a moment later. Steered the other way, off the gas, it is straight again a second and a half after the hand brake is let go; a pickup takes
+  longer. To stop, use the brake: the hand brake takes twice as far.
 - The front wheels follow a slide by themselves, as they do with the hands off the wheel (`Catch`), and the rest is yours.
 
 A blow is the same thing: how it leaves a car is its speed, its slide and its turning, and the tires take it from there. Below a jog the wheels roll where they point.

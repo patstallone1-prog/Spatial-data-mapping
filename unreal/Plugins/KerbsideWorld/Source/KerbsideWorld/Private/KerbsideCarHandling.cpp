@@ -9,6 +9,8 @@ namespace
     constexpr float Locked = .8f;
     //: Its turning is so much slower to begin than its two axles' weights alone would have it (1: as they have it).
     constexpr float Heft = .92f;
+    //: On the hand brake it comes round up to this much quicker than by its weights, a slow-steering truck by less: a street corner is over in a second.
+    constexpr float HandHelps = .45f;
     constexpr float G = 981.f;
     float Toward(float V, float Goal, float By) { return Goal > V ? FMath::Min(Goal, V + By) : FMath::Max(Goal, V - By); }
     float Ramp(float V, float From, float To) { const float K = FMath::Clamp((V - From) / (To - From), 0.f, 1.f); return K * K * (3.f - 2.f * K); }
@@ -90,10 +92,11 @@ void FKerbsideCarHandling::Step(FKerbsideCarGoing& Is, const FKerbsideHands& Do,
         }
         const float Cos = FMath::Cos(Is.Front), Sin = FMath::Sin(Is.Front);
         const float Drag = 12.f + .0000042f * Fast * Fast + (Is.Foot.Gas < .02f && Fast > 30.f ? 50.f : 0.f);
-        const float Ahead = LongFront * Cos - HoldFront * Sin + LongRear, Aside = HoldFront * Cos + LongFront * Sin + HoldRear;
-        const float Spin = (A * (HoldFront * Cos + LongFront * Sin) - B * HoldRear) / Round;
-        // On its tires above a jog; below it the wheels roll where they point, as far as the tires can make them.
         const float Free = Ramp(Fast, 200.f, 560.f);
+        // (Wheels that roll where they point, or stand, push it nowhere by being turned.)
+        const float Ahead = LongFront * Cos - HoldFront * Sin * Free + LongRear, Aside = HoldFront * Cos + LongFront * Sin + HoldRear;
+        const float Spin = (A * (HoldFront * Cos + LongFront * Sin) - B * HoldRear) / Round * (bHand ? 1.f + HandHelps * FMath::Clamp((D.Wheel - .5f) * 2.f, 0.f, 1.f) : 1.f);
+        // On its tires above a jog; below it the wheels roll where they point, as far as the tires can make them.
         const float WasTurn = Is.Turn, Rolls = Is.Speed * FMath::Tan(Is.Front) / L;
         float Slide = Is.Slide + (Aside - Is.Turn * Is.Speed) * H, Turn = Is.Turn + Spin * H;
         if (Free < 1.f)
@@ -103,6 +106,8 @@ void FKerbsideCarHandling::Step(FKerbsideCarGoing& Is, const FKerbsideHands& Do,
             Slide = Slide * Free + (1.f - Free) * Toward(Is.Slide, Turn * B, Hard);
         }
         float Speed = Is.Speed + (Ahead + WasTurn * Is.Slide * Free) * H;
+        // (Brakes hold what stands: they push it neither way.)
+        if (Is.Speed == 0.f && (Brake > 0.f || bHand) && FMath::Abs(Push) <= Brake + (bHand ? CanRear * Locked : 0.f)) Speed = 0.f;
         // (By itself it slows for its tires, the air and the engine: to a stand, not on past it.)
         const float Slows = Drag * H; const bool bStops = Brake > 0.f || bHand;
         Speed = FMath::Abs(Speed) <= Slows || (bStops && Speed * Is.Speed < 0.f) ? 0.f : Speed - FMath::Sign(Speed) * Slows;

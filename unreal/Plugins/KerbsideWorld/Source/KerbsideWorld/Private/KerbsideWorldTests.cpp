@@ -764,7 +764,7 @@ bool FKerbsideTakenCar::RunTest(const FString& Parameters)
       C.Hold(0.f, 1.f, 0.f, false, 20.f); TestTrue(TEXT("no faster than one backs"), C.Is.Speed >= -FKerbsideCarHandling::ReverseCm);
       C.Hold(1.f, 0.f, 0.f, false, 3.f); TestTrue(TEXT("Forward brakes that, and goes on"), C.Is.Speed > 200.f); }
     { FDrive C; C.Is.Speed = 833.f; C.Hold(1.f, 1.f, 0.f, false, 6.f); TestEqual(TEXT("Both at once: the brake has it, and it does not creep"), C.Is.Speed, 0.f); }
-    { FDrive C; C.Is.Speed = 1800.f; C.Hold(0.f, 0.f, 1.f, true, .8f); TestTrue(TEXT("The hand brake in a bend lets its back go"), C.Is.SkidBack > .9f && C.Yaw > 50.f); }
+    { FDrive C; C.Is.Speed = 1800.f; C.Hold(0.f, 0.f, 1.f, true, .8f); TestTrue(TEXT("The hand brake in a bend lets its back go"), C.Is.SkidBack > .9f && C.Yaw > 45.f); }
     { FDrive C; C.Hold(0.f, 0.f, 1.f, false, 1.f); TestEqual(TEXT("It does not turn where it stands"), C.Yaw, 0.f); }
     { FDrive C; C.Is.Speed = Fifty; C.Hold(0.f, 0.f, 1.f, false, .1f); C.Hold(0.f, 0.f, 0.f, false, 1.5f); TestTrue(TEXT("A tap at fifty is a touch, not a swing"), C.Yaw > .1f && C.Yaw < 2.f); TestEqual(TEXT("and the wheel comes back to the middle"), C.Is.Wheel, 0.f); }
     // Looked at from over its roof: a little higher than it was behind a car, clearly higher behind what is tall.

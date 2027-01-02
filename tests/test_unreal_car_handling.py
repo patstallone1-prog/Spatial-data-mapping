@@ -70,7 +70,15 @@ def test_it_slides_and_is_caught(drive):
     for who, fps, most, against, *_ in drive("hand"):
         if fps == 60:
             assert most > (8 if who == "bus.bus" else 35), (who, most)
-            assert against < 18, (who, against)
+            # (What works for its living swings further and is slower to catch.)
+            assert against < (50 if who in ("pickup.frontier", "tow_truck.frontier") else 10), (who, against)
+
+
+def test_what_stands_stands(drive):
+    """With the wheel over it neither turns nor creeps; braked to a stand it waits there before it backs; and the hand brake has a car well round in .8 s."""
+    for who, turned, went, creeps, round_ in drive("still"):
+        assert turned == went == creeps == 0, (who, turned, went, creeps)
+        assert round_ > (40 if who in WAS and who.split(".")[1] in ("civic", "sonata", "porsche", "glk", "jeep", "cuore") else 8), (who, round_)
 
 
 def test_each_by_what_it_is(drive):

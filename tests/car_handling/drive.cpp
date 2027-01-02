@@ -117,6 +117,14 @@ int main(int argc, char** argv)
             for (int How = 0; How < 3; ++How) { Car C = At(Of, 31 * Mph); FKerbsideHands Do; Do.Back = How == 0; Do.bHandbrake = How == 1; Do.bHold = How == 2; double T = 0; for (; T < 15 && C.Is.Speed > 0.f; T += .02) C.Go(Do, .02f); Gone[How] = C.X / 100; if (!How) { for (T = 0; T < 2.5; T += .02) C.Go(Do, .02f); Backs = C.Is.Speed / Mph; } }
             std::printf("%s %.1f %.1f %.1f %.1f %.1f %.1f\n", Id, Four / Mph, A.Is.Speed / Mph, Gone[0], Gone[1], Gone[2], Backs);
         }
+        // still: id | standing with the wheel over for 2 s: the most it turned (deg), and went (cm); braked to a stand and held .3 s more: the fastest it goes either way then (cm/s); hand brake and wheel at 40 mph: degrees round after .8 s
+        if (What == "still")
+        {
+            Car C = At(Of, 0); FKerbsideHands Do; Do.Steer = 1.f; double Turned = 0, Went = 0, Creeps = 0; for (double T = 0; T < 2; T += .02) { C.Go(Do, .02f); Turned = std::max(Turned, std::fabs(C.Yaw) * Deg); Went = std::max(Went, std::hypot(C.X, C.Y)); }
+            Car B = At(Of, 31 * Mph); FKerbsideHands S; S.Back = 1.f; double T = 0; while (T < 15 && B.Is.Speed > 0.f) { B.Go(S, .02f); T += .02; } for (int I = 0; I < 15; ++I) { B.Go(S, .02f); Creeps = std::max(Creeps, double(std::fabs(B.Is.Speed))); }
+            Car H1 = At(Of, 40 * Mph); FKerbsideHands H2; H2.Steer = 1.f; H2.bHandbrake = true; for (T = 0; T < .799; T += .02) H1.Go(H2, .02f);
+            std::printf("%s %.6f %.6f %.6f %.1f\n", Id, Turned, Went, Creeps, H1.Yaw * Deg);
+        }
         // trace: everything, a line every tenth of a second: <mph> <how: hand | power | flick>
         if (What == "trace" && Of.Id == argv[2])
         {
