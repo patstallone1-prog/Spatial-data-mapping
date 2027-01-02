@@ -1,6 +1,5 @@
 """The racing club's Python tools: the courses' pictures, and the list of what is recorded (tools/race, docs/222-racing.md)."""
 
-import importlib.util
 import json
 import math
 import sys
@@ -10,14 +9,9 @@ import numpy as np
 import pytest
 from PIL import Image
 
+from tools.race import draw, record
+
 ROOT = Path(__file__).resolve().parents[1]
-
-
-def load(name: str):
-    spec = importlib.util.spec_from_file_location(f"race_{name}", ROOT / "tools" / "race" / f"{name}.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def corner() -> dict:
@@ -29,7 +23,7 @@ def corner() -> dict:
 
 
 def test_a_course_is_drawn_with_its_one_bend(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    draw, course = load("draw"), corner()
+    course = corner()
     assert len(draw.bends(course)) == 1
     wide, high = 200, 200
     np.full(wide * high, 150, dtype=np.uint8).tofile(tmp_path / "t.gray")
@@ -47,7 +41,7 @@ def test_a_course_is_drawn_with_its_one_bend(tmp_path: Path, monkeypatch: pytest
 
 def test_what_is_recorded_is_what_is_said() -> None:
     words = json.loads((ROOT / "docs" / "city" / "race-words.json").read_text(encoding="utf-8"))
-    jobs = load("record").lines()
+    jobs = record.lines()
     his = [line for group in words["founder"].values() for line in group]
     yours = [line for group in words["you"].values() for line in group]
     assert len(jobs) == len(his) + 2 * len(yours)
