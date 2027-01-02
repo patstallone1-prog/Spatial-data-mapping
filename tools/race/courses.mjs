@@ -34,7 +34,21 @@ export const PLAN = [
     by: [[-613, 270], [-758, 293], [-902, 316], [-1047, 340], [-1191, 363], [-1336, 386], [-1320, 489], [-1175, 466], [-1030, 443], [-886, 419], [-741, 396], [-597, 373], [-580, 470], [-565, 568], [-713, 592], [-855, 615], [-870, 517], [-886, 419], [-902, 316]], from: 0, to: 70 },
   { id: "ghirardelli", name: "Ghirardelli Laps", about: "Ghirardelli Square, the cable car's turntable and Hyde Street, three laps", sights: ["Ghirardelli Square", "Aquatic Park", "Hyde Street Pier", "The Buena Vista"], ring: true, laps: 3,
     by: [[-217, -969], [-72, -993], [-56, -888], [-202, -863], [-345, -839], [-362, -944], [-217, -969]] },
+  // (One street wide where it winds: two cars, one behind the other there. Filbert is driven up, against its one way.)
+  { id: "lombard", name: "Lombard Duel", about: "Hyde Street's cable car hill, down the crooked block of Lombard, and up Filbert again. Two cars, no room to pass in the bends", sights: ["Lombard Street", "Hyde Street cable car", "Bay view from Hyde"], ring: true, laps: 2, duel: true, against: "Filbert Street",
+    by: [[43, -266], [27, -369], [11, -473], [64, -487], [155, -497], [188, -289], [43, -266]] },
+  // The Grand Tour's legs. The neighborhoods that are built do not touch: between them the clock stops and the club drives over.
+  { id: "tour-marina", tour: "grand-tour", leg: 1, name: "Palace to Fort Mason", about: "", sights: ["Palace of Fine Arts", "Marina Green", "Fort Mason Center"],
+    by: [[-2050, -353], [-2066, -456], [-2083, -560], [-2100, -664], [-2116, -768], [-2133, -872], [-1977, -898], [-1771, -931], [-1559, -965], [-1386, -929], [-1231, -811], [-1085, -827], [-1052, -614]], from: 10, to: 60 },
+  { id: "tour-wharf", tour: "grand-tour", leg: 2, name: "Ghirardelli", about: "", sights: ["Ghirardelli Square", "Aquatic Park", "The Buena Vista"],
+    by: [[-345, -839], [-362, -944], [-217, -969], [-72, -993], [-56, -888], [-202, -863], [-345, -839], [-362, -944], [-217, -969]], from: 0, to: 60 },
+  { id: "tour-lombard", tour: "grand-tour", leg: 3, name: "Down Lombard", about: "", sights: ["Hyde Street cable car", "Lombard Street"],
+    by: [[43, -266], [27, -369], [11, -473], [64, -487], [155, -497], [188, -289]], from: 6, to: 45 },
+  { id: "tour-heights", tour: "grand-tour", leg: 4, name: "Pacific Heights", about: "", sights: ["Spreckels Mansion", "Lafayette Park", "Flood Mansion", "Bay view from Broadway"],
+    by: [[-565, 568], [-713, 592], [-855, 615], [-870, 517], [-886, 419], [-1030, 443], [-1175, 466], [-1320, 489], [-1336, 386], [-1191, 363], [-1047, 340], [-902, 316], [-758, 293]], from: 12, to: 60 },
 ];
+//: The long one: legs in a row, for somebody who has won a few.
+export const TOURS = [{ id: "grand-tour", name: "Grand Tour", about: "Palace of Fine Arts, Marina Green, Ghirardelli, down Lombard and home over Pacific Heights", legs: ["tour-marina", "tour-wharf", "tour-lombard", "tour-heights"], wins: 3 }];
 
 //: A car's half width and what it leaves beside it (m), and how wide a row of parked cars is.
 const CAR = 0.95, KEEP = 0.9, PARKED = 2.15, STEP = 2;
@@ -63,13 +77,15 @@ function resample(P, step, ring) {
 }
 //: The shortest lawful way from one junction to another, not back the way one came. (Streets.search goes by what a driver likes: it
 //: would sooner go round three blocks than along the boulevard, and a race is not that.)
-function shortest(S, a, b, from) {
+function shortest(S, a, b, from, against = null) {
+  // (A street driven against its one way, where the course says so: its edges the other way round.)
+  const back = new Map(); if (against) S.edges.forEach((E, i) => { for (const e of E || []) if (e.drive && e.name === against) { if (!back.has(e.to)) back.set(e.to, []); back.get(e.to).push({ ...e, to: i }); } });
   const g = new Map([[a, 0]]), prev = new Map(), open = [[0, a]];
   while (open.length) {
     let k = 0; for (let i = 1; i < open.length; i += 1) if (open[i][0] < open[k][0]) k = i;
     const [d, n] = open.splice(k, 1)[0]; if (d > (g.get(n) ?? Infinity)) continue; if (n === b) { const ids = [b]; while (ids[0] !== a) ids.unshift(prev.get(ids[0])); return { ids, length: d }; }
     if (d > 700) return null;
-    for (const e of S.edges[n]) { if (!e.drive || e.cls === "service" || (n === a && e.to === from)) continue; const q = S.nodes[e.to], t = d + hyp(q.x - S.nodes[n].x, q.z - S.nodes[n].z); if (t < (g.get(e.to) ?? Infinity)) { g.set(e.to, t); prev.set(e.to, n); open.push([t, e.to]); } }
+    for (const e of [...S.edges[n], ...(back.get(n) || [])]) { if (!e.drive || e.cls === "service" || (n === a && e.to === from)) continue; const q = S.nodes[e.to], t = d + hyp(q.x - S.nodes[n].x, q.z - S.nodes[n].z); if (t < (g.get(e.to) ?? Infinity)) { g.set(e.to, t); prev.set(e.to, n); open.push([t, e.to]); } }
   }
   return null;
 }
@@ -86,7 +102,7 @@ export function lay(live, room, plan) {
       for (const f of front) {
         if (last && q.i !== f.first) continue;
         if (f.i === q.i) { if (!best || f.cost + q.d < best.cost) best = { i: q.i, cost: f.cost + q.d, ids: f.ids, first: f.first }; continue; }
-        const r = shortest(S, f.i, q.i, f.ids.length > 1 ? f.ids.at(-2) : null); if (!r) continue;
+        const r = shortest(S, f.i, q.i, f.ids.length > 1 ? f.ids.at(-2) : null, plan.against); if (!r) continue;
         const cost = f.cost + r.length + q.d * 1.5; if (!best || cost < best.cost) best = { i: q.i, cost, ids: [...f.ids, ...r.ids.slice(1)], first: f.first, len: r.length };
       }
       if (best) next.push(best);
@@ -133,7 +149,7 @@ export function lay(live, room, plan) {
   // And how far beside it one can go, either side (m, at most 6): till a car's side would be in something.
   const beside = (i, sg) => { const q = L(i), a = L(i - 1), b = L(i + 1), D = hyp(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / D * sg, nz = (b[0] - a[0]) / D * sg, j = Math.round(q[3]) % n, row = parked[j]?.[sg > 0 ? 1 : 0] ? PARKED : 0; let t = 0; for (; t < 6; t += 0.1) if (room(q[0] + nx * (t + 0.1), q[1] + nz * (t + 0.1)) - CAR - 0.3 < 0 || (row && room(q[0] + nx * (t + 0.1), q[1] + nz * (t + 0.1)) - CAR - 0.3 - row < 0)) break; return t; };
   const rooms = line.map((_, i) => [beside(i, -1), beside(i, 1)]);
-  const out = { id: plan.id, name: plan.name, about: plan.about, sights: plan.sights, ring, laps: plan.laps || 1, step: 0, pts: [], left: [], right: [], streets: [], against };
+  const out = { id: plan.id, name: plan.name, about: plan.about, sights: plan.sights, ...(plan.duel ? { duel: true } : {}), ...(plan.tour ? { tour: plan.tour, leg: plan.leg } : {}), ring, laps: plan.laps || 1, step: 0, pts: [], left: [], right: [], streets: [], against };
   for (let i = 0; i < m; i += 1) { out.pts.push([Math.round(line[i][0] * 100) / 100, Math.round(line[i][1] * 100) / 100]); out.left.push(Math.round(rooms[i][0] * 10) / 10); out.right.push(Math.round(rooms[i][1] * 10) / 10); }
   const sum = lengthOf(out.pts, ring), a0 = 0; out.lap_m = Math.round(sum * 100) / 100; out.step = sum / (ring ? m : m - 1);
   // (Where the grid's line is, behind it room for three rows; and where it is over, behind it room to come to a stand.)
@@ -160,5 +176,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     const xs = plan.by.map((q) => q[0]), zs = plan.by.map((q) => q[1]), box = [Math.min(...xs) - 60, Math.min(...zs) - 60, Math.max(...xs) + 60, Math.max(...zs) + 60];
     try { const c = lay(live, roomOf((x, z) => live.city.kerbside.onRoad(x, z), box), plan); out.push(c); console.log(c.id, JSON.stringify(judge(c)), c.against.length ? `against one way: ${JSON.stringify(c.against)}` : "", c.streets.map((q) => `${q.name}@${q.s}`).join(", ")); } catch (error) { console.log(plan.id, "FAILED", error.stack.split("\n").slice(0, 4).join(" ")); }
   }
-  if (!only || arg("--out")) writeFileSync(arg("--out") || resolve(ROOT, "docs/city/race-courses.json"), JSON.stringify({ about: "Made by tools/race/courses.mjs; the line of each race course in the page's metres, and the room left and right of it.", courses: out.map(({ against, ...c }) => c) }));
+  if (!only || arg("--out")) writeFileSync(arg("--out") || resolve(ROOT, "docs/city/race-courses.json"), JSON.stringify({ about: "Made by tools/race/courses.mjs; the line of each race course in the page's metres, and the room left and right of it.", tours: TOURS, courses: out.map(({ against, ...c }) => c) }));
 }

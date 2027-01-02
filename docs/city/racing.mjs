@@ -108,35 +108,47 @@ export const parOf = (course, car, common) => 0.7 * profile(course, car).time + 
 
 export class Race {
   //: ``me``: {id, name, car}; ``rivals``: [{...driver, car (its row), id}]; ``common``: the car everybody knows (the par's other part).
-  constructor({ course, me, rivals, common, u = Math.random, fee = 0, first = false }) {
-    this.course = course; this.fee = fee; this.first = first; this.state = "grid"; this.t = 0; this.clock = 0; this.par = parOf(course, me.car, common); this.mine = profile(course, me.car);
-    this.entrants = [{ id: me.id, kind: "player", name: me.name, car: me.car, s: -3, off: 1.7, v: 0, top: 0, time: null, offFor: 0, wrongFor: 0, passed: -3 },
-      ...rivals.map((r, i) => { const row = Math.ceil(i / 2), side = i % 2 ? 1 : -1, s = -3 - row * 9, hand = 0.86 + 0.1 * r.level, P = profile(course, r.car, hand), e = { id: r.id, kind: "npc", name: r.name, driver: r, car: r.car, s, off: clamp(1.7 * side, -Math.max(0.6, course.at(s).left), Math.max(0.6, course.at(s).right)), v: 0, top: 0, time: null, P, phase: u() * 6.28, period: 15 + u() * 14, slide: 0, spin: 0, react: 0.15 + u() * 0.45, place: i + 2, stuck: 0 };
-        // (Its own pace: what the par is at its level, stretched over its own way through the course, bends and all.)
-        e.beats = this.par / r.level; e.stretch = e.beats / P.time; const q = course.beside(s, e.off); e.x = q.x; e.z = q.z; e.yaw = q.yaw; return e; })];
-    const q = course.beside(-3, clamp(1.7, -course.at(-3).left, Math.max(0.6, course.at(-3).right))); Object.assign(this.entrants[0], { x: q.x, z: q.z, yaw: q.yaw });
+  //: ``courses``: one, or the legs of a tour: between two of them the clock stands and the field closes up, in the order it came in.
+  constructor({ course, courses = [course], me, rivals, common, u = Math.random, fee = 0, first = false }) {
+    this.courses = courses; this.leg = 0; this.common = common; this.fee = fee; this.first = first; this.sum = 0;
+    this.pars = courses.map((c) => parOf(c, me.car, common)); this.par = this.pars.reduce((a, b) => a + b, 0);
+    this.entrants = [{ id: me.id, kind: "player", name: me.name, car: me.car, top: 0 }, ...rivals.map((r) => ({ id: r.id, kind: "npc", name: r.name, driver: r, car: r.car, top: 0, phase: u() * 6.28, period: 15 + u() * 14, react: 0.15 + u() * 0.45, beats: this.par / r.level }))];
+    this.line();
   }
+  //: On the grid of the leg that is next: two abreast, the first in front (you before anybody at the start).
+  line() {
+    const C = this.course = this.courses[this.leg], order = [...this.entrants].sort((a, b) => (a.place || 0) - (b.place || 0)); this.state = "grid"; this.t = 0; this.clock = 0; this.mine = profile(C, this.me.car);
+    order.forEach((e, i) => {
+      const s = -3 - Math.floor(i / 2) * 9 - (C.at(-3).left + C.at(-3).right < 2.4 && i % 2 ? 9 : 0), q = C.at(s), off = clamp(i % 2 ? -1.7 : 1.7, -Math.max(0.6, q.left), Math.max(0.6, q.right)), at = C.beside(s, off);
+      Object.assign(e, { s, off, v: 0, time: null, x: at.x, z: at.z, yaw: at.yaw, place: i + 1, sx: 0, sz: 0, k: 0, slip: 0, free: off, spin: 0, stuck: 0, offFor: 0, wrongFor: 0, lost: false, good: s });
+      // (Its own pace: what the whole is at its level, over its own way through the course; on the last leg, what is left of it.)
+      if (e.kind === "npc") { e.P = profile(C, e.car, 0.86 + 0.1 * e.driver.level); const own = this.leg === this.courses.length - 1 ? e.beats - this.sum : this.pars[this.leg] / e.driver.level; e.stretch = Math.max(0.9, own / e.P.time); }
+    });
+  }
+  get more() { return this.leg < this.courses.length - 1; }
+  //: The next leg, when everybody is over there.
+  next() { if (this.state !== "between") return false; this.sum += this.over; this.leg += 1; this.line(); return true; }
   get me() { return this.entrants[0]; }
   get rivals() { return this.entrants.filter((e) => e.kind === "npc"); }
   get racing() { return this.state === "race"; }
   get count() { return this.state === "count" ? Math.max(1, Math.ceil(RACE.count_s - this.t)) : null; }
   go() { if (this.state === "grid") { this.state = "count"; this.t = 0; } }
   //: The average speed somebody needs to beat ``id`` (m/s).
-  needs(id) { const e = this.entrants.find((q) => q.id === id); return this.course.length / e.beats; }
+  needs(id) { const e = this.entrants.find((q) => q.id === id); return this.courses.reduce((a, c) => a + c.length, 0) / e.beats; }
 
   //: ``dt`` s on. ``poses``: {id: {x, z, yaw, v}} of the players; ``others``: whatever else is on the street [{x, z, yaw, v, length, width}].
   step(dt, poses, others = []) {
     this.t += dt; const out = [];
     for (const e of this.entrants) if (e.kind === "player" && poses[e.id]) Object.assign(e, { x: poses[e.id].x, z: poses[e.id].z, yaw: poses[e.id].yaw, v: Math.abs(poses[e.id].v || 0) });
     if (this.state === "count" && this.t >= RACE.count_s) { this.state = "race"; this.t = 0; out.push({ kind: "go" }); }
-    if (this.state !== "race" && this.state !== "done") return out;
+    if (!["race", "done", "between"].includes(this.state)) return out;
     this.clock += dt;
     for (const e of this.entrants) if (e.kind === "player") this.follow(e, dt, out);
     for (const e of this.entrants) if (e.kind === "npc") this.drive(e, dt, others);
     this.apart(dt);
     for (const e of this.entrants) { e.top = Math.max(e.top, e.time === null ? e.v : 0); if (e.time === null && e.s >= this.course.length) { e.time = this.clock - (e.s - this.course.length) / Math.max(3, e.v); out.push({ kind: "finish", id: e.id, place: this.entrants.filter((q) => q.time !== null).length, time: e.time }); } }
     const order = [...this.entrants].sort((a, b) => (a.time ?? 1e9) - (b.time ?? 1e9) || b.s - a.s); order.forEach((e, i) => { e.place = i + 1; });
-    if (this.state === "race" && this.entrants.every((e) => e.kind !== "player" || e.time !== null || e.gone)) { this.state = "done"; this.over = this.clock; out.push({ kind: "done" }); }
+    if (this.state === "race" && this.entrants.every((e) => e.kind !== "player" || e.time !== null || e.gone)) { this.over = this.me.time ?? this.clock; this.state = this.more && !this.me.gone ? "between" : "done"; out.push({ kind: this.state }); }
     return out;
   }
   //: Where a player is on the course. Over the blocks nothing is gained: it goes on from where they left it.
@@ -151,7 +163,7 @@ export class Race {
   backTo(id) { const e = this.entrants.find((q) => q.id === id), s = clamp((e.good ?? e.s) - 4, -3, this.course.length); return { ...this.course.beside(s, 0), s }; }
   back(id) { const e = this.entrants.find((q) => q.id === id), q = this.backTo(id); Object.assign(e, { s: q.s, x: q.x, z: q.z, yaw: q.yaw, v: 0, offFor: 0, wrongFor: 0, lost: false }); return q; }
   //: Given up: they are out of it, and the others drive on and away.
-  giveUp(id) { const e = this.entrants.find((q) => q.id === id); if (e && e.time === null) { e.gone = true; if (this.state !== "done") { this.state = "done"; this.over = this.clock; } } }
+  giveUp(id) { const e = this.entrants.find((q) => q.id === id); if (e && e.time === null) { e.gone = true; this.state = "done"; this.over = this.clock; } }
 
   //: Where a rival would like to be now (m along). By its own pace; and else by you, a little before or behind as its temper has it,
   //: towards the end behind: who goes faster than its pace sees it in the mirror.
@@ -171,26 +183,28 @@ export class Race {
     const hand = 0.97 + 0.07 * D.late; let want = look(e.P.lim, i + e.v * 0.12 / st) * hand;
     // (Over the line: it rolls on and stands, one behind the other.)
     if (over) want = Math.min(want, Math.max(0, Math.sqrt(Math.max(0, 2 * 3.2 * (C.length + 58 - 7.5 * ((e.place || 1) - 1) - e.s))) - 0.4)); else { const lead = this.wish(e) - e.s, feel = this.me.gone || this.me.time !== null ? e.v : this.me.v, near = clamp(1 - Math.abs(lead) / 120, 0, 1); want = Math.min(want, Math.max(look(e.P.v, i) * 0.5, lead > 0 ? 99 : feel * near + look(e.P.v, i) * (1 - near) + lead * 0.22 + 1)); }
+    // (Where the street is one car wide nobody passes: one behind the other, and slower.)
+    const room = Math.min(q.left + q.right, C.at(e.s + 8).left + C.at(e.s + 8).right, C.at(e.s + 16).left + C.at(e.s + 16).right), tight = room < 2.6; if (tight) want *= 0.9;
     // Which side: its own, wandering a little, and wherever nobody is.
-    const pref = clamp((D.side + Math.sin(this.clock * 0.35 + e.phase) * D.weave) * (Math.abs(q.k) > 0.03 ? 0.35 : 1), -q.left, q.right); let free = pref, least = Infinity, slow = Infinity; const block = [];
+    const pref = tight ? clamp(0, -q.left, q.right) : clamp((D.side + Math.sin(this.clock * 0.35 + e.phase) * D.weave) * (Math.abs(q.k) > 0.03 ? 0.35 : 1), -q.left, q.right); let free = pref, least = Infinity, slow = Infinity; const block = [];
     for (const o of [...this.entrants.filter((a) => a !== e && a.x !== undefined), ...others]) { const dx = o.x - e.x, dz = o.z - e.z; if (dx * dx + dz * dz > 2500) continue; const n = C.near(o.x, o.z, e.s, 14, 50), ds = n.s - e.s, len = ((o.length || 4.6) + 4.6) / 2, fast = (o.v || 0) * (-Math.sin(o.yaw || 0) * q.hx - Math.cos(o.yaw || 0) * q.hz), rel = e.v - fast; if (n.d > 8 || ds < -len - 1 || (ds > len && ds - len > Math.max(6, rel * 2.4))) continue; block.push({ ds, len, off: n.off, w: (o.width || 1.9) / 2 + 0.95 + 0.35, fast, rel }); }
     if (block.length) {
       for (let o = -q.left; o <= q.right + 0.01; o += 0.5) { let c = Math.abs(o - pref) * 0.5 + Math.abs(o - e.off) * 0.35; for (const b of block) { const lap = b.w - Math.abs(o - b.off); if (lap > 0) c += 3 + lap * 6 * clamp(1.6 - Math.max(0, b.ds - b.len) / 30, 0.3, 1.6); } if (c < least) { least = c; free = o; } }
-      for (const b of block) if (b.ds > 0 && Math.abs(e.off - b.off) < b.w - 0.1) { const gap = b.ds - b.len - 1.2, v = Math.max(0, b.fast) + Math.sqrt(Math.max(0, 2 * car.brake * 0.5 * gap)); slow = Math.min(slow, gap < 0.3 ? Math.max(0, b.fast - 1) : v); }
+      for (const b of block) if (b.ds > 0 && (tight || Math.abs(e.off - b.off) < b.w - 0.1)) { const gap = b.ds - b.len - 1.2, v = Math.max(0, b.fast) + Math.sqrt(Math.max(0, 2 * car.brake * 0.5 * gap)); slow = Math.min(slow, gap < 0.3 ? Math.max(0, b.fast - 1) : v); }
     }
     want = Math.min(want, slow); e.blocked = slow < 2;
     // The pedals, as the car has them.
     const gas = pullAt(car, e.v); e.v = want > e.v ? Math.min(want, e.v + Math.max(0, gas) * dt) : Math.max(want, e.v - car.brake * 0.85 * dt); e.v = Math.max(0, e.v);
     e.braking = want < e.v - 0.3 || (slow < e.v);
     // The wheel: towards a place ahead on its side, no tighter than its tyres hold.
-    e.free = (e.free ?? e.off) + clamp(free - (e.free ?? e.off), -2.6 * dt, 2.6 * dt); const ahead = 3.5 + e.v * 0.42, to = C.beside(e.s + ahead, clamp(e.free, -C.at(e.s + ahead).left, C.at(e.s + ahead).right)), dx = to.x - e.x, dz = to.z - e.z, turn = wrap(Math.atan2(-dx, -dz) - e.yaw), most = e.v < 0.5 ? 0.25 : Math.min(Math.tan(car.lock) / 2.76, car.grip * 1.12 / (e.v * e.v)), k = clamp(2 * Math.sin(turn) / Math.max(2, hyp(dx, dz)), -most, most);
-    e.k = (e.k || 0) + clamp(k - (e.k || 0), -0.5 * dt * 3, 0.5 * dt * 3); e.yaw = wrap(e.yaw + e.k * e.v * dt + e.spin * dt);
+    e.free = (e.free ?? e.off) + clamp(free - (e.free ?? e.off), -2.6 * dt, 2.6 * dt); const ahead = tight ? 2.4 + e.v * 0.32 : 3.5 + e.v * 0.42, to = C.beside(e.s + ahead, clamp(e.free, -C.at(e.s + ahead).left, C.at(e.s + ahead).right)), dx = to.x - e.x, dz = to.z - e.z, turn = wrap(Math.atan2(-dx, -dz) - e.yaw), most = e.v < 0.5 ? 0.25 : Math.min(Math.tan(car.lock) / 2.76, car.grip * 1.12 / (e.v * e.v)), k = clamp(2 * Math.sin(turn) / Math.max(2, hyp(dx, dz)), -most, most);
+    e.k = (e.k || 0) + clamp(k - (e.k || 0), -1.5 * dt * (tight ? 2 : 1), 1.5 * dt * (tight ? 2 : 1)); e.yaw = wrap(e.yaw + e.k * e.v * dt + e.spin * dt);
     // (How far its tail hangs out in a bend, by how hard it is on its tires: to be drawn with.)
     const hard = e.k * e.v * e.v / car.grip; e.slip = (e.slip || 0) + ((Math.abs(hard) > 0.72 ? Math.sign(hard) * (Math.abs(hard) - 0.72) * (car.back > 0.5 ? 0.8 : 0.35) * D.late : 0) - (e.slip || 0)) * Math.min(1, dt * 5);
     // (Knocked: it slides aside and swings, and catches itself.)
     const fx = -Math.sin(e.yaw), fz = -Math.cos(e.yaw); e.x += fx * e.v * dt + (e.sx || 0) * dt; e.z += fz * e.v * dt + (e.sz || 0) * dt; const calm = Math.exp(-dt * 2.6); e.sx = (e.sx || 0) * calm; e.sz = (e.sz || 0) * calm; e.spin *= Math.exp(-dt * 3.2);
     // (Held up by nothing it can see round, or beside the street: set right again, out of a stand and onto its line, a step a tick.)
-    e.stuck = e.v < 0.6 && !over ? e.stuck + dt : 0; const lim = e.off > 0 ? q.right + 0.4 : q.left + 0.4; if (Math.abs(e.off) > lim) { const t = Math.min(Math.abs(e.off) - lim, 2.2 * dt) * Math.sign(e.off); e.x += q.hz * t; e.z -= q.hx * t; }
+    e.stuck = e.v < 0.6 && !over ? e.stuck + dt : 0; const lim = e.off > 0 ? q.right + 0.4 : q.left + 0.4; if (Math.abs(e.off) > lim) { const t = Math.min(Math.abs(e.off) - lim, (tight ? 4.5 : 2.2) * dt) * Math.sign(e.off); e.x += q.hz * t; e.z -= q.hx * t; }
   }
   //: Two of them side by side and too near: each gives way a little. (Into you they do not: you are pushed by nobody here; the crash is the world's.)
   apart(dt) {
@@ -203,15 +217,15 @@ export class Race {
 
   //: All there is to show of it, for the player ``id``.
   told(id = this.me.id) {
-    const e = this.entrants.find((q) => q.id === id), C = this.course, s = clamp(e.s, 0, C.length), t = e.time ?? this.clock;
-    return { state: this.state, count: this.count, place: e.place || 1, of: this.entrants.length, done: Math.round(s / C.length * 1000) / 1000, left_m: Math.round(C.length - s), lap: C.lapOf(s), laps: C.laps, time: Math.round(t * 100) / 100, v: e.v, top: e.top, average: t > 0.5 ? s / t : 0, lost: Boolean(e.lost), wrong: e.wrongFor > 0, off: Math.round(e.offFor * 10) / 10, course: C.id, street: C.streetAt(s),
-      board: [...this.entrants].sort((a, b) => a.place - b.place).map((q) => ({ id: q.id, name: q.name, car: q.car.name, place: q.place, time: q.time, me: q.id === id, gap: Math.round((q.s - e.s) * 10) / 10, done: clamp(q.s / C.length, 0, 1) })) };
+    const e = this.entrants.find((q) => q.id === id), C = this.course, s = clamp(e.s, 0, C.length), t = this.sum + (e.time ?? this.clock), whole = this.courses.reduce((a, c) => a + c.length, 0), past = this.courses.slice(0, this.leg).reduce((a, c) => a + c.length, 0);
+    return { state: this.state, leg: this.leg + 1, legs: this.courses.length, count: this.count, place: e.place || 1, of: this.entrants.length, done: Math.round((past + s) / whole * 1000) / 1000, left_m: Math.round(C.length - s), lap: C.lapOf(s), laps: C.laps, time: Math.round(t * 100) / 100, v: e.v, top: e.top, average: t > 0.5 ? (past + s) / t : 0, lost: Boolean(e.lost), wrong: e.wrongFor > 0, off: Math.round(e.offFor * 10) / 10, course: C.id, street: C.streetAt(s),
+      board: [...this.entrants].sort((a, b) => a.place - b.place).map((q) => ({ id: q.id, name: q.name, car: q.car.name, place: q.place, time: q.time === null ? null : this.sum + q.time, me: q.id === id, gap: Math.round((q.s - e.s) * 10) / 10, done: clamp((past + q.s) / whole, 0, 1) })) };
   }
 }
 
 //: How a player of a given skill (0..1) would drive, for the tests and the tuning: the line, no help, so much of what the car can do.
 export class Practice {
-  constructor(race, skill, seed = 1) { this.race = race; this.skill = skill; this.e = { ...race.me, driver: { side: 0, weave: 0.6 * (1 - skill), push: 1, late: 1 }, P: profile(race.course, race.me.car, 0.9), phase: seed, period: 20, slide: 0, spin: 0, react: 0.3, stuck: 0, stretch: 1, time: null }; }
+  constructor(race, skill, seed = 1) { this.race = race; this.skill = skill; this.e = { ...race.me, driver: { side: 0, weave: 0.6 * (1 - skill), push: 1, late: 1 }, P: profile(race.course, race.me.car, 0.9), phase: seed, period: 20, spin: 0, react: 0.3, stuck: 0, stretch: 1, time: null }; }
   step(dt, others = []) {
     const R = this.race, e = this.e, P = e.P; if (!R.racing && R.state !== "done") return e; const keep = { ...P, lim: P.lim.map((v) => v * this.skill) }; e.P = keep;
     // (Driven by the rivals' own hand, but for what ties those to somebody.)
