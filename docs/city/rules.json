@@ -1360,6 +1360,7 @@
       "month_days": 30, "first_free_months": 2, "pay_days": 5, "late_share": 0.05, "evict_after_days": 7, "deposit_months": 1, "away_hours": 3, "away_counts_days": 5,
       "says": {
         "due": "Your rent for {home} is due: {amount}, within {days} days.",
+        "warning_vault": "Your rent for {home} is late. You owe {amount}. If it is not paid within {days} days you will be evicted. What is in your vault is then kept for you till you have a home again.",
         "warning": "Your rent for {home} is late. You owe {amount}. If it is not paid within {days} days you will be evicted, and you will only keep your cars and what you can carry in your inventory.",
         "thanks": "Thank you, the rent has come through. We are all square.",
         "evicted": "You have been evicted from {home} for unpaid rent. {lost} Your cars are still yours.",

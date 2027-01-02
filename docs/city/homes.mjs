@@ -14,6 +14,7 @@
 // Installed on CityWorld as the other parts are; its state is on the player and saved with them.
 
 import { unitsOf, homePrices, homeTraits, neighbourhoodAt } from "./market.mjs";
+import { eightOn } from "./eight.mjs";
 import { carried, pocketable, slotsUsed, SLOTS } from "./inventory.mjs";
 import { rng } from "./people.mjs";
 
@@ -79,7 +80,7 @@ export function yourHomes(R, w, p, now) {
   const days = (t) => { const d = Math.max(0, Math.ceil((t - now) / DAY)); return d === 1 ? "1 day" : `${d} days`; };
   const things = Object.values(p.stored || {}).reduce((s, n) => s + n, 0);
   const others = [...w.registry.owned(p.account, "home")].filter((x) => x.custody === "owner");
-  const alone = (id) => (p.home?.room === id && !others.some((x) => x.id !== id) ? `You have no other home. Only what fits your inventory comes with you${things ? `, and you keep ${things} thing${things > 1 ? "s" : ""} here` : ""}; the rest is lost.` : null);
+  const alone = (id) => (p.home?.room === id && eightOn(R) && !others.some((x) => x.id !== id) ? `You have no other home.${things ? ` The ${things > 1 ? `${things} things` : "thing"} in your vault ${things > 1 ? "are" : "is"} kept for you, and will be in the vault of your next home.` : ""}` : p.home?.room === id && !others.some((x) => x.id !== id) ? `You have no other home. Only what fits your inventory comes with you${things ? `, and you keep ${things} thing${things > 1 ? "s" : ""} here` : ""}; the rest is lost.` : null);
   const about = (x) => (x?.attrs.sqft ? `${x.attrs.beds ? `${x.attrs.beds} bed` : "Studio"}, ${x.attrs.sqft.toLocaleString("en-US")} sq ft · ${homeTraits(R, { id: x.id.slice(5), type: x.attrs.type }).words.join(", ")}` : "");
   if (l) {
     const x = w.registry.assets.get(l.home), bill = l.bill ? w.billing.bills.get(l.bill) : null, owed = bill?.status === "open" ? bill.owed : 0;
@@ -202,7 +203,7 @@ export function installHomes(CityWorld, CityError) {
       if (this.R.items[l.item].parcel) fail("that is someone's order: deliver it first");
       kg += (this.R.items[l.item].kg || 0) * l.qty;
     }
-    if (room.kg + kg > room.capacity) fail(`no room for it: your home holds ${room.capacity} kg, and has ${room.kg} kg in it`);
+    if (!eightOn(this.R) && room.kg + kg > room.capacity) fail(`no room for it: your home holds ${room.capacity} kg, and has ${room.kg} kg in it`);
     p.stored ||= {};
     for (const l of list) {
       const recs = book?.heldBy(p.account, l.item).slice(0, l.qty) || [];
@@ -243,7 +244,7 @@ export function installHomes(CityWorld, CityError) {
   const landlord = (w, p) => w.openThread(`npc:landlord:${p.id}`, () => ({ tab: "npc", kind: "landlord", name: "Your landlord", tag: "Landlord", members: [p.id] }));
   const say = (w, p, key, o = {}, bill = null) => {
     if (!w.openThread) return;
-    const words = w.R.housing.lease.says[key].replace(/\{(\w+)\}/g, (_, k) => o[k] ?? "");
+    const says = w.R.housing.lease.says, words = ((eightOn(w.R) && says[`${key}_vault`]) || says[key]).replace(/\{(\w+)\}/g, (_, k) => o[k] ?? "");
     w.post(landlord(w, p), { from: "npc", name: "Your landlord", tag: "Landlord", text: words,
       choices: bill ? [{ id: "pay", label: `Pay ${w.R.fmt(bill.owed)}`, act: { cmd: "pay_bill", args: { bill: bill.id } } }] : null });
   };
@@ -308,6 +309,8 @@ export function installHomes(CityWorld, CityError) {
     p.stored ||= {};
     this.gatherHome(p);
     const book = this.thingBook?.(), goods = { ...p.stored };
+    // (The vault's are kept for you till you have a home again, and what was put up with them: eight.mjs. Nothing is lost.)
+    if (eightOn(this.R)) { for (const th of this.putUp(p)) { add(p.stored, th.sku, 1); book.move(th, { kind: "stored", holder: p.account }, { t: this.now, why: "kept for you" }); } return { kept: {}, lost: {} }; }
     for (const th of this.putUp(p)) { add(goods, th.sku, 1); book.end(th, "left behind", this.now); }
     const c = this.carry(p), { kept, lost } = packBest(this.R, goods, p.inventory, Math.max(0, c.capacity - c.kg));
     for (const [id, n] of Object.entries(kept)) add(p.inventory, id, n);
@@ -330,7 +333,7 @@ export function installHomes(CityWorld, CityError) {
     p.home = null;
     p.evicted = { at: this.now, reason, home, rent, ...this.clearHome(p) };
     const n = count(p.evicted.lost);
-    say(this, p, reason === "foreclosed" ? "foreclosed" : "evicted", { home, lost: n ? `${n} thing${n > 1 ? "s" : ""} could not be carried and ${n > 1 ? "are" : "is"} gone.` : "" });
+    say(this, p, reason === "foreclosed" ? "foreclosed" : "evicted", { home, lost: eightOn(this.R) && count(p.stored) ? "What was in your vault is kept for you, and will be in the vault of your next home." : n ? `${n} thing${n > 1 ? "s" : ""} could not be carried and ${n > 1 ? "are" : "is"} gone.` : "" });
     this.log("evicted", { player: p.id, home, reason });
     return p.evicted;
   };
@@ -341,7 +344,7 @@ export function installHomes(CityWorld, CityError) {
     if (!p.lease) fail("no lease");
     const here = p.home?.room === p.lease.home, own = this.registry.owned(p.account, "home").find((a) => a.id !== p.lease.home && a.custody === "owner");
     if (here && own) { const moved = this.moveIn(p, own); this.endLease(p, "moved out"); return { home: p.home, moved }; }
-    if (here && !leave) { this.gatherHome(p); const n = count(p.stored) + this.putUp(p).length; if (n) fail(`you keep ${n} thing${n > 1 ? "s" : ""} there and have no other home: only what fits your inventory would come with you`); }
+    if (here && !leave && !eightOn(this.R)) { this.gatherHome(p); const n = count(p.stored) + this.putUp(p).length; if (n) fail(`you keep ${n} thing${n > 1 ? "s" : ""} there and have no other home: only what fits your inventory would come with you`); }
     this.endLease(p, "moved out");
     return here ? { home: null, ...this.clearHome(p) } : { home: p.home };
   };

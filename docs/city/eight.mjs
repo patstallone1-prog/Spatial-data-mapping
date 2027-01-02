@@ -63,6 +63,9 @@ export function installEight(CityWorld, CityError) {
   //: Bought and brought to you with no place free: into the vault, if you have one.
   W.bringsHome = function (p, item, qty) { return eightOn(this.R) && Boolean(p.home) && isReal(this.R, item) && freeOf(this.R, p) < qty; };
 
+  //: Taken off, it wants a place (clothes.mjs).
+  W.noPlaceFor = function (p, item) { return eightOn(this.R) && isReal(this.R, item) && freeOf(this.R, p) < 1; };
+
   W.cmd_place_move = function (pid, { from, to }) {
     on(this); const p = this.player(pid); if (!slot(from) || !slot(to)) fail("there are eight places");
     const q = placesOf(this.R, p).places; [q[from], q[to]] = [q[to], q[from]]; p.places = q; return { places: q };
