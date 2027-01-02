@@ -205,6 +205,48 @@ def cut(doc: dict, only: set | None) -> dict:
     return {"models": len(models), "cut": saved, "places": met, "planned": sum(map(len, cuts.values())), "cut_before": before}
 
 
+def crowns(doc: dict) -> dict:
+    """The trees that grew into a house, turned, smaller, moved a little or of the slim form (crowns_in_walls.py), and their far copies the same."""
+    lib = unreal.WorldPartitionBlueprintLibrary
+    known = lib.get_actor_descs()
+    descs = {str(d.get_editor_property("label")): d for d in (known[1] if isinstance(known, tuple) else known)}
+    near, far = ({n: d for n, d in descs.items() if n.startswith(start)} for start in ("Kerbside trees ", "HL_KerbsideTrees/"))
+    by: dict[str, list] = {}
+    for t in doc["trees"]:
+        by.setdefault(t["grove"], []).append(t)
+    if absent := sorted(set(by) - set(near)):
+        raise RuntimeError(f"no such groves in this map: {absent[:5]}")
+    lib.load_actors([d.get_editor_property("guid") for d in [*(near[n] for n in by), *far.values()]])
+    stands = {str(a.get_actor_label()): a for a in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors()}
+    shape = lambda name: unreal.EditorAssetLibrary.load_asset(f"/Game/KerbsideRuntime/Vegetation/Quixel/{name}")  # noqa: E731
+    def asked(rows):
+        out = [unreal.Array(t) for t in (unreal.Vector, unreal.StaticMesh, unreal.Transform, unreal.StaticMesh, str)]
+        for t in rows:
+            to, kind = t["to"], t["to"]["kind"]
+            out[0].append(unreal.Vector(t["x"] * 100, t["z"] * 100, 0))
+            out[1].append(shape(t["kind"]))
+            out[2].append(unreal.Transform(location=unreal.Vector((t["x"] + to["by"][0]) * 100, (t["z"] + to["by"][1]) * 100, 0),
+                                           rotation=unreal.Rotator(roll=0, pitch=0, yaw=to["yaw"]), scale=unreal.Vector(*[to["size"]] * 3)))
+            out[3].append(shape(kind))
+            out[4].append("" if kind == t["kind"] else form_of(kind))
+        return out
+    jobs = [(n, stands.get(n), asked(rows), len(rows)) for n, rows in sorted(by.items())]
+    everyone = asked(doc["trees"])
+    there = [(n, stands.get(n), everyone) for n in sorted(far)]
+    look = [unreal.KerbsideMends.restand_trees(a, *rows, True) if a else -1 for _, a, rows, _ in jobs]
+    afar = [unreal.KerbsideMends.restand_trees(a, *rows, True) if a else -1 for _, a, rows in there]
+    if look != [n for *_, n in jobs] or (far and (min(afar) < 0 or sum(afar) != len(doc["trees"]))):
+        raise RuntimeError(f"not in this map as planned: near {sum(look)}, far {sum(afar)} of {len(doc['trees'])} trees, {len(far)} far copies")
+    done = sum(unreal.KerbsideMends.restand_trees(a, *rows, False) for _, a, rows, _ in jobs)
+    also = sum(unreal.KerbsideMends.restand_trees(a, *rows, False) for (_, a, rows), n in zip(there, afar, strict=True) if n)
+    return {"trees": done, "far": also, "groves": len(jobs)}
+
+
+def form_of(kind: str) -> str:
+    """How a shape's form is called: "a2-slim" of "SM_Tree_quixel_willow_a2_slim"."""
+    return kind.removeprefix("SM_Tree_").split("_", 2)[2].replace("_", "-")
+
+
 def lenses(doc: dict) -> int:
     moved = 0
     for actor in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
@@ -395,7 +437,7 @@ def lay(doc: dict, tiles: set[str] | None) -> dict:
 
 def main() -> dict:
     read = lambda name: json.loads(gzip.decompress(Path(os.environ[name]).read_bytes()))  # noqa: E731
-    steps = os.environ.get("KERBSIDE_STREETS", "look,move,cut,pads,leaves").split(",")
+    steps = os.environ.get("KERBSIDE_STREETS", "look,move,cut,pads,crowns,leaves").split(",")
     only = {t.replace(":", "_") for t in os.environ.get("KERBSIDE_TILES", "").split(";") if t} or None
     # (All that is needed is read before anything is changed: a file that was not sent left a map half mended, 2 January 2027.)
     import ground_setup
@@ -405,6 +447,8 @@ def main() -> dict:
             raise RuntimeError(f"{name} is not here")
     if "leaves" in steps:
         read("KERBSIDE_LEAVES")
+    if "crowns" in steps:
+        read("KERBSIDE_CROWNS")
     assert ground_setup.PAD_GAIN and streaming_setup.Streaming
     levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
     if not levels.load_level(os.environ["KERBSIDE_LEVEL"]):
@@ -426,6 +470,8 @@ def main() -> dict:
         done["cut"] = cut(read("KERBSIDE_MENDS"), only)
     if "pads" in steps:
         done["pads"] = pads()
+    if "crowns" in steps:
+        done["crowns"] = crowns(read("KERBSIDE_CROWNS"))
     if "leaves" in steps:
         done["leaves"] = lay(read("KERBSIDE_LEAVES"), only)
     if not levels.save_current_level():

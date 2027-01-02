@@ -40,13 +40,16 @@ public:
     UPROPERTY(VisibleAnywhere, Category="Kerbside|Homes") TArray<int32> BoxCounts;
     UPROPERTY(VisibleAnywhere, Category="Kerbside|Homes") TArray<float> Boxes;
 
+    /** The home as its light sees it: eight numbers a box (where its middle is, its three sizes, its turn, 1 for a floor). Never drawn. */
+    UPROPERTY(VisibleAnywhere, Category="Kerbside|Homes") TArray<float> Shades;
+
     /** Filled from home_rooms.mjs's file; ``Folder`` holds the models. False where the file is not one. */
     UFUNCTION(BlueprintCallable, Category="Kerbside|Homes") bool ReadFile(const FString& Json, const FString& Folder, float InImportYaw);
 
     /** No distance field for a model of these: the rooms take no part in that lighting, and a home's walls took minutes to reckon. In the editor. */
     UFUNCTION(BlueprintCallable, Category="Kerbside|Homes") static bool WithoutDistanceField(UStaticMesh* Mesh);
 
-    static constexpr int32 PieceNumbers = 6;
+    static constexpr int32 PieceNumbers = 6, ShadeNumbers = 8;
     /** Where a piece goes, from the home's origin. */
     static FTransform Stands(const FVector& Where, float Yaw, bool bMirrored, float ImportYaw);
 };
@@ -105,6 +108,10 @@ public:
     void LampsRound(const FVector& Eye, double Cm, TArray<struct FKerbsideHomeLamp>& Out) const;
     /** The home, of those that stand, whose rooms a point is in: its number, or -1. */
     int32 HomeAt(const FVector& Point) const;
+    /** The standing home nearest to a point, and how far its outline's box is, cm; -1 for none. */
+    int32 Nearest(const FVector& Point, double& OutCm) const;
+    /** The boxes by which that home's light knows its walls, in the world; false when it does not stand. */
+    bool ShadesOf(int32 Which, TArray<FTransform>& Walls, TArray<FTransform>& Floors) const;
 
 private:
     struct FShared { TObjectPtr<UInstancedStaticMeshComponent> Component; int32 Used = 0; };

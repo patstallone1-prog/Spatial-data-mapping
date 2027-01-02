@@ -60,6 +60,8 @@ export const START_LONLAT = [-122.4363, 37.8008];
 //: ``people_m`` and ``far_margin_m`` are looked at every ``far_every_ms`` and not every step; past
 //: ``scan_reach_m`` nobody is worked out at all until you come near (their plan says where they are).
 export const LIMITS = Object.freeze({ people: 140, people_m: 150, far_margin_m: 70, far_every_ms: 3000, vehicles: 140, reach_m: 280, scan_reach_m: 330, parked_m: 200, scan_every_ms: 1000, rescan_m: 40 });
+// (80 and 160 m, and 5 more: somebody let out just past the line was first drawn just inside it.)
+export const WATCHED = Object.freeze({ round_m: 85, ahead_m: 165, half_deg: 75 });
 //: How long a step may spend on a sliced pass (ms).
 //: (Till the first pass is in there is nobody in the street to keep up with: more of each step goes to it.)
 const SCAN_STEP_MS = 40, FIRST_SCAN_MS = 90;
@@ -127,7 +129,7 @@ export class LiveCity {
     this.fleetAt = (ms) => fleetTime(this.CLOCK, ms, R.clock.zone);
     const [sx, sz] = this.F.fromLonLat(START_LONLAT[0], START_LONLAT[1]);
     //: The player as Unreal last said: page metres (x east, z south), yaw (the page's: 0 facing -z).
-    this.player = { x: sx, z: sz, y: null, yaw: 0, speed: 0, vx: 0, vz: 0, driving: false, at: 0, said: false };
+    this.player = { x: sx, z: sz, y: null, yaw: 0, look: 0, speed: 0, vx: 0, vz: 0, driving: false, at: 0, said: false };
     const streets = district.streets;
     // The streets as wide as they are drawn (view.mjs), where the ground was drawn (ground.mjs).
     // The lanes, stop bars, crossings and islands as they are painted (view.mjs buildDistrict); none
@@ -155,6 +157,10 @@ export class LiveCity {
     const city = new City(R, roster, streets, { seed, timeAt: this.fleetAt, delay });
     city.through = R.density?.through_driven ?? 0.3;
     this.city = city;
+    // (Nobody near you, or before you as you look, is gone or comes from nowhere by a trip out of sight: fleet.mjs walkedInSight.)
+    city.watched = (x, z, near) => this.watched(x, z, near); this.lastFootAt = new Map(); this.noWay = new Set();
+    city.drawnPerson = (id) => { const q = this.lastFootAt.get(id); return q && this.drawnMs - q.ms < 2500 ? q : null; };
+    city.drawnCar = (id) => { const q = this.lastCarAt.get(id); return q && this.drawnMs - q.ms < 2500 ? q : null; };
     // Nobody goes over a street where no stripes are painted (docs/226): the paint as it is in Unreal's map, and the ways by it.
     const stripes = ground ? readStripes() : null;
     city.striped = stripes && readWalks(undefined, { stripes, onRoad: ground.onRoad, streets, inWall: (x, z) => Boolean(city.footprintAt(x, z)) });
@@ -200,13 +206,22 @@ export class LiveCity {
 
   //: Where the player is (page metres; from Unreal's cm by the plugin). Traffic yields to them and
   //: the street round them is the one kept.
-  setPlayer({ x, z, y = null, yaw = 0, speed = 0, vx = 0, vz = 0, driving = false, how = null, did = null } = {}) {
+  setPlayer({ x, z, y = null, yaw = 0, look = null, speed = 0, vx = 0, vz = 0, driving = false, how = null, did = null } = {}) {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
-    Object.assign(this.player, { x, z, vx: Number.isFinite(vx) ? vx : 0, vz: Number.isFinite(vz) ? vz : 0, y: Number.isFinite(y) ? y : null, yaw: Number.isFinite(yaw) ? yaw : 0, speed: Number.isFinite(speed) ? speed : 0, driving: Boolean(driving), at: this.now(), said: true,
+    Object.assign(this.player, { x, z, vx: Number.isFinite(vx) ? vx : 0, vz: Number.isFinite(vz) ? vz : 0, y: Number.isFinite(y) ? y : null, yaw: Number.isFinite(yaw) ? yaw : 0, speed: Number.isFinite(speed) ? speed : 0, driving: Boolean(driving), look: Number.isFinite(look) ? look : Number.isFinite(yaw) ? yaw : 0, at: this.now(), said: true,
       // (In the water, climbing or in the air, and how often so far: able.mjs.)
       how: ["swim", "dive", "climb", "air"].includes(how) ? how : null, did: did && Number.isFinite(did.jumps) && Number.isFinite(did.climbs) ? { jumps: did.jumps, leaps: Number(did.leaps) || 0, climbs: did.climbs, rise: Number(did.rise) || 0 } : null });
     return true;
   }
+
+  //: Where nobody and no car comes from nowhere or is gone (fleet.mjs walkedInSight): all round you, and further the way you look.
+  watched(x, z, near = false) {
+    const P = this.player, dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz); if (d < WATCHED.round_m) return true;
+    return !near && d < WATCHED.ahead_m && (dx * -Math.sin(P.look) + dz * -Math.cos(P.look)) > d * Math.cos(WATCHED.half_deg * Math.PI / 180);
+  }
+
+  //: Whether a car (lastCarAt's) is drawn where you look: then it is never turned away.
+  watchedCar(q, ms) { return Boolean(q && Math.min(ms, this.drawnMs) - q.ms < 2000 && this.watched(q.x, q.z)); }
 
   //: Where the player is by now: where they were last said to be, and on from there at the pace they
   //: were going (what is told is a tenth of a second old, more on a slow frame).
@@ -218,6 +233,9 @@ export class LiveCity {
   //: One step of the street to real time ``ms`` (default: now). Returns the snapshot.
   step(ms = this.now()) {
     const dt = this.lastMs === null ? 0.1 : Math.max(0, Math.min(0.25, (ms - this.lastMs) / 1000)), stage = this.faults ? (name, run, otherwise) => this.faults.stage(name, run, otherwise) : (_, run) => run();   // (parts.mjs; without it a fault is thrown, as in the tests)
+    // (The game stood still, or it is another hour: what was drawn is no measure of what may be now. Without this every car parked
+    // near you was "not drawn a moment ago", and kept back, until you went away.)
+    if (this.lastMs !== null && Math.abs(ms - this.lastMs) > 10_000) { this.city.lookAfresh?.(); this.noWay.clear(); }
     this.lastMs = ms; this.frames += 1;
     const focus = { x: this.player.x, z: this.player.z }, c = this.city;
     // (Set down somewhere else -- a cab, a hospital -- everybody is looked at afresh.)
@@ -275,7 +293,10 @@ export class LiveCity {
     const mine = this.player.said && this.player.driving ? [{ id: "!you", model: this.play?.car.model || "sedan", x: this.player.x, z: this.player.z, yaw: this.player.yaw, speed: this.player.speed }] : [];
     this.solid.settle(this.vehicles.filter((v) => !v.hidden && !this.play?.elsewhere(v.id)), [...(this.play?.units || []), ...this.buses.map((b) => ({ id: b.id, model: "bus", x: b.x, z: b.z, yaw: b.yaw, speed: b.dwelling ? 0 : b.speed || 0 })), ...mine], focus, dt);
     });
+    this.drawnMs = ms;
     for (const v of this.vehicles) { const q = this.lastCarAt.get(v.id); if (q) { q.x = v.x; q.z = v.z; q.yaw = v.yaw || 0; q.ms = ms; q.v = v.speed || 0; q.on = Boolean(v.routeRef); } else this.lastCarAt.set(v.id, { x: v.x, z: v.z, yaw: v.yaw || 0, ms, v: v.speed || 0, on: Boolean(v.routeRef) }); }
+    for (const { e, pos } of this.people) { const q = this.lastFootAt.get(e.p.id); if (q) { q.x = pos.x; q.z = pos.z; q.yaw = pos.yaw || 0; q.ms = ms; } else this.lastFootAt.set(e.p.id, { x: pos.x, z: pos.z, yaw: pos.yaw || 0, ms }); }
+    if (this.lastFootAt.size > 1000) for (const [id, q] of this.lastFootAt) if (ms - q.ms > 5000) this.lastFootAt.delete(id);
     if (this.lastCarAt.size > 2000) for (const [id, q] of this.lastCarAt) if (ms - q.ms > 5000) this.lastCarAt.delete(id);
     return this.snapshot(ms, tt);
   }
@@ -299,6 +320,8 @@ export class LiveCity {
       if (seen !== undefined && tt.ms - seen >= 0 && tt.ms - seen < LIMITS.far_every_ms && !this.jumped) { left += 1; continue; }
       looked += 1;
       const seg = e.seg && tt.minute < e.seg.t1 && tt.minute >= e.seg.t0 ? e.seg : undefined;
+      // (What they do next has begun since the last look: a walk out of sight is not shown for the moment till the next one.)
+      if (!seg && e.seg) { const plan = c.planOf(e.p, tt), g = c.segNow(e.p, tt, plan); if (g?.unseen && !c.walkedInSight(e.p, g, plan, tt)) { c.hidden?.add(e.p.id); continue; } }
       let pos = null;
       try { pos = c.personAt(e.p, tt, seg, focus); } catch { pos = null; }
       // (Each at their own moment, so that they are not all looked at in one step.)
@@ -332,6 +355,11 @@ export class LiveCity {
       const gone = this.play?.elsewhere(v.id), wreck = this.play?.wrecks.get(v.id);
       if (gone) continue;
       if (wreck) { this.wreckOf.set(v.id, { ...base }); out.push(Object.assign(base, { x: wreck.x, z: wreck.z, yaw: wreck.yaw || 0, moving: false, speed: 0, wrecked: true })); continue; }
+      // (No way leads from where it stands to where its day has it next: it stood there, and then it stood here. Not while you look.)
+      if (this.noWay.has(v.id)) {
+        const q = this.lastCarAt.get(v.id); if (this.watchedCar(q, tt.ms)) { out.push(parkedAt(base, q)); continue; }
+        this.noWay.delete(v.id); this.lastCarAt.delete(v.id); c.hidden?.add(v.id); continue;
+      }
       if (s0.state !== "driving") { out.push(this.settleIn(parkedAt(base, s0), tt.ms, dt)); continue; }
       let leg = s0.leg, route = null, key = null;
       if (s0.roam) {
@@ -355,6 +383,7 @@ export class LiveCity {
         // Its route put off to a later step (planMs): where it was a moment ago (view.mjs).
         const was = !route && c._planDeferred && this.lastCarAt.get(v.id);
         if (was && tt.ms - was.ms < 2000) { Object.assign(base, { x: was.x, z: was.z, yaw: was.yaw, moving: false, speed: 0 }); out.push(base); }
+        else if (!c._planDeferred && this.watchedCar(this.lastCarAt.get(v.id), tt.ms)) { this.noWay.add(v.id); out.push(parkedAt(base, this.lastCarAt.get(v.id))); }
         continue;
       }
       const dayStart = tt.ms - tt.minute * 60000;
@@ -370,9 +399,9 @@ export class LiveCity {
       const seen = last && last.on && tt.ms - last.ms < 2000 && lagged < route.length - 0.5 ? Math.hypot(last.x - focus.x, last.z - focus.z) : Infinity, off = Math.min(day, seen), pace = route.length / durS;
       if (watch.wants(v.id, route, mine ? state.d : lagged, mine ? Math.max(state.v, pace * 0.5) : pace, off, mine)) {
         // (Not onto a block already full each way: view.mjs laneGate. One you can make out is there already.)
-        if (!state && !(seen < GATE_SEEN_M) && !this.laneGate(route, lagged, key, gateLoads ??= this.blockLoads(), off)) continue;
+        const stays = this.watchedCar(last, tt.ms); if (!state && !stays && !(seen < GATE_SEEN_M) && !this.laneGate(route, lagged, key, gateLoads ??= this.blockLoads(), off)) { c.hidden?.add(v.id); continue; }
         // (A race is driven here: most cars nobody sees are left off its course. play-race.mjs)
-        if (race?.keepsOff(v.id, last?.x ?? probe.x, last?.z ?? probe.z, off)) { this.gatedLegs.set(key, true); continue; }
+        if (!stays && race?.keepsOff(v.id, last?.x ?? probe.x, last?.z ?? probe.z, off)) { this.gatedLegs.set(key, true); c.hidden?.add(v.id); continue; }
         // (Into the rules where it was last seen: at its spot, or held back behind another by the last pass.)
         let drawn; if (!D.stateOf(v.id)) { const q = this.lastCarAt.get(v.id), w = route.startSpot; if (q && tt.ms - q.ms < 2000) drawn = { x: q.x, z: q.z, yaw: q.yaw, v: q.v || 0, off_m: 1.5, atSpot: Boolean(w) && !(q.v > 0.2) && Math.hypot(q.x - w.x, q.z - w.z) < 1.2 }; }
         sim.push({ drawn, setBack: !(seen < FAR_ENOUGH_M), light: Boolean(last) && watch.light(last.x, last.z, state?.v ?? pace), ease: v.bike ? null : this.ease, id: v.id, key, route, sched, unsched, limitAt: race?.limit(v.id) ? () => race.limit(v.id) : limitAt(v.model), cruise: Math.max(v.bike ? 3 : 4, (route.length / durS) * 1.35), length: l, width: w, unseen: this.unseen(v.id, D.stateOf(v.id), focus), bike: Boolean(v.bike) });

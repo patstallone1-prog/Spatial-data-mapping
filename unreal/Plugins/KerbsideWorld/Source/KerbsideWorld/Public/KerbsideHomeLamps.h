@@ -12,14 +12,16 @@ struct FKerbsideHomeLamp { FVector At; float Reach = 400.f; float Burns = 1.f; i
 /**
  * The lamps of the new homes (docs/230-homes.md). A few lights for all of them: in the home you are in, the rooms round you; of an
  * evening, rooms of the homes you pass, more at nine than at midnight. A light comes up and goes out slowly, and from nothing where
- * it is furthest, so that none is seen to start. None casts a shadow: a ceiling stays evenly lit.
+ * it is furthest, so that none is seen to start. Only those of the home you are in cast shadows (soft ones): walls stop them.
  */
 UCLASS()
 class KERBSIDEWORLD_API UKerbsideHomeLamps : public UTickableWorldSubsystem
 {
     GENERATED_BODY()
 public:
-    static constexpr int32 Most = 10;
+    static constexpr int32 Most = 10, MostOwn = 6;
+    /** From how far before a home its light knows its walls, and from how far it forgets them. */
+    static constexpr double ShadeCm = 1800.0, UnshadeCm = 2600.0;
     static constexpr double FarCm = 5500.0, FullCm = 3800.0, RoomsCm = 900.0;
     virtual void Tick(float Dt) override;
     virtual TStatId GetStatId() const override;
@@ -42,7 +44,12 @@ private:
     float Within = 0.f;
     AActor* Keep();
     /** The eye in a home's rooms: brighter and warmer than the street's. */
-    void Eye(float Dt, bool bIn);
+    void Eye(float Dt, bool bIn, float Night);
+    /** Walls, floors and ceilings that only the indirect light sees: of the home you are in or before, one home at a time. */
+    void Shade(int32 Home);
+    TArray<TWeakObjectPtr<class UInstancedStaticMeshComponent>> Shading;
+    int32 Shaded = INDEX_NONE;
+    float NightNow = 0.f;
     TWeakObjectPtr<class AKerbsideStreetLights> Street;
     TWeakObjectPtr<class AKerbsideCelestialSky> Sky;
     float Until = 0.f;

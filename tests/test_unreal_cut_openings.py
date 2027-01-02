@@ -68,3 +68,10 @@ def test_the_ways_through_an_opening_cross_its_wall():
         middle = tuple((p + q) / 2 for p, q in zip(a, b, strict=True))
         assert cut.holds(cut.box_cm(box), middle) and not cut.holds(cut.box_cm(box), a) and not cut.holds(cut.box_cm(box), b)
         assert math.isclose(math.dist(a, b), 80.0)
+
+
+def test_a_model_of_one_triangle_that_goes_leaves_a_speck():
+    """The ceiling of one room, 18 m2 in one triangle: its speck was taken for a triangle that had shrunk (2 January)."""
+    before = {"materials": {"a": (1, 184573.0)}, "box": [0, 0, 0, 600, 600, 1]}
+    assert cut.lost(before, {"materials": {"a": (1, 0.0)}, "box": [0, 0, 0, 0.02, 0.02, 0]}, 1) == []
+    assert cut.lost(before, {"materials": {"a": (1, 90000.0)}, "box": [0, 0, 0, 600, 600, 1]}, 1)

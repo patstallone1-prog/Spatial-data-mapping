@@ -98,6 +98,7 @@ def house_of(home: dict, furnish=None) -> dict:
     """The whole plan of one home; ``furnish(house, storeys, look)`` puts the things in."""
     storeys, plan = compose.storeys(home)
     hid, look, door = home["id"], L.look_of(home["id"]), plan["door"]
+    styles = {None: look}  # (each flat is somebody else's: its own paints, boards and woods)
     home["_door"] = door
     stairs = stairs_of(plan, door)
     out = []
@@ -110,7 +111,8 @@ def house_of(home: dict, furnish=None) -> dict:
             if r["cls"] == "closed":  # (walls stand about it, and nobody gets in)
                 paint[id(r)] = L.materials(look, {**r, "kind": "hallway"}, hid)
                 continue
-            paint[id(r)] = L.materials(look, r if r["cls"] != "stair" else {**r, "kind": "hallway"}, hid)
+            own = styles.setdefault(r.get("unit"), L.look_of(f"{hid}:{r.get('unit')}"))
+            paint[id(r)] = L.materials(own, r if r["cls"] != "stair" else {**r, "kind": "hallway"}, hid)
             rooms.append({"id": r["id"], "kind": r["kind"], "materials": paint[id(r)], "polygon": mapping(r["poly"]), "area_m2": round(r["poly"].area, 3), **({"use": r["use"]} if r.get("use") else {}), **({"unit": r["unit"]} if r.get("unit") else {}), **({"studio": True} if r.get("studio") else {}), **INFERRED})
         # the open rooms and the hall are one paint: what one sees through a wide way matches
         openings = []

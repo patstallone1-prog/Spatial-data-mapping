@@ -18,6 +18,10 @@ public:
     UFUNCTION(BlueprintCallable, Category="Kerbside|Import")
     static int32 TakeRooms(UStaticMesh* Mesh, const TArray<FVector2D>& Corners, const TArray<int32>& Counts, const TArray<float>& Lows, const TArray<float>& Highs, float OverCm, bool bCount = false);
 
+    /** TakeRooms, of some material slots alone (by the number each has on the mesh): the blinds and curtains painted into a facade. */
+    UFUNCTION(BlueprintCallable, Category="Kerbside|Import")
+    static int32 TakeSlots(UStaticMesh* Mesh, const TArray<int32>& Slots, const TArray<FVector2D>& Corners, const TArray<int32>& Counts, const TArray<float>& Lows, const TArray<float>& Highs, float OverCm, bool bCount = false);
+
     /** How many triangles of ``Mesh`` have a corner well within an outline (2 cm) and are not taken by TakeRooms: what would be left standing in a new home. */
     UFUNCTION(BlueprintCallable, Category="Kerbside|Import")
     static int32 Across(UStaticMesh* Mesh, const TArray<FVector2D>& Corners, const TArray<int32>& Counts, const TArray<float>& Lows, const TArray<float>& Highs, float OverCm);

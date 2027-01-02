@@ -90,6 +90,11 @@ def home(rooms, seed):
     sleeping = sorted((t for t in todo if bed(t)), key=lambda t: (not bath(t), t["r"]["kind"] != "bedroom", t["s"]["level"] == 0, abs(t["area"] - 14)))
     for k, t in enumerate(sleeping[: max(0, want - have)]):
         give(t, "bedroom", ("child", "guest", "child", "guest")[(k + seed) % 4])
+    if area > 25 and not sum(used.get(k, 0) for k in BEDS) and not any("bed" in (r.get("also") or ()) for _, r, _ in rooms):
+        # nowhere with a window to sleep: the quietest room there is, all the same
+        quiet = sorted((t for t in todo if t["area"] >= 8.5 and t["wide"] >= 2.5), key=lambda t: (any(q["cls"] == "room" for q in t["behind"]), not t["lit"], -t["s"]["level"], abs(t["area"] - 14)))
+        if quiet:
+            give(quiet[0], "bedroom", "guest")
     for t in [t for t in todo if t["own"]]:  # a bedroom's own: its clothes, a desk, or chairs and books
         give(t, "dressing" if t["area"] < 9 else "office" if t["area"] <= 15 else "library")
     for t in sorted(todo, key=lambda t: -t["area"]):

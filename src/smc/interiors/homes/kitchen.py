@@ -119,12 +119,15 @@ def _some(units):
             yield tuple(itertools.chain.from_iterable([*slots[i], *([order[i]] if i < len(order) else [])] for i in range(len(named) + 1)))
 
 
-def kitchen(s):
+def kitchen(s, short=False):
+    """``short``: a row of under three metres in a room one lives in."""
     fin = s.look["kitchen"]
     found = runs(s)
+    if short:
+        found = [(w, *ends) for w, p, q in found if q - p > 1.52 for ends in ({(p, min(q, p + 2.95)), (max(p, q - 2.95), q)})]
     names = ["fridge", "cook", "sink", "dish"]
     best = None
-    for group, how in legs(s, found):
+    for group, how in [([f], None) for f in found] if short else legs(s, found):
         total = sum(q - p for _, p, q in group) - (1.26 if how == "corner" else 0)
         for need in (names, names[:3], names[1:3]):
             if total < sum(WIDE[n] for n in need):
@@ -152,8 +155,12 @@ def kitchen(s):
         from .furnish import best_place
 
         best_place(s, "spawn_home_fridge", lambda w, t, it: -min(it.poly.distance(i.poly) for i in items), None, 0.6, 0.0, role="refrigerator") or best_place(s, "spawn_home_fridge", lambda w, t, it: -min(it.poly.distance(i.poly) for i in items), None, 0.4, 0.0, False, role="refrigerator")
+        if not any(i.role == "refrigerator" for i in s.items):  # one behind a cabinet's door, where no wide one fits
+            best_place(s, f"kit_{fin}_tall60", lambda w, t, it: -min(it.poly.distance(i.poly) for i in items), None, 0.45, 0.0, role="refrigerator")
     uppers(s, items, fin)
     on_top(s, items)
+    if short:
+        return items
     lead = group[0][0]
     eats = any(r["kind"] == "dining" and r.get("unit") == s.room.get("unit") for r in s.storey["rooms"])
     if not island(s, lead, fin) and not eats:
@@ -281,8 +288,10 @@ def breakfast(s):
                 c = lost * 2 + window * 0.3
                 if best is None or c < best[0]:
                     best = (c, t)
+        before = s.kept()
         if best and s.try_put(best[1]):
             t = best[1]
+            sat = 0
             cd = _size(chair)[2]
             for turn in (0, 90, 180, 270):
                 r = math.radians(turn)
@@ -290,6 +299,10 @@ def breakfast(s):
                 it = Item(chair, "dining_chair", t.world(lx, lz), t.rot + turn + 180)
                 if s.floor.contains(it.poly) and not s.keep.intersects(it.poly) and not any(o is not t and o.poly.intersects(it.poly) for o in s.solid) and s.walks([it]):
                     s.put(it)
+                    sat += 1
+            if not sat:  # (a table nobody can sit at is in the way)
+                s.back(before)
+                continue
             set_on(s, t, small(s, "vase", "breakfast"), 0, 0)
             return t
     return None
@@ -305,6 +318,8 @@ def small_kitchen(s, fin):
         it = best_place(s, key, lambda w, t, it, last=last: -it.poly.distance(last.poly) if last else -t, None, 0.6, 0.0, role=role)
         if it:
             items.append(it)
+    if not any(i.role == "refrigerator" for i in items) and (it := best_place(s, f"kit_{fin}_tall60", lambda w, t, it: -t, None, 0.45, 0.0, role="refrigerator")):
+        items.append(it)
     return items
 
 
@@ -312,9 +327,9 @@ def laundry(s):
     """Washer and dryer side by side, a shelf of linen, a basket."""
     from .furnish import best_place, corner, in_corner, shelf, small
 
-    wash = best_place(s, "spawn_home_washer", lambda w, t, it: -corner(w, t, it.size[0]), None, 0.6, 0.0)
+    wash = next((i for front in (0.6, 0.45) if (i := best_place(s, "spawn_home_washer", lambda w, t, it: -corner(w, t, it.size[0]), None, front, 0.0))), None)
     if wash:
-        dry = best_place(s, "kiln:clothes_dryer", lambda w, t, it: 2 - 4 * it.poly.distance(wash.poly), None, 0.6, 0.0)
+        dry = best_place(s, "kiln:clothes_dryer", lambda w, t, it: 2 - 4 * it.poly.distance(wash.poly), None, 0.45, 0.0)
         if not dry:  # one on the other
             s.put(Item("kiln:clothes_dryer", "clothes_dryer", wash.at, wash.rot, wash.size[1], wash))
         for it in [i for i in (wash, dry) if i and dry]:  # cupboards over the machines
@@ -323,6 +338,6 @@ def laundry(s):
     sink = best_place(s, f"kit_{fin}_sink80", lambda w, t, it: -corner(w, t, it.size[0]), None, 0.6, 0.0, role="kitchen_sink") if s.floor.area > 5.5 else None
     if sink:
         best_place(s, f"kit_{fin}_tall60", lambda w, t, it: -it.poly.distance(sink.poly), None, 0.5, 0.0)
-    if s.floor.area > 8:
-        shelf(s, "linen", most=2, front=0.5)
+    if s.floor.area > 8 or not sink or not wash:  # linen and boxes where there is no room for more than the machines
+        shelf(s, "linen", most=2, front=0.42)
     in_corner(s, small(s, "laundry_basket"), "laundry")

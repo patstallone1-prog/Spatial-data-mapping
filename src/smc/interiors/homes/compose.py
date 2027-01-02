@@ -10,6 +10,7 @@ from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
 from . import finish as F
+from . import household
 from . import names as N
 from . import plan as P
 from .lot import Frame, biggest, both, less, pieces, tidy
@@ -45,7 +46,7 @@ def small(region, windows, door, seed):
                 left = pieces(local.difference(b))
                 if not left or left[0].area < 9 or sum(g.area for g in left) - max(g.area for g in left) > 1.2:
                     continue
-                c = F.light({"poly": b}, wins) * 2 - b.boundary.intersection(local.boundary.buffer(0.03)).length + (3 if at and b.distance(Point(at)) < 1.3 else 0) - w * d * 0.3
+                c = F.light({"poly": b}, wins) * 2 - b.boundary.intersection(local.boundary.buffer(0.03)).length + (3 if at and b.distance(Point(at)) < 1.3 else 0) - w * d * 0.3 - 0.6 * left[0].buffer(-1.1, join_style=2).area  # (what is left is one room, not a ring about it)
                 if best is None or c < best[0]:
                     best = (c, b)
         if best:
@@ -93,9 +94,11 @@ def storeys(home):
         necks(rooms, stair)
         settle(rooms)
         ends(rooms, stair, plan["windows"][level], door if level == 0 else None)
+        strips(rooms)
         if plan["names"][level] == "flats" and level == 0:
             car_park(rooms, plan["windows"][level])
         sized(rooms, plan["windows"][level])
+        household.complete(rooms, plan["windows"][level], split, alone=(len(heights) == 1 or (not plan["parts"] and not level)) and plan["names"][level] != "flats", open_=plan["names"][level] in ("public", "flat"))
         for r in rooms:
             if r["poly"].area < 3.2 and r["cls"] not in ("hall", "closed") and r["kind"] not in ("toilet", "full_bathroom", "closet"):
                 r["kind"] = "closet"
@@ -105,6 +108,12 @@ def storeys(home):
         ways(s, plan, home)
         while s["closed"] and join_closed(s):
             ways(s, plan, home)
+        for r in rooms:  # (what took in a shut neighbor may be far too large for what it is called)
+            if r["cls"] == "service" and r["poly"].area > 1.3 * LARGEST.get(r["kind"], math.inf):
+                r["kind"] = fitting(r, bool(P.within(plan["windows"][level], r["poly"])))
+                r["cls"] = "room"
+        if s["name"] == "flats" and level == 0:
+            cellars(s, plan["gate"])
         shut(s, len(heights) > 1 and stair is None and level > 0)
         out.append(s)
     N.named(out, plan, plan["seed"])
@@ -118,6 +127,35 @@ def ceiling_of(windows, height, usual=2.75, over=0.22):
     full = height - 0.15
     want = max(usual, *(w["head"] + over for w in windows)) if windows else usual
     return full if full - want < 0.2 else round(want, 3)
+
+
+def cellars(s, gate, most=45.0):
+    """Under a house of flats the cars stand behind the one wide door. Another hall as large, with no way in for a car, would be an empty
+    one: it is walled off, as the tenants' cellars are, unless somebody has to go through it."""
+    parks = [r for r in s["rooms"] if r.get("kind") == "garage" and r.get("unit") is None]
+    cars = min(parks, key=lambda r: r["poly"].distance(Point(gate["at"]))) if parks and gate else None
+    for r in sorted(parks, key=lambda r: -r["poly"].area):
+        if r is cars or r["poly"].area <= most:
+            continue
+        kept = [o for o in s["openings"] if all(q is not r for q in o["rooms"])]
+        lost = reached(s, s["openings"]) - reached(s, kept)
+        behind = [q for q in s["rooms"] if id(q) in lost]
+        # (a second laundry behind it goes with it)
+        washes = [q for q in s["rooms"] if q.get("kind") == "utility" and id(q) not in lost]
+        if all(q is r or (q.get("unit") is None and q.get("kind") in ("garage", "storage", "closet", "utility") and (washes or q["kind"] != "utility")) for q in behind):
+            s["openings"] = [o for o in kept if not any(id(q) in lost for q in o["rooms"])]
+            s["closed"] += behind
+
+
+def reached(s, openings):
+    """The rooms one gets to from the storey's hall, by their ids in memory."""
+    got, todo = set(), [next((r for r in s["rooms"] if r["cls"] == "hall"), s["rooms"][0])]
+    while todo:
+        r = todo.pop()
+        if id(r) not in got:
+            got.add(id(r))
+            todo += [q for o in openings if any(x is r for x in o["rooms"]) for q in o["rooms"] if q is not r]
+    return got
 
 
 def shut(s, whole=False):
@@ -286,6 +324,22 @@ def fitting(r, lit):
     if r["kind"] in ("office", "bedroom", "primary_bedroom") and r["kind"] != "primary_bedroom":
         return "library" if area <= 28 else r["kind"]
     return r["kind"]
+
+
+def strips(rooms, narrow=1.9, least=9.0):
+    """A place to eat or sit that came out as a strip beside the kitchen or the living room is a part of that, not a room where nothing fits."""
+    for r in [r for r in rooms if r["cls"] == "room" and r.get("kind") in ("dining", "living")]:
+        if r["poly"].area >= least or F.narrowest(r["poly"]) >= narrow:
+            continue
+        near = [(max(math.dist(*t) for t in F.shared(r, q)), k, q) for k, q in enumerate(rooms) if q is not r and q["cls"] == "room" and q.get("unit") == r.get("unit") and q.get("kind") in ("kitchen", "dining", "living") and F.shared(r, q)]
+        side, _, q = max(near, default=(0, 0, None))
+        one = biggest(unary_union([q["poly"].buffer(0.006, join_style=2), r["poly"].buffer(0.006, join_style=2)]).buffer(-0.006, join_style=2)) if side > 2.4 else None
+        if one is not None and one.area > 0.99 * (q["poly"].area + r["poly"].area):
+            q["poly"] = tidy(one, 0.008)
+            for x in rooms:
+                if (x.get("extra") or {}).get("ensuite") is r:
+                    x["extra"]["ensuite"] = q
+            rooms[:] = [x for x in rooms if x is not r]
 
 
 def car_park(rooms, windows):
