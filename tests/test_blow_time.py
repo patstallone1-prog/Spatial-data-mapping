@@ -74,7 +74,7 @@ def test_the_feet_are_there_before_it_lands_and_both_meet_then(times):
 
 
 def test_the_other_answers_while_you_are_still_at_it(times):
-    for (name, sec, hit, early, _at, _kick), step, t in times:
+    for (name, sec, _hit, early, _at, _kick), step, t in times:
         # As it was: the steps, the whole move but its last quarter of a second, and its fade; and nobody came back at you before that.
         was = step + sec - early + 0.16
         assert t["other"] <= t["lands"] + 0.04, name
