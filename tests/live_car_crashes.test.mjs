@@ -92,7 +92,7 @@ test("struck hard, a car of yours and one of the city's stand where you pushed t
   for (const v of [P.shownVehicles.find((q) => q.id === two), theirs]) {
     assert.ok(v, "stands in the street"); const see = () => P.shownVehicles.find((q) => q.id === v.id), yaw = v.yaw || 0, f = [-Math.sin(yaw), -Math.cos(yaw)], put = (m) => [v.x + f[0] * m, v.z + f[1] * m, yaw], on = () => (see().x - v.x) * f[0] + (see().z - v.z) * f[1];
     c.to(...put(-5).slice(0, 2)); Object.assign(P.car, { vehicle: id, model: "sedan" }); at(c, ...put(-4.6).slice(0, 2), yaw, 12); await c.step(1);
-    const r = await P.act({ act: "crash", n: n += 1, what: "car", id: v.id, at: [...put(-2.3).slice(0, 2), 0.55], way: [-f[0], -f[1]], v: 12, slip: [0, 0], me: put(-4.6), own: 12, lies: put(0) }); assert.ok(r.ok, r.error);
+    const r = await P.act({ act: "crash", n: n += 1, what: "car", id: v.id, at: [...put(-2.3).slice(0, 2), 0.55], way: [-f[0], -f[1]], v: 12, slip: [0, 0], me: put(-4.6), own: 12, lies: put(0) }); assert.ok(r.ok, r.error); assert.ok(!c.notes.some((t) => /it is fine/.test(t)), c.notes.join("; "));
     for (const m of [1, 3, 5.2]) { assert.ok((await P.act({ act: "shoved", id: v.id, lies: put(m) })).ok); await c.step(2); }
     { await P.fresh(); const L = await E.authority.liveWorld(), a = P.cars.has(v.id) ? L.world.registry.get(v.id).attrs : L.world.harm.get(v.id); assert.ok(a.damage?.rear > 0.05 && a.damage.marks.some((m) => m[0] === "d" && m[7] > 0.05) && a.condition < 100, `${v.id}: kept in the books ${JSON.stringify(a.damage)}`); assert.ok(P.crashes.dmg(v.id) > 0); }
     await c.step(60); assert.ok(Math.abs(on() - 5.2) < 0.05, `${v.id}: ${on()} m`);

@@ -90,7 +90,7 @@ export class CarCrashes {
     P.look = 0;
     // (Foot down, you catch up with it two or three times more: that is one crash to you.)
     const told = q && this.said?.id === q.id && P.now() - this.said.t < 5000 && hard <= this.said.hard; if (q && hard >= 3 && !told) this.said = { id: q.id, t: P.now(), hard };
-    if (!r.died && q && hard >= 3 && !told) P.notify(`Crash at ${Math.round(hard * MPH)} mph into ${q.plate || "a car"}: ${r.vehicle || r.second ? `it is ${(r.vehicle || r.second).state}` : "it is damaged"}.${r.hurt ? ` -${r.hurt} health.` : ""}`);
+    if (!r.died && q && hard >= 3 && !told) P.notify(`Crash at ${Math.round(hard * MPH)} mph into ${q.plate || "a car"}: ${r.vehicle || r.second ? `it is ${(r.vehicle || r.second).state === "fine" ? "dented" : (r.vehicle || r.second).state}` : "it is damaged"}.${r.hurt ? ` -${r.hurt} health.` : ""}`);
     else if (!r.died && r.hurt && !told) P.notify(`Crash at ${Math.round(hard * MPH)} mph. -${r.hurt} health.`);
     if (mine.own && !this.told && damageLevel(this.record(mine.id)?.damage) === "crumpled") { this.told = true; P.notify("Your car is badly damaged. A repair shop can make it like new."); }
     return { ok: true, dmg: this.dmg(mine.id), row: this.row(mine.id, mine) };
