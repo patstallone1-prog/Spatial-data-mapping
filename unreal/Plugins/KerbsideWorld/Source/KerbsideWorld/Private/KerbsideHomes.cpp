@@ -6,12 +6,14 @@
 #include "Dom/JsonObject.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "KerbsideRoomSolids.h"
 #include "KerbsideWorldActors.h"
+#include "Materials/MaterialInterface.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
@@ -19,6 +21,22 @@
 
 namespace
 {
+    //: What a model holds in memory, its pictures too, MB; each thing once.
+    double Held(const UStaticMesh* Mesh, TSet<const UObject*>& Had)
+    {
+        if (!Mesh || Had.Contains(Mesh)) return 0.0;
+        Had.Add(Mesh);
+        double Bytes = static_cast<double>(const_cast<UStaticMesh*>(Mesh)->GetResourceSizeBytes(EResourceSizeMode::EstimatedTotal));
+        for (const FStaticMaterial& Slot : Mesh->GetStaticMaterials())
+        {
+            TArray<UTexture*> Pictures;
+            if (Slot.MaterialInterface) Slot.MaterialInterface->GetUsedTextures(Pictures);
+            for (UTexture* Picture : Pictures)
+                if (Picture && !Had.Contains(Picture)) { Had.Add(Picture); Bytes += static_cast<double>(Picture->GetResourceSizeBytes(EResourceSizeMode::EstimatedTotal)); }
+        }
+        return Bytes / 1048576.0;
+    }
+
     const TCHAR* ListPath = TEXT("/Game/KerbsideRuntime/Homes/HomeList");
     const FName RoomTag(TEXT("kerbside.rooms"));
 
@@ -336,5 +354,10 @@ FString UKerbsideHomes::Told() const
     int32 Standing = 0, Pieces = 0;
     for (const TPair<int32, FUp>& H : Up) Standing += H.Value.bReady && H.Value.Asked <= 0.0 ? 1 : 0;
     for (const TPair<FSoftObjectPath, FShared>& S : Shared) Pieces += S.Value.Used;
-    return FString::Printf(TEXT("%d known, %d standing, %d on the way, %d pieces of %d models, %.2f ms at most in a frame, %d of the map's put out of sight"), List ? List->Homes.Num() : 0, Standing, Up.Num() - Standing, Pieces, Shared.Num(), Worst, Cleared.Num());
+    // (What they hold: the furniture all homes share, and the homes' own walls.)
+    TSet<const UObject*> Had;
+    double Furniture = 0.0, Walls = 0.0;
+    for (const TPair<FSoftObjectPath, FShared>& S : Shared) Furniture += S.Value.Component ? Held(S.Value.Component->GetStaticMesh(), Had) : 0.0;
+    for (const TPair<int32, FUp>& H : Up) for (const UPrimitiveComponent* C : H.Value.Own) if (const UStaticMeshComponent* M = Cast<UStaticMeshComponent>(C)) Walls += Held(M->GetStaticMesh(), Had);
+    return FString::Printf(TEXT("shared furniture %.0f MB, own walls %.0f MB; "), Furniture, Walls) + FString::Printf(TEXT("%d known, %d standing, %d on the way, %d pieces of %d models, %.2f ms at most in a frame, %d of the map's put out of sight"), List ? List->Homes.Num() : 0, Standing, Up.Num() - Standing, Pieces, Shared.Num(), Worst, Cleared.Num());
 }
