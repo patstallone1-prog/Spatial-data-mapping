@@ -250,7 +250,7 @@ export class LivePlay {
     this.fell.v = (y - was.y) / Math.max(0.03, (t - was.t) / 1000); if (was.v < -7 && this.fell.v > -0.8) this.bar?.did("fall", this.at); if (was.v < -2.2 && this.fell.v > -0.8) this.noise("land", this.at, this.R.law.senses.noise.land * Math.min(2, -was.v / 4));
   }
   //: Heard already, in the tick it happened: the city is told of it, and it is not played again.
-  heard(kind, at) { if (this.R.law.senses.noise.sounds[kind]) this.noise(kind, at); this.toldOf(kind, at); }
+  overheard(kind, at) { if (this.R.law.senses.noise.sounds[kind]) this.noise(kind, at); this.toldOf(kind, at); }
   //: The gain of something loud and near, at the volume you have chosen.
   loud() { return Math.round(gainOf(notchesOf(FULL_DB, this.volume)) * 1000) / 1000; }
   noise(kind, at, reach = null) { this.noises.push({ kind, x: at.x, z: at.z, n: `n${(this.noised = (this.noised || 0) + 1)}`, ...(reach ? { reach } : {}) }); if (this.noises.length > 20) this.noises.shift(); }

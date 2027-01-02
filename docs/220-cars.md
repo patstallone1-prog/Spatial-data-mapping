@@ -46,6 +46,15 @@ again. The helper is told once (`crash`, `server/live/car-crashes.mjs`) and work
   stops, looks, and goes on.
 - Money, the law and injuries go by the same book as on the page (`cmd_collision`).
 
+## As it happens
+
+The blow is felt in Unreal, so what it does is worked out there, in the same tick: `KerbsideCarCrush.cpp` is the helper's law over again (the crush from both
+stiffnesses, marks, glass, scrapes, and the row the drawing reads). The metal goes in over .1 to .28 s, as long as it takes to come that far at that speed,
+quick at first; a pane goes half way. While it does, the car is drawn as far ahead as the metal has given, so its crushed end stays on what it met, and comes
+off it after. The sound is played in that tick as well. The helper still decides and keeps the books; its answer replaces what was worked out once all of it is
+in, and is the same: `tests/test_unreal_car_crush.py` puts 480 blows to both and compares every place of every row (2 mm). If it never answers, four seconds on
+the car goes back to what the helper has. A blow by something with no body in the table (a bicycle) waits for the helper as before.
+
 ## What is kept
 
 `damage.marks` on the car's record, in the model's own frame (m, x right, y up, z to the rear): dents, scrapes and bullet holes, at most 12, 10

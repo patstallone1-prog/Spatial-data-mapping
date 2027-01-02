@@ -15,6 +15,7 @@ import { asksInUnreal } from "../server/live/serve.mjs";
 import { HomePlans, homeSeats, slim } from "../server/live/seats.mjs";
 import { LiveCity } from "../server/live/sim.mjs";
 
+import { halfOf, rowOf } from "../docs/city/car-dents.mjs";
 import { damageLevel } from "../docs/city/crash.mjs";
 import { isWorkshop } from "../docs/city/workshop.mjs";
 import { CityWorld } from "../docs/city/world.mjs";
@@ -130,4 +131,15 @@ test("a car of yours stands along its kerb, whichever way the street runs", () =
     const q = new OwnCars(P).alongKerb(0, 0), off = Math.abs(Math.atan2(Math.sin(q.yaw - turn), Math.cos(q.yaw - turn))); assert.ok(off < 0.05, `${off} askew at ${turn}`);
     const across = q.x * -dz + q.z * dx; assert.ok(Math.abs(across - 0.85) < 0.15, `${across}: its middle 1.15 m out from the kerb`);
   }
+});
+
+test("Unreal has shown and played a blow already: it is told the bodies to work with, what is on the car in so many words, and the sound is not played twice", async () => {
+  const c = await city(), P = c.play, id = await own(c), table = (await P.act({ act: "cars", crash: 1 })).cars; assert.ok(table.length >= 16);
+  for (const row of table) { const s = row.shell; assert.ok([...s.dims, ...s.wheels, ...s.front, ...s.rear, ...s.side, s.bumper, s.edge].every(Number.isFinite), row.id); assert.ok(s.wheels[0] < 0 && s.wheels[1] > 0 && s.wheels[3] <= s.dims[0] / 2, row.id); }
+  assert.ok((await P.takeCar({ id })).ok); at(c, P.at.x, P.at.z); await c.step(2); const played = [], noises = [], hear = P.sounds.hear; P.sounds.hear = (k, ...a) => { played.push(k); return hear(k, ...a); }; const noise = P.noise.bind(P); P.noise = (k, ...a) => { noises.push(k); return noise(k, ...a); };
+  let r = await blow(c, { v: 11, heard: true }); assert.ok(r.ok, r.error); assert.ok(!played.includes("crash"), played.join()); assert.ok(noises.includes("crash"), "the street hears it all the same");
+  const mine = P.crashes.body(P.crashes.you()), row = Buffer.from(halfOf(rowOf({ ...r.harm, scratch: Math.max(...r.harm.scrapes) }, mine.dims, mine.body)).buffer).toString("base64"); assert.ok(row === r.row, "the words say what the row does"); assert.deepEqual(r.harm.marks[0][0], "d");
+  const asked = await P.act({ act: "car_damage", id }); assert.deepEqual(asked.harm, r.harm);
+  r = await blow(c, { v: 11 }); assert.ok(played.includes("crash"));
+  const loud = P.snapshot().drive.loud; assert.ok(loud > 0 && loud <= 1); P.volume = 0; assert.equal(P.snapshot().drive.loud, 0);
 });

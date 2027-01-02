@@ -76,7 +76,7 @@ export class CarCrashes {
       where = { mine: blowOn(a, A, { at: met, way: w, crush: deep[0], by: thing, slip: { x: -s.x, z: -s.z }, hard }) };
     }
     // (Unreal plays it in the tick of the blow.)
-    { const kind = hard > 6 ? "crash" : "crash_small"; if (heard) P.heard(kind, met); else P.sounds.hear(kind, met); } this.last = P.now();
+    { const kind = hard > 6 ? "crash" : "crash_small"; if (heard) P.overheard(kind, met); else P.sounds.hear(kind, met); } this.last = P.now();
     if (q) this.shove(q, a, A, other, B, met, w, hard, own);
     // A patrol car, an ambulance: no book is kept of them, and the blow is on them all the same.
     const city = q && (q.vehicle || q.id && P.world()?.registry?.assets?.get(q.id)) , theirs = q && P.world()?.registry?.assets?.get(q.id);

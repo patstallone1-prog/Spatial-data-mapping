@@ -304,6 +304,8 @@ bool AKerbsideCar::Bend(bool bPost, const FString& Which, const AKerbsideCar* Ot
     if (const double Deep = FMath::Min(OnMine.Depth + OnTheirs.Depth, .7) * 100.0; Deep > 1.5)
     {
         PressBy = GetActorTransform().InverseTransformVectorNoScale(FVector(-Into * Deep, 0.0)); PressBy.Z = 0.0;
+        // (Struck again while it was still pressed on: from there, and not from the start.)
+        PressFrom = Pressed->GetRelativeLocation();
         PressTakes = FKerbsideCarCrush::Takes(Deep / 100.0, M.Hard); PressFor = 1e-4;
     }
     USoundWave* Sound = M.Hard > 6.0 ? Play->Wave(FMath::RandBool() ? TEXT("crash-1") : TEXT("crash-2")) : Play->Wave(FMath::RandBool() ? TEXT("metal-1") : TEXT("metal-3"));
@@ -317,9 +319,10 @@ void AKerbsideCar::Press(float Dt)
     if (PressFor <= 0.0) return;
     constexpr double Stays = .12, Off = .8;
     PressFor += Dt;
-    const double K = FKerbsideCarCrush::Share(PressFor, PressTakes) * (1.0 - FMath::SmoothStep(PressTakes + Stays, PressTakes + Stays + Off, PressFor));
+    const double Back = 1.0 - FMath::SmoothStep(PressTakes + Stays, PressTakes + Stays + Off, PressFor);
+    const FVector In = FMath::Lerp(PressFrom, PressBy, FKerbsideCarCrush::Share(PressFor, PressTakes));
     if (PressFor > PressTakes + Stays + Off) PressFor = 0.0;
-    Pressed->SetRelativeLocation(PressBy * (PressFor > 0.0 ? K : 0.0));
+    Pressed->SetRelativeLocation(In * (PressFor > 0.0 ? Back : 0.0));
 }
 
 FVector2D AKerbsideCar::SeenFrom(float HalfLongCm, float HighCm)
