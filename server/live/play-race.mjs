@@ -72,7 +72,8 @@ export class LiveRace {
   // ---- he comes up to you --------------------------------------------------------------------------------
   //: Whether anybody may come now: you have had a car for three minutes, and are walking in the street with nothing going on.
   mayCome() {
-    const P = this.play, now = P.now(), own = P.cars.read().length > 0, r = this.rec; if (this.soon && own && !r?.joined) return P.mayStart() && !P.bar.talkingTo;   // (race-try.mjs) if (!own) { this.carSince = null; return false; } this.carSince ??= now;
+    const P = this.play, now = P.now(), own = P.cars.read().length > 0, r = this.rec; if (this.soon && own && !r?.joined) return P.mayStart() && !P.bar.talkingTo;   // (race-try.mjs)
+    if (!own) { this.carSince = null; return false; } this.carSince ??= now;
     if (r?.joined || now - this.carSince < AFTER_CAR_MS || this.asked >= ASKS_MOST || now - this.lastAsk < AGAIN_MS) return false;
     const speed = P.live.player.speed || 0, free = P.live.player.said !== false && !P.car.active && !P.riding && !P.bikes?.on && speed > 0.3 && speed < 3.4 && isOutside(P, P.at) && P.mayStart() && !P.bar.talkingTo && !P.police.afterYou && !P.police.chase?.on && !P.fight?.foes?.size && (P.tutorial?.stage ?? "done") === "done";
     if (!free) { this.quietSince = null; return false; } this.quietSince ??= now; return now - this.quietSince >= QUIET_MS;

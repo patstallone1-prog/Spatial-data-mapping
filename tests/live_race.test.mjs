@@ -11,7 +11,7 @@ const words = () => P.choices.snapshot()?.options.map((o) => o.word), choose = (
 
 test("nobody comes while you have no car, nor for three minutes after you bought one, nor while you stand or drive", async () => {
   C.you.speed = 1.4; await C.step(20); assert.equal(L.mayCome(), false); await withCar(C); L.quietSince = null; await C.step(3); const t = C.at.ms;
-  assert.ok(AFTER_CAR_MS >= 180_000); C.at.ms = t + AFTER_CAR_MS - 9000; L.quietSince = 1; assert.equal(L.mayCome(), false, "a few seconds too soon");
+  assert.ok(AFTER_CAR_MS >= 180_000); C.at.ms = t + AFTER_CAR_MS - 9000; L.quietSince = 1; assert.equal(L.mayCome(), false, `a few seconds too soon: ${C.at.ms - L.carSince} ms, the car seen ${L.carSince - t} ms from now`);
   C.at.ms = t + AFTER_CAR_MS + 3000; L.quietSince = 1; await C.step(1); L.quietSince = 1; assert.equal(L.mayCome() || L.phase === "come", true); if (L.phase !== "idle") L.stop(); L.lastAsk = -Infinity; L.asked = 0;
   C.live.player.speed = 0; L.quietSince = 1; assert.equal(L.mayCome(), false, "stood still: not walking in the street"); C.live.player.speed = 1.4; L.quietSince = 1; P.police.chase && (P.police.chase.on = false);
   const on = P.car.active; P.car.active = true; L.quietSince = 1; assert.equal(L.mayCome(), false, "in a car"); P.car.active = on;
