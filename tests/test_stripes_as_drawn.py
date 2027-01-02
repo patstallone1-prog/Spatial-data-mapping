@@ -1,4 +1,4 @@
-"""The crossings' stripes read out of an exported tile, and the sidewalks between them (docs/222)."""
+"""The crossings' stripes read out of an exported tile, and the sidewalks between them (docs/226)."""
 
 from __future__ import annotations
 

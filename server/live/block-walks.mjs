@@ -1,4 +1,4 @@
-// Nobody crosses where no stripes are painted (docs/222). A way on foot is laid by fleet.mjs paveFor from
+// Nobody crosses where no stripes are painted (docs/226). A way on foot is laid by fleet.mjs paveFor from
 // the map's streets; here the ground under it is looked at before anyone sets out on it, and where it
 // goes over a street with no stripes under it, it is worked out again: along the sidewalks' own lines
 // to the nearest crossing that has some, over that, and on (tools/unreal/block_walks.py laid the lines).

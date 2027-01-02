@@ -1,4 +1,4 @@
-"""The finished map's tree openings, poles and fallen leaves put right, in one start of the editor (docs/222).
+"""The finished map's tree openings, poles and fallen leaves put right, in one start of the editor (docs/226).
 
     KERBSIDE_LEVEL=/Game/KerbsideRuntime/Maps/City_r1223d KERBSIDE_MENDS=<street-mends.json.gz> KERBSIDE_LEAVES=<leaves.json.gz> \
     KERBSIDE_BACKUP=<folder> UnrealEditor-Cmd <project> -run=pythonscript -script=<here>/mend_streets.py

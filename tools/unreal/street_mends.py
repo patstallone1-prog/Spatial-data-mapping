@@ -1,4 +1,4 @@
-"""What stands or lies wrong in the finished map's streets, and by how much each corner of it has to move (docs/222).
+"""What stands or lies wrong in the finished map's streets, and by how much each corner of it has to move (docs/226).
 
     python tools/unreal/street_mends.py <tiles/*.glb as they stand in the map> --out <mends.json.gz> [--walks <folder>] [--picture <folder>]
 

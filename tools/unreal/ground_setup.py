@@ -282,7 +282,7 @@ COARSE_FINISH = 3.0
 #: sky the road was a black hole beside a white walk. (Street asphalt about 6%, worn paint 65%.)
 ALBEDO = {"asphalt": (1.0, (0.050, 0.049, 0.047)), "road-paint": (0.76, (0.0, 0.0, 0.0)), "road-paint-fine": (0.76, (0.0, 0.0, 0.0))}
 #: A corner's bumpy pad is another yellow than a crossing's stripes, a deeper one (the owner, 2 January 2027: a person looks for the
-#: stripes' yellow under their way, docs/222). The pad's picture (217 172 38) times this; the stripes keep theirs (255 217 55).
+#: stripes' yellow under their way, docs/226). The pad's picture (217 172 38) times this; the stripes keep theirs (255 217 55).
 PAD_GAIN = (0.92, 0.66, 0.7)
 #: The pour of a kerb, a ramp's lip and a median: the page draws them in the walk's middle grey ("lip",
 #: module 02 scoredColor) over a canvas of nearly this darkness, so what comes out with the tile is

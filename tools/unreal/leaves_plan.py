@@ -1,4 +1,4 @@
-"""Where fallen leaves lie in the finished map (docs/222): under the trees, in their openings, in the parks and along the gutters.
+"""Where fallen leaves lie in the finished map (docs/226): under the trees, in their openings, in the parks and along the gutters.
 
     python tools/unreal/leaves_plan.py <tiles/*.glb as they stand in the map> --extras <folder> [<folder> ...] --out <leaves.json.gz> [--walks <folder>]
 
