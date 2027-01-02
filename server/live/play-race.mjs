@@ -27,7 +27,7 @@ const COMES = { near: [7, 34], pace: 2.1, gives_up_ms: 40_000, lost_m: 48, stops
 const QUIET_MS = 6000, DARK_MS = 1400, READY_MS = 30_000, MEET_M = 26, RESULT_MS = 12_000;
 //: Traffic about a race: seen no nearer than this it is kept off the course (m), so many in ten of it; cars by the course give way from
 //: so far before a racer to so far behind it, at this speed (m/s), and move over so far (m).
-export const EASE = { unseen_m: 130, off_in_10: 7, before_m: 110, behind_m: 14, pace: 4.5, over_m: 1.1, side_m: 42, wait: 0.5, stood_m: 2.1 };
+export const EASE = { unseen_m: 130, off_in_10: 7, before_m: 110, behind_m: 14, pace: 4.5, over_m: 1.1, side_m: 42, wait: 0.5, stood_m: 2.5 };
 
 const isOutside = (play, at) => !play.room && !play.live.city?.footprintAt?.(at.x, at.z);
 
