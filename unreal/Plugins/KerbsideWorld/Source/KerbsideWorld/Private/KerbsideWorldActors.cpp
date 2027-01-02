@@ -1565,9 +1565,20 @@ void AKerbsideWalker::KerbsideWind()
     for (TActorIterator<AKerbsideCelestialSky> It(GetWorld()); It; ++It) It->CycleWind();
 }
 
+// (A question up takes the arrows, never W A S D: with one that came by itself you could neither walk nor leave, from
+// 30 December 2026 to 2 January 2027.)
+float AKerbsideWalker::Steps(float Value, bool bOn, bool bBack, bool bArrowsTaken)
+{
+    return bArrowsTaken ? (bOn ? 1.f : 0.f) - (bBack ? 1.f : 0.f) : Value;
+}
+static float StepsOf(const AController* Of, UWorld* World, float Value, const FKey& On, const FKey& Back)
+{
+    const APlayerController* PC = Cast<APlayerController>(Of);
+    return AKerbsideWalker::Steps(Value, PC && PC->IsInputKeyDown(On), PC && PC->IsInputKeyDown(Back), UKerbsideChoices::TakesArrows(World));
+}
 // (On a tour nobody is at the keys, which say 0 every frame: the walk of it was never taken.)
-void AKerbsideWalker::MoveForward(float Value) { ForwardHeld = Tour.Num() && FMath::Abs(Value) < .1f ? TourWalk : UKerbsideChoices::TakesArrows(GetWorld()) ? 0.f : Value; }
-void AKerbsideWalker::MoveRight(float Value) { RightHeld = UKerbsideChoices::TakesArrows(GetWorld()) ? 0.f : Value; }
+void AKerbsideWalker::MoveForward(float Value) { ForwardHeld = Tour.Num() && FMath::Abs(Value) < .1f ? TourWalk : StepsOf(Controller, GetWorld(), Value, EKeys::W, EKeys::S); }
+void AKerbsideWalker::MoveRight(float Value) { RightHeld = StepsOf(Controller, GetWorld(), Value, EKeys::D, EKeys::A); }
 void AKerbsideWalker::LookYaw(float Value)
 {
     if (IsMouseFree() || FMath::IsNearlyZero(Value)) return;

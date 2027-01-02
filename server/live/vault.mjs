@@ -105,7 +105,7 @@ export class LiveVault {
     const byKind = (a, b) => Number(isReal(R, b.id)) - Number(isReal(R, a.id)) || a.icon.localeCompare(b.icon) || a.name.localeCompare(b.name), many = (o) => Object.entries(o || {}).filter(([id, n]) => n > 0 && R.items[id]).map(([id, n]) => this.tile(id, n)).sort(byKind);
     const { places } = placesOf(R, p), hand = P.crime.glass.hand();
     return { ok: true, n: U.n, vault: U.vault, title: U.vault ? "Your vault" : "Your inventory", places: places.map((id) => (id ? this.tile(id) : null)), hand: hand ? places.indexOf(hand) : -1, pockets: many(pocketsOf(R, p)), stored: U.vault ? many(p.stored) : [],
-      line: U.vault ? "Drag things across, or click one to send it over. What is in here is safe." : "Drag to rearrange. Click one to take it in your hand. Q takes out the next one.",
+      line: U.vault ? "Drag things across, or click one to send it over. What is in here is safe." : "Drag to move, click to hold. Q: the next one.",
       empty: U.vault ? "Nothing in here yet. Click something of yours to put it away." : "" };
   }
   async act(body) {
