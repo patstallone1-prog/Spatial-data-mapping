@@ -53,6 +53,14 @@ int32 UKerbsideHomeCuts::TakeRooms(UStaticMesh* Mesh, const TArray<FVector2D>& C
     return All.IsEmpty() ? 0 : UKerbsideMeshCuts::TakeWhere(Mesh, [&](const FVector& P, const FVector& Q, const FVector& R) { return Goes(All, OverCm, P, Q, R); }, bCount);
 }
 
+int32 UKerbsideHomeCuts::TakeSlots(UStaticMesh* Mesh, const TArray<int32>& Slots, const TArray<FVector2D>& Corners, const TArray<int32>& Counts, const TArray<float>& Lows, const TArray<float>& Highs, float OverCm, bool bCount)
+{
+    const TArray<FOutline> All = OutlinesOf(Corners, Counts, Lows, Highs, OverCm);
+    TSet<FName> Names;
+    if (Mesh) for (const int32 I : Slots) if (Mesh->GetStaticMaterials().IsValidIndex(I)) Names.Add(Mesh->GetStaticMaterials()[I].ImportedMaterialSlotName);
+    return All.IsEmpty() || Names.IsEmpty() ? 0 : UKerbsideMeshCuts::TakeWhere(Mesh, [&](const FVector& P, const FVector& Q, const FVector& R) { return Goes(All, OverCm, P, Q, R); }, bCount, &Names);
+}
+
 int32 UKerbsideHomeCuts::Across(UStaticMesh* Mesh, const TArray<FVector2D>& Corners, const TArray<int32>& Counts, const TArray<float>& Lows, const TArray<float>& Highs, float OverCm)
 {
     const TArray<FOutline> All = OutlinesOf(Corners, Counts, Lows, Highs, OverCm);

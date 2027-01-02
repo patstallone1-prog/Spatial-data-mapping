@@ -39,3 +39,11 @@ def test_only_rooms_are_opened():
 def test_only_outlines_a_model_reaches_are_asked():
     a, b = old.outline(home("1", 0, 0), (0.0, 0.0)), old.outline(home("2", 0, 0), (50.0, 0.0))
     assert old.near([100, -500, 0, 300, 0, 100], [a, b]) == [a]
+
+
+def test_a_blind_is_known_by_its_color_and_a_wall_is_none():
+    assert old.hung((0.8796, 0.8469, 0.7758), 0.92)            # the linen blind, 0xf1ede4
+    assert not old.hung((0.8796, 0.8469, 0.7758), 0.8)         # a wall painted alike is another stuff
+    assert not old.hung((0.5, 0.5, 0.5), 0.92)
+    models = [{"name": "house_shell_-8_-5", "rooms": False}, {"name": "interior_-8_-5", "rooms": True}, {"name": "window_3", "rooms": False}]
+    assert [m["name"] for m in old.facades_only(models)] == ["house_shell_-8_-5"]

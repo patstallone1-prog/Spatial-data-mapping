@@ -62,15 +62,17 @@ int32 UKerbsideMeshCuts::TakeOut(UStaticMesh* Mesh, const TArray<FVector>& Middl
     }, bCount);
 }
 
-int32 UKerbsideMeshCuts::TakeWhere(UStaticMesh* Mesh, TFunctionRef<bool(const FVector&, const FVector&, const FVector&)> Goes, bool bCount)
+int32 UKerbsideMeshCuts::TakeWhere(UStaticMesh* Mesh, TFunctionRef<bool(const FVector&, const FVector&, const FVector&)> Goes, bool bCount, const TSet<FName>* Slots)
 {
 #if WITH_EDITOR
     FMeshDescription* Of = Mesh ? Mesh->GetMeshDescription(0) : nullptr;
     if (!Of) return 0;
     const TVertexAttributesRef<FVector3f> Points = FStaticMeshAttributes(*Of).GetVertexPositions();
     TArray<FTriangleID> Out;
+    const TPolygonGroupAttributesConstRef<FName> Names = FStaticMeshConstAttributes(*Of).GetPolygonGroupMaterialSlotNames();
     for (const FTriangleID T : Of->Triangles().GetElementIDs())
     {
+        if (Slots && !Slots->Contains(Names[Of->GetTrianglePolygonGroup(T)])) continue;
         const TArrayView<const FVertexID> Corners = Of->GetTriangleVertices(T);
         if (Goes(FVector(Points[Corners[0]]), FVector(Points[Corners[1]]), FVector(Points[Corners[2]]))) Out.Add(T);
     }

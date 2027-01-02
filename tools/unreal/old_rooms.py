@@ -36,6 +36,10 @@ except ImportError:          # (the choosing is tested outside)
     unreal = None
 
 TILE_M = 250.0
+#: What hung in the windows was painted into the facades (docs/house-detail.mjs as it was): these colors, this rough, no picture. The homes' own
+#: curtains hang there now (KerbsideHomeCurtains.cpp), blinds nowhere.
+HUNG = (0xF1EDE4, 0xE4DCCB, 0xC7A77F, 0xD9D7D0, 0xE8E0D0, 0xCFC4B0, 0x8A3B3B, 0x3D4F6B, 0x6B7A5A, 0xD8CFC2, 0x5A4A6B, 0xB8A27A)
+HUNG_ROUGH, HUNG_OVER_CM = 0.92, 8.0
 OVER_CM = 1.0                # how far outside an outline a corner may lie
 UNDER_M, ABOVE_M = 0.7, 1.5  # from a home's floor down, from its walls' top up
 
@@ -88,6 +92,19 @@ def near(box: list[float], outlines: list[dict]) -> list[dict]:
     return [o for o in outlines if meets(o)]
 
 
+def hung(tint: tuple[float, float, float], rough: float) -> bool:
+    """Whether a facade's slot is a blind or a curtain as it was, by its color (linear) and how rough it is."""
+    def linear(c):
+        c /= 255
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+    return abs(rough - HUNG_ROUGH) < 0.015 and any(all(abs(linear(h >> s & 255) - t) < 0.0035 for s, t in zip((16, 8, 0), tint, strict=True)) for h in HUNG)
+
+
+def facades_only(models: list[dict]) -> list[dict]:
+    """The models that hold the houses' walls towards the street."""
+    return [m for m in models if not m["rooms"] and cut.kind(m["name"]).startswith("house_shell")]
+
+
 def rooms_only(models: list[dict]) -> list[dict]:
     """The models that may be opened at all: rooms. A wall of a house never is."""
     return [m for m in models if m["rooms"] and not cut.kind(m["name"]).startswith("house_shell")]
@@ -104,6 +121,17 @@ def main() -> dict:
         piece.set_static_mesh(mesh)
         return piece
 
+    def hangings(mesh):
+        from surfaces_setup import _values
+
+        out = []
+        for i, slot in enumerate(mesh.get_editor_property("static_materials")):
+            own = slot.material_interface
+            tint, rough = _values(own, "vector_parameter_values").get("Tint") if own else None, _values(own, "scalar_parameter_values").get("Roughness") if own else None
+            if tint is not None and rough is not None and hung((tint.r, tint.g, tint.b), float(rough)):
+                out.append(i)
+        return out
+
     def put(outlines):
         corners, *rest = ask_of(outlines)
         return [unreal.Vector2D(*c) for c in corners], *rest
@@ -111,19 +139,25 @@ def main() -> dict:
     told: dict = {}
     for square, houses in data.items():
         got = told[square] = {"homes": len(houses["new"]), "kept_houses": len(houses["kept"]), "models": 0, "opened": 0, "triangles": 0, "taken": 0, "across": 0,
-                              "kept_before": 0, "kept_after": 0, "empty": [], "cut": {}, "only_counted": only}
-        for i, model in enumerate(rooms_only(there[square])):
+                              "hung": 0, "kept_before": 0, "kept_after": 0, "empty": [], "cut": {}, "only_counted": only}
+        work = [(m, False) for m in rooms_only(there[square])] + [(m, True) for m in facades_only(there[square])]
+        for i, (model, facade) in enumerate(work):
             if (mesh := lib.load_asset(model["path"])) is None:
                 raise RuntimeError(f"{model['path']} did not open")
+            slots = hangings(mesh) if facade else []
+            if facade and not slots:
+                continue
+            take = (lambda m, o, c, s=slots: cuts.take_slots(m, s, *put(o), HUNG_OVER_CM, c)) if facade else (lambda m, o, c: cuts.take_rooms(m, *put(o), OVER_CM, c))
             was = json.loads(join.describe([worn(mesh)]))
             all_ = sum(n for n, _ in was["materials"].values())
             got["models"] += 1
             got["triangles"] += all_
             new, kept = near(was["box"], houses["new"]), near(was["box"], houses["kept"])
-            stays = cuts.take_rooms(mesh, *put(kept), OVER_CM, True) if kept else 0
+            stays = take(mesh, kept, True) if kept else 0
             got["kept_before"] += stays
-            n = cuts.take_rooms(mesh, *put(new), OVER_CM, True) if new else 0
-            got["across"] += cuts.across(mesh, *put(new), OVER_CM) if new else 0
+            n = take(mesh, new, True) if new else 0
+            got["hung"] += n if facade else 0
+            got["across"] += cuts.across(mesh, *put(new), OVER_CM) if new and not facade else 0
             if n and only:
                 got["taken"] += n
                 got["cut"][model["path"]] = [all_, n]
@@ -138,7 +172,7 @@ def main() -> dict:
                     raise RuntimeError(f"{model['path']} was not copied")
                 body = mesh.get_editor_property("body_setup")
                 solid = bool(body) and body.get_editor_property("collision_trace_flag") == unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE
-                taken = cuts.take_rooms(mesh, *put(new), OVER_CM, False)
+                taken = take(mesh, new, False)
                 if solid and not unreal.KerbsideWorldLibrary.configure_world_mesh(mesh, True):
                     raise RuntimeError(f"{model['path']}: what one meets was not made anew")
                 wrong = cut.lost(was, json.loads(join.describe([worn(mesh)])), taken)
@@ -149,7 +183,7 @@ def main() -> dict:
                 got["taken"] += taken
                 got["cut"][model["path"]] = [all_, taken]
                 got["empty"] += [model["path"]] if taken == all_ else []
-            after = cuts.take_rooms(mesh, *put(kept), OVER_CM, True) if kept else 0
+            after = take(mesh, kept, True) if kept else 0
             got["kept_after"] += after
             if after != stays:
                 raise RuntimeError(f"{model['path']}: a house that keeps its rooms had {stays} triangles here, and has {after}")

@@ -128,6 +128,21 @@ def bring_in(file: Path, want: str, surfaces, *, shell=False, hold=False, looks=
     return True
 
 
+def curtains(came: Path, told: dict, surfaces, yaw: float):
+    """The curtains' few shared lengths and their cloths, and the list that will say where they hang."""
+    lib = unreal.EditorAssetLibrary
+    _looks = f"{FOLDER}/Shells/SM_curtain_looks"
+    bring_in(came / "shells" / "SM_curtain_looks.glb", _looks, surfaces, shell=True)
+    cloths = {str(s.material_slot_name): s.material_interface for s in lib.load_asset(_looks).get_editor_property("static_materials")}
+    for name in told["curtains"]["units"]:
+        bring_in(came / "shells" / f"{name}.glb", f"{FOLDER}/Shells/{name}", surfaces, shell=True, looks={"cloth": next(iter(cloths.values()))})
+    made = _asset(f"{FOLDER}/CurtainList", unreal.KerbsideHomeCurtainList)
+    made.set_editor_property("units", [lib.load_asset(f"{FOLDER}/Shells/{n}") for n in told["curtains"]["units"]])
+    made.set_editor_property("cloths", [cloths[c] for c in told["curtains"]["cloths"]])
+    made.set_editor_property("import_yaw", yaw)
+    return made
+
+
 def _asset(path: str, cls):
     if unreal.EditorAssetLibrary.does_asset_exist(path):
         return unreal.EditorAssetLibrary.load_asset(path)
@@ -167,6 +182,7 @@ def main() -> None:
         pairs = [(box, _box(mesh)) for _, want, _, box in files if box and lib.does_asset_exist(want) and (mesh := lib.load_asset(want))]
         done["yaw"] = yaw = yaw_of(pairs)
         everything = _asset(f"{FOLDER}/HomeList", unreal.KerbsideHomeList)
+        hung = curtains(came, told, surfaces, yaw) if told.get("curtains") else None
         # (The models lie in two folders: each name is given with its own.)
         for h in told["homes"]:
             text = json.loads((came / "homes" / f"{h['id']}.json").read_text())
@@ -181,7 +197,11 @@ def main() -> None:
             lib.save_loaded_asset(rooms, only_if_is_dirty=False)
             everything.put(rooms)
             done["homes"] += 1
+            if hung is not None and not hung.put(h["id"], unreal.Vector(*text["at"]), [float(v) for q in text["curtains"] for v in q]):
+                done["failed"].append(f"{h['id']}: its curtains name what there is not")
         lib.save_loaded_asset(everything, only_if_is_dirty=False)
+        if hung is not None:
+            lib.save_loaded_asset(hung, only_if_is_dirty=False)
     unreal.log_warning(f"Kerbside homes: {json.dumps(done)}")
 
 

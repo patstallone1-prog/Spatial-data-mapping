@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { CLOTHS, hangsOf, ROD, unitName, unitOf } from "./home_curtains.mjs";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 
@@ -133,7 +134,7 @@ export function homeOf(house, { origin, floor, frame }) {
     pieces.push([at.get(key), ...placeOf(o)]);
   }
   const lamps = lampsOf(house), top = Math.max(...house.storeys.map((f) => f.elevation_m + f.height_m));
-  return { schema: "kerbside.home-rooms/1", id, at: [cm(x), cm(z), cm(floor)], foot: ring.slice(0, -1).map((p) => [cm(p[0]), cm(-p[1])]), high: cm(top), shell: `SM_home_${id}`, hold: `SM_home_${id}_hold`, models: models.map((m) => ({ mesh: m.mesh, drawn_cm: m.drawn_cm })), pieces, boxes: boxesOf(house), lamps, shades: shadesOf(house), _models: models };
+  return { schema: "kerbside.home-rooms/1", id, at: [cm(x), cm(z), cm(floor)], foot: ring.slice(0, -1).map((p) => [cm(p[0]), cm(-p[1])]), high: cm(top), shell: `SM_home_${id}`, hold: `SM_home_${id}_hold`, models: models.map((m) => ({ mesh: m.mesh, drawn_cm: m.drawn_cm })), pieces, boxes: boxesOf(house), lamps, shades: shadesOf(house), curtains: hangsOf(house), _models: models };
 }
 
 //: The pictures of one home as the game's own tour has them: (AKerbsideWalker::LoadTour): from the street and up at it, in every room
@@ -233,7 +234,12 @@ async function main() {
   fs.writeFileSync(looksFile, JSON.stringify(looksMade)); const all = Object.entries(looksMade).sort(([a], [b]) => (a < b ? -1 : 1)), shown = {};
   for (const [, l] of all) if (l.picture) shown[l.picture] ||= `data:image/jpeg;base64,${fs.readFileSync(path.join(out, "pictures", `${l.picture}.jpg`)).toString("base64")}`;
   await write(path.join(out, "shells", "SM_home_looks.glb"), "SM_home_looks", all.map(([name, l], i) => ({ name, ...l, pos: new Float32Array([i, 0, 0, i + 0.5, 0, 0, i, 0.5, 0]), nor: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]), uv: new Float32Array([0, 0, 1, 0, 0, 1]), idx: new Uint32Array([0, 1, 2]) })), shown);
-  fs.writeFileSync(path.join(out, "rooms.json"), JSON.stringify({ schema: "kerbside.home-rooms-list/1", homes, pieces }));
+  // (The curtains: their few lengths, and their cloths as a speck of each.)
+  const units = Array.from({ length: ROD + 1 }, (_, i) => unitName(i)), flat = (q) => ({ pos: new Float32Array(q.pos), nor: new Float32Array(q.nor), uv: new Float32Array(q.uv), col: new Float32Array(q.col), idx: new Uint32Array(q.idx) });
+  for (const [i, name] of units.entries()) await write(path.join(out, "shells", `${name}.glb`), name, [{ name: "cloth", colour: [1, 1, 1], rough: 0.95, metal: 0, ...flat(unitOf(i)) }]);
+  const cloths = path.join(ROOT, "docs/interior-assets/curtains"), shownCloths = Object.fromEntries(CLOTHS.map((c) => [`curtain_${c}`, `data:image/jpeg;base64,${fs.readFileSync(path.join(cloths, `${c}.jpg`)).toString("base64")}`]));
+  await write(path.join(out, "shells", "SM_curtain_looks.glb"), "SM_curtain_looks", [...CLOTHS.map((c) => ({ name: `cloth_${c}`, colour: [1, 1, 1], rough: 0.95, metal: 0, picture: `curtain_${c}` })), { name: "cloth_rod", colour: [0.045, 0.037, 0.032], rough: 0.45, metal: 0.5 }].map((m, i) => ({ ...m, pos: new Float32Array([i, 0, 0, i + 0.5, 0, 0, i, 0.5, 0]), nor: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]), uv: new Float32Array([0, 0, 1, 0, 0, 1]), idx: new Uint32Array([0, 1, 2]) })), shownCloths);
+  fs.writeFileSync(path.join(out, "rooms.json"), JSON.stringify({ schema: "kerbside.home-rooms-list/1", homes, pieces, curtains: { units, cloths: [...CLOTHS.map((c) => `cloth_${c}`), "cloth_rod"] } }));
   // (The same walk without and with the new home, by day; then the lit rooms in the evening.)
   for (const t of tours) for (const [name, more] of [["without", { homes: 0 }], ["with", {}], ["evening", { hour: 21, some: ["living", "kitchen", "dining", "primary_bedroom", "full_bathroom", "hallway"] }]]) fs.writeFileSync(path.join(out, `home-${t.id}-${name}.tour`), tourOf({ ...t, ...more }));
   for (const t of tours) { fs.writeFileSync(path.join(out, `home-${t.id}-editor.tour`), editorTourOf(t)); fs.writeFileSync(path.join(out, `home-${t.id}-memory.tour`), memoryTourOf(t)); }
