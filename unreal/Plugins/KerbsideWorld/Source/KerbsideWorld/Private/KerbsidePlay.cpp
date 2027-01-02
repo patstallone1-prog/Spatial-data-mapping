@@ -1141,19 +1141,21 @@ void AKerbsidePlay::Keys()
 {
     const APlayerController* PC = GetWorld()->GetFirstPlayerController();
     if (!PC) return;
-    // (A pop-up has the keys to itself: UKerbsideChoices.)
-    if (const UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld()); Choices && Choices->IsOpen()) return;
+    // (A pop-up has the keys to itself: UKerbsideChoices. But for X at one on the street, which comes up by itself.)
+    UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld());
+    const bool bAsked = Choices && Choices->IsOpen();
+    if (bAsked && !(Choices->IsStreet() && PC->WasInputKeyJustPressed(EKeys::X))) return;
     if (const UKerbsideMenu* Menu = UKerbsideMenu::In(GetWorld()); Menu && Menu->IsOpen()) return;
     if (const UKerbsideVault* Vault = UKerbsideVault::In(GetWorld()); Vault && Vault->IsOpen()) return;
     if (const UKerbsideKitchen* Kitchen = UKerbsideKitchen::In(GetWorld()); Kitchen && Kitchen->IsOpen()) return;
     // A pick, while there is one to make: its number (the words are on the screen).
     static const FKey Numbers[HintsMost] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six };
     const UKerbsideMoves* Shown = UKerbsideMoves::In(GetWorld());
-    for (int32 I = 0; I < Hints.Num() && I < HintsMost && !(Shown && Shown->IsShot()); ++I)
+    for (int32 I = 0; I < Hints.Num() && I < HintsMost && !bAsked && !(Shown && Shown->IsShot()); ++I)
         if (PC->WasInputKeyJustPressed(Numbers[I])) { const FString Id = Hints[I].Id; Pressed(TEXT("pick"), Id); return; }
-    if (IsAway() && PC->WasInputKeyJustPressed(EKeys::Enter)) { Use(0.f); return; }
+    if (!bAsked && IsAway() && PC->WasInputKeyJustPressed(EKeys::Enter)) { Use(0.f); return; }
     // T: the phone out, to its home screen, and away (the app's T).
-    if (PC->WasInputKeyJustPressed(EKeys::T) && (IsPhoneOut() || (!IsHeld() && !IsInCourt())))
+    if (!bAsked && PC->WasInputKeyJustPressed(EKeys::T) && (IsPhoneOut() || (!IsHeld() && !IsInCourt())))
     {
         const bool bOut = !IsPhoneOut();
         PutPhone(bOut);
@@ -1167,6 +1169,7 @@ void AKerbsidePlay::Keys()
         const UKerbsideGlass* Glass = GetWorld()->GetSubsystem<UKerbsideGlass>();
         const UKerbsideWork* Work = GetWorld()->GetSubsystem<UKerbsideWork>();
         if ((Glass && Glass->IsClimbing()) || (Work && Work->IsBusy()) || Who->IsSat() || Who->IsCarried()) return;
+        if (bAsked) Choices->Leave();
         // A captured blow, and whoever it is thrown at in the same moment (KerbsideMoves.h); a body without them has the old one.
         if (UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld()); Moves && Moves->Strike(Who, Glass && !Glass->InHand().IsEmpty())) return;
         if (Now - StruckAt < .45) return;

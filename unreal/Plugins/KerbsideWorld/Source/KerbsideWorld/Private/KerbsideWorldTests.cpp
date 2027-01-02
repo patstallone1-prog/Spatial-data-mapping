@@ -1758,6 +1758,10 @@ bool FKerbsideChoicesTest::RunTest(const FString&)
     TestEqual(TEXT("A short click shows no ring"), AKerbsideHUD::Held(.1), 0.f);
     TestTrue(TEXT("Held, it fills"), AKerbsideHUD::Held(.35) > .2f && AKerbsideHUD::Held(.35) < .8f);
     TestEqual(TEXT("and is whole as the pointer comes"), AKerbsideHUD::Held(AKerbsideHUD::HoldS), 1.f);
+    TestEqual(TEXT("With a question up W still walks"), AKerbsideWalker::Steps(1.f, true, false, true), 1.f);
+    TestEqual(TEXT("and S walks back"), AKerbsideWalker::Steps(-1.f, false, true, true), -1.f);
+    TestEqual(TEXT("and an arrow goes through its answers, and does not walk"), AKerbsideWalker::Steps(1.f, false, false, true), 0.f);
+    TestEqual(TEXT("With none up an arrow walks"), AKerbsideWalker::Steps(1.f, false, false, false), 1.f);
     TestEqual(TEXT("Down from none is the first"), UKerbsideChoices::Next(Can, INDEX_NONE, 1), 0);
     TestEqual(TEXT("A greyed one is passed over"), UKerbsideChoices::Next(Can, 0, 1), 2);
     TestEqual(TEXT("The way out is last"), UKerbsideChoices::Next(Can, 2, 1), 3);

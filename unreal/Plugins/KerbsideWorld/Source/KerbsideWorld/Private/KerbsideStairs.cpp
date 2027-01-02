@@ -154,6 +154,10 @@ namespace
         FHitResult Hit; const bool bAhead = World->SweepSingleByChannel(Hit, At, At + Way * 20.0, FQuat::Identity, ECC_Pawn, Body, Not);
         FHitResult Over; const FVector Up(0.0, 0.0, Move->MaxStepHeight); const bool bOver = World->SweepSingleByChannel(Over, At, At + Up, FQuat::Identity, ECC_Pawn, Body, Not);
         FHitResult Past; const bool bPast = World->SweepSingleByChannel(Past, At + Up, At + Up + Way * 20.0, FQuat::Identity, ECC_Pawn, Body, Not);
+        // (And what the step down onto it would meet: by the engine's own rule, and by ours.)
+        FHitResult Down; const bool bDown = World->SweepSingleByChannel(Down, At + Up + Way * 2.0, At + Way * 2.0 - FVector(0, 0, 4), FQuat::Identity, ECC_Pawn, Body, Not);
+        UE_LOG(LogTemp, Display, TEXT("Kerbside stairs: down onto %s, the engine %s, we %s"), bDown ? *Told(Down, Feet) : TEXT("nothing"),
+            bDown && Move->UCharacterMovementComponent::IsWalkable(Down) ? TEXT("would stand") : TEXT("would not"), bDown && Move->IsWalkable(Down) ? TEXT("would stand") : TEXT("would not"));
         UE_LOG(LogTemp, Display, TEXT("Kerbside stairs: STOPPED at %.0f %.0f %.1f, mode %d, floor %s %.1f cm off, may step %.0f cm. Ahead: %s. Over you: %s. A step up and ahead: %s"), At.X, At.Y, Feet, static_cast<int32>(Move->MovementMode), *GetNameSafe(On.GetComponent()),
             Move->CurrentFloor.FloorDist, Move->MaxStepHeight, bAhead ? *Told(Hit, Feet) : TEXT("nothing"), bOver ? *Told(Over, Feet) : TEXT("nothing"), bPast ? *Told(Past, Feet) : TEXT("nothing"));
     }
