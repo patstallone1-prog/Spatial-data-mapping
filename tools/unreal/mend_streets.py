@@ -76,6 +76,15 @@ def short(planned: dict[str, int], found: dict[str, int]) -> dict[str, list[int]
     return {k: [found.get(k, 0), n] for k, n in planned.items() if found.get(k, 0) < n}
 
 
+def kept(content: Path, keep: Path, package: str) -> Path:
+    """A package's file copied to ``keep`` as it is before the first change, and never over that copy again."""
+    copy = keep / f"{package}.uasset"
+    if not copy.exists():
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(content / f"{package}.uasset", copy)
+    return copy
+
+
 # ---- in the editor ------------------------------------------------------------------------
 
 
@@ -128,10 +137,7 @@ def mend(doc: dict, tiles: dict, change: bool) -> dict:
             found[f"{key} {kind}"] = found.get(f"{key} {kind}", 0) + n
         if not n or not change:
             continue
-        package = path.split(".")[0].removeprefix("/Game/")
-        if not (copy := (keep / package).with_suffix(".uasset")).exists():
-            copy.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(content / f"{package}.uasset", copy)
+        kept(content, keep, path.split(".")[0].removeprefix("/Game/"))
         done = change_by(mesh, kind, at, by, False)
         lib.set_metadata_tag(mesh, DONE, "1")
         if done != n or not lib.save_loaded_asset(mesh, only_if_is_dirty=False):
@@ -162,6 +168,7 @@ def lenses(doc: dict) -> int:
 def pads() -> dict:
     """The looks every bumpy pad wears, given the pads' gain."""
     import ground_setup
+    content, keep = Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir())), Path(os.environ["KERBSIDE_BACKUP"])
     lib = unreal.WorldPartitionBlueprintLibrary
     known = lib.get_actor_descs()
     descs = known[1] if isinstance(known, tuple) else known
@@ -177,6 +184,7 @@ def pads() -> dict:
     for look in looks.values():
         if "Gain" not in {str(n) for n in mel.get_vector_parameter_names(look)}:
             continue
+        kept(content, keep, look.get_path_name().split(".")[0].removeprefix("/Game/"))
         mel.set_material_instance_vector_parameter_value(look, "Gain", unreal.LinearColor(*ground_setup.PAD_GAIN, 1))
         mel.update_material_instance(look)
         unreal.EditorAssetLibrary.save_loaded_asset(look, only_if_is_dirty=False)
@@ -308,6 +316,8 @@ def main() -> dict:
         if "look" in steps:
             done["look"] = mend(doc, tiles, False)
             unreal.log_warning("KERBSIDE STREETS look " + json.dumps(done["look"]))
+            if "move" in steps and done["look"]["short"]:            # (planned from another map: nothing is changed)
+                raise RuntimeError(f"not in this map as planned: {done['look']['short']}")
         if "move" in steps:
             done["move"] = mend(doc, tiles, True)
             done["lenses"] = lenses(doc)
