@@ -85,6 +85,13 @@ struct FKerbsideRaceLook
         static const float Longest[] = { 60.f, 60.f, 45.f, 30.f, 45.f, 25.f, 20.f, 195.f, 20.f, 30.f, 20.f };
         if (Step < UE_ARRAY_COUNT(Longest) && For > Longest[Step]) { Shot(TEXT("99-stopped-here")); UE_LOG(LogTemp, Error, TEXT("Kerbside race look: step %d was not done in %.0f s (the city says \"%s\", \"%s\")"), Step, For, *Race->Phase, *Race->State); Pedals(0.f, 0.f, true); Step = 100; StepAt = T; return true; }
         if (Step < 100 && T - Began > 290.0) { Shot(TEXT("99-too-long")); UE_LOG(LogTemp, Error, TEXT("Kerbside race look: five minutes are over, at step %d"), Step); Pedals(0.f, 0.f, true); Step = 100; StepAt = T; return true; }
+        // (Turned to him as he comes and while he talks: he walks round what stands in his way.)
+        const auto Look = [&]
+        {
+            const FVector2D To = Race->ByAt - FVector2D(PC->GetPawn() ? PC->GetPawn()->GetActorLocation() : FVector::ZeroVector);
+            if (To.Size() > 30.0) PC->SetControlRotation(FRotator(-8.f, FMath::RadiansToDegrees(FMath::Atan2(To.Y, To.X)), 0.f));
+            return To;
+        };
         switch (Step)
         {
         case 0:   // a car of your own, and somebody is to come
@@ -101,18 +108,17 @@ struct FKerbsideRaceLook
         case 1:   // he walks up
             if (Race->Phase == TEXT("come"))
             {
-                const FVector2D To = Race->ByAt - FVector2D(PC->GetPawn() ? PC->GetPawn()->GetActorLocation() : FVector::ZeroVector);
-                PC->SetControlRotation(FRotator(-8.f, FMath::RadiansToDegrees(FMath::Atan2(To.Y, To.X)), 0.f));
+                const FVector2D To = Look();
                 if (!bShot && To.Size() < 900.0) { bShot = true; Shot(TEXT("01-he-walks-up")); }
             }
             if (Race->Phase == TEXT("talk")) Next(T, TEXT("he walked up"));
             break;
         case 2:   // he asks
-            if (!bShot && For > .6) { bShot = true; PC->ConsoleCommand(TEXT("Kerbside.Still 70 300 35 62")); }
+            Look();
             if (!bShot2 && For > 2.5) { bShot2 = true; Shot(TEXT("02-he-asks")); }
             if (P->Hints.ContainsByPredicate([](const AKerbsidePlay::FHint& H) { return H.Id == TEXT("yes"); }))
             {
-                if (!Waits) { Waits = 1; TurnedAt = T; PC->ConsoleCommand(TEXT("Kerbside.Still")); }
+                if (!Waits) { Waits = 1; TurnedAt = T; }
                 if (Waits == 1 && T - TurnedAt > .9) { Waits = 2; Shot(TEXT("03-your-answers")); }
                 if (Waits == 2 && T - TurnedAt > 1.3) { P->Act(TEXT("pick"), TEXT("\"id\":\"yes\"")); Next(T, TEXT("asked, and yes")); }
             }

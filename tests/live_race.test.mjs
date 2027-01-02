@@ -3,8 +3,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { raceCity, withCar } from "./race-city.mjs";
-import { RACE } from "../docs/city/racing.mjs";
-import { AFTER_CAR_MS, EASE, RaceTalk } from "../server/live/play-race.mjs";
+import { DRIVERS, RACE } from "../docs/city/racing.mjs";
+import { paintNameOf } from "../docs/city/vehicles.mjs";
+import { carId } from "../docs/city/cars.mjs";
+import { AFTER_CAR_MS, EASE, RaceTalk, inPaint } from "../server/live/play-race.mjs";
 
 const C = await raceCity({ x: -1525, z: -338.5 }), P = C.play, L = P.race, { R } = P, money = () => C.rec.world.ledger.balance(C.rec.player.account);
 const crimes = []; P.police.crime = ((was) => (o, ...more) => { crimes.push(`${o.crime} ${L.phase}`); return was(o, ...more); })(P.police.crime.bind(P.police));
@@ -69,4 +71,8 @@ test("his words are the recorded ones, every one of them", () => {
 test("what Unreal is told is in its own frame: where the car is put, and which model it is", async () => {
   const { inUnreal } = await import("../server/live/serve.mjs"); L.stop(); L.ride = P.cars.read()[0].id; await L.lineUp("marina-green", { first: true, then: () => {} }); await C.step(1); const s = C.live.step(C.at.ms), put = s.play.race.put, u = inUnreal(s).play.race.put;
   assert.ok(Math.abs(u.x - put.x * 100) < 1 && Math.abs(u.y - put.z * 100) < 1, JSON.stringify(u)); assert.ok(put.body && put.row && /^#[0-9a-f]{6}$/.test(put.paint), JSON.stringify(put)); assert.equal(u.n, put.n); L.stop();
+});
+
+test("everybody you race has a paint of their own, and none has yours", () => {
+  for (const d of DRIVERS) for (const yours of ["white", d.paint[0]]) { const s = inPaint(d.car, d.paint, yours), [model] = d.car.split("."); assert.equal(carId(model, s), d.car, d.id); assert.notEqual(paintNameOf(model, s), yours); assert.ok(d.paint.includes(paintNameOf(model, s)), `${d.id} ${paintNameOf(model, s)}`); }
 });
