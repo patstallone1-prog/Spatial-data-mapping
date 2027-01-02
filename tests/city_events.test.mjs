@@ -217,3 +217,13 @@ test("the way into a weekend event is walked in sight for its last stretch, and 
   }
   assert.ok(into > 100 && out > 100 && far > into / 2, `${into} in (${far} from down the street), ${out} out`);
 });
+
+test("the Marina Green's afternoon is on its grass, not over the boulevard: a strip along the water, and nobody is sat where there is no seat", () => {
+  const green = WEEKEND_EVENTS.find((e) => e.id === "marina-green"), venue = { x: -1775, z: -978, event: green };
+  for (let i = 0; i < 400; i += 1) {
+    const q = spotAt(venue, { seed: `p${i}`, group: `h${i >> 1}`, k: i % 2, sits: false }, 0, (i % 40) * 2.5);
+    assert.ok(q.x > -1842 && q.x < -1708 && q.z > -996 && q.z < -960, `${q.x.toFixed(0)}, ${q.z.toFixed(0)}`);
+    assert.ok(!q.gesture);
+  }
+  assert.ok(Array.from({ length: 50 }, (_, i) => spotAt(venue, { seed: `p${i}` }, 0, 0)).some((q) => q.gesture?.kind === "sit"), "on the page they do sit");
+});
