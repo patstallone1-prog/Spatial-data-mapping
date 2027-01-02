@@ -75,3 +75,14 @@ def test_a_bare_belly_stays_where_it_is():
     new = waist(body, n, [long[t], short[s]], [jeans[j]])
     bare = (body[:, 1] > 1.06) & (body[:, 1] < 1.19)
     assert np.allclose(new[bare], body[bare])
+
+
+def test_a_dress_counts_by_itself():
+    """Four points of the waist were seen in the summer dress, which has nothing under it."""
+    body, n, _ = tube(.14, .7, 1.5)
+    shirt, _, t = tube(.143, .99, 1.45)
+    jeans, _, j = tube(.146, .3, 1.05)
+    dress, _, d = tube(.146, .3, 1.0)
+    new = waist(body, n, [shirt[t]], [jeans[j]], [dress[d]])
+    assert np.allclose(new[body[:, 1] > 1.01], body[body[:, 1] > 1.01])
+    assert np.hypot(new[:, 0], new[:, 2]).min() < .14 - .9 * WAIST
