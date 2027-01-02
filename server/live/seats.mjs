@@ -79,14 +79,17 @@ export function homeSeats(house, id, at, floor) {
     for (const o of s.objects || []) {
       const name = HOME_SEATS[o.role]; if (!name || !Array.isArray(o.position_m) || (o.support && o.support.kind !== "floor")) continue;
       // (What is really drawn there: kerbside-adapter.mjs swaps the kit's own models in by the same rule.)
-      const kit = o.size_m ? spawnAssetFor(o, String(house.id || "")) : null, procedural = /^procedural:booth/.test(o.asset?.id || "") && ["banquette", "laminate"].includes(o.asset.design_id) ? `procedural:${o.asset.design_id}` : o.asset?.id;
+      const kit = o.size_m && !o.asset?.as_is ? spawnAssetFor(o, String(house.id || "")) : null, procedural = /^procedural:booth/.test(o.asset?.id || "") && ["banquette", "laminate"].includes(o.asset.design_id) ? `procedural:${o.asset.design_id}` : o.asset?.id;
       const [px, py, pz] = o.position_m, [w = 0.5, high = 0.9, d = 0.5] = o.size_m || [], t = -(o.rotation_deg || 0) * Math.PI / 180, bed = o.role === "bed";
+      if (SHAPES[kit?.id || procedural]?.none) continue;      // (a loft bed)
       const S = seatShape(kit?.id || procedural, [w, kit?.height || high, d], name);
       // (Which way it faces: +z of the piece; which way it is wide: +x.)
       const face = { x: Math.sin(t), z: -Math.cos(t) }, wide = { x: Math.cos(t), z: Math.sin(t) };
       // On a bed you sit on its long side, looking out from it: the foot half, clear of the table by its head.
       const look = bed ? wide : face, n = bed ? 2 : Math.min(4, Math.max(1, Math.floor(w / PLACE_M))), edge = 0.2;
       for (let k = 0; k < n; k += 1) {
+        // (A bed against the wall is sat on from the room: ``sides`` says which of its long sides are free, 1 and -1.)
+        if (bed && Array.isArray(o.sides) && !o.sides.includes(k ? -1 : 1)) continue;
         const side = bed ? (k ? -1 : 1) : 0, u = bed ? side * (w / 2 - edge) : (k - (n - 1) / 2) * PLACE_M, v = bed ? d * 0.12 : S.hips, f = bed ? { x: look.x * side, z: look.z * side } : look;
         const x = px + wide.x * u + face.x * v, z = -pz + wide.z * u + face.z * v, front = bed ? edge : S.front;
         const table = tops.some((q) => [0.25, KNEES_M].some((far) => { const dx = x + f.x * far - q.x, dz = z + f.z * far - q.z; return Math.abs(dx * q.wx + dz * q.wz) < q.a + 0.05 && Math.abs(dz * q.wx - dx * q.wz) < q.b + 0.05; }));
@@ -136,7 +139,7 @@ export class HomePlans {
   }
 }
 //: A house file with only its storeys, the way in, what is sat on and the tables it stands at.
-export const slim = (house) => ({ ...(house.id ? { id: house.id } : {}), storeys: (house.storeys || []).map((s) => ({ elevation_m: s.elevation_m || 0, openings: (s.openings || []).filter((o) => o.entrance).slice(0, 1).map(() => ({ entrance: true })), objects: (s.objects || []).filter((o) => HOME_SEATS[o.role] || isTop(o.role)).map(({ role, position_m, size_m, rotation_deg, support, asset }) => ({ role, position_m, size_m, rotation_deg, ...(asset ? { asset: { id: asset.id, ...(asset.procedural ? { procedural: true } : {}), ...(asset.design_id ? { design_id: asset.design_id } : {}) } } : {}), ...(support ? { support: { kind: support.kind } } : {}) })) })) });
+export const slim = (house) => ({ ...(house.id ? { id: house.id } : {}), storeys: (house.storeys || []).map((s) => ({ elevation_m: s.elevation_m || 0, openings: (s.openings || []).filter((o) => o.entrance).slice(0, 1).map(() => ({ entrance: true })), objects: (s.objects || []).filter((o) => HOME_SEATS[o.role] || isTop(o.role)).map(({ role, position_m, size_m, rotation_deg, support, asset, sides }) => ({ role, position_m, size_m, rotation_deg, ...(sides ? { sides } : {}), ...(asset ? { asset: { id: asset.id, ...(asset.as_is ? { as_is: true } : {}), ...(asset.procedural ? { procedural: true } : {}), ...(asset.design_id ? { design_id: asset.design_id } : {}) } } : {}), ...(support ? { support: { kind: support.kind } } : {}) })) })) });
 function storeBase() { try { return new URL("../../", JSON.parse(readFileSync(VOICES, "utf8")).origin).href; } catch { return null; } }
 
 //: The best of ``seats`` for whoever stands at ``at``: free of ``people``, the nearest.

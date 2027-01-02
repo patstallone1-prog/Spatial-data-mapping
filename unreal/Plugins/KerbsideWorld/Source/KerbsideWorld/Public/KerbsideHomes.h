@@ -33,6 +33,8 @@ public:
     /** Six numbers a piece: which model, where it stands, its turn, and 1 where it stands mirrored. */
     UPROPERTY(VisibleAnywhere, Category="Kerbside|Homes") TArray<float> Pieces;
     UPROPERTY(VisibleAnywhere, Category="Kerbside|Homes") TArray<FVector> Lamps;
+    /** Two numbers a lamp: how far it reaches (cm), and how late it burns (KerbsideHomeLamps.h). */
+    UPROPERTY(VisibleAnywhere, Category="Kerbside|Homes") TArray<FVector2f> LampLight;
     /** The turns of the boxes below, how many of them each has, and the boxes (UKerbsideSolidsComponent). */
     UPROPERTY(VisibleAnywhere, Category="Kerbside|Homes") TArray<float> BoxYaws;
     UPROPERTY(VisibleAnywhere, Category="Kerbside|Homes") TArray<int32> BoxCounts;
@@ -91,6 +93,19 @@ public:
     /** Which of these homes should be up, the nearest first: those within NearCm, and those already up within FarCm. */
     static TArray<int32> Wanted(const TArray<FBox>& Boxes, const TArray<bool>& Up, const FVector& Eye);
 
+    /** The home whose furniture the home editor draws itself, piece by piece (KerbsideHomeEditor.cpp), or none: here only its walls stay. */
+    void SetBare(const FString& Home);
+    /** That home's number in the city, by what HomeAt says; empty for none. */
+    FString NameOf(int32 Which) const;
+    /** Whether a home stands here with rooms of its own, and how the importer turned its models. */
+    bool Has(const FString& Home, float* OutImportYaw = nullptr) const;
+    /** The homes' own walls among the components of the world: 1 what one sees, 2 what holds one up, 0 neither. */
+    static int32 WallsOf(const UPrimitiveComponent* C);
+    /** The lamps of the homes that stand within ``Cm`` of a point (KerbsideHomeLamps.cpp). */
+    void LampsRound(const FVector& Eye, double Cm, TArray<struct FKerbsideHomeLamp>& Out) const;
+    /** The home, of those that stand, whose rooms a point is in: its number, or -1. */
+    int32 HomeAt(const FVector& Point) const;
+
 private:
     struct FShared { TObjectPtr<UInstancedStaticMeshComponent> Component; int32 Used = 0; };
     struct FUp
@@ -108,6 +123,9 @@ private:
     void Bring(int32 Which);
     bool Put(FUp& Home);
     void Take(int32 Which);
+    /** Its furniture is to be put up (again), or taken away with the walls left standing. */
+    static void Fill(FUp& Home);
+    void Strip(FUp& Home);
     /** The map's own rooms where a new home stands: not drawn, not met. */
     void Clear();
 
@@ -116,6 +134,7 @@ private:
     TMap<int32, FUp> Up;
     TMap<FSoftObjectPath, FShared> Shared;
     TWeakObjectPtr<AActor> Keeper;
+    FString Bare;
     /** With what each of them was met before. */
     TMap<TWeakObjectPtr<UPrimitiveComponent>, TEnumAsByte<ECollisionEnabled::Type>> Cleared;
     float Until = 0.f, ClearIn = 0.f;

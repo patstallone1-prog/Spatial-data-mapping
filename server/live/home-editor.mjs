@@ -15,24 +15,32 @@ import { createDraft, dispatch, suggestPlacement, validateDraft } from "../../do
 import { stairLandings } from "../../docs/inferred-interiors/layout-rules.mjs";
 import { asDrawn, footOf, inRing, ringOf, touch } from "./home-plan.mjs";
 
-export const CATALOGUE = (() => { try { return JSON.parse(readFileSync(new URL("../../tools/unreal/home-pieces.json", import.meta.url), "utf8")); } catch { return { kinds: {}, pieces: {} }; } })();
+const listOf = (name) => { try { return JSON.parse(readFileSync(new URL(`../../tools/unreal/${name}.json`, import.meta.url), "utf8")); } catch { return { kinds: {}, pieces: {} }; } };
+//: The kit's pieces, and those the new homes are furnished with (docs/230-homes.md; ``own``: 2), in front: they are the better ones.
+export const CATALOGUE = (() => { const a = listOf("home-pieces"), b = listOf("home-pieces-2"); return { kinds: { ...a.kinds, ...b.kinds }, pieces: { ...b.pieces, ...a.pieces } }; })();
+//: A home that is drawn piece by piece as its plan says: nothing of it is joined into the map's models.
+export const isOwn = (house) => house?.engine === "kerbside-homes/2";
+//: What is read, or has a face, is not turned over left to right with its plan (tools/interiors/home_rooms.mjs placeOf).
+const READ = new Set(["wall_art", "door_number", "wall_clock", "alarm_clock", "tall_clock", "letterboxes"]);
 export const TEN = 10;
 //: A piece's picture for its card (a JPEG, base64), or null. They are one file, each read as it is asked for (tools/unreal/home_cards.mjs).
-export const CARDS = new URL("./homes/cards.bin", import.meta.url);
+export const CARDS = ["cards-2.bin", "cards.bin"].map((name) => new URL(`./homes/${name}`, import.meta.url));
 let cards = null;
 export function cardOf(mesh) {
-  try {
-    if (!cards) { const file = openSync(CARDS, "r"), head = Buffer.alloc(4); readSync(file, head, 0, 4, 0); const list = Buffer.alloc(head.readUInt32LE()); readSync(file, list, 0, list.length, 4); cards = { file, from: 4 + list.length, at: JSON.parse(list) }; }
-    const at = cards.at[mesh]; if (!at) return null; const b = Buffer.alloc(at[1]); readSync(cards.file, b, 0, at[1], cards.from + at[0]); return b.toString("base64");
-  } catch { return null; }
+  cards ||= CARDS.map((url) => {
+    try { const file = openSync(url, "r"), head = Buffer.alloc(4); readSync(file, head, 0, 4, 0); const list = Buffer.alloc(head.readUInt32LE()); readSync(file, list, 0, list.length, 4); return { file, from: 4 + list.length, at: JSON.parse(list) }; } catch { return null; }
+  }).filter(Boolean);
+  for (const c of cards) { const at = c.at[mesh]; if (!at) continue; try { const b = Buffer.alloc(at[1]); readSync(c.file, b, 0, at[1], c.from + at[0]); return b.toString("base64"); } catch { return null; } }
+  return null;
 }
 //: What can be changed in here: furniture, and what decorates a room (the owner, 1 January 2027). Everything else a room holds is small and
 //: no business of this editor's: it goes with what it stands on. Ceiling lights hang in the home and not in here. This list decides it, for
 //: what can be pointed at and what is offered; SMALL_M is the longest side a piece of these kinds must have, but for those named after it.
 const FURNITURE = ["sofa", "armchair", "ottoman", "bench", "dining_chair", "office_chair", "bar_stool", "bed", "pet_bed", "coffee_table", "side_table", "dining_table", "desk", "nightstand", "tv_stand", "sideboard", "dresser", "bookshelf", "wardrobe", "filing_cabinet", "toy_box", "closet_rail", "clothes_rack", "coat_rack", "shoe_rack", "umbrella_stand", "laundry_basket", "trash_can", "piano",
-  "counter", "sink_counter", "cooker", "refrigerator", "washing_machine", "clothes_dryer", "toilet", "bath_sink", "bathtub", "bath_shower", "shower", "television"];
-const DECORATION = ["rug", "plant", "plant_small", "wall_art", "mirror", "wall_clock", "floor_lamp", "table_lamp", "globe", "guitar"];
-const CHANGED = new Set([...FURNITURE, ...DECORATION]), SMALL_M = 0.35, ANY_SIZE = new Set(["television", "plant_small", "table_lamp", "wall_clock", "wall_art", "mirror", "rug"]);
+  "counter", "sink_counter", "cooker", "refrigerator", "washing_machine", "clothes_dryer", "toilet", "bath_sink", "bathtub", "bath_shower", "shower", "television",
+  "console_table", "bar_cart", "kitchen_cart", "kids_table", "kids_desk", "kids_chair", "bath_cabinet", "bean_bag", "shoe_cabinet"];
+const DECORATION = ["rug", "plant", "plant_small", "wall_art", "mirror", "wall_clock", "floor_lamp", "table_lamp", "globe", "guitar", "floor_mirror", "runner", "planter", "desk_lamp", "wall_shelf"];
+const CHANGED = new Set([...FURNITURE, ...DECORATION]), SMALL_M = 0.35, ANY_SIZE = new Set(["television", "plant_small", "table_lamp", "wall_clock", "wall_art", "mirror", "rug", "runner", "desk_lamp", "wall_shelf"]);
 export const changeable = (kind, size) => CHANGED.has(kind) && (ANY_SIZE.has(kind) || Math.max(...(size || [0])) >= SMALL_M);
 //: What a room most likely has, likeliest first.
 const LIKELY = {
@@ -71,17 +79,19 @@ export const roomName = (kind) => ROOM[kind]?.[1] || (kind ? kind[0].toUpperCase
 const WORDS = { couch: "sofa", settee: "sofa", loveseat: "sofa", tv: "television", telly: "television", fridge: "refrigerator", freezer: "refrigerator", stove: "cooker", oven: "cooker", cooker: "cooker", bin: "trash_can", bath: "bathtub", basin: "bath_sink", screen: "computer_monitor", bedside: "nightstand", painting: "wall_art", art: "wall_art", poster: "wall_art", frame: "wall_art", carpet: "rug", mat: "rug", closet: "wardrobe", cupboard: "wardrobe", drawers: "dresser", light: "lamp", chandelier: "ceiling_lamp", trash: "trash_can", garbage: "trash_can", tub: "bathtub", shower: "bathtub", sink: "sink", stool: "stool", table: "table", chair: "chair", washer: "washing_machine", flowers: "vase", tree: "plant", monitor: "computer_monitor", computer: "laptop", shelf: "bookshelf", shelves: "bookshelf", hamper: "laundry_basket", pouf: "ottoman", seat: "chair", lamp: "lamp" };
 //: What stands with its back to a wall; what hangs on one; what lies on the floor under the rest; what hangs from the ceiling;
 //: what stands on another piece, and on which.
-const BACKED = new Set(["sofa", "tv_stand", "bookshelf", "sideboard", "bed", "nightstand", "dresser", "wardrobe", "desk", "filing_cabinet", "counter", "sink_counter", "cooker", "refrigerator", "toilet", "bath_sink", "bathtub", "washing_machine", "clothes_dryer", "piano", "shoe_rack", "coat_rack", "bench", "umbrella_stand", "clothes_rack", "laundry_basket", "trash_can", "guitar"]);
-const HUNG = new Set(["wall_art", "mirror", "wall_clock", "towel"]), LAID = new Set(["rug"]), OVERHEAD = new Set(["ceiling_lamp"]);
-const STOOD_ON = new Set(["television", "table_lamp", "table_clock", "plant_small", "vase", "candle", "globe", "microwave", "toaster", "kettle", "coffee_maker", "knife_block", "cutting_board", "pan", "bowl", "plate", "mug", "bottle", "laptop", "computer_monitor", "radio", "telephone", "book", "remote"]);
+const BACKED = new Set(["console_table", "floor_mirror", "shoe_cabinet", "bath_cabinet", "kids_desk", "sofa", "tv_stand", "bookshelf", "sideboard", "bed", "nightstand", "dresser", "wardrobe", "desk", "filing_cabinet", "counter", "sink_counter", "cooker", "refrigerator", "toilet", "bath_sink", "bathtub", "washing_machine", "clothes_dryer", "piano", "shoe_rack", "coat_rack", "bench", "umbrella_stand", "clothes_rack", "laundry_basket", "trash_can", "guitar"]);
+const HUNG = new Set(["wall_shelf", "wall_art", "mirror", "wall_clock", "towel"]), LAID = new Set(["runner", "rug"]), OVERHEAD = new Set(["ceiling_lamp"]);
+const STOOD_ON = new Set(["desk_lamp", "television", "table_lamp", "table_clock", "plant_small", "vase", "candle", "globe", "microwave", "toaster", "kettle", "coffee_maker", "knife_block", "cutting_board", "pan", "bowl", "plate", "mug", "bottle", "laptop", "computer_monitor", "radio", "telephone", "book", "remote"]);
 const TABLES = /table|counter|desk|nightstand|dresser|sideboard|stand$|shelf|cabinet|cooker/;
 //: What can be made larger and smaller, and between which shares of its own size.
-const SIZED = { rug: [0.4, 3], wall_art: [0.5, 1.8], mirror: [0.6, 1.5], plant: [0.6, 1.5] };
+const SIZED = { rug: [0.4, 3], runner: [0.5, 2], wall_art: [0.5, 1.8], mirror: [0.6, 1.5], plant: [0.6, 1.5] };
 //: What is built in as the page draws it, with no model of its own: taken out it can be, moved it cannot.
 const named = (o) => CATALOGUE.pieces[o.asset?.id]?.name || CATALOGUE.kinds[o.role] || { bath_shower: "Bath", shower: "Shower" }[o.role] || String(o.role || "Piece").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 const LOSS = { "object-collision": "Something else stands there.", "door-clearance": "That would be in the way of a door.", "stair-clearance": "That would be in the way of the stairs.", "wall-collision": "That goes into the wall.", "object-bounds": "It does not fit in the room there.", "object-height": "It is too high for this floor.", "object-support": "It needs something to stand on." };
 //: How far what is high leans away in the picture, a metre of height (UKerbsideHomeEditor::Slant): seen from 51 degrees over the floor.
 const SLANT = 0.81;
+//: How far from a changed home it is still the one in hand, m.
+const STAYS_M = 90;
 const STRICT = new Set(Object.keys(LOSS)), LIFT_M = 0.012, cm = (v) => Math.round(v * 1000) / 10, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const turned = (deg) => ((((deg + 180) % 360) + 360) % 360) - 180;
 const middleOf = (ring) => { const p = ring.slice(0, -1); return [p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, q) => s + q[1], 0) / p.length]; };
@@ -119,28 +129,55 @@ export function differences(base, house) {
 
 export class HomeEditor {
   //: ``home()``: your home's spot ({building, x, z}); ``door(building)``: {x, z, nx, nz}; ``found(building, door)``: the one Unreal has; ``plans``: the whole house files (seats.mjs HomePlans); ``save``: home-save.mjs.
-  constructor(play, { save, home, plans, door = () => null, found = null, log = () => {} }) { Object.assign(this, { play, save, homeAt: home, plans, doorOf: door, found, log, had: new Map(), v: 1, up: false, past: [], n: 0 }); }
+  constructor(play, { save, home, plans, door = () => null, found = null, log = () => {} }) { Object.assign(this, { play, save, homeAt: home, any: null, plans, doorOf: door, found, log, had: new Map(), v: 1, up: false, past: [], n: 0 }); }
 
   //: A home as it was built and as it is now, where its origin is in the city ({base, house, origin: {x, z}}), or null: it has no plan.
   plan(building) {
     const key = String(building);
     if (!this.had.has(key)) this.had.set(key, (async () => {
-      const F = this.play.live.F, place = this.play.live.roster?.places.get(building) || this.play.live.roster?.places.get(key), at = place || this.homeAt(), [lon, lat] = F.toLonLat(at.x, at.z), got = await this.plans.of(key, lon, lat); if (!got) { this.without = key; return null; }
-      const base = this.rehung(withPictures(asDrawn(got.house))), [x, z] = F.fromLonLat(...got.origin); return { base, house: changed(base, this.save.all.homes[key]), origin: { x, z } };
+      const F = this.play.live.F, place = this.play.live.roster?.places.get(building) || this.play.live.roster?.places.get(key), at = place || this.target(), [lon, lat] = F.toLonLat(at.x, at.z), got = await this.plans.of(key, lon, lat); if (!got) { this.without = key; return null; }
+      const base = isOwn(got.house) ? structuredClone(got.house) : this.rehung(withPictures(asDrawn(got.house))), [x, z] = F.fromLonLat(...got.origin); return { base, house: changed(base, this.save.all.homes[key]), origin: { x, z } };
     })().catch((e) => { this.log(`kerbside home: ${e.message}`); this.had.delete(key); return null; }));
     return this.had.get(key);
   }
   //: The house file of your own home as it is now, for whoever asks where its chairs are (asks.mjs); null for any other.
-  async mine(building) { if (String(this.homeAt()?.building ?? "") !== String(building)) return null; const p = await this.plan(building); return p && { house: p.house, origin: this.play.live.F.toLonLat(p.origin.x, p.origin.z) }; }
+  async mine(building) { if (String(this.target()?.building ?? "") !== String(building) && !this.save.all.homes[String(building)]) return null; const p = await this.plan(building); return p && { house: p.house, origin: this.play.live.F.toLonLat(p.origin.x, p.origin.z) }; }
+  //: The home in hand: one the code opened, while you are about; else, of homes that were changed, the nearest to you; else your own.
+  target() {
+    const own = this.homeAt(), at = this.play.at, far = (h) => String(this.play.room ?? "") === String(h.building) ? -1 : Math.hypot(at.x - h.x, at.z - h.z);
+    if (this.any) { if (this.up || far(this.any) < STAYS_M) return this.any; this.any = null; }
+    if (!at) return own;
+    let best = own && far(own) < STAYS_M ? own : null;
+    for (const id of Object.keys(this.save?.all.homes || {})) { const h = this.spot(id); if (h && far(h) < STAYS_M && (!best || far(h) < far(best))) best = h; }
+    return best || own;
+  }
+  spot(id) { const P = this.play.live?.roster?.places, p = P?.get(id) || P?.get(Number(id)); return p ? { building: String(id), x: p.x, z: p.z } : null; }
+  //: The home you are in or before that is not your own, for the phone's line: {building, x, z}, or null.
+  other() {
+    const at = this.play.at, own = String(this.homeAt()?.building ?? ""); if (this.play.room) return String(this.play.room) === own ? null : this.spot(String(this.play.room)); if (!at) return null;
+    let best = null, far = 14; for (const [id, p] of this.play.live?.roster?.places || []) { const d = Math.hypot(at.x - p.x, at.z - p.z); if (d < far) { far = d; best = String(id); } } return best && best !== own ? this.spot(best) : null;
+  }
+  //: The code: any home, not yours alone. ``building``: the one you stand in or before, as Unreal sees it; else the one you are in or nearest to.
+  async editAny(building = null) {
+    if (this.busy()) return { ok: false, error: "Not now." };
+    const at = this.play.at; let h = building ? this.spot(String(building)) : this.play.room ? this.spot(String(this.play.room)) : null;
+    if (!h && !building && at) for (const [id, p] of this.play.live?.roster?.places || []) { const far = Math.hypot(at.x - p.x, at.z - p.z); if (far < 30 && (!h || far < h.far)) h = { building: String(id), x: p.x, z: p.z, far }; }
+    if (!h) return { ok: false, error: "Stand in a home, or at its door." };
+    if (!(await this.plan(h.building))) return { ok: false, error: "This is no home that can be changed." };
+    // (Where its door is comes with its plan, a moment after it is asked: serve.mjs homeDoor.)
+    this.doorOf(h.building); await new Promise((r) => setImmediate(r));
+    this.any = { building: h.building, x: h.x, z: h.z }; this.past = []; this.up = true; this.asked = (this.asked || 0) + 1; return { ok: true, building: h.building };
+  }
   busy() { const P = this.play; return Boolean(P.hold || P.moment || P.car.active || P.riding || P.courtroom.active || P.police?.chase?.on); }
   near() { const h = this.homeAt(), at = this.play.at; return Boolean(h) && (String(this.play.room ?? "") === String(h.building) || Math.hypot(at.x - h.x, at.z - h.z) < 60); }
   //: From the phone, from the offer after the first minutes: Unreal is told to open it.
-  open() { if (!this.near()) return { ok: false, error: "You have to be at home for that." }; if (this.busy()) return { ok: false, error: "Not now." }; this.up = true; this.asked = (this.asked || 0) + 1; return { ok: true }; }
-  told() { const h = this.homeAt(); if (this.up && this.busy()) this.up = false; const d = h && this.doorOf(h.building); return h ? { building: String(h.building), door: d ? [cm(d.x), cm(d.z), d.nx, d.nz] : [], v: this.v, open: this.up, asked: this.asked || 0 } : null; }
+  open() { if (!this.near()) return { ok: false, error: "You have to be at home for that." }; if (this.busy()) return { ok: false, error: "Not now." }; const h = this.homeAt(); this.any = { building: String(h.building), x: h.x, z: h.z }; this.up = true; this.asked = (this.asked || 0) + 1; return { ok: true }; }
+  told() { const h = this.target(); if (this.up && this.busy()) this.up = false; const d = h && this.doorOf(h.building); return h ? { building: String(h.building), door: d ? [cm(d.x), cm(d.z), d.nx, d.nz] : [], v: this.v, open: this.up, asked: this.asked || 0 } : null; }
 
   async act(body) {
     const op = String(body.op || ""); if (op === "close") { this.up = false; return { ok: true }; }
-    const h = this.homeAt(); if (!h) return { ok: false, error: "You have no home." };
+    if (op === "any") return this.editAny(body.building || null);
+    const h = this.target(); if (!h) return { ok: false, error: "You have no home." };
     if (op === "door") { const d = body.door; if (String(body.building) !== String(h.building) || ![d?.x, d?.z, d?.nx, d?.nz].every(Number.isFinite)) return { ok: false, error: "which door?" }; this.found?.(String(h.building), { x: d.x, z: d.z, nx: d.nx, nz: d.nz }); return { ok: true }; }
     const key = String(h.building), p = await this.plan(h.building); if (!p) return { ok: false, error: "This home cannot be changed." };
     if (op === "pieces") return this.pieces(p, key);
@@ -223,12 +260,13 @@ export class HomeEditor {
   pieces(p, key) {
     const edits = this.save.all.homes[key], g = this.ground(p), foot = ringOf(p.base.storeys[0].footprint).slice(0, -1).map((q) => this.at(p, q)), was = new Map(p.base.storeys.flatMap((s) => s.objects.map((o) => [o.id, o]))), now = p.house.storeys.flatMap((s) => s.objects), here = new Set(now.map((o) => o.id)), moved = new Set((edits?.set || []).map((o) => o.id));
     const box = (o, m = 0) => [...this.at(p, [o.position_m[0], o.position_m[2]]), cm(o.position_m[1] - g - m), cm(o.position_m[1] - g + o.size_m[1] + m), cm(o.size_m[0] / 2 + m), cm(o.size_m[2] / 2 + m), turned(-o.rotation_deg || 0)];
+    const whole = isOwn(p.base);
     const drawn = now.filter((o) => CATALOGUE.pieces[o.asset?.id]).map((o) => {
       // (One that was built with the house is turned over left to right there, as the page draws it: so it is here, and nothing changes as it is lifted.)
-      const c = CATALOGUE.pieces[o.asset.id], old = was.get(o.id)?.asset?.id === o.asset.id, k = o.size_m.map((v, i) => Math.round((v / c.size[i]) * 1e4) / 1e4);
+      const c = CATALOGUE.pieces[o.asset.id], old = c.own || whole ? !READ.has(o.role) : was.get(o.id)?.asset?.id === o.asset.id, k = o.size_m.map((v, i) => Math.round((v / c.size[i]) * 1e4) / 1e4);
       return [o.id, c.mesh, ...this.at(p, [o.position_m[0], o.position_m[2]]), cm(o.position_m[1] - g), turned(old ? -o.rotation_deg : 180 - o.rotation_deg), k[0], old ? -k[2] : k[2], k[1], old && !moved.has(o.id) ? 1 : 0, o.room_id || "", o.support?.kind || "floor", cm(o.size_m[1])];
     });
-    return { ok: true, v: this.v, foot, cuts: [...was.values(), ...(p.base.taken || [])].filter((o) => CATALOGUE.pieces[o.asset?.id] || !here.has(o.id)).map((o) => [o.id, ...box({ ...o, ...o.built_m }, LIFT_M)]), pieces: drawn, solids: now.filter((o) => (o.support?.kind || "floor") === "floor" && o.size_m[1] > 0.25).map((o) => box(o)) };
+    return { ok: true, v: this.v, foot, ...(whole ? { own: true } : {}), cuts: whole ? [] : [...was.values(), ...(p.base.taken || [])].filter((o) => CATALOGUE.pieces[o.asset?.id] || !here.has(o.id)).map((o) => [o.id, ...box({ ...o, ...o.built_m }, LIFT_M)]), pieces: drawn, solids: now.filter((o) => (o.support?.kind || "floor") === "floor" && o.size_m[1] > 0.25).map((o) => box(o)) };
   }
 
   // ---- what there is to choose --------------------------------------------------------------------
@@ -309,7 +347,7 @@ export class HomeEditor {
     const known = this.known?.house === before ? this.known.set : (this.known = { house: before, set: new Set(validateDraft({ ...createDraft(base), house: before }).issues.map((i) => `${i.code}|${i.id}`)) }).set;
     const bad = validateDraft(draft).issues.find((i) => (i.id === id ? STRICT.has(i.code) && !(i.code === "object-support" && known.has(`${i.code}|${i.id}`)) : !known.has(`${i.code}|${i.id}`) && i.code !== "object-support" && STRICT.has(i.code))); return bad ? LOSS[bad.code] : this.play.vault?.blocks(draft.house, id) ? "That would be in the way of your vault." : null;
   }
-  make(key, c, s, r) { const size = [...c.size]; this.n += 1; return { id: `mine:${this.play.now().toString(36)}:${this.n}`, role: c.kind, asset: { id: key, role: c.kind, model: c.model, dimensions_m: [...c.size], license: c.licence }, size_m: size, position_m: [0, s.elevation_m, 0], rotation_deg: 0, room_id: r.id, support: { kind: LAID.has(c.kind) ? "floor_cover" : "floor", id: r.id, surface_y_m: s.elevation_m }, grade: "chosen" }; }
+  make(key, c, s, r) { const size = [...c.size]; this.n += 1; return { id: `mine:${this.play.now().toString(36)}:${this.n}`, role: c.kind, asset: { id: key, role: c.kind, model: c.model, ...(c.own ? { as_is: true } : {}), dimensions_m: [...c.size], license: c.licence }, size_m: size, position_m: [0, s.elevation_m, 0], rotation_deg: 0, room_id: r.id, support: { kind: LAID.has(c.kind) ? "floor_cover" : "floor", id: r.id, surface_y_m: s.elevation_m }, grade: "chosen" }; }
 
   //: Whether a floor piece is clear there, quickly: the engine has the last word (wrong).
   clear(p, s, r, o) {

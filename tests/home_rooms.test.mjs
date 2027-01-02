@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { colored, drawnTo, furtherIn, lookName, meshName, placeOf, tourOf } from "../tools/interiors/home_rooms.mjs";
+import { colored, drawnTo, editorTourOf, furtherIn, lampsOf, lookName, meshName, placeOf, tourOf } from "../tools/interiors/home_rooms.mjs";
 
 test("a model with colors on one part has them on all: Unreal paints the others red", () => {
   const parts = colored([{ pos: [0, 0, 0, 1, 0, 0], col: [0.5, 0.5, 0.5, 1, 1, 1] }, { pos: [0, 0, 0] }]);
@@ -35,4 +35,17 @@ test("the walk without the new home is the walk with it", () => {
   assert.deepEqual(plain(tourOf({ ...t, homes: 0 })), plain(tourOf(t)));
   assert.match(tourOf(t), /^1-f0-living-R1,/m);
   assert.doesNotMatch(tourOf({ ...t, some: ["living"] }), /closet/);
+});
+test("a room has one light where its lamps hang, and the same evenings every time", () => {
+  const room = (id, kind) => ({ id, kind, polygon: { coordinates: [[[0, 0], [4, 0], [4, 3], [0, 3], [0, 0]]] } }), lamp = (x, r) => ({ role: "ceiling_lamp", room_id: r, position_m: [x, 2.4, 1.5] });
+  const house = { storeys: [{ rooms: [room("a", "kitchen"), room("b", "closet")], objects: [lamp(1, "a"), lamp(3, "a"), { role: "sofa", room_id: "b", position_m: [0, 0, 0] }] }] };
+  const [one, ...more] = lampsOf(house);
+  assert.equal(more.length, 0);
+  assert.deepEqual(one.slice(0, 4), [200, -150, 234, 340]);
+  assert.deepEqual(lampsOf(house)[0], one);
+});
+test("the editor is looked at in a home nobody gave you: in, from above, a room, one thing more, and in again", () => {
+  const t = editorTourOf({ id: "1", looks: [["1-f0-hallway-hall", 9, 9, 9, 9], ["1-f1-living-R1", 1, 2, 3, 4]] }).split("\n");
+  assert.equal(t.filter((l) => l === "!Kerbside.StandIn 1 2 3 4").length, 2);
+  assert.ok(t.indexOf("!Kerbside.EditHome") < t.indexOf("!Kerbside.HomeEditor add 0") && t.at(-3).startsWith("1-editor-after"));
 });

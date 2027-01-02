@@ -4,15 +4,16 @@
 // (server/live/home-editor.mjs cardOf). While each is looked at, the colour most of it has is found, and where many pieces of a
 // kind are called the same they are told apart by it: "Red sofa", "Grey three-seat sofa".
 //
+//   node tools/unreal/home_cards.mjs <folder of the new homes' pieces> --own      (docs/230-homes.md: home-pieces-2.json, cards-2.bin)
 //   node tools/unreal/home_cards.mjs <folder of home_*.glb> [--names]      --names: only the names again, from the colours kept
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const ROOT = fileURLToPath(new URL("../../", import.meta.url)), LIST = join(ROOT, "tools/unreal/home-pieces.json"), OUT = join(ROOT, "server/live/homes/cards.bin");
+const ROOT = fileURLToPath(new URL("../../", import.meta.url)), OWN = process.argv.includes("--own"), LIST = join(ROOT, `tools/unreal/home-pieces${OWN ? "-2" : ""}.json`), OUT = join(ROOT, `server/live/homes/cards${OWN ? "-2" : ""}.bin`);
 const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 export const WIDE = 288, HIGH = 240;
 //: Hung on a wall: seen nearly from the front. Lying on the floor: from higher up. Hanging from the ceiling: no ground under it.
@@ -72,19 +73,23 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   const folder = process.argv[2], only = process.argv.includes("--names"), doc = JSON.parse(readFileSync(LIST, "utf8")), { called } = await import("./home_pieces.mjs");
   if (!folder) { console.error("home_cards.mjs <folder of home_*.glb> [--names]"); process.exit(2); }
   if (!only) {
-    const look = (k) => (HUNG.includes(k) ? "hung" : LAID.includes(k) ? "laid" : OVERHEAD.includes(k) ? "over" : "stands"), list = Object.values(doc.pieces).map((p) => ({ mesh: p.mesh, look: look(p.kind) })), got = new Map(); let end; const ended = new Promise((r) => { end = r; });
+    const look = (k) => (HUNG.includes(k) ? "hung" : LAID.includes(k) ? "laid" : OVERHEAD.includes(k) ? "over" : "stands"), list = Object.values(doc.pieces).filter((p) => !OWN || !p.hidden).map((p) => ({ mesh: p.mesh, look: look(p.kind) })), got = new Map(); let end; const ended = new Promise((r) => { end = r; });
     const type = (f) => (f.endsWith(".js") ? "text/javascript" : "application/octet-stream"), server = createServer((q, a) => {
       const u = decodeURIComponent(q.url.split("?")[0]); if (q.method === "POST") { let b = ""; q.on("data", (c) => { b += c; }); q.on("end", () => { a.end("ok"); if (u === "/done") return end(); const c = JSON.parse(b); got.set(c.mesh, c); if (c.error) console.log(c.mesh, c.error); if (got.size % 50 === 0) console.log(got.size, list.length); }); return; }
       if (u === "/") { a.setHeader("content-type", "text/html"); return a.end(PAGE); } if (u === "/list") return a.end(JSON.stringify(list));
-      const m = /^\/glb\/(home_[a-z0-9_]+\.glb)$/.exec(u), t = /^\/three\/([a-zA-Z0-9_./-]+\.js)$/.exec(u), f = m ? join(folder, m[1]) : t && !t[1].includes("..") ? join(ROOT, "docs/vendor/three-0.160.0", t[1]) : null; if (!f || !existsSync(f)) { a.statusCode = 404; return a.end(); } a.setHeader("content-type", type(f)); a.end(readFileSync(f));
+      const m = /^\/glb\/((?:home|piece)_[a-z0-9_]+\.glb)$/.exec(u), t = /^\/three\/([a-zA-Z0-9_./-]+\.js)$/.exec(u), f = m ? join(folder, OWN ? basename(Object.values(doc.pieces).find((p) => `${p.mesh}.glb` === m[1])?.model || "none") : m[1]) : t && !t[1].includes("..") ? join(ROOT, "docs/vendor/three-0.160.0", t[1]) : null; if (!f || !existsSync(f)) { a.statusCode = 404; return a.end(); } a.setHeader("content-type", type(f)); a.end(readFileSync(f));
     });
     await new Promise((r) => server.listen(0, "127.0.0.1", r)); const own = mkdtempSync(join(tmpdir(), "home-cards-")), chrome = spawn(CHROME, ["--headless=new", "--use-angle=metal", "--no-first-run", "--disable-extensions", `--user-data-dir=${own}`, `http://127.0.0.1:${server.address().port}/`], { stdio: "ignore" });
     const late = setTimeout(end, 600_000); await ended; clearTimeout(late); chrome.kill(); server.close(); await new Promise((r) => { chrome.once("exit", r); setTimeout(r, 3000); }); rmSync(own, { recursive: true, force: true, maxRetries: 5 });
     const at = {}, parts = [], tiny = new Map(); let n = 0; for (const p of Object.values(doc.pieces)) { const c = got.get(p.mesh); if (c?.colours) p.colours = c.colours; if (c?.tiny) tiny.set(p, c.tiny); if (!c?.jpg) continue; const b = Buffer.from(c.jpg, "base64"); at[p.mesh] = [n, b.length]; parts.push(b); n += b.length; }
     // (Twins: of several that look the same only the first is offered. So with what nobody would want: EMPTY.)
-    const seen = []; for (const [id, p] of Object.entries(doc.pieces)) { const t = tiny.get(p); delete p.hidden; if (EMPTY.test(id) || Math.max(...p.size) > LONGEST_M || seen.some((q) => q.kind === p.kind && tiny.get(q).reduce((s, v, i) => s + Math.abs(v - t[i]), 0) / t.length < 2.2)) p.hidden = true; else if (t) seen.push(p); }
+    const seen = []; if (!OWN) for (const [id, p] of Object.entries(doc.pieces)) { const t = tiny.get(p); delete p.hidden; if (EMPTY.test(id) || Math.max(...p.size) > LONGEST_M || seen.some((q) => q.kind === p.kind && tiny.get(q).reduce((s, v, i) => s + Math.abs(v - t[i]), 0) / t.length < 2.2)) p.hidden = true; else if (t) seen.push(p); }
     const head = Buffer.from(JSON.stringify(at)), size = Buffer.alloc(4); size.writeUInt32LE(head.length); writeFileSync(OUT, Buffer.concat([size, head, ...parts])); console.log(JSON.stringify({ pictures: parts.length, of: list.length, bytes: n }));
   }
-  named(doc.pieces, ([id, p]) => called({ id, attribution: p.by }, p.kind), doc.kinds);
-  writeFileSync(LIST, `${JSON.stringify(doc).replace(/("(?:[^"\\]|\\.)*":\{"kind")/g, "\n$1")}\n`);
+  if (OWN) {
+    // (By what one sees most of, and a number where several are called the same.)
+    const said = new Map(); for (const p of Object.values(doc.pieces)) { const c = p.colours?.[0]?.[0]; delete p.colours; if (p.hidden || !c) continue; const word = p.name.replace(/ \d+$/, "").match(/(corner sofa|single bed)$/)?.[0] || (doc.kinds[p.kind] || JSON.parse(readFileSync(join(ROOT, "tools/unreal/home-pieces.json"), "utf8")).kinds[p.kind] || p.kind).toLowerCase(), name = `${c[0].toUpperCase()}${c.slice(1).replace("grey", "gray")} ${word}`.replace("Grey", "Gray"), n = (said.get(name) || 0) + 1; said.set(name, n); p.name = n > 1 ? `${name} ${n}` : name; }
+    writeFileSync(LIST, `{\n  "v": 2,\n  "kinds": ${JSON.stringify(doc.kinds)},\n  "pieces": {\n${Object.entries(doc.pieces).map(([k, v]) => `    ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(",\n")}\n  }\n}\n`);
+  } else named(doc.pieces, ([id, p]) => called({ id, attribution: p.by }, p.kind), doc.kinds);
+  if (!OWN) writeFileSync(LIST, `${JSON.stringify(doc).replace(/("(?:[^"\\]|\\.)*":\{"kind")/g, "\n$1")}\n`);
 }

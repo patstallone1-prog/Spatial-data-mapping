@@ -66,6 +66,8 @@ public:
     void Pressed(const FString& What, const FString& Id, const FVector2D& At);
     bool KeyDown(const struct FKeyEvent& Event);
     void Command(const TArray<FString>& Args);
+    /** The code (Kerbside.EditHome): the home you stand in or before, whoever lives there. */
+    void Any();
     /** (For a look at it: you, a step inside your own door.) False while the door is not here. */
     bool StandInside();
 
@@ -148,6 +150,8 @@ private:
     const FItem* Under(const FVector2D& At, double& OutZ) const;
     bool Blocks(TArray<UStaticMeshComponent*>& Out, bool bWalls) const;
     static UStaticMesh* ModelOf(const FString& Name);
+    /** Where a piece's model is: the kit's with the editor, the new homes' with them. */
+    static FString PackageOf(const FString& Name);
     AActor* Holder();
     /** The picture on a card (the city sends it, a JPEG), made once. */
     UTexture2D* CardOf(const FString& Mesh, const FString& Jpeg);
@@ -158,8 +162,8 @@ private:
     FVector2D DoorIn = FVector2D::ZeroVector;
     double FloorZ = 0.0;
     int32 Floor = 0, Turns = 0, Sought = 0, KindPage = 0, Version = 0, Drawn = 0, Asked = -1, Wanted = 0;
-    float SaidFor = 0.f, SinceLook = 1.f, UpFor = 0.f;
-    bool bUp = false, bOpening = false, bFloorKnown = false, bDoorTold = false, bFetching = false, bReplacing = false, bEditing = false, bBusy = false, bMasked = false, bDressed = false;
+    float WantFor = 0.f, SaidFor = 0.f, SinceLook = 1.f, UpFor = 0.f;
+    bool bUp = false, bOpening = false, bFloorKnown = false, bDoorTold = false, bFetching = false, bReplacing = false, bEditing = false, bBusy = false, bWholeHome = false, bMasked = false, bDressed = false;
     TArray<FFloor> Floors;
     TArray<FItem> Items;
     TArray<FOffer> Offers;

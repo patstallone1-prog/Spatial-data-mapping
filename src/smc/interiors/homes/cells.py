@@ -116,6 +116,8 @@ class Cutter:
         self.forced = {-1: [], 1: []}
         self.extra = []  # parts of the hall beside its strip
         if core.stair:
+            if core.u0 < lot.at(0) - 0.02 or core.u1 > lot.at(n) + 0.02:  # (the index stops at the walls; the stair would not)
+                return False
             i, j = lot.index(core.u0), lot.index(core.u1)
             land = round(LANDING / lot.step) if core.stair == "straight" else 0
             if i - land < self.r0 or j + land > self.r1:

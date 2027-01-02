@@ -49,13 +49,26 @@ export function boxesOf(house) {
   }
   return [...by];
 }
+//: One light a lit room, where its ceiling lamps hang: [x, y, z, how far it reaches, how late it burns] in cm; the last from 0
+//: (almost every evening) to 1 and more (never): KerbsideHomeLamps.cpp ShareLit.
+const BURNS = { living: 1.5, kitchen: 1.4, dining: 1.2, family: 1.3, media: 1.3, hallway: 1.2, primary_bedroom: 1.1, bedroom: 1, office: 1, library: 0.9 };
+export function lampsOf(house) {
+  const out = [];
+  for (const f of house.storeys) for (const r of f.rooms) {
+    const all = f.objects.filter((o) => o.role === "ceiling_lamp" && o.room_id === r.id); if (!all.length) continue;
+    const mid = (k) => all.reduce((s, o) => s + o.position_m[k], 0) / all.length, ring = r.polygon.coordinates[0], wide = (k) => Math.max(...ring.map((p) => p[k])) - Math.min(...ring.map((p) => p[k]));
+    const reach = Math.min(6.5, Math.max(2.6, Math.hypot(wide(0), wide(1)) / 2 + 0.9)), own = parseInt(createHash("sha256").update(`${r.id}:lamp`).digest("hex").slice(0, 8), 16) / 2 ** 32;
+    out.push([cm(mid(0)), cm(-mid(2)), cm(Math.min(...all.map((o) => o.position_m[1])) - 0.06), cm(reach), Math.round(own / (BURNS[r.kind] || 0.6) * 1000) / 1000]);
+  }
+  return out;
+}
 export function homeOf(house, { origin, floor, frame }) {
   const [x, z] = frame.fromLonLat(...origin), id = house.id.replace(/^osm-/, ""), models = [], at = new Map(), pieces = [], ring = house.storeys[0].footprint.coordinates[0];
   for (const f of house.storeys) for (const o of f.objects) {
     const key = meshName(o.asset.id); if (!at.has(key)) { at.set(key, models.length); models.push({ mesh: key, asset: o.asset.id, model: o.asset.model, drawn_cm: drawnTo(o.size_m) }); }
     pieces.push([at.get(key), ...placeOf(o)]);
   }
-  const lamps = house.storeys.flatMap((f) => f.objects.filter((o) => o.role === "ceiling_lamp").map((o) => [cm(o.position_m[0]), cm(-o.position_m[2]), cm(o.position_m[1])])), top = Math.max(...house.storeys.map((f) => f.elevation_m + f.height_m));
+  const lamps = lampsOf(house), top = Math.max(...house.storeys.map((f) => f.elevation_m + f.height_m));
   return { schema: "kerbside.home-rooms/1", id, at: [cm(x), cm(z), cm(floor)], foot: ring.slice(0, -1).map((p) => [cm(p[0]), cm(-p[1])]), high: cm(top), shell: `SM_home_${id}`, hold: `SM_home_${id}_hold`, models: models.map((m) => ({ mesh: m.mesh, drawn_cm: m.drawn_cm })), pieces, boxes: boxesOf(house), lamps, _models: models };
 }
 
@@ -67,6 +80,11 @@ export function tourOf({ id, street: [x, y, yaw], looks, climbs, homes = 1, hour
   for (const [i, q] of wanted.entries()) if (i % nth === 0) out.push(stand(q), `${q[0]},-,0,0,0,1,3,0`);
   if (!some) for (const q of climbs) out.push(stand(q), `${q[0]}-foot,-,0,0,0,1,2.5,0`, `${q[0]}-up,-,0,0,0,1,3.5,3.2`);
   return [...out, "!Kerbside.HomesTold", `street-again,${x},${y},${yaw},6,1,8,0`, ""].join("\n").replaceAll("street", `${id}-street`).replaceAll(/^(f\d|stairs)/gm, `${id}-$1`);
+}
+//: The home changed by the code for any home (Kerbside.EditHome): before, from above, a room, something put in, and as one walks in on it.
+export function editorTourOf({ id, looks, room = 1, words = "armchair" }) {
+  const q = looks.find((l) => /-living-/.test(l[0])) || looks[0], stand = `!Kerbside.StandIn ${q.slice(1, 5).map(r1).join(" ")}`, stop = (name, s = 3) => `${id}-editor-${name},-,0,0,0,1,${s},0`, E = (w) => `!Kerbside.HomeEditor ${w}`;
+  return ["!Kerbside.Tutorial done", "!Kerbside.Hour 13", "!Kerbside.Homes 1", stand, stop("before", 12), "!Kerbside.EditHome", stop("above", 9), E(`room ${room}`), stop("room", 5), E(`offer ${words}`), stop("offer", 5), E("add 0"), stop("added", 5), E("close"), stand, stop("after", 5), "!Kerbside.HomesTold", ""].join("\n");
 }
 const within = (x, y, ring) => { let yes = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [a, b] = ring[i], [c, d] = ring[j]; if (b > y !== d > y && x < ((c - a) * (y - b)) / (d - b) + a) yes = !yes; } return yes; };
 const numbers = (text, As = Float32Array) => { const b = Buffer.from(text, "base64"); return new As(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); };
@@ -143,6 +161,7 @@ async function main() {
   fs.writeFileSync(path.join(out, "rooms.json"), JSON.stringify({ schema: "kerbside.home-rooms-list/1", homes, pieces }));
   // (The same walk without and with the new home, by day; then the lit rooms in the evening.)
   for (const t of tours) for (const [name, more] of [["without", { homes: 0 }], ["with", {}], ["evening", { hour: 21, some: ["living", "kitchen", "dining", "primary_bedroom", "full_bathroom", "hallway"] }]]) fs.writeFileSync(path.join(out, `home-${t.id}-${name}.tour`), tourOf({ ...t, ...more }));
+  for (const t of tours) fs.writeFileSync(path.join(out, `home-${t.id}-editor.tour`), editorTourOf(t));
   console.log(`${homes.length} homes, ${n} models of ${Math.round(tris)} triangles`);
 }
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) await main();

@@ -809,7 +809,7 @@ export function buildInferredHouse(THREE, house, options = {}) {
     for(const t of f.tiles||[])fg.add(tiledWall(t,f.elevation_m));
     if(house.engine==='kerbside-homes/2'&&wallHeight>1.5)for(const o of house.envelope?.windows||[]){
       if(!o.a||o.v<f.elevation_m-.3||o.v>=f.elevation_m+f.height_m-.6)continue;
-      const g=curtainGroup(THREE,{w:o.w,h:o.h,house:house.id,key:o.id,base:assetBase});if(!g)continue;
+      const g=curtainGroup(THREE,{w:o.w,h:o.h,house:house.id,key:o.id,base:assetBase,shut:o.shut===true});if(!g)continue;
       const L=Math.hypot(o.b[0]-o.a[0],o.b[1]-o.a[1])||1,ux=(o.b[0]-o.a[0])/L,uz=(o.b[1]-o.a[1])/L,[nx,nz]=o.normal,inward=exteriorThickness/2+.065;
       // (its own right is the wall's way or against it: whichever makes its z look into the room)
       const along=ux*-nz+uz*nx<0?-1:1,s=along>0?o.u:o.u+o.w;

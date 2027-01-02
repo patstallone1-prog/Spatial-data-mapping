@@ -11,6 +11,8 @@
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
+#include "KerbsideHomeCuts.h"
+#include "KerbsideHomeLamps.h"
 #include "KerbsideRoomSolids.h"
 #include "KerbsideWorldActors.h"
 #include "Materials/MaterialInterface.h"
@@ -89,7 +91,7 @@ bool UKerbsideHomeRooms::ReadFile(const FString& Json, const FString& Folder, fl
     if (Origin.Num() != 3) return false;
     Home = O->GetStringField(TEXT("id")); At = FVector(Origin[0], Origin[1], Origin[2]); High = O->GetNumberField(TEXT("high")); ImportYaw = InImportYaw;
     Shell = MeshAt(O->GetStringField(TEXT("shell"))); Hold = MeshAt(O->GetStringField(TEXT("hold")));
-    Foot.Reset(); Models.Reset(); Drawn.Reset(); Pieces.Reset(); Lamps.Reset(); BoxYaws.Reset(); BoxCounts.Reset(); Boxes.Reset();
+    Foot.Reset(); Models.Reset(); Drawn.Reset(); Pieces.Reset(); Lamps.Reset(); LampLight.Reset(); BoxYaws.Reset(); BoxCounts.Reset(); Boxes.Reset();
     for (const TSharedPtr<FJsonValue>& V : ArrayOf(O, TEXT("foot"))) if (const TArray<double> N = NumbersOf(V); N.Num() == 2) Foot.Add(FVector2D(N[0], N[1]));
     for (const TSharedPtr<FJsonValue>& V : ArrayOf(O, TEXT("models"))) { const TSharedPtr<FJsonObject> M = V->AsObject(); Models.Add(MeshAt(M->GetStringField(TEXT("mesh")))); Drawn.Add(M->GetNumberField(TEXT("drawn_cm"))); }
     for (const TSharedPtr<FJsonValue>& V : ArrayOf(O, TEXT("pieces")))
@@ -98,7 +100,7 @@ bool UKerbsideHomeRooms::ReadFile(const FString& Json, const FString& Folder, fl
         if (N.Num() != PieceNumbers || !Models.IsValidIndex(static_cast<int32>(N[0]))) return false;
         for (const double One : N) Pieces.Add(static_cast<float>(One));
     }
-    for (const TSharedPtr<FJsonValue>& V : ArrayOf(O, TEXT("lamps"))) if (const TArray<double> N = NumbersOf(V); N.Num() == 3) Lamps.Add(FVector(N[0], N[1], N[2]));
+    for (const TSharedPtr<FJsonValue>& V : ArrayOf(O, TEXT("lamps"))) if (const TArray<double> N = NumbersOf(V); N.Num() == 5) LampLight.Emplace(static_cast<float>(N[3]), static_cast<float>(N[4])), Lamps.Add(FVector(N[0], N[1], N[2]));
     for (const TSharedPtr<FJsonValue>& V : ArrayOf(O, TEXT("boxes")))
         if (const TArray<TSharedPtr<FJsonValue>>& Pair = V->AsArray(); Pair.Num() == 2)
         {
@@ -204,13 +206,61 @@ void UKerbsideHomes::Bring(int32 Which)
         if (!H->Rooms) return;
         TArray<FSoftObjectPath> Want{ H->Rooms->Shell.ToSoftObjectPath(), H->Rooms->Hold.ToSoftObjectPath() };
         for (const TSoftObjectPtr<UStaticMesh>& M : H->Rooms->Models) Want.Add(M.ToSoftObjectPath());
-        for (int32 I = 0; I + UKerbsideHomeRooms::PieceNumbers <= H->Rooms->Pieces.Num(); I += UKerbsideHomeRooms::PieceNumbers)
-        {
-            const float* P = &H->Rooms->Pieces[I];
-            H->Waiting.FindOrAdd(static_cast<int32>(P[0])).Add(UKerbsideHomeRooms::Stands(H->Rooms->At + FVector(P[1], P[2], P[3]), P[4], P[5] > .5f, H->Rooms->ImportYaw));
-        }
+        Fill(*H);
         H->Loading = UAssetManager::GetStreamableManager().RequestAsyncLoad(Want, FStreamableDelegate::CreateWeakLambda(this, [this, Which] { if (FUp* Here = Up.Find(Which)) Here->bReady = true; }));
     }));
+}
+
+void UKerbsideHomes::Fill(FUp& Home)
+{
+    Home.Waiting.Reset();
+    const UKerbsideHomeRooms& R = *Home.Rooms;
+    for (int32 I = 0; I + UKerbsideHomeRooms::PieceNumbers <= R.Pieces.Num(); I += UKerbsideHomeRooms::PieceNumbers)
+    {
+        const float* P = &R.Pieces[I];
+        Home.Waiting.FindOrAdd(static_cast<int32>(P[0])).Add(UKerbsideHomeRooms::Stands(R.At + FVector(P[1], P[2], P[3]), P[4], P[5] > .5f, R.ImportYaw));
+    }
+}
+
+void UKerbsideHomes::Strip(FUp& Home)
+{
+    for (const TPair<FSoftObjectPath, TArray<FPrimitiveInstanceId>>& S : Home.Standing)
+        if (FShared* Had = Shared.Find(S.Key))
+        {
+            if (Had->Component) Had->Component->RemoveInstancesById(S.Value);
+            if ((Had->Used -= S.Value.Num()) <= 0) { if (Had->Component) Had->Component->DestroyComponent(); Shared.Remove(S.Key); }
+        }
+    Home.Standing.Reset(); Home.Waiting.Reset();
+    Home.Own.RemoveAll([](const TObjectPtr<UPrimitiveComponent>& C) { if (!C || !C->IsA<UKerbsideSolidsComponent>()) return false; C->DestroyComponent(); return true; });
+}
+
+void UKerbsideHomes::SetBare(const FString& Home)
+{
+    if (Home == Bare) return;
+    const FString Was = Bare;
+    Bare = Home;
+    for (TPair<int32, FUp>& H : Up)
+    {
+        if (!H.Value.Rooms || H.Value.Step < 2) continue;      // (not yet so far: Put looks for itself)
+        if (H.Value.Rooms->Home == Bare) Strip(H.Value);
+        else if (H.Value.Rooms->Home == Was) { Fill(H.Value); H.Value.Step = 2; H.Value.Asked = FPlatformTime::Seconds(); }
+    }
+}
+
+FString UKerbsideHomes::NameOf(int32 Which) const { const FUp* H = Up.Find(Which); return H && H->Rooms ? H->Rooms->Home : FString(); }
+
+bool UKerbsideHomes::Has(const FString& Home, float* OutImportYaw) const
+{
+    for (const TPair<int32, FUp>& H : Up)
+        if (H.Value.Rooms && H.Value.Step > 0 && H.Value.Rooms->Home == Home) { if (OutImportYaw) *OutImportYaw = H.Value.Rooms->ImportYaw; return true; }
+    return false;
+}
+
+int32 UKerbsideHomes::WallsOf(const UPrimitiveComponent* C)
+{
+    const UStaticMeshComponent* M = Cast<UStaticMeshComponent>(C);
+    const FString Name = M && M->GetStaticMesh() ? M->GetStaticMesh()->GetName() : FString();
+    return !Name.StartsWith(TEXT("SM_home_")) ? 0 : Name.EndsWith(TEXT("_hold")) ? 2 : 1;
 }
 
 bool UKerbsideHomes::Put(FUp& Home)
@@ -234,6 +284,7 @@ bool UKerbsideHomes::Put(FUp& Home)
         ++Home.Step;
         return false;
     }
+    if (R.Home == Bare) { Home.Waiting.Reset(); return true; }
     if (const int32 Set = Home.Step - 2; Set < R.BoxYaws.Num())
     {
         int32 From = 0;
@@ -275,13 +326,8 @@ void UKerbsideHomes::Take(int32 Which)
     FUp Home;
     if (!Up.RemoveAndCopyValue(Which, Home)) return;
     if (Home.Loading) Home.Loading->CancelHandle();
+    Strip(Home);
     for (UPrimitiveComponent* C : Home.Own) if (C) C->DestroyComponent();
-    for (const TPair<FSoftObjectPath, TArray<FPrimitiveInstanceId>>& S : Home.Standing)
-        if (FShared* Had = Shared.Find(S.Key))
-        {
-            if (Had->Component) Had->Component->RemoveInstancesById(S.Value);
-            if ((Had->Used -= S.Value.Num()) <= 0) { if (Had->Component) Had->Component->DestroyComponent(); Shared.Remove(S.Key); }
-        }
 }
 
 void UKerbsideHomes::Clear()
@@ -298,7 +344,7 @@ void UKerbsideHomes::Clear()
     }
     for (TActorIterator<AActor> It(GetWorld()); It; ++It)
     {
-        if (*It == Keeper.Get()) continue;
+        if (*It == Keeper.Get() || It->ActorHasTag(TEXT("kerbside.own"))) continue;      // (nor what the home editor draws)
         const AKerbsideRoomSolids* Solids = Cast<AKerbsideRoomSolids>(*It);
         if (!Solids && !It->ActorHasTag(RoomTag)) continue;
         It->ForEachComponent<UPrimitiveComponent>(false, [&](UPrimitiveComponent* C)
@@ -347,6 +393,24 @@ void UKerbsideHomes::Tick(float Dt)
         if ((FPlatformTime::Seconds() - From) * 1000.0 > BudgetMs) break;
     }
     Worst = FMath::Max(Worst, (FPlatformTime::Seconds() - From) * 1000.0);
+}
+
+void UKerbsideHomes::LampsRound(const FVector& Eye, double Cm, TArray<FKerbsideHomeLamp>& Out) const
+{
+    for (const TPair<int32, FUp>& H : Up)
+    {
+        const UKerbsideHomeRooms* R = H.Value.Rooms;
+        if (!R || H.Value.Step == 0 || List->Homes[H.Key].Box.ComputeSquaredDistanceToPoint(Eye) > Cm * Cm) continue;
+        for (int32 I = 0; I < FMath::Min(R->Lamps.Num(), R->LampLight.Num()); ++I)
+            Out.Add({ R->At + R->Lamps[I], R->LampLight[I].X, R->LampLight[I].Y, H.Key, I });
+    }
+}
+
+int32 UKerbsideHomes::HomeAt(const FVector& Point) const
+{
+    for (const TPair<int32, FUp>& H : Up)
+        if (const UKerbsideHomeRooms* R = H.Value.Rooms; R && H.Value.Step > 0 && List->Homes[H.Key].Box.ExpandBy(40.0).IsInsideOrOn(Point) && UKerbsideHomeCuts::Within(R->Foot, FVector2D(Point - R->At)) > 0.0) return H.Key;
+    return INDEX_NONE;
 }
 
 FString UKerbsideHomes::Told() const
