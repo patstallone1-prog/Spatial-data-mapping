@@ -25,13 +25,13 @@ export const PLAN = [
   { id: "marina-green", name: "Marina Green Loop", about: "The bay, Marina Green and the gate of Fort Mason, then home along Bay Street", sights: ["Marina Green", "Golden Gate view", "Fort Mason Center", "Moscone Rec Center"], ring: true, laps: 1,
     by: [[-1771, -931], [-1559, -965], [-1386, -929], [-1231, -811], [-1085, -827], [-1052, -614], [-1196, -592], [-1341, -568], [-1501, -560], [-1557, -597], [-1716, -705], [-1854, -799], [-1966, -871], [-1977, -898], [-1771, -931]] },
   { id: "palace", name: "Palace Run", about: "Down Beach Street with the Palace of Fine Arts ahead of you, and back to Fort Mason", sights: ["Palace of Fine Arts", "Moscone Rec Center", "Fort Mason Center"],
-    by: [[-1374, -780], [-1532, -755], [-1607, -723], [-1716, -705], [-1873, -680], [-1953, -687], [-2100, -664], [-2083, -560], [-2066, -456], [-2050, -353], [-1903, -376], [-1828, -394], [-1757, -423], [-1606, -536], [-1557, -597], [-1501, -560], [-1341, -568], [-1196, -592], [-1052, -614], [-1067, -723], [-1085, -827]], from: 12, to: -62 },
+    by: [[-1374, -780], [-1532, -755], [-1607, -723], [-1716, -705], [-1873, -680], [-1953, -687], [-2100, -664], [-2083, -560], [-2066, -456], [-2050, -353], [-1903, -376], [-1828, -394], [-1757, -423], [-1606, -536], [-1557, -597], [-1501, -560], [-1341, -568], [-1196, -592], [-1052, -614], [-1067, -723], [-1085, -827]], from: 0, to: 70 },
   { id: "golden-gate", name: "Golden Gate Sprint", about: "All of Marina Boulevard with the bridge before you, round the Marina and back along the Green", sights: ["Golden Gate view", "Marina Green", "Palace of Fine Arts"],
-    by: [[-1085, -827], [-1231, -811], [-1386, -929], [-1559, -965], [-1771, -931], [-1977, -898], [-2133, -872], [-2116, -768], [-2100, -664], [-2083, -560], [-1936, -583], [-1950, -668], [-1969, -791], [-1966, -871], [-1977, -898], [-1771, -931], [-1559, -965], [-1437, -968]], from: 40, to: -30 },
+    by: [[-1085, -827], [-1231, -811], [-1386, -929], [-1559, -965], [-1771, -931], [-1977, -898], [-2133, -872], [-2116, -768], [-2100, -664], [-2083, -560], [-1936, -583], [-1950, -668], [-1969, -791], [-1966, -871], [-1977, -898], [-1771, -931], [-1559, -965], [-1437, -968]], from: 20, to: 70 },
   { id: "moscone", name: "Moscone Circuit", about: "Round the ball fields, two laps", sights: ["Moscone Rec Center", "Fillmore Street", "Fort Mason hill"], ring: true, laps: 2,
     by: [[-1341, -568], [-1196, -592], [-1052, -614], [-1035, -516], [-1018, -412], [-1163, -388], [-1308, -365], [-1453, -342], [-1486, -553], [-1341, -568]] },
   { id: "mansions", name: "Mansion Mile", about: "Broadway's mansions, the hills of Pacific Heights and Lafayette Park", sights: ["Flood Mansion", "Bourn Mansion", "Spreckels Mansion", "Lafayette Park"],
-    by: [[-613, 270], [-758, 293], [-902, 316], [-1047, 340], [-1191, 363], [-1336, 386], [-1320, 489], [-1175, 466], [-1030, 443], [-886, 419], [-741, 396], [-597, 373], [-580, 470], [-565, 568], [-713, 592], [-855, 615], [-870, 517], [-886, 419], [-902, 316]], from: 22, to: -62 },
+    by: [[-613, 270], [-758, 293], [-902, 316], [-1047, 340], [-1191, 363], [-1336, 386], [-1320, 489], [-1175, 466], [-1030, 443], [-886, 419], [-741, 396], [-597, 373], [-580, 470], [-565, 568], [-713, 592], [-855, 615], [-870, 517], [-886, 419], [-902, 316]], from: 0, to: 70 },
   { id: "ghirardelli", name: "Ghirardelli Laps", about: "Ghirardelli Square, the cable car's turntable and Hyde Street, three laps", sights: ["Ghirardelli Square", "Aquatic Park", "Hyde Street Pier", "The Buena Vista"], ring: true, laps: 3,
     by: [[-217, -969], [-72, -993], [-56, -888], [-202, -863], [-345, -839], [-362, -944], [-217, -969]] },
 ];
@@ -134,10 +134,10 @@ export function lay(live, room, plan) {
   const beside = (i, sg) => { const q = L(i), a = L(i - 1), b = L(i + 1), D = hyp(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / D * sg, nz = (b[0] - a[0]) / D * sg, j = Math.round(q[3]) % n, row = parked[j]?.[sg > 0 ? 1 : 0] ? PARKED : 0; let t = 0; for (; t < 6; t += 0.1) if (room(q[0] + nx * (t + 0.1), q[1] + nz * (t + 0.1)) - CAR - 0.3 < 0 || (row && room(q[0] + nx * (t + 0.1), q[1] + nz * (t + 0.1)) - CAR - 0.3 - row < 0)) break; return t; };
   const rooms = line.map((_, i) => [beside(i, -1), beside(i, 1)]);
   const out = { id: plan.id, name: plan.name, about: plan.about, sights: plan.sights, ring, laps: plan.laps || 1, step: 0, pts: [], left: [], right: [], streets: [], against };
-  let a0 = 0, b0 = m; if (!ring) { a0 = Math.round((plan.from || 0) / STEP); b0 = m + Math.round((plan.to || 0) / STEP); }
-  for (let i = a0; i < b0; i += 1) { out.pts.push([Math.round(line[i][0] * 100) / 100, Math.round(line[i][1] * 100) / 100]); out.left.push(Math.round(rooms[i][0] * 10) / 10); out.right.push(Math.round(rooms[i][1] * 10) / 10); }
-  let sum = 0; const Q = out.pts; for (let i = 1; i < Q.length; i += 1) sum += hyp(Q[i][0] - Q[i - 1][0], Q[i][1] - Q[i - 1][1]); if (ring) sum += hyp(Q[0][0] - Q.at(-1)[0], Q[0][1] - Q.at(-1)[1]);
-  out.lap_m = Math.round(sum * 10) / 10; out.length = Math.round(sum * out.laps * 10) / 10; out.step = sum / (ring ? Q.length : Q.length - 1);
+  for (let i = 0; i < m; i += 1) { out.pts.push([Math.round(line[i][0] * 100) / 100, Math.round(line[i][1] * 100) / 100]); out.left.push(Math.round(rooms[i][0] * 10) / 10); out.right.push(Math.round(rooms[i][1] * 10) / 10); }
+  const sum = lengthOf(out.pts, ring), a0 = 0; out.lap_m = Math.round(sum * 100) / 100; out.step = sum / (ring ? m : m - 1);
+  // (Where the grid's line is, behind it room for three rows; and where it is over, behind it room to come to a stand.)
+  out.start = (plan.from || 0) + 30; if (!ring) out.finish = Math.round(sum - (plan.to || 70)); out.length = Math.round(ring ? sum * out.laps : out.finish - out.start);
   for (const q of names) { const i = line.findIndex((p) => p[2] >= q.at + 6); if (i >= 0) { const st = Math.max(0, (i - a0)) * out.step; if (out.streets.at(-1)?.name !== q.name) out.streets.push({ name: q.name, s: Math.round(st) }); } }
   return out;
 }
