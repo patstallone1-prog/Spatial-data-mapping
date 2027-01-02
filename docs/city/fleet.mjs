@@ -3437,7 +3437,7 @@ export class City {
       goesOn: Boolean(this.watched && this.lookedFrom && Math.hypot(this.lookedFrom.x - focus.x, this.lookedFrom.z - focus.z) < 60) };
   }
   scanMore(budget = 2500, whole = false) {
-    const S = this._scan;
+    const S = this._scan; this.lookPlans = whole ? 60 : 2;
     if (!S) return null;
     // (``timeFor``: each one's own time while the game's clock is held -- view.mjs; else everyone's.)
     const { t: t0, focus, reach, parkedReach, people, vehicles } = S, own = this.timeFor;
@@ -3560,7 +3560,15 @@ export class City {
     if (!g) return false; if (g.kind === "go") return (g.mode === "walk" || g.mode === "wait") && !g.unseen; if (g.kind === "roam") return !g.drive;
     return Boolean(this.roster.places.get(g.place)?.event || ["event", "sport"].includes(g.act?.kind) || (g.act?.kind === "break" && g.act.outside && !this.wet && this.breakOutside(p, t)));
   }
-  standsInView(p, g, t, near = false) { if (g.kind === "go" && g.mode !== "walk" && g.mode !== "wait") return false; if (g.kind !== "go" && !this.isInOpen(p, g, t)) return false; const q = this.personAt(p, t, g); return q ? !q.indoors && this.watched(q.x, q.z, near) : !near; }
+  standsInView(p, g, t, near = false) { if (g.kind === "go" && g.mode !== "walk" && g.mode !== "wait") return false; if (g.kind !== "go" && !this.isInOpen(p, g, t)) return false; const q = this.whereNow(p, g, t); return q ? !q.indoors && this.watched(q.x, q.z, near) : q === undefined && !near; }
+  //: Where they are in ``g``; null: nowhere to be seen; undefined: their way is not worked out yet. A look works out a few at a time
+  //: (the frame's time for it is over by then: kept back as "not known", a fifth of an evening street's strollers never came out).
+  whereNow(p, g, t) {
+    const until = this._planUntil, was = this._planDeferred; this._planDeferred = false; if (until !== undefined && this.lookPlans > 0) this._planUntil = performance.now() + 1;
+    const at = performance.now(); let q = null; try { q = this.personAt(p, t, g); } finally { this._planUntil = until; }
+    const later = this._planDeferred; this._planDeferred = was; if (performance.now() - at > 0.3) this.lookPlans -= 1;
+    return q || (later ? undefined : null);
+  }
   //: The same of a car: ``s`` is where its day has it (vehicleAt), on a drive out of sight.
   drivenInSight(v, s, t) {
     if (!this.watched) return false;
