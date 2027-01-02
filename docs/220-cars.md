@@ -6,6 +6,33 @@
 drives (top speed, push, power, brakes, grip, steering lock, how quick the wheel is). The price, the showroom, the phone, the
 break-in and the driving (`KerbsideCarDrive.h`) all read it.
 
+## On its tires
+
+`KerbsideCarHandling.h/.cpp` (pure; 2 January 2027, the owner: "raise the base turn quickness so you can hit sharper turns when moving at speed but
+also drift lose traction like a real car"). Two axles. Each holds by how far its tires are turned out of the way they go: more up to 7 degrees,
+less past that. What an axle can hold is its share of the weight (`nose`), which moves back on the gas and forward on the brake by how high it lies
+(`high`), and what it uses to push (`back`: which wheels) or brake it has not got for the bend. What comes of it:
+
+- Front wheels that pull run wide; back wheels that push come round on the gas, a strong car's 20 to 40 degrees out, held there by the gas and the wheel.
+- The brake into a bend brings the back out a little, in a high, short car more.
+- The space bar locks the back wheels: at 40 mph with the wheel over the car is 70 degrees round in under a second. Steered the other way, off the gas, it
+  is straight again within a second and a half. To stop, use the brake: the hand brake takes twice as far.
+- The front wheels follow a slide by themselves, as they do with the hands off the wheel (`Catch`), and the rest is yours.
+
+A blow is the same thing: how it leaves a car is its speed, its slide and its turning, and the tires take it from there. Below a jog the wheels roll where they point.
+The law is stepped in 4 ms, so it is the same at 20 and at 60 frames a second. `tests/test_unreal_car_handling.py` builds that file and drives every car of
+the table. A quarter turn by the key alone, up to 1.4.0 and now (the radius it went round by; seconds from the key; cones 18 m apart):
+
+| | 25 mph | 40 mph | 55 mph | cones |
+|---|---|---|---|---|
+| Ashby (family) | 16.7 → 11.3 m, 2.9 → 1.8 s | 41 → 29 m, 4.4 → 2.8 s | 74 → 52 m, 5.9 → 3.8 s | 30 → 40 mph |
+| Kitsu GT (sport, front wheels) | 13.7 → 8.8 m, 2.2 → 1.4 s | 34 → 22 m, 3.5 → 2.2 s | 61 → 41 m, 4.6 → 2.9 s | 35 → 44 mph |
+| Corrente (sport, back wheels) | 12.1 → 8.2 m, 1.9 → 1.3 s | 30 → 20 m, 3.0 → 1.9 s | 54 → 37 m, 4.0 → 2.6 s | 39 → 44 mph |
+| Stockman (pickup) | 18.7 → 13.4 m, 3.3 → 2.2 s | 46 → 34 m, 5.1 → 3.4 s | 83 → 61 m, 6.8 → 4.5 s | 28 → 36 mph |
+| Drayman (box truck) | 21.3 → 17.3 m, 3.9 → 2.8 s | 52 → 42 m, 6.0 → 4.3 s | 93 → 77 m, 8.0 → 5.7 s | 24 → 30 mph |
+
+The body leans on its springs, its wheels do not; the front wheels are drawn where they point, and the tires are heard while they slide.
+
 ## A blow
 
 Unreal has the walls, the poles and the bodies, so it feels the blow (`AKerbsideCar::Met`, `UKerbsideCarMarks::Blow`): one push between
