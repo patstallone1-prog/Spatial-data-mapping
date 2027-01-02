@@ -92,6 +92,19 @@ bool UKerbsideHomeRooms::ReadFile(const FString& Json, const FString& Folder, fl
     return Foot.Num() >= 3;
 }
 
+bool UKerbsideHomeRooms::WithoutDistanceField(UStaticMesh* Mesh)
+{
+#if WITH_EDITOR
+    if (!Mesh) return false;
+    for (int32 I = 0; I < Mesh->GetNumSourceModels(); ++I) Mesh->GetSourceModel(I).BuildSettings.DistanceFieldResolutionScale = 0.f;
+    Mesh->bGenerateMeshDistanceField = false;
+    Mesh->MarkPackageDirty();
+    return true;
+#else
+    return false;
+#endif
+}
+
 void UKerbsideHomeList::Put(UKerbsideHomeRooms* Rooms)
 {
     if (!Rooms) return;
@@ -187,7 +200,7 @@ bool UKerbsideHomes::Put(FUp& Home)
     AActor* A = Holder();
     const UKerbsideHomeRooms& R = *Home.Rooms;
     if (!A) return true;
-    const auto Add = [&Home, A](UPrimitiveComponent* C, const FTransform& To) { C->SetMobility(EComponentMobility::Movable); C->SetupAttachment(A->GetRootComponent()); C->SetRelativeTransform(To); C->RegisterComponent(); Home.Own.Add(C); };
+    const auto Add = [&Home, A](UPrimitiveComponent* C, const FTransform& To) { C->SetMobility(EComponentMobility::Movable); C->SetAffectDistanceFieldLighting(false); C->SetupAttachment(A->GetRootComponent()); C->SetRelativeTransform(To); C->RegisterComponent(); Home.Own.Add(C); };
     // One thing a call: the shell, what holds you up, the furniture's boxes, then a model's pieces.
     if (Home.Step < 2)
     {
@@ -225,7 +238,7 @@ bool UKerbsideHomes::Put(FUp& Home)
             {
                 S.Component = NewObject<UInstancedStaticMeshComponent>(A);
                 S.Component->SetMobility(EComponentMobility::Movable);
-                S.Component->SetStaticMesh(Mesh); S.Component->SetCollisionEnabled(ECollisionEnabled::NoCollision); S.Component->SetCanEverAffectNavigation(false);
+                S.Component->SetStaticMesh(Mesh); S.Component->SetCollisionEnabled(ECollisionEnabled::NoCollision); S.Component->SetCanEverAffectNavigation(false); S.Component->SetAffectDistanceFieldLighting(false);
                 S.Component->SetCullDistances(0, FMath::RoundToInt(R.Drawn[It.Key()]));
                 // (Small things' shadows are not worth their cost.)
                 S.Component->SetCastShadow(Mesh->GetBounds().SphereRadius > 22.0);

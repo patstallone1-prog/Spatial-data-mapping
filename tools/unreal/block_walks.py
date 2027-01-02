@@ -309,7 +309,12 @@ def network(g):
             refused.append(mid)
             continue
         color = {0: "", 1: "white", 2: "yellow"}[max((int(g.at(g.paint, mid[0] + u[0] * s, mid[1] + u[1] * s)) for s in np.arange(-length / 2, length / 2, 0.5)), default=0)] or "white"
-        ties.append({"ends": ends, "on": [line_near(e) for e in ends], "over": color})
+        on = [line_near(e) for e in ends]
+        if on[0] and on[0] == on[1]:
+            # (Both ends by one point of a line: the further one lies across the alley from it, on a corner with no line of its own.)
+            p = at[(of == on[0][0]) & (which == on[0][1])][0]
+            on[int(math.dist(ends[1], p) > math.dist(ends[0], p))] = None
+        ties.append({"ends": ends, "on": on, "over": color})
     # A crossing that ends on an island too small for a line of its own goes on from there over the next one.
     hubs = {}
     for t, tie in enumerate(ties):

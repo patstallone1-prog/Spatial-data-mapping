@@ -46,8 +46,8 @@ LEAF_CUT = 0.42
 NEAR_CM = 0.15
 #: The tag a mended model carries, so that no run raises it twice.
 DONE = "KerbsideStreets0102"
-#: A lens this near a moved pole's middle hangs on it (cm).
-LENS_CM = 90
+#: A lens or a lamp's light this near one of the boxes that move hangs there (cm).
+HANGS_CM = 35
 
 
 def points(text: str) -> list[tuple[float, float, float]]:
@@ -63,12 +63,16 @@ def wanted(label: str, tiles: dict) -> tuple[str, str] | None:
     return next(((key, kind) for kind, rx in WHAT.items() if rx.match(m[3]) and kind in tiles[key]), None)
 
 
-def moved_lens(at: tuple[float, float], poles: list[dict]) -> tuple[float, float, float] | None:
-    """How a lens at (x, y) cm moves with the pole it hangs on (cm, Unreal's axes)."""
+def moved_with(at: tuple[float, float, float], poles: list[dict]) -> tuple[float, float, float] | None:
+    """How a lens or a light at (x, y, z) cm moves with the pole it hangs on (cm, Unreal's axes)."""
+    best, near = None, HANGS_CM
+    p = (at[0], at[2], at[1])                                        # (the boxes are the page's: x, height, z, in m)
     for q in poles:
-        if (at[0] - q["at"][0] * 100) ** 2 + (at[1] - q["at"][1] * 100) ** 2 <= LENS_CM ** 2:
-            return q["by"][0] * 100, q["by"][2] * 100, q["by"][1] * 100
-    return None
+        for box in q["hangs"]:
+            far = sum(max(100 * box[k] - p[k], 0, p[k] - 100 * box[k + 3]) ** 2 for k in range(3)) ** 0.5
+            if far <= near:
+                best, near = q, far
+    return best and (best["by"][0] * 100, best["by"][2] * 100, best["by"][1] * 100)
 
 
 def short(planned: dict[str, int], found: dict[str, int]) -> dict[str, list[int]]:
@@ -155,13 +159,34 @@ def lenses(doc: dict) -> int:
         here = 0
         for lens in rows:
             at = lens.get_editor_property("at")
-            if by := moved_lens((at.x, at.y), doc["poles"]):
+            if by := moved_with((at.x, at.y, at.z), doc["poles"]):
                 lens.set_editor_property("at", unreal.Vector(at.x + by[0], at.y + by[1], at.z + by[2]))
                 here += 1
         if here:
             actor.modify()
             actor.set_editor_property("signal_lenses", rows)
         moved += here
+    return moved
+
+
+def lamps(doc: dict) -> int:
+    """The lights under the heads of moved street lamps, along with them."""
+    lib = unreal.WorldPartitionBlueprintLibrary
+    known = lib.get_actor_descs()
+    descs = known[1] if isinstance(known, tuple) else known
+    names = {str(d.get_editor_property("label")): d for d in descs if re.match(r"^Kerbside lamps ", str(d.get_editor_property("label")))}
+    lib.load_actors([d.get_editor_property("guid") for d in names.values()])
+    moved = 0
+    for actor in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
+        if not isinstance(actor, unreal.KerbsideStreetLights):
+            continue
+        for light in actor.get_editor_property("lamps"):
+            at = light.get_world_location()
+            if by := moved_with((at.x, at.y, at.z), doc["poles"]):
+                actor.modify()
+                light.modify()
+                light.set_world_location(unreal.Vector(at.x + by[0], at.y + by[1], at.z + by[2]), False, False)
+                moved += 1
     return moved
 
 
@@ -320,7 +345,8 @@ def main() -> dict:
                 raise RuntimeError(f"not in this map as planned: {done['look']['short']}")
         if "move" in steps:
             done["move"] = mend(doc, tiles, True)
-            done["lenses"] = lenses(doc)
+            if done["move"]["saved"]:                                # (a second run would carry them on once more)
+                done["lenses"], done["lamps"] = lenses(doc), lamps(doc)
     if "pads" in steps:
         done["pads"] = pads()
     if "leaves" in steps:

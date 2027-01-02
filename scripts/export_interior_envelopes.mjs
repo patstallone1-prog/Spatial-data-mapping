@@ -5,10 +5,14 @@ import crypto from 'node:crypto';
 import { rendererSource } from '../tools/renderer-source.mjs';
 const root=new URL('../',import.meta.url),read=p=>JSON.parse(fs.readFileSync(new URL(p,root),'utf8'));
 const source=rendererSource();
-const names=['random','xy','pageToTerrain','rawTerrainHeightAt','groundBaseFor','frontFloorY','entryFloorY','insideFootprint','buildingAt','frontageNormalFor','frontageFitFor','homeStoreyCount','homeStoreyHeight','regularHomeWindows','windowTooNear','windowInItsStorey','designedHomeWindows','completedFrontOpenings','frontFaces','windowsOnFaces','frontageWindowsOnEdge','editedEdge','homeWindowLayout','photographedEdge','balconyPart','balconyProposal','inferredBalconies','footprintWalls','bestFacadeWall','wallPoint','garagesOnWall','streetDistanceFacing','partyWall','frontDoorSpot','indexJunctionVertices','isUnmarkedService','isTunnelWay','distanceToSegmentSquared','garageSpansOnEdge','takeDownGarage','moveDoorOffGarages','doorOn','photoEntryDoor','settleDoors'];
+const names=['random','xy','pageToTerrain','rawTerrainHeightAt','groundBaseFor','frontFloorY','entryFloorY','insideFootprint','buildingAt','frontageNormalFor','frontageFitFor','homeStoreyCount','homeStoreyHeight','regularHomeWindows','windowTooNear','windowInItsStorey','designedHomeWindows','completedFrontOpenings','frontFaces','windowsOnFaces','frontageWindowsOnEdge','editedEdge','homeWindowLayout','photographedEdge','balconyPart','balconyProposal','inferredBalconies','footprintWalls','bestFacadeWall','wallPoint','garagesOnWall','streetDistanceFacing','partyWall','frontDoorSpot','indexJunctionVertices','isUnmarkedService','isTunnelWay','distanceToSegmentSquared','garageSpansOnEdge','takeDownGarage','moveDoorOffGarages','doorOn','photoEntryDoor','settleDoors','terrainToPage','groundRiseFor','streetFolds'];
 const withGarages=process.argv.includes('--with-garages');
 if(withGarages)names.push('normaliseGarages','cutOnWall','cutDrawnWidth','drivewayZone','outwardBearing','pointInRing','fitOpeningOnOutline','addPhotoGarages','garageOnItsCut','garageFrontBlocked','openingsClash','fitGaragesToWalls','garageDoorWidth');
 const functions=names.map(n=>{const match=source.match(new RegExp(`function ${n}\\([^\n]*?\{[^\n]*?\}[^\n]*$`,'m')) || source.match(new RegExp(`function ${n}\\([^]*?\\n}`));if(!match)throw Error(`missing canonical ${n}`);return match[0];}).join('\n');
+// The ground as the page stands its houses on it: the fronts of the streets made level (module 1). Without it a house's floor, and its
+// windows over that floor, came out up to a meter and a half away from the house that is drawn (found in the first look in Unreal, 2 January 2027).
+const levels=(source.match(/function\* levelStreetFronts\([^]*?\n}/)||[])[0];if(!levels)throw Error('missing canonical levelStreetFronts');
+const NUMBERS=[/const STREET_FRONTS = [^;]+;/,/var BUILDING_FOOT_PAD_M = [^;]+;/,/const FRONT_FLOOR_REACH_M = [^;]+;/].map(q=>{const m=source.match(q);if(!m)throw Error(`missing canonical ${q}`);return m[0];}).join('\n');
 // Which region's shells: KERBSIDE_REGION names one under docs/regions/; unset, the corridor beside the page.
 const REGION=process.env.KERBSIDE_REGION||'sf-corridor',BASE=REGION==='sf-corridor'?'docs/':`docs/regions/${REGION}/`;
 const DATA=read(BASE+'sf-corridor-3d.json'),meta=read(BASE+'sf-corridor-terrain.json'),bytes=fs.readFileSync(new URL(BASE+'sf-corridor-terrain.bin',root));
@@ -23,8 +27,18 @@ const INFERRED_BALCONY_DEPTH_M=.9,INFERRED_BALCONY_COLOUR='#2b2d30',BALCONY_MIN_
 ${['MISSED_WINDOW','BAY_WINDOW'].map(n=>source.match(new RegExp(`const ${n} = [^;]+;`))[0]).join('\n')}
 let junctionVertexGrid=null;const footprintGrid=new Map(),UNMARKED_SERVICE=new Set(['driveway','drive-through','parking_aisle','access']);
 ${functions}
+${NUMBERS}
+${levels}
 function rotatedBoxPart(group,x,y,z,w,h,d,colour,roughness,yaw){group.push({x,y,z,w,h,d,colour,roughness,yaw});}
 function terrainHeightAt(x,z){return rawTerrainHeightAt(x,z);}function terrainGroundAt(x,z){return terrainHeightAt(x,z);}
+function surveyedHeightAt(x,z){return TERRAIN.surveyed?rawTerrainHeightAt(x,z,null,TERRAIN.surveyed):terrainHeightAt(x,z);}
+const HOUSE_FRONTS=new Map();{const f=TERRAIN_FRAME,cell=([lon,lat])=>{const [x,y]=xy(lon,lat),[east,north]=pageToTerrain(x,-y,f);return [(east-f.x0)/f.step_m-.5,(north-f.y0)/f.step_m-.5];};
+const streets=DATA.ways.filter(w=>w.kind==='street'&&w.road_m>0&&w.points?.length>1&&!w.tunnel&&!w.tunnel_kind&&!w.tunnel_approach&&!w.bridge&&!w.layer).map(w=>({points:w.points.map(cell),half:w.road_m/2,walk:w.walk_m||w.walk_fallback_m,lane:Boolean(w.service)}));
+const homes=DATA.ways.filter(w=>w.kind==='building'&&w.points?.length>3),pass=levelStreetFronts({heights:TERRAIN.data,cols:f.cols,rows:f.rows,step:f.step_m,nodata:f.nodata,streets,houses:homes.map(w=>w.points.map(cell)),skip:()=>false});
+let got;while(!(got=pass.next()).done);TERRAIN.surveyed=TERRAIN.data;TERRAIN.visualData=got.value.heights;
+for(const [h,list] of got.value.fronts)HOUSE_FRONTS.set(homes[h],list.map(([c,r,cm])=>{const [x,z]=terrainToPage(f.x0+(c+.5)*f.step_m,f.y0+(r+.5)*f.step_m,f);return [x,z,f.base_m+cm/100];}));}
+// A house is drawn up from its lowest corner, and taller by how far the ground it was measured over lies above that (module 12).
+function drawnHeight(way,base){const rise=groundRiseFor(way.points,base);return Math.max(3,way.height_m||10.5)+(rise>.05?rise:0);}
 const entries=new Map();for(const way of DATA.ways){if(way.kind!=='building'||!way.points?.length)continue;
 const local=way.points.map(p=>{const [x,y]=xy(...p);return [x,-y];}),xs=local.map(p=>p[0]),zs=local.map(p=>p[1]);
 const e={way,local,minX:Math.min(...xs),maxX:Math.max(...xs),minZ:Math.min(...zs),maxZ:Math.max(...zs)};entries.set(String(way.osm_id),e);
@@ -39,7 +53,7 @@ if(!row.osm_id)return null;const entry=entries.get(row.osm_id);if(!entry)throw E
 const way=entry.way,seed=Math.round(way.points[0][0]*1e5+way.points[0][1]*1e5*7919),base=groundBaseFor(way.points);
 if(!frontageFitFor(way)){const spot=frontDoorSpot(way);if(spot){const anchor=wallPoint(spot.wall,spot.along);way._frontDoor={x:anchor.x,z:anchor.z};}}
 entry.doors=(entry.fit?.[13]||[]).map(([edge,t,width,source])=>doorOn(entry,edge,t,width,source)).filter(Boolean);settleDoors(entry);
-const layout=homeWindowLayout(entry,{base,height:Number(way.height_m),seed});if(!layout)throw Error('no habitable shell');
+const layout=homeWindowLayout(entry,{base,height:drawnHeight(way,base),seed});if(!layout)throw Error('no habitable shell');
 const [ox,oy]=xy(...row.origin_lon_lat),local=p=>[p[0]-ox,-p[1]-oy];
 const count=homeStoreyCount(entry,layout.top-layout.floor),height=(layout.top-layout.floor)/count;
 const windows=layout.edges.flatMap(e=>e.windows.map((o,i)=>({...o,id:row.id+':window:'+e.edge+':'+i,edge:e.edge,a:local(e.a),b:local(e.b),v:o.v-layout.floor,normal:[-e.nx,e.nz]})));
