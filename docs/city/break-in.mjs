@@ -56,8 +56,8 @@ export function corrected(stripes, holds, grace) {
   return plainHolds(plainHolds(holds).map(([from, upto], i) => { if (i > stripes.length) return [from, upto]; const a = near(from, 0, -1); return [a, near(upto, 1, a)]; }));
 }
 //: A try's grace (s) at something worth ``value``: with the line's speed it is what makes a used car open to an ordinary hand's one try about 60 times in a
-//: hundred and a dear new one about 35 (the owner, 2 January 2027; tests/city_break_in.test.mjs has the hand). A quicker line needs more of it, not less: what it
-//: is of the whole crossing is what counts. ``ease``: how much more a practiced hand is forgiven (abilities.mjs pick_ease).
+//: hundred and a dear new one about 35 (the owner, 2 January 2027; tests/city_break_in.test.mjs has the hand): 60 up to 20,000, evenly down to 35 at 80,000, and
+//: that above. With a quicker line and more of it for the dearest, blind tapping would be nearly as good as trying. ``ease``: how much more a practiced hand is forgiven (abilities.mjs pick_ease).
 export function graceS(R, value, ease = 1) {
   const G = R.crime.break_in.grace, v = clamp(Number(value) || 0, G[0][0], G[G.length - 1][0]), i = Math.max(1, G.findIndex(([at]) => at >= v)), [a, b] = [G[i - 1], G[i]];
   return Math.round((a[1] + ((b[1] - a[1]) * Math.log(v / a[0])) / Math.log(b[0] / a[0])) * ease * 1000) / 1000;

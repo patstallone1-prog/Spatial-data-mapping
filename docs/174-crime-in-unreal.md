@@ -39,12 +39,14 @@ Every number is in `docs/city/rules.json`, under `crime` and `law.chase`.
 | Robbing, tills, stolen goods, fences | `robbery.mjs` | `play-robbery.mjs` | `KerbsideArms` (what `R` does) |
 | The pistol and its register | `arms.mjs` | `play-robbery.mjs` | `KerbsideArms` |
 
-**The bar, from 2 January 2027.** The owner's marks for one try of an ordinary hand without the lock skill: about 60 in a hundred on a used car, about 35 on a
-dear new one, between them by the price. The stripes (4 to 7, random) and what it takes (75 % of the white, 80 % of the black) are 1.3.0's. The line is 1.3.0's a
-tenth slower at every price (4.67 s for a cheap car, 1.96 s at 122,000). A press or a letting go within the grace of a stripe's edge, early or late, was on it: 58 ms
-up to 5,000, 75 at 10,000, 90 at 20,000, 103 from 45,000 (`crime.break_in.grace`, `graceS`). What 1.4.0 had added is out. The hand measured by is 60 ms late and
-70 ms uneven; it got into a car of 20,000 one time in seven at 1.3.0. In a hundred tries, first hand / ordinary / practiced: 30/60/95 at 5,000, 26/56/96 at 20,000,
-23/53/96 at 40,000, 19/46/94 at 61,000, 15/37/89 at 122,000. They are simulated hands, not people.
+**The bar, from 2 January 2027.** The owner's marks for one try of an ordinary hand without the lock skill: about 60 in a hundred on a car worth up to 20,000,
+falling evenly to about 35 at 80,000, and 35 above. The stripes (4 to 7, random) and what it takes (75 % of the white, 80 % of the black) are 1.3.0's. Only two
+things are set to get there. The line: 4.67 s for a cheap car (1.3.0's a tenth slower), 3.6 s at 20,000, 2.7 at 80,000, 2.35 at 122,000. And the grace: a press or a
+letting go that near a stripe's edge, early or late, was on it, 59 ms up to 5,000, 75 at 10,000, 90 from 20,000, 83 at 80,000, 92 at 122,000
+(`crime.break_in.grace`, `graceS`). The dearest lines are slower than a tenth under 1.3.0's (1.76 s at 122,000): with that and more grace, blind tapping opened
+29 in a hundred against 35 for an honest try; now it is 14. What 1.4.0 had added is out. The hand measured by is 60 ms late and 70 ms uneven; it got into a car of 20,000 one time in seven at 1.3.0. In a
+hundred tries, first hand / ordinary / practiced: 31/61/95 at 5,000, 29/59/96 at 20,000, 22/52/95 at 40,000, 16/41/92 at 61,000, 13/36/89 at 79,000, 13/37/89 at
+122,000. They are simulated hands, not people.
 
 The bar fills as far behind the line as the grace, each place in the color it keeps: by then the key has said all that can matter to it
 (`corrected`, `KerbsideBreakInBar.h`, one test over both). Two thin bars under it show the white held and the black kept, with a mark where each has to end. From

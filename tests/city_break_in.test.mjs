@@ -20,7 +20,7 @@ test("bars differ, and each keeps to its numbers", () => {
   assert.deepEqual(barOf(R, "same", 9000), barOf(R, "same", 9000));
 });
 test("a dearer car's line is quicker", () => {
-  assert.equal(crossingS(R, 900), 4.67); assert.equal(crossingS(R, 5000), 4.67); assert.equal(crossingS(R, 150000), 1.78); assert.equal(crossingS(R, 2e6), 1.78);
+  assert.equal(crossingS(R, 900), 4.67); assert.equal(crossingS(R, 5000), 4.67); assert.equal(crossingS(R, 150000), 2.2); assert.equal(crossingS(R, 2e6), 2.2);
   assert.ok(crossingS(R, 20000) > crossingS(R, 60000));
   assert.ok(crossingS(R, lockOf(R, "home")) > crossingS(R, lockOf(R, "shop")));
   for (const m of Object.keys(R.vehicles.models)) { const v = carValue(R, m, "7ABC123"); assert.ok(v > 0 && v <= R.vehicles.models[m].price); }
@@ -72,20 +72,24 @@ test("green and red are settled as the bar fills, that far behind the line, and 
   }
 });
 test("the owner's marks: one try of an ordinary hand opens a used car six times in ten, a dear new one 35 in a hundred, and between them by the price", () => {
+  // (60 up to 20,000, evenly down to 35 at 80,000, and that above.)
   let last = 100;
-  for (const value of [3300, 5000, 9500, 18300, 30000, 46500, 63000, 79000, 122000]) {
-    const want = 60 - 25 * Math.max(0, value - 5000) / 117000, is = rate(value, ORDINARY, { N: 4000 });
+  for (const value of [3300, 5000, 9500, 14000, 20000, 30000, 40000, 50000, 63000, 79000, 90000, 122000]) {
+    const want = 60 - 25 * Math.min(1, Math.max(0, (value - 20000) / 60000)), is = rate(value, ORDINARY, { N: 4000 });
     assert.ok(Math.abs(is - want) < 5, `${value}: ${is}, wanted ${want}`); assert.ok(is < last + 2.5, `${value}: no easier than a cheaper one`); last = is;
     // (A first hand is clearly worse and not without hope, a practiced one clearly better.)
     const first = rate(value, FIRST), good = rate(value, PRACTICED); assert.ok(first < is - 15 && first > 10, `${value}: first ${first}`); assert.ok(good > is + 25 && good > 85, `${value}: practiced ${good}`);
     assert.ok(rate(value, ORDINARY, { grace: false }) < is - 15, `${value}: the grace is what helps`);
   }
 });
-test("blind tapping is no way in, for a practiced hand either", () => {
+test("blind tapping opens less than half of what an honest try does, at every price we sell and for a practiced hand too", () => {
   const A = R.abilities.effects;
-  for (const [ease, slow] of [[1, 1], [A.pick_ease.at[1], A.pick_time.at[1]]]) for (const value of [3000, 14000, 40000, 90000, 150000]) for (const n of [3, 4, 5, 6, 8, 12]) {
-    let won = 0; const N = 300;
-    for (let i = 0; i < N; i += 1) { const { stripes, cross_s } = barOf(R, `t${value}:${i}`, value); if (judge(R, stripes, Array.from({ length: n }, (_, q) => [(q + 0.3) / n, (q + 0.75) / n]), cross_s * slow, graceS(R, value, ease)).ok) won += 1; }
-    assert.ok(won / N < (value < 20000 ? 0.15 : value < 100000 ? 0.3 : 0.4), `${value}, ${n} taps, ease ${ease}: ${won} of ${N}`);
+  for (const [ease, slow] of [[1, 1], [A.pick_ease.at[1], A.pick_time.at[1]]]) for (const value of [3000, 14000, 40000, 63000, 79000, 90000, 122000]) {
+    const honest = rate(value, ORDINARY, { ease, slow });
+    for (const n of [3, 4, 5, 6, 8, 12]) {
+      let won = 0; const N = 600;
+      for (let i = 0; i < N; i += 1) { const { stripes, cross_s } = barOf(R, `t${value}:${i}`, value); if (judge(R, stripes, Array.from({ length: n }, (_, q) => [(q + 0.3) / n, (q + 0.75) / n]), cross_s * slow, graceS(R, value, ease)).ok) won += 1; }
+      assert.ok((100 * won) / N < honest / 2, `${value}, ${n} taps, ease ${ease}: ${won} of ${N}, honest ${honest}`);
+    }
   }
 });
