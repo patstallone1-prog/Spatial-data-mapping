@@ -253,6 +253,11 @@ class Cutter:
         self.da = [max(0.0, self.hl[i] - self.lo[i]) for i in range(n)]
         self.db = [max(0.0, self.hi[i] - self.hh[i]) for i in range(n)]
         self.ss = {-1: self.sums(self.da), 1: self.sums(self.db), 0: self.sums([self.hh[i] - self.hl[i] for i in range(n)])}
+        # a hall on the side with the windows keeps the daylight for itself, and so it does where no room fits between it and them:
+        # one window of a storey may be its own, not the most of them
+        every = sum(v[-1] for v in self.ls.values())
+        thin = self.ls[0][-1] + sum(w for s, deep in ((-1, self.da), (1, self.db)) for w, d in zip(self.light[s], deep, strict=False) if d < 2.3)
+        self.taken = max(0.0, thin / every - 0.2) * 14 if every > 2.5 else 0.0
 
     @staticmethod
     def sums(v):
@@ -376,7 +381,7 @@ class Cutter:
         if not pick:
             return None
         f, b, ka, kb, cols = pick
-        return self.draw(best + self.penalty + self.behind * 0.55 + max(0.0, self.lost) * 0.32 + core_cost(self.core), f, b, {-1: ka, 1: kb}, cols)
+        return self.draw(best + self.taken + self.penalty + self.behind * 0.55 + max(0.0, self.lost) * 0.32 + core_cost(self.core), f, b, {-1: ka, 1: kb}, cols)
 
     def draw(self, cost, f, b, counts, cols):
         """The cut's rooms as polygons. Where the hall runs to an outside wall it stops short, and its end goes to the larger room beside it."""

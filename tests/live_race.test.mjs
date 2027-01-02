@@ -90,3 +90,9 @@ test("a fault in the race ends the race and not the city", async () => {
   P.log = log; assert.ok(said.length >= 3 && said.every((q) => q.startsWith("kerbside race:")), said.join("\n")); assert.equal(L.phase, "idle");
   for (const a of [{ act: "race_ready", n: 99 }, { act: "race_line" }, { act: "race_back" }, { act: "race_spot", spots: [null, [1], "x", [NaN, 2]] }]) await P.act(a);
 });
+
+test("only somebody who gets to you is sent: not one who would walk into a corner behind a block", () => {
+  const at = P.at; try { P.at = { x: -1598.7, z: -411.4 }; L.founder = null; assert.equal(L.gets({ x: -1590.2, z: -402.5 }, P.at), false); P.at = { x: -1525, z: -338.5 }; assert.equal(L.gets({ x: -1535, z: -337 }, P.at), true); } finally { P.at = at; }
+  // (Near you, and his place shut by something that came since: he begins all the same.)
+  L.founder = { id: "x", x: P.at.x + 2, z: P.at.z, spot: { x: P.at.x - 1.5, z: P.at.z, me: { x: P.at.x, z: P.at.z } } }; assert.equal(L.arrived(), false); C.at.ms += 3100; assert.equal(L.arrived(), true); L.founder = null;
+});

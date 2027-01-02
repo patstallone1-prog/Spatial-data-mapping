@@ -1574,7 +1574,7 @@ export class CityWorld {
   //: (your car hit someone), "hit_vehicle" (your car and one of the city's). ``speed``: the
   //: impact in m/s; ``own`` and ``other``: the speeds of your car and the other, for who was at fault
   //: (two cars meeting head on close at both speeds: by the impact alone it was always you).
-  cmd_collision(pid, { kind, speed = 0, own = null, npc = null, vehicle = null, other = 0, at = {}, where = null, drove = null, wear = null, second = null }) {
+  cmd_collision(pid, { kind, speed = 0, own = null, npc = null, vehicle = null, other = 0, at = {}, where = null, drove = null, wear = null, second = null, again = false }) {
     const p = this.player(pid);
     speed = Math.max(0, Math.min(45, Number(speed) || 0));
     const place = { x: npc?.x ?? vehicle?.x ?? p.x, z: npc?.z ?? vehicle?.z ?? p.z, yaw: vehicle?.yaw ?? npc?.yaw ?? 0 };
@@ -1660,7 +1660,7 @@ export class CityWorld {
           memo: `Repair of ${vehicle.plate || "a car"} (${out.vehicle.state})`, at: this.now, due_days: 30, penalties: [Math.round(cost * 0.1)] }).amount;
         // At fault in a crash is a citation when it is caught (law.mjs): the other driver, or
         // someone who saw it, reports the plate; driving off makes it a hit and run.
-        if (speed >= 3) { const o = this.offence(p, "hit_vehicle", { memo: `a crash into ${vehicle.plate || "a car"}`, npc: vehicle.driver ? { id: vehicle.driver, name: vehicle.driverName } : null, vehicle: mine ? { id: mine.id, plate: mine.attrs?.plate, owner: mine.owner } : null }); out.offence = { id: o.id, crime: o.crime, severity: o.severity }; }
+        if (speed >= 3 && !again) { const o = this.offence(p, "hit_vehicle", { memo: `a crash into ${vehicle.plate || "a car"}`, npc: vehicle.driver ? { id: vehicle.driver, name: vehicle.driverName } : null, vehicle: mine ? { id: mine.id, plate: mine.attrs?.plate, owner: mine.owner } : null }); out.offence = { id: o.id, crime: o.crime, severity: o.severity }; }
       }
       if (p.vitals.health <= 0) this.faint(p, "a car crash");
     } else if (kind === "hit_object") {
