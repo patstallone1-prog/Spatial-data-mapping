@@ -55,6 +55,15 @@ test("who wins is how fast you were: under a rival's own speed it beats you, ove
   const by = [...DRIVERS].sort((a, b) => a.level - b.level).map((d) => needs[d.id]); assert.deepEqual(by, [...by].sort((a, b) => b - a), "the better one asks for a faster time");
 });
 
+test("one that lets you by does not creep through a bend before you", () => {
+  // (It is to come in behind you, and is before you in the bend: it went at a quarter of what the bend takes, and you behind it.)
+  const race = new Race({ courses: [C.get("marina-green")], me: { id: "me", name: "You", car: mine }, rivals: [{ ...DRIVERS[0], car: carFor(DRIVERS[0], mine, cars) }], common: mine, u: rand(7) }); race.go(); const c = race.course, e = race.rivals[0], P = profile(c, mine, 0.9);
+  let at = 0, slow = 99; for (let s = c.length * 0.6; s < c.length * 0.95; s += c.step) if (P.v[Math.round(s / c.step)] < slow) { slow = P.v[Math.round(s / c.step)]; at = s; }
+  race.clock = 90; const put = (q, s, v) => { const b = c.beside(s, 0); Object.assign(q, { s, good: s, x: b.x, z: b.z, yaw: b.yaw, v, off: 0, free: 0 }); }; put(e, at - 30, slow); let me = at - 38, least = 99; put(race.me, me, slow);
+  for (let i = 0; i < 90; i += 1) { me = Math.min(me + 0.1 * Math.min(slow * 0.9, e.v), e.s - 7); const b = c.beside(me, 0); race.step(0.1, { me: { x: b.x, z: b.z, yaw: b.yaw, v: Math.min(slow * 0.9, e.v) } }); if (Math.abs(e.s - at) < 12) least = Math.min(least, e.v); }
+  assert.ok(least < 99, "it came through it"); assert.ok(least > slow * 0.6, `the bend takes ${slow.toFixed(1)} m/s, it went ${least.toFixed(1)}`);
+});
+
 test("against the founder alone at first, then more of them and better ones; never the same lot twice running", () => {
   const u = rand(5); let last = []; for (let i = 1; i < 14; i += 1) { const f = field({ races: i, wins: i, last, u }), ids = f.map((d) => d.id); assert.ok(f.length >= 1 && f.length <= 3); assert.equal(new Set(ids).size, ids.length); if (i > 1) assert.notDeepEqual(ids, last); last = ids; }
   const level = (w) => { let a = 0; const v = rand(9); for (let i = 0; i < 40; i += 1) { const f = field({ races: w + 1, wins: w, last: [], u: v }); a += Math.max(...f.map((d) => d.level)) / 40; } return a; }; assert.ok(level(12) > level(1));
