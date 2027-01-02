@@ -1,5 +1,7 @@
 #include "KerbsideLeaves.h"
 
+#include "KerbsideGrove.h"
+
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Engine/CollisionProfile.h"
@@ -257,6 +259,99 @@ int32 UKerbsideMends::CutWithin(UStaticMesh* Mesh, const TArray<FVector2D>& Corn
     Shape->Compact(Remapped);
     Settle(Mesh);
     return Met.Num();
+#else
+    return -1;
+#endif
+}
+
+int32 UKerbsideMends::RestandTrees(AActor* Grove, const TArray<FVector>& At, const TArray<UStaticMesh*>& From, const TArray<FTransform>& To, const TArray<UStaticMesh*>& Into, const TArray<FString>& Forms, bool bLook)
+{
+#if WITH_EDITOR
+    const int32 Asked = At.Num();
+    if (!Grove || From.Num() != Asked || To.Num() != Asked || Into.Num() != Asked || Forms.Num() != Asked) return -1;
+    AKerbsideGrove* Named = Cast<AKerbsideGrove>(Grove);
+    struct FTree { FTransform Place; TArray<float> Data; FKerbsideTreeName Name; };
+    struct FShape { UInstancedStaticMeshComponent* Trees = nullptr; UStaticMesh* Mesh = nullptr; UInstancedStaticMeshComponent* Like = nullptr; TArray<FTree> Rows; bool bChanged = false; };
+    TArray<FShape> Shapes;
+    TArray<UInstancedStaticMeshComponent*> Parts;
+    if (Named) for (UInstancedStaticMeshComponent* Part : Named->Shapes) { if (Part) Parts.Add(Part); }
+    else Grove->GetComponents(Parts);
+    int32 Row = 0;
+    for (UInstancedStaticMeshComponent* Part : Parts)
+    {
+        FShape& Shape = Shapes.AddDefaulted_GetRef();
+        Shape.Trees = Shape.Like = Part;
+        Shape.Mesh = Part->GetStaticMesh();
+        const int32 Floats = Part->NumCustomDataFloats;
+        for (int32 i = 0; i < Part->GetInstanceCount(); ++i, ++Row)
+        {
+            FTree& Tree = Shape.Rows.AddDefaulted_GetRef();
+            Part->GetInstanceTransform(i, Tree.Place, true);
+            if (Part->PerInstanceSMCustomData.Num() >= (i + 1) * Floats) Tree.Data.Append(Part->PerInstanceSMCustomData.GetData() + i * Floats, Floats);
+            if (Named && Named->TreeNames.IsValidIndex(Row)) Tree.Name = Named->TreeNames[Row];
+        }
+    }
+    if (Named && Named->TreeNames.Num() != Row) return -1;
+    int32 Found = 0;
+    for (int32 k = 0; k < Asked; ++k)
+    {
+        if (!From[k] || !Into[k]) return -1;
+        int32 InShape = INDEX_NONE, InRow = INDEX_NONE;
+        double Best = 3.0 * 3.0;
+        for (int32 s = 0; s < Shapes.Num(); ++s)
+        {
+            if (Shapes[s].Mesh != From[k]) continue;
+            for (int32 i = 0; i < Shapes[s].Rows.Num(); ++i)
+                if (const double Far = FVector::DistSquaredXY(Shapes[s].Rows[i].Place.GetLocation(), At[k]); Far <= Best) { Best = Far; InShape = s; InRow = i; }
+        }
+        if (InShape == INDEX_NONE) continue;
+        ++Found;
+        if (bLook) continue;
+        FTree Tree = Shapes[InShape].Rows[InRow];
+        // (As high as it stood: the plan knows its foot only as well as the survey does.)
+        Tree.Place = FTransform(To[k].GetRotation(), FVector(To[k].GetLocation().X, To[k].GetLocation().Y, Tree.Place.GetLocation().Z), To[k].GetScale3D());
+        Shapes[InShape].bChanged = true;
+        if (Into[k] == From[k]) { Shapes[InShape].Rows[InRow] = MoveTemp(Tree); continue; }
+        if (int32 Comma; !Forms[k].IsEmpty() && Tree.Name.Quixel.FindLastChar(TEXT(','), Comma)) Tree.Name.Quixel = Tree.Name.Quixel.Left(Comma) + TEXT(", ") + Forms[k];
+        UInstancedStaticMeshComponent* Like = Shapes[InShape].Like;
+        Shapes[InShape].Rows.RemoveAt(InRow);
+        int32 Other = Shapes.IndexOfByPredicate([&](const FShape& S) { return S.Mesh == Into[k]; });
+        if (Other == INDEX_NONE) { Other = Shapes.AddDefaulted(); Shapes[Other].Mesh = Into[k]; Shapes[Other].Like = Like; }
+        Shapes[Other].Rows.Add(MoveTemp(Tree));
+        Shapes[Other].bChanged = true;
+    }
+    if (bLook || !Found) return Found;
+    Grove->Modify();
+    for (FShape& Shape : Shapes)
+    {
+        if (!Shape.bChanged) continue;
+        if (!Shape.Trees)
+        {
+            Shape.Trees = NewObject<UInstancedStaticMeshComponent>(Grove, Shape.Like->GetClass(), MakeUniqueObjectName(Grove, Shape.Like->GetClass(), Shape.Mesh->GetFName()), RF_Transactional, Shape.Like);
+            Shape.Trees->ClearInstances();
+            Shape.Trees->SetStaticMesh(Shape.Mesh);
+            Shape.Trees->EmptyOverrideMaterials();                    // (each shape wears its own bark and leaf)
+            Shape.Trees->SetupAttachment(Grove->GetRootComponent());
+            Grove->AddInstanceComponent(Shape.Trees);
+            Shape.Trees->RegisterComponent();
+            if (Named) Named->Shapes.Add(Shape.Trees);
+        }
+        Shape.Trees->Modify();
+        Shape.Trees->ClearInstances();
+        TArray<FTransform> Places;
+        for (const FTree& Tree : Shape.Rows) Places.Add(Tree.Place);
+        if (Places.Num()) Shape.Trees->AddInstances(Places, false, true);
+        for (int32 i = 0; i < Shape.Rows.Num(); ++i)
+            for (int32 f = 0; f < Shape.Rows[i].Data.Num() && f < Shape.Trees->NumCustomDataFloats; ++f) Shape.Trees->SetCustomDataValue(i, f, Shape.Rows[i].Data[f]);
+        Shape.Trees->MarkRenderStateDirty();
+    }
+    if (Named)
+    {
+        Named->TreeNames.Reset();                                    // (the names are in the order of the shapes and their trees)
+        for (const FShape& Shape : Shapes) for (const FTree& Tree : Shape.Rows) Named->TreeNames.Add(Tree.Name);
+    }
+    Grove->MarkPackageDirty();
+    return Found;
 #else
     return -1;
 #endif

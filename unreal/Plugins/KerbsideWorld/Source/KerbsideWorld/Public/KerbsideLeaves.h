@@ -57,4 +57,12 @@ public:
      */
     UFUNCTION(BlueprintCallable, Category = "Kerbside|Mends")
     static int32 CutWithin(UStaticMesh* Mesh, const TArray<FVector2D>& Corners, const TArray<int32>& Counts, const TArray<FVector2D>& Heights, bool bLook = false);
+
+    /**
+     * Trees of one grove, or of its far copy, stood otherwise: the one of this shape (From) within 3 cm of a place (At) goes to To
+     * and is drawn as Into, its tint and its species with it; Forms is how the new shape is called (empty: as before). All in the
+     * world's centimeters. How many were found. bLook: only counted.
+     */
+    UFUNCTION(BlueprintCallable, Category = "Kerbside|Mends")
+    static int32 RestandTrees(AActor* Grove, const TArray<FVector>& At, const TArray<UStaticMesh*>& From, const TArray<FTransform>& To, const TArray<UStaticMesh*>& Into, const TArray<FString>& Forms, bool bLook = false);
 };
