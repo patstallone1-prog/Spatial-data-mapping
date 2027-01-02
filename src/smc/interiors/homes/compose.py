@@ -474,7 +474,13 @@ def ways(s, plan, home):
                 if length < 1.0 or not ((a["kind"] in OPEN and b["kind"] in OPEN) or one):
                     continue
                 loose = one or ({a["kind"], b["kind"]} == {"kitchen", "dining"} and plan["seed"] % 3 != 0) or ({a["kind"], b["kind"]} == {"living", "dining"} and plan["seed"] % 3 == 1)
-                cut(a, b, min(2.6, length - 0.5), bare=loose and length > 1.6)
+                wide = min(2.6, length - 0.5)
+                if "kitchen" in (a["kind"], b["kind"]):  # a stretch of wall is left that a row of cabinets fits on
+                    k = a if a["kind"] == "kitchen" else b
+                    others = [r for r in rooms if r is not k and any(k in o["rooms"] and r in o["rooms"] for o in made)]
+                    if not loose and F.bare_wall(k, others, s["windows"]) < 3.7:
+                        wide = min(wide, 1.2)
+                cut(a, b, wide, bare=loose and length > 1.6)
     for r in spec:
         if r.get("own"):
             continue
@@ -485,7 +491,9 @@ def ways(s, plan, home):
             if length < 0.95:
                 continue
             width = {"closet": 0.8, "toilet": 0.8, "full_bathroom": 0.84, "garage": 0.9}.get(r["kind"], 0.9)
-            if r["kind"] in WIDE and length > 2.0:
+            if r["kind"] == "kitchen" and any("kitchen" in (x["kind"] for x in o["rooms"]) for o in made):
+                pass  # (it opens to the dining room already: its other walls are for the cabinets)
+            elif r["kind"] in WIDE and length > 2.0:
                 width = min(2.2, length - 0.5) if r["kind"] in OPEN else 1.4
             if cut(r, h, width):
                 joined.add(id(r))
@@ -519,7 +527,7 @@ def ways(s, plan, home):
                 for n, q in near:
                     private = q["kind"] in PRIVATE and q["kind"] != "garage"
                     if private and r["cls"] == "room" and r["kind"] not in OPEN:
-                        r["kind"] = "dressing"  # a bedroom's own sitting room, wide open to it
+                        r["kind"] = "dressing" if r["poly"].area < 9 else "office" if r["poly"].area < 15 else "library"  # a bedroom's own: clothes, a desk or books, by its size
                     if cut(r, q, (1.7 if r["cls"] == "room" and n > 2.4 else 0.86)):
                         got = reached()
                         break

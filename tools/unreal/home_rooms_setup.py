@@ -80,6 +80,7 @@ def bring_in(file: Path, want: str, surfaces, *, shell=False, hold=False) -> boo
                 continue
             mesh.set_material(i, surfaces.look(own, "interior" if shell else "furnishing", indoors=True)[0])
     library = unreal.KerbsideWorldLibrary
+    unreal.KerbsideHomeRooms.without_distance_field(mesh)
     if not library.configure_surface_nanite(mesh, solid and not hold, 4 if shell else 5, False, False) or not library.configure_world_mesh(mesh, hold):
         raise RuntimeError(f"{name} could not be set up")
     if not lib.rename_asset(mesh.get_path_name().split(".")[0], want):

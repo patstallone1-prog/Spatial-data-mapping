@@ -60,7 +60,7 @@ def fill(length):
     return min(best)[2] if best else []
 
 
-def arrange(run, names, corner_end, corner_start, s):
+def arrange(run, names, corner_end, corner_start, s, first=None):
     """Lay the named units and the cabinets between them along one leg; the best order by where the windows are."""
     wall, p, q = run
     lo = p + (WIDE["corner"] if corner_start else 0)
@@ -72,7 +72,7 @@ def arrange(run, names, corner_end, corner_start, s):
     gaps = fill(length - need)
     spare = length - need - sum(gaps)
     windows = [(a + 0.04, b - 0.04, sill) for a, b, sill, head in wall.blocks if 0.5 < sill < 2.2 and head < 5]
-    best = None
+    best, free = None, {}
     units = [*names, *[f"b{round(g * 100)}" for g in gaps]]
     seen = set()
     for order in itertools.permutations(units) if len(units) <= 6 else _some(units):
@@ -90,6 +90,11 @@ def arrange(run, names, corner_end, corner_start, s):
             ends = (k == 0 and not corner_start) or (k == len(spots) - 1 and not corner_end)
             if u == "fridge":
                 c += 0 if ends else 6
+                c += 9 * (first is not None and (k == 0) != first)
+                if k not in free:  # (it is deeper than the cabinets, and may not stand in a wide way)
+                    d = _size("spawn_home_fridge")[2]
+                    free[k] = s.ok(Item("spawn_home_fridge", "refrigerator", wall.at((a + b) / 2, d / 2 + 0.006), facing(wall.n)))
+                c += 12 * (not free[k])
                 c += 30 * bool(lit)
             elif u == "cook":
                 c += 9 * bool(lit) + 2.5 * ("fridge" in (before, after)) + 1.5 * (k == 0 or k == len(spots) - 1) + 1.2 * ("sink" in (before, after))
@@ -125,9 +130,9 @@ def kitchen(s):
             if total < sum(WIDE[n] for n in need):
                 continue
             splits = [(need, [])] if len(group) == 1 else [(list(a), [x for x in need if x not in a]) for n in range(1, len(need)) for a in itertools.combinations(need, n)]
-            for one, two in splits:
-                a = arrange(group[0], one, how == "corner", False, s)
-                b = arrange(group[1], two, False, how == "corner", s) if len(group) > 1 else (0, [])
+            for (one, two), first in itertools.product(splits, (None, True, False) if "fridge" in need else (None,)):
+                a = arrange(group[0], one, how == "corner", False, s, first)
+                b = arrange(group[1], two, False, how == "corner", s, first) if len(group) > 1 else (0, [])
                 if not a or not b:
                     continue
                 split = 3 * (("sink" in one) != ("dish" in one) and "dish" in need)

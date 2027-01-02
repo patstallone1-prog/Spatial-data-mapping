@@ -11,6 +11,7 @@ from pathlib import Path
 
 import numpy as np
 import shapely
+from scipy import ndimage
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 
@@ -224,7 +225,8 @@ class Space:
         self.X, self.Y = np.meshgrid(self.gx, self.gy)
         for body in (min(self.body, 0.36), 0.3, 0.25):
             self._walked(body)
-            if self.walks():
+            if self.walks() and self._most():
+                self.body = min(self.body, body + 0.02)
                 return
         # (A crooked room whose ways do not meet when it is empty is not to stay empty for it: the ones that do are kept.)
         for p in list(self.spots)[1:]:
@@ -233,6 +235,15 @@ class Space:
                 return
             self.spots.append(p)
         self.spots = self.spots[:1]
+
+    def _most(self):
+        """Whether the ways in lead to the better part of the floor."""
+        if not self.spots or not self.open.any():
+            return True
+        parts, _ = ndimage.label(self.open)
+        d = (self.X - self.spots[0][0]) ** 2 + (self.Y - self.spots[0][1]) ** 2
+        d[~self.open] = 1e9
+        return (parts == parts.flat[int(d.argmin())]).sum() > 0.6 * self.open.sum()
 
     def _walked(self, body):
         # the ways are part of what one walks on
