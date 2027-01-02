@@ -315,7 +315,9 @@ def laundry(s):
     wash = best_place(s, "spawn_home_washer", lambda w, t, it: -corner(w, t, it.size[0]), None, 0.6, 0.0)
     if wash:
         dry = best_place(s, "kiln:clothes_dryer", lambda w, t, it: 2 - 4 * it.poly.distance(wash.poly), None, 0.6, 0.0)
-        for it in [i for i in (wash, dry) if i]:  # cupboards over the machines
+        if not dry:  # one on the other
+            s.put(Item("kiln:clothes_dryer", "clothes_dryer", wash.at, wash.rot, wash.size[1], wash))
+        for it in [i for i in (wash, dry) if i and dry]:  # cupboards over the machines
             s.put(Item(f"kit_{s.look['kitchen']}_upper60", "kitchen_upper", it.world(0, -it.size[2] / 2 + _size(f"kit_{s.look['kitchen']}_upper60")[2] / 2 + 0.005), it.rot, 1.45, "wall"))
     fin = s.look["kitchen"]
     sink = best_place(s, f"kit_{fin}_sink80", lambda w, t, it: -corner(w, t, it.size[0]), None, 0.6, 0.0, role="kitchen_sink") if s.floor.area > 5.5 else None

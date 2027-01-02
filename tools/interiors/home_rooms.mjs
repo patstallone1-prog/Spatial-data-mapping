@@ -19,6 +19,20 @@ export const meshName = (asset) => `SM_piece_${String(asset).toLowerCase().repla
 //: From how far a piece is drawn, cm: as long as it is four pixels wide on a screen 1,080 high, and never further than rooms are (130 m).
 export const drawnTo = (size) => Math.round(Math.min(13000, Math.max(2500, Math.hypot(...size) * 21000)));
 
+//: What a part of a home's walls looks like, named by it: the same paint, boards or tiles are one material and one picture in all homes.
+export const lookName = (p) => `homelook_${createHash("sha1").update(JSON.stringify([p.colour.map((v) => +v.toFixed(3)), +p.rough.toFixed(2), +p.metal.toFixed(2), +(p.alpha ?? 1).toFixed(2), p.picture || ""])).digest("hex").slice(0, 10)}`;
+//: One part with its own colors needs them on every part of the model: Unreal paints the ones without them red.
+export function colored(parts) {
+  if (parts.some((p) => p.col?.length)) for (const p of parts) if (!p.col?.length) p.col = new Float32Array(p.pos.length).fill(1);
+  return parts;
+}
+//: A spot further in along the way one looks, as long as it stays ``inside``: who stands right in a door hole sees its casing.
+export function furtherIn(at, to, inside, most = 0.8) {
+  const L = Math.hypot(to[0] - at[0], to[1] - at[1]) || 1, u = [(to[0] - at[0]) / L, (to[1] - at[1]) / L]; let good = 0;
+  for (let d = 0.1; d <= most + 1e-6; d += 0.1) { if (!inside(at[0] + u[0] * (d + 0.25), at[1] + u[1] * (d + 0.25))) break; good = d; }
+  return [at[0] + u[0] * good, at[1] + u[1] * good];
+}
+
 //: Where a piece of the plan stands, from the home's origin: [x, y, z cm, yaw, mirrored].
 export function placeOf(o) {
   const [x, y, z] = o.position_m, yaw = -(o.rotation_deg || 0), read = READ.has(o.role), a = ((read ? yaw + 180 : yaw) % 360 + 540) % 360 - 180;
@@ -53,6 +67,7 @@ export function tourOf({ id, street: [x, y, yaw], looks, climbs }) {
   for (const q of climbs) out.push(stand(q), `${q[0]}-foot,-,0,0,0,1,2.5,0`, `${q[0]}-up,-,0,0,0,1,3.5,3.2`);
   return [...out, "!Kerbside.HomesTold", `street-again,${x},${y},${yaw},6,1,8,0`, ""].join("\n").replaceAll("street", `${id}-street`).replaceAll(/^(f\d|stairs)/gm, `${id}-$1`);
 }
+const within = (x, y, ring) => { let yes = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [a, b] = ring[i], [c, d] = ring[j]; if (b > y !== d > y && x < ((c - a) * (y - b)) / (d - b) + a) yes = !yes; } return yes; };
 const numbers = (text, As = Float32Array) => { const b = Buffer.from(text, "base64"); return new As(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); };
 
 async function main() {
@@ -61,7 +76,9 @@ async function main() {
   const { Document, NodeIO } = await import("@gltf-transform/core"), { ALL_EXTENSIONS } = await import("@gltf-transform/extensions"), F = await import("@gltf-transform/functions"), { MeshoptDecoder } = await import("meshoptimizer"), { default: sharp } = await import("sharp"), { openPage } = await import("./page_run.mjs");
   await MeshoptDecoder.ready;
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.decoder": MeshoptDecoder }), frame = frameOf(JSON.parse(fs.readFileSync(path.join(ROOT, "server/city/canon/marina.json"))).projection), floors = JSON.parse(fs.readFileSync(path.join(ROOT, "tools/unreal/house-floors.json"))).floors, known = JSON.parse(fs.readFileSync(inputs));
-  for (const d of ["shells", "pieces", "homes"]) fs.mkdirSync(path.join(out, d), { recursive: true });
+  //: The outlines of the houses near ``d``, in its own meters: one does not stand in a neighbor's to look at it.
+  const near = (d) => Object.values(known).filter((q) => q.footprint && Math.hypot((q.origin_lon_lat[0] - d.origin_lon_lat[0]) * 88000, (q.origin_lon_lat[1] - d.origin_lon_lat[1]) * 111320) < 60).map((q) => { const [x, z] = frame.fromLonLat(...q.origin_lon_lat), [ox, oz] = frame.fromLonLat(...d.origin_lon_lat), ring = q.footprint.coordinates ? q.footprint.coordinates[0] : q.footprint; return ring.map((p) => [p[0] + x - ox, p[1] - (z - oz)]); });
+  for (const d of ["shells", "pieces", "homes", "pictures"]) fs.mkdirSync(path.join(out, d), { recursive: true });
   const write = async (file, name, parts, pictures = {}) => {
     const doc = new Document(), buffer = doc.createBuffer(), mesh = doc.createMesh(name), had = new Map(); let triangles = 0;
     for (const p of parts) {
@@ -73,6 +90,7 @@ async function main() {
     }
     doc.createScene(name).addChild(doc.createNode(name).setMesh(mesh)); await io.write(file, doc); return triangles;
   };
+  const looksFile = path.join(out, "looks.json"), looksMade = fs.existsSync(looksFile) ? JSON.parse(fs.readFileSync(looksFile)) : {};
   const page = await openPage("inferred-interiors/look.html"), homes = [], tours = [], wanted = new Map();
   try {
     for (const file of args) {
@@ -82,12 +100,14 @@ async function main() {
       for (let i = 0; i < has.materials; i += 1) shell.materials.push(await page.run(`${M}.then(m=>look.part(m,${i}))`)); for (const k of has.pictures) shell.pictures[k] = await page.run(`${M}.then(m=>look.part(m,${JSON.stringify(k)}))`);
       const solid = await page.run("import('/inferred-interiors/home-shell.mjs').then(m=>look.solid(m))");
       for (const m of [...shell.materials, solid]) { for (const k of ["pos", "nor", "uv", "col"]) if (m[k]) m[k] = numbers(m[k]); m.idx = numbers(m.idx, Uint32Array); }
+      for (const m of shell.materials) { m.name = lookName(m); if (m.picture && !fs.existsSync(path.join(out, "pictures", `${m.picture}.jpg`))) fs.writeFileSync(path.join(out, "pictures", `${m.picture}.jpg`), Buffer.from(shell.pictures[m.picture].split(",")[1], "base64")); looksMade[m.name] = { colour: m.colour, rough: m.rough, metal: m.metal, alpha: m.alpha ?? 1, picture: m.picture || null }; }
       const h = homeOf(house, { origin: known[id].origin_lon_lat, floor, frame });
-      h.triangles = await write(path.join(out, "shells", `${h.shell}.glb`), h.shell, shell.materials, shell.pictures); h.solid = await write(path.join(out, "shells", `${h.hold}.glb`), h.hold, [{ name: "hold", colour: [1, 1, 1], rough: 1, metal: 0, ...solid }]);
+      h.triangles = await write(path.join(out, "shells", `${h.shell}.glb`), h.shell, colored(shell.materials.map((m) => ({ ...m, picture: null })))); h.solid = await write(path.join(out, "shells", `${h.hold}.glb`), h.hold, [{ name: "hold", colour: [1, 1, 1], rough: 1, metal: 0, ...solid }]);
       // For the pictures: standing in each room from its way in and from its far corner, and at the foot of each stair.
-      const turn = (dx, dy) => r1((Math.atan2(-dy, dx) * 180) / Math.PI), looks = []; for (const r of made.rooms.filter((q) => !["stair", "closet"].includes(q.kind))) { const v = await page.run(`look.views(${r.level},${JSON.stringify(r.id)})`); if (!v.stuck) for (const [i, l] of v.looks.entries()) looks.push([`f${r.level}-${r.kind}-${r.id.split(":").pop()}-${i ? "b" : "a"}`, h.at[0] + cm(l.at[0]), h.at[1] + cm(-l.at[1]), h.at[2] + cm(v.y), turn(l.to[0] - l.at[0], l.to[1] - l.at[1])]); }
+      const turn = (dx, dy) => r1((Math.atan2(-dy, dx) * 180) / Math.PI), looks = []; for (const r of made.rooms.filter((q) => !["stair", "closet"].includes(q.kind))) { const v = await page.run(`look.views(${r.level},${JSON.stringify(r.id)})`); const ring = house.storeys.find((f) => f.level === r.level).rooms.find((q) => q.id === r.id).polygon.coordinates[0]; if (!v.stuck) for (const [i, l] of v.looks.entries()) { l.at = furtherIn(l.at, l.to, (x, y) => within(x, y, ring)); looks.push([`f${r.level}-${r.kind}-${r.id.split(":").pop()}-${i ? "b" : "a"}`, h.at[0] + cm(l.at[0]), h.at[1] + cm(-l.at[1]), h.at[2] + cm(v.y), turn(l.to[0] - l.at[0], l.to[1] - l.at[1])]); } }
       const climbs = house.stairs.filter((q) => q.flights?.length).map((q) => { const f = q.flights[0], L = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]), ux = (f.b[0] - f.a[0]) / L, uy = (f.b[1] - f.a[1]) / L; return [`stairs-${q.from_level}`, h.at[0] + cm(f.a[0] - ux * 0.5), h.at[1] + cm(-(f.a[1] - uy * 0.5)), h.at[2] + cm(house.storeys[q.from_level].elevation_m), turn(ux, uy), cm(f.to_m - f.from_m)]; });
-      const d = known[id], street = [h.at[0] + cm(d.door[0] + d.door_out[0] * 9), h.at[1] + cm(-(d.door[1] + d.door_out[1] * 9)), turn(-d.door_out[0], -d.door_out[1])]; tours.push({ id, street, looks, climbs });
+      const d = known[id], around = near(d), far = [1.5, 2.5, 3.5, 5, 7, 9].filter((m, i, l) => l.slice(0, i + 1).every((q) => !around.some((g) => within(d.door[0] + d.door_out[0] * (q + 0.5), d.door[1] + d.door_out[1] * (q + 0.5), g)))).at(-1) ?? 1.2;
+      const street = [h.at[0] + cm(d.door[0] + d.door_out[0] * far), h.at[1] + cm(-(d.door[1] + d.door_out[1] * far)), turn(-d.door_out[0], -d.door_out[1])]; tours.push({ id, street, looks, climbs });
       for (const m of h._models) wanted.set(m.mesh, m); delete h._models;
       const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const { pos: P } of shell.materials) for (let i = 0; i < P.length; i += 1) { lo[i % 3] = Math.min(lo[i % 3], P[i]); hi[i % 3] = Math.max(hi[i % 3], P[i]); }
       h.box = [cm(lo[0]), cm(lo[2]), cm(lo[1]), cm(hi[0]), cm(hi[2]), cm(hi[1])]; fs.writeFileSync(path.join(out, "homes", `${id}.json`), JSON.stringify(h)); homes.push({ id, shell: h.shell, hold: h.hold, box: h.box });
@@ -113,6 +133,10 @@ async function main() {
     await io.write(to, doc); const b = F.getBounds(root.listScenes()[0]), t = first.listPrimitives().reduce((s, p) => s + (p.getIndices()?.getCount() ?? p.getAttribute("POSITION").getCount()) / 3, 0); tris += t; n += 1;
     pieces.push({ mesh: m.mesh, sha, triangles: Math.round(t), box: [cm(b.min[0]), cm(b.min[2]), cm(b.min[1]), cm(b.max[0]), cm(b.max[2]), cm(b.max[1])] });
   }
+  // (A model with a speck of every material: with it the materials and their pictures come in once, for all homes.)
+  fs.writeFileSync(looksFile, JSON.stringify(looksMade)); const all = Object.entries(looksMade).sort(([a], [b]) => (a < b ? -1 : 1)), shown = {};
+  for (const [, l] of all) if (l.picture) shown[l.picture] ||= `data:image/jpeg;base64,${fs.readFileSync(path.join(out, "pictures", `${l.picture}.jpg`)).toString("base64")}`;
+  await write(path.join(out, "shells", "SM_home_looks.glb"), "SM_home_looks", all.map(([name, l], i) => ({ name, ...l, pos: new Float32Array([i, 0, 0, i + 0.5, 0, 0, i, 0.5, 0]), nor: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]), uv: new Float32Array([0, 0, 1, 0, 0, 1]), idx: new Uint32Array([0, 1, 2]) })), shown);
   fs.writeFileSync(path.join(out, "rooms.json"), JSON.stringify({ schema: "kerbside.home-rooms-list/1", homes, pieces }));
   for (const t of tours) fs.writeFileSync(path.join(out, `home-${t.id}.tour`), tourOf(t));
   console.log(`${homes.length} homes, ${n} models of ${Math.round(tris)} triangles`);
