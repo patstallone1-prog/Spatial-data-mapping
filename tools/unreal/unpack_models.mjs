@@ -37,6 +37,7 @@ import { lensesOut } from "./car_lenses.mjs";
 import { wellsIn } from "./car_wells.mjs";
 import { lampsIn } from "./car_lamps.mjs";
 import { finer } from "./car_fine.mjs";
+import { bitsRight } from "./car_bits.mjs";
 import { facesOut } from "./car_sides.mjs";
 import { RIMS, rimOf, rimsIn } from "./car_rims.mjs";
 
@@ -50,7 +51,7 @@ await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.decoder": MeshoptDecoder });
 const done = { written: 0, kept: 0 };
 const here = fileURLToPath(import.meta.url);
-const mine = Math.max(...[here, resolve(here, "../car_wheels.mjs"), resolve(here, "../car_lenses.mjs"), resolve(here, "../car_wells.mjs"), resolve(here, "../car_lamps.mjs"), resolve(here, "../car_fine.mjs"), resolve(here, "../car_sides.mjs"), resolve(here, "../car_rims.mjs"), resolve(here, "../../../docs/city/car-splits.mjs"), resolve(here, "../bike_parts.mjs"), resolve(here, "../../../docs/city/vehicles.mjs")].map((f) => statSync(f).mtimeMs));
+const mine = Math.max(...[here, resolve(here, "../car_wheels.mjs"), resolve(here, "../car_lenses.mjs"), resolve(here, "../car_wells.mjs"), resolve(here, "../car_lamps.mjs"), resolve(here, "../car_fine.mjs"), resolve(here, "../car_sides.mjs"), resolve(here, "../car_rims.mjs"), resolve(here, "../car_bits.mjs"), resolve(here, "../../../docs/city/car-splits.mjs"), resolve(here, "../bike_parts.mjs"), resolve(here, "../../../docs/city/vehicles.mjs")].map((f) => statSync(f).mtimeMs));
 //: Which model each file is, and its size (live_models.json).
 const known = new Map(Object.entries(JSON.parse(readFileSync(resolve(here, "../live_models.json"), "utf8")).models).map(([id, m]) => [basename(m.file), { id, dims: m.dims }]));
 
@@ -151,6 +152,7 @@ for (const file of files) {
     (done.lamps ||= {})[model.id] = lampsIn(doc, model.id, await pictured(doc));
     const wheels = wheelsOut(doc, car);
     if (RIMS[model.id]) (done.rims ||= {})[model.id] = rimsIn(doc, wheels.at, await donor(RIMS[model.id].of));
+    (done.bits ||= {})[model.id] = bitsRight(doc, model.id);
     (done.faces ||= {})[model.id] = facesOut(doc, Object.values(wheels.at));
     (done.wells ||= {})[model.id] = wellsIn(doc, Object.values(wheels.at));
     (done.wheels ||= {})[model.id] = wheels.triangles;

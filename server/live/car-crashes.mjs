@@ -64,6 +64,8 @@ export class CarCrashes {
     const hard = Math.max(0, Math.min(45, v)), L = Math.hypot(way[0], way[1]) || 1, w = { x: way[0] / L, z: way[1] / L }, mine = this.you(), A = this.body(mine), a = { x: me[0], z: me[1], yaw: me[2] }, met = { x: at[0], z: at[1], y: at[2] ?? 0.55 }, s = { x: Number(slip[0]) || 0, z: Number(slip[1]) || 0 };
     const [nx, nz] = wayInCar(a, w.x, w.z), za = zoneOfWay(nx, nz), q = what === "car" ? this.met(String(id), them, lies) : null, rub = Math.hypot(s.x, s.z);
     if (hard < CRUSH.touch_ms && rub < 1.5) return { ok: true, dmg: this.dmg(mine.id) };
+    // (Every blow that is told of is one of its own: Unreal's ``n`` begins at 1 again with each car, and the city takes the same name twice for the same blow sent twice.)
+    const nth = `${Math.round(P.t0)}:${this.blows = (this.blows || 0) + 1}`;
     const lost = { mine: hard, other: 0 }; let where, other = null, B = null, zb = null, deep = [0, 0];
     if (q) {
       B = this.body(q); const o = { x: q.x, z: q.z, yaw: q.yaw || 0 }, [ox, oz] = wayInCar(o, -w.x, -w.z); zb = zoneOfWay(ox, oz);
@@ -82,9 +84,9 @@ export class CarCrashes {
     const city = q && (q.vehicle || q.id && P.world()?.registry?.assets?.get(q.id)) , theirs = q && P.world()?.registry?.assets?.get(q.id);
     // One you took and left: the city keeps what is on it, as on any other of its cars.
     const left = q && !q.vehicle && !theirs && P.had?.has(q.id);
-    if (left) await P.send("collision", { kind: "hit_object", blow: `${Math.round(P.t0)}:${n}:left`, speed: lost.other, drove: { id: q.id, plate: q.plate, model: q.model, shade: q.shade ?? 0 }, where: { mine: where.other } });
+    if (left) await P.send("collision", { kind: "hit_object", blow: `${nth}:left`, speed: lost.other, drove: { id: q.id, plate: q.plate, model: q.model, shade: q.shade ?? 0 }, where: { mine: where.other } });
     if (q && !left && !theirs && !city) { const r = this.units.get(q.id) || { condition: 100 }; r.damage = damaged(r.damage, where.other, { model: q.model, shade: q.shade ?? 0, speed: hard }); r.condition = Math.max(1, (r.condition ?? 100) - Math.round(lost.other * 4)); this.units.set(q.id, r); }
-    const owner = q?.vehicle?.owner || null, who = owner && P.live.roster.people.get(owner), blow = `${Math.round(P.t0)}:${n}`, drove = mine.own ? null : { id: mine.id, plate: mine.plate, model: mine.model, shade: mine.shade };
+    const owner = q?.vehicle?.owner || null, who = owner && P.live.roster.people.get(owner), blow = nth, drove = mine.own ? null : { id: mine.id, plate: mine.plate, model: mine.model, shade: mine.shade };
     const r = await P.send("collision", q && city && !theirs
       ? { kind: "hit_vehicle", blow, speed: hard, wear: lost, own: Math.abs(own), other: Math.abs(other.v), car: mine.id, drove, where, vehicle: { id: q.id, plate: q.plate, model: q.model || null, shade: q.shade ?? 0, x: q.x, z: q.z, yaw: q.yaw || 0, parked: Boolean(q.parked), driver: q.parked ? null : owner, driverName: who?.name } }
       : { kind: "hit_object", blow, speed: lost.mine, wear: lost, car: mine.id, drove, where, ...(theirs ? { second: { id: q.id } } : {}) });

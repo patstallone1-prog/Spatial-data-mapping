@@ -63,6 +63,13 @@ test("a wall, a pole and a parked car: yours bends where it was hit, theirs is s
   // The same after the city is shut and opened again.
   const again = CityWorld.fromJSON(R, JSON.parse(JSON.stringify(c.rec.world.toJSON()))); assert.deepEqual(again.registry.get(id).attrs.damage, attrs().damage); assert.deepEqual(again.harm.get(parked.id).damage, theirs.damage);
 });
+test("the first crash in another car is a crash of its own, though Unreal counts each car's from 1", async () => {
+  // (2 January 2027: three crashes in three cars said "-33 health" each, and only the first was booked.)
+  const c = await city(), P = c.play, id = await own(c); await P.act({ act: "cars", crash: 1 }); assert.ok((await P.takeCar({ id })).ok); at(c, P.at.x, P.at.z); await c.step(2);
+  const hurt = () => (c.rec.player.injuries || []).length, bent = () => c.rec.world.registry.get(id).attrs.damage.front;
+  assert.ok((await blow(c, { n: 1, v: 9 })).ok); await P.fresh(); const first = { hurt: hurt(), bent: bent() }; assert.ok(first.hurt === 1 && first.bent > 0);
+  c.at.ms += 60_000; assert.ok((await blow(c, { n: 1, v: 9 })).ok); await P.fresh(); assert.equal(hurt(), 2, "hurt again"); assert.ok(bent() > first.bent, "and bent further");
+});
 test("a car struck twice goes on from where the first blow left it, never back into yours", async () => {
   const c = await city(), P = c.play, id = await own(c); await P.act({ act: "cars", crash: 1 }); assert.ok((await P.takeCar({ id })).ok); await c.step(2);
   const v = P.shownVehicles.find((q) => q.parked && q.vehicle && q.model !== "bike"), see = () => P.shownVehicles.find((q) => q.id === v.id), yaw = v.yaw || 0, f = [-Math.sin(yaw), -Math.cos(yaw)], on = (q) => (q.x - v.x) * f[0] + (q.z - v.z) * f[1];
