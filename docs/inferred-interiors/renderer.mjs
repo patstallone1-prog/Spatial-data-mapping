@@ -743,6 +743,16 @@ export function buildInferredHouse(THREE, house, options = {}) {
       walls:pieces.map(({w,a,b})=>{const L=Math.hypot(b[0]-a[0],b[1]-a[1])||1,ux=(b[0]-a[0])/L,uz=(b[1]-a[1])/L,t=w.thickness_m||.10,h=(w.elevation_m??f.elevation_m)-f.elevation_m+w.height_m;
         return {a,b,thick:t,ea:endReach(a,-ux,-uz,t),eb:endReach(b,ux,uz,t),top:h<hw-.05?h:null};}),
       wells:f.level>0?wells.map(p=>p.coordinates[0]):[]},roomTrim);
+    if(plan&&house.engine==='kerbside-homes/2') {
+      // Painted corners, no timber down them; and nobody runs a moulding round the ceiling of a garage.
+      plan.corners=[];
+      const rough=f.rooms.filter(r=>['garage','storage'].includes(r.kind));
+      if(rough.length)for(const run of plan.runs)if(run.kind==='crown') {
+        const left=run.pieces.filter(({s,p,q})=>{const m=(p+q)/2;return !rough.some(r=>inPolygon(s.a[0]+s.ux*m+s.nx*.12,s.a[1]+s.uz*m+s.nz*.12,r.polygon));});
+        if(left.length<run.pieces.length){run.pieces=left;run.closed=false;}
+      }
+      plan.runs=plan.runs.filter(run=>run.pieces.length);
+    }
     for(const h of plan?.headers||[]) {
       const paint=h.opening.beside?.w,mid=[(h.a[0]+h.b[0])/2,(h.a[1]+h.b[1])/2],L=Math.hypot(h.b[0]-h.a[0],h.b[1]-h.a[1])||1,dx=(h.b[0]-h.a[0])/L,dz=(h.b[1]-h.a[1])/L;
       const sides=[1,-1].map((side,i)=>f.rooms.find(r=>inPolygon(mid[0]-dz*.12*side,mid[1]+dx*.12*side,r.polygon))?.materials.wall||(paint?.side_materials||paint?.materials||[])[i]||house.style.walls?.[0]||'#dcded4');

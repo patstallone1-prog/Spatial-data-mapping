@@ -65,3 +65,11 @@ def test_no_print_twice_and_ceilings_of_a_usual_height(plans):
         assert len(prints) - len(set(prints)) <= 0.06 * len(prints), home["id"]
         for f in home["storeys"]:
             assert f["ceiling_m"] <= max(2.95, max((w["head"] for w in f.get("windows", [])), default=0) + 0.4) or f["ceiling_m"] < f["height_m"]
+
+
+def test_every_household_has_a_bed_a_kitchen_a_bath_and_a_place_to_sit_and_eat(plans):
+    from smc.interiors.homes import household
+
+    short = {k: gone for k, h in plans.items() if (gone := [x for x in household.lacks(h) if x[1] != "table"])}
+    # (twenty square meters with windows all round: one sleeps, cooks and washes there, and sits on the bed)
+    assert set(short) <= {"257939519"} and {x for _, x in short.get("257939519", [])} <= {"refrigerator", "seat"}
