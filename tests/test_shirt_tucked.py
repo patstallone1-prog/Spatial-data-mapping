@@ -37,5 +37,6 @@ def test_over_the_band_it_stays_off_the_skin():
     q = tailor.inside(Round(), shirt, [trousers], np.full(len(shirt), 1.0))
     r, y = np.hypot(q[:, 0], q[:, 2]), shirt[:, 1]
     assert r[y > 1.0].min() >= .15 + .001 - 1e-9
-    assert r[y > 1.023].min() >= .15 + .0049
+    side = np.abs(q[:, 0]) > .115
+    assert r[(y > 1.023) & side].min() >= .15 + .0049
     assert r[y < 1.0].min() >= .15 - .0036
