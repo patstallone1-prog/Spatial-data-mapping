@@ -288,7 +288,8 @@ export class LiveRace {
     else if (this.phase === "come") {
       const f = this.founder, L = Math.hypot(P.at.x - f.x, P.at.z - f.z), lost = L > (f.far ? 95 : COMES.lost_m) || now - f.since > COMES.gives_up_ms || !P.people.some((q) => q.id === f.id) || P.car.active || P.police.chase?.on || P.hold;
       if (lost) { this.lastAsk = now - AGAIN_MS + 120_000; this.asked -= 1; this.stop(); }
-      else if (L < COMES.stops_m + 0.8 && P.mayStart() && !P.bar.talkingTo) { this.phase = "talk"; const e = P.people.find((q) => q.id === f.id); if (!P.bar.start(e)) { this.phase = "come"; } else P.send("race_asked", { npc: { id: f.id, name: f.name } }); }
+      else if (L < COMES.stops_m + 0.8 && P.mayStart() && (!P.bar.talkingTo || P.bar.talkingTo === f.id)) { this.phase = "talk"; const e = P.people.find((q) => q.id === f.id); if (!P.bar.start(e, "race")) {   // (a topic: what the bar had ready for whoever you look at is not said instead)
+        this.phase = "come"; } else P.send("race_asked", { npc: { id: f.id, name: f.name } }); }
     } else if (this.phase === "talk") {
       // (Said yes, and he has told you where: a moment later you are there.)
       if (this.leaveAt && now > this.leaveAt) { this.leaveAt = null; const car = P.cars.read().at(-1); if (!car) { this.stop(); return; } this.ride = car.id; const f = this.founder; P.bar.end?.(true); this.lets(); this.founder = { id: f.id, name: f.name }; this.back = null; this.lineUp("marina-green", { first: true, then: () => this.meet() }); }
