@@ -4,10 +4,9 @@ from __future__ import annotations
 
 import math
 
-from shapely.geometry import LineString, Point, Polygon, box
+from shapely.geometry import LineString, Point, box
 from shapely.ops import unary_union
 
-from . import cells as C
 from . import finish as F
 from . import plan as P
 from .lot import Frame, biggest, pieces, tidy
@@ -89,6 +88,8 @@ def storeys(home):
             r["id"] = f"{home['id']}:L{level}:{'hall' if r['cls'] == 'hall' and i == 0 else f'R{i}'}"
         s = {"level": level, "elevation": sum(heights[:level]), "height": height, "rooms": rooms, "windows": plan["windows"][level], "frame": frame, "stair": stair, "name": plan["names"][level]}
         ways(s, plan, home)
+        while s["closed"] and join_closed(s):
+            ways(s, plan, home)
         out.append(s)
     return out, plan
 
@@ -122,6 +123,52 @@ def flat_rooms(flat, rooms, plan, level):
     got, p = best
     here, _ = P.rooms_of(got, 0, "flat", p, plan["seed"] + len(rooms), unit)
     return world_rooms(here, got["frame"])
+
+
+def passing(r, q):
+    """What it costs to reach ``r`` through ``q`` when no hall serves it."""
+    if r.get("unit") != q.get("unit") and (q["cls"] != "hall" or q.get("unit") is not None):
+        return None  # never through a neighbour's flat
+    if q["cls"] == "hall":
+        return 0
+    return {"full_bathroom": 9, "toilet": 9, "closet": 8, "primary_bedroom": 6, "bedroom": 6, "garage": 5}.get(q["kind"], 1)
+
+
+def reach_all(s, rooms, index, between, cut, reached):
+    """No room that has a side to be entered by is left without a way in."""
+    for _ in range(3 * len(rooms)):
+        got = reached()
+        options = []
+        for r in (r for r in rooms if id(r) not in got):
+            for q in rooms:
+                if id(q) in got and between(r, q) and (c := passing(r, q)) is not None:
+                    length = math.dist(*between(r, q)[0])
+                    if length < 0.75 + 2 * NIB:
+                        continue
+                    first = 0 if r["cls"] == "hall" else 0.5 if r["kind"] in OPEN else 1.5 if r["kind"] not in PRIVATE else 3
+                    options.append((c + first - min(length, 3) * 0.1, index[id(r)], index[id(q)]))
+        if not options or not cut(rooms[min(options)[1]], rooms[min(options)[2]], 0.9):
+            break
+    got = reached()
+    s["closed"] = [r for r in rooms if id(r) not in got]
+
+
+def join_closed(s):
+    """A room no way fits into becomes part of the room it has the longest side with."""
+    rooms = s["rooms"]
+    for r in s["closed"]:
+        near = [(sum(math.dist(*t) for t in F.shared(r, q)) - (3 if q["kind"] in PRIVATE and r["kind"] not in PRIVATE else 0) - (50 if q.get("unit") != r.get("unit") else 0), k) for k, q in enumerate(rooms) if q is not r and F.shared(r, q)]
+        if not near:
+            continue
+        q = rooms[max(near)[1]]
+        big, little = (q, r) if q not in s["closed"] or q["poly"].area >= r["poly"].area else (r, q)
+        big["poly"] = tidy(biggest(unary_union([big["poly"].buffer(0.006, join_style=2), little["poly"].buffer(0.006, join_style=2)]).buffer(-0.006, join_style=2)), 0.008)
+        s["rooms"] = [x for x in rooms if x is not little]
+        for x in s["rooms"]:
+            if x["extra"].get("ensuite") is little:
+                x["extra"]["ensuite"] = big
+        return True
+    return False
 
 
 def ways(s, plan, home):
@@ -185,7 +232,7 @@ def ways(s, plan, home):
             if a["kind"] in WIDE and b["kind"] in WIDE and a.get("unit") == b.get("unit") and between(a, b):
                 length = math.dist(*between(a, b)[0])
                 one = a.get("open") is not None and a.get("open") is b.get("open")
-                if length < 1.0 or not (a["kind"] in OPEN and b["kind"] in OPEN or one):
+                if length < 1.0 or not ((a["kind"] in OPEN and b["kind"] in OPEN) or one):
                     continue
                 loose = one or ({a["kind"], b["kind"]} == {"kitchen", "dining"} and plan["seed"] % 3 != 0) or ({a["kind"], b["kind"]} == {"living", "dining"} and plan["seed"] % 3 == 1)
                 cut(a, b, min(2.6, length - 0.5), bare=loose and length > 1.6)
@@ -232,13 +279,12 @@ def ways(s, plan, home):
                     near = [(n, q) for n, q in near if q["kind"] in P.THROUGH]
                 for n, q in near:
                     private = q["kind"] in PRIVATE
-                    if private and r["cls"] == "room":
+                    if private and r["cls"] == "room" and r["kind"] not in OPEN:
                         r["kind"] = "dressing"  # a bedroom's own sitting room, wide open to it
                     if cut(r, q, (1.7 if r["cls"] == "room" and n > 2.4 else 0.86)):
                         got = reached()
                         break
-    got = reached()
-    s["closed"] = [r for r in rooms if id(r) not in got]
+    reach_all(s, rooms, index, between, cut, reached)
     s["openings"] = made
     if s["stair"] is not None:
         s["stair_room"] = {"poly": s["stair"], "cls": "stair", "kind": "stair", "unit": None, "extra": {}, "id": f"{home['id']}:L{s['level']}:stair"}

@@ -5,7 +5,7 @@ from __future__ import annotations
 import itertools
 import math
 
-from shapely.geometry import LineString, MultiLineString, Polygon, box
+from shapely.geometry import LineString, MultiLineString, box
 from shapely.ops import linemerge, unary_union
 
 from .lot import biggest, pieces, tidy
@@ -89,7 +89,7 @@ def join_rest(region, rooms, hall, stair):
     return rooms
 
 
-def split_zone(room, windows, ways, share=0.5):
+def split_zone(room, windows, mouths=(), share=0.5):
     """An open room as two zones, cut across its long side clear of its windows."""
     p = room["poly"]
     x0, y0, x1, y1 = p.bounds
@@ -100,6 +100,10 @@ def split_zone(room, windows, ways, share=0.5):
         t = lo + (hi - lo) * (0.28 + 0.44 * k / 30)
         bad = sum(1 for w in windows if min(w["a"][0 if along else 1], w["b"][0 if along else 1]) - 0.1 < t < max(w["a"][0 if along else 1], w["b"][0 if along else 1]) + 0.1)
         score = abs((t - lo) / (hi - lo) - share) + bad * 0.15
+        for a, b in mouths:  # the hall's mouth stays whole enough for a way into one of the two
+            m0, m1 = sorted((a[0 if along else 1], b[0 if along else 1]))
+            if m0 < t < m1 and max(t - m0, m1 - t) < 1.1:
+                score += 2
         if best is None or score < best[0]:
             best = (score, t)
     t = best[1]
@@ -108,7 +112,7 @@ def split_zone(room, windows, ways, share=0.5):
     return ({**room, "poly": a}, {**room, "poly": b}) if a is not None and b is not None and min(a.area, b.area) > 8 else None
 
 
-def zones(rooms, windows, street):
+def zones(rooms, windows, street, hall=None):
     """Living, dining, kitchen (and a family room or library) among the storey's open rooms."""
     rooms = list(rooms)
     want_zones = 3 if sum(r["poly"].area for r in rooms) > 40 else 2
@@ -117,7 +121,7 @@ def zones(rooms, windows, street):
         rest = [r for r in rooms if r is not big]
         if big["poly"].area < 15:
             break
-        cut = split_zone(big, windows, None, 0.6 if len(rooms) == 1 else 0.5)
+        cut = split_zone(big, windows, shared(big, hall) if hall else (), 0.6 if len(rooms) == 1 else 0.5)
         if not cut:
             break
         group = big.get("open") or object()
@@ -160,6 +164,8 @@ def zones(rooms, windows, street):
 def private(rooms, services, windows, seed, beds=9):
     """Bedrooms: the best one the parents' room, a child's, the rest guests' or a study; dark rooms are not bedrooms."""
     lit = [r for r in rooms if light(r, windows) > 0.5]
+    if not lit and rooms:  # better a bedroom without a window than none
+        lit = [max(rooms, key=lambda r: r["poly"].area)]
     dark = [r for r in rooms if r not in lit]
     lit.sort(key=lambda r: -(r["poly"].area + 5 * any(s["extra"].get("ensuite") is r for s in services)))
     for k, r in enumerate(lit):

@@ -298,11 +298,12 @@ class Cutter:
                         if length <= 2.2:
                             options.append(("fill", 0.5 + 0.55 * area, 0))
                     elif flats:
-                        if length >= 6.0 and 48 <= area <= 170 and lit > 0.8:
+                        if length >= 5.0 and 34 <= area <= 190 and lit > 0.8:
                             long_ = max(length, mean) / min(length, mean)
                             options.append(("flat", ((area - 88) / 26) ** 2 + max(0, long_ - 1.7) * 3 + (1 - area / (length * dmax)) * 3, 0))
-                        if 2.6 <= length <= 4.0:
-                            options.append(("room", 2.5 + (area - 14) ** 2 * 0.01, 0))
+                        # what no flat can use: a store room without a window; behind windows only when nothing else fits
+                        if 2.6 <= length <= (4.0 if lit > 0.8 else 9.0):
+                            options.append(("room", (7.0 if lit > 0.8 else 2.5) + max(0.0, area - 30) ** 2 * 0.004, 0))
                     else:
                         rough = 1 - area / (length * dmax)
                         c = room_cost(area, length, mean, lit, self.prog, rough)

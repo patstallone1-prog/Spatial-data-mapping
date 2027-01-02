@@ -5,12 +5,12 @@ from __future__ import annotations
 import itertools
 import math
 
-from shapely.geometry import LineString, Point, Polygon, box, shape
-from shapely.ops import linemerge, unary_union
+from shapely.geometry import Point, Polygon, box
+from shapely.ops import linemerge
 
 from . import cells as C
 from . import finish as F
-from .lot import G, Frame, Lot, biggest, inside_of, pieces, tidy
+from .lot import Frame, G, Lot, biggest, inside_of, pieces, tidy
 
 RISER, TREAD = 0.18, 0.28
 LIVING = ("living", "dining", "kitchen")
@@ -256,7 +256,7 @@ def rooms_of(got, level, name, street, seed, unit=None, beds=9):
             hall["poly"] = tidy(biggest(hall["poly"].union(r["poly"].buffer(0.006, join_style=2)).intersection(region)), 0.008)
             rooms.remove(r)
     for r in [r for r in rooms if r["cls"] == "room" and r["poly"].area > 36 and name in ("private", "flats")]:
-        two = F.split_zone(r, windows, None, 0.6)
+        two = F.split_zone(r, windows, F.shared(r, hall), 0.6)
         if two:
             touching = [bool(F.shared(t, hall)) for t in two]
             main, other = (two[0], two[1]) if touching[0] else (two[1], two[0])
@@ -274,16 +274,16 @@ def rooms_of(got, level, name, street, seed, unit=None, beds=9):
             r["kind"] = "garage"
     at = frame.local(street) if street else None
     if name == "public" and living:
-        living = F.zones(living, windows, at)
+        living = F.zones(living, windows, at, hall)
     elif name == "flat" and living:
         front = pick_public(living, windows, at, hall)
-        zoned = F.zones(front, windows, at)
+        zoned = F.zones(front, windows, at, hall)
         rest = [r for r in living if r not in front]
         living = [*zoned, *rest]
         F.private(rest, services, windows, seed, beds)
     elif name == "flats":
         for k, r in enumerate(living):
-            r["kind"] = ("storage", "utility", "gym")[k % 3]
+            r["kind"] = ("utility", "storage", "gym")[k] if k < 3 else "storage"  # the laundry, and the tenants' stores
     elif name == "ground":
         lit = [r for r in living if F.light(r, windows) > 0.5]
         kinds = ["family", "bedroom", "office", "gym", "library"]
@@ -297,10 +297,24 @@ def rooms_of(got, level, name, street, seed, unit=None, beds=9):
     for r in services:
         if r["cls"] == "closet":
             r["kind"] = "closet"
+    tiny(name, hall, living, services, windows)
     everything = [hall, *living, *services, *(r for r in rooms if r["cls"] == "garage"), *flats]
     for r in everything:
         r["unit"] = unit
     return everything, stair
+
+
+def tiny(name, hall, living, services, windows):
+    """A floor too small for a room of its own beside the hall: the hall is the living room, the best of the rest the kitchen or bed."""
+    if name in ("flats", "ground") or any(r.get("kind") in ("living", "primary_bedroom") for r in living):
+        return
+    spare = sorted((r for r in services if r["cls"] != "closet" and not r["extra"].get("ensuite")), key=lambda r: -r["poly"].area)
+    want = ["kitchen", "full_bathroom"] if name in ("public", "flat") else ["primary_bedroom", "full_bathroom"]
+    if name in ("public", "flat") and hall["poly"].area > 7:
+        hall["kind"] = "living"
+    for r, kind in zip([*sorted(living, key=lambda r: -r["poly"].area), *spare], want):
+        if kind != "primary_bedroom" or r["poly"].area > 6.5:
+            r["kind"] = kind
 
 
 def pick_public(rooms, windows, street, hall):
@@ -319,11 +333,27 @@ def pick_public(rooms, windows, street, hall):
             linked = sum(1 for a, b in itertools.combinations(take, 2) if (s := F.shared(a, b)) and math.dist(*s[0]) > 1.3)
             lit = sum(F.light(r, windows) for r in take)
             big = max(r["poly"].area for r in take)
+            # somebody sleeps here too: a room with a window is left for it
+            sleeps = any(r["poly"].area > 8.5 and F.light(r, windows) > 0.5 for r in rooms if not any(r is t for t in take))
             left = sum(1 for r in rooms if r["poly"].area > 29 and not any(r is t for t in take))
-            c = 2.5 * left - 1.4 * min(linked, len(take) - 1) - 0.35 * min(lit, 6) - 0.08 * min(big, 30) + abs(area - 0.42 * total) * 0.06 + (0.05 * take[0]["poly"].centroid.distance(Point(street)) if street else 0)
+            c = (0 if sleeps else 12) + 2.5 * left - 1.4 * min(linked, len(take) - 1) - 0.35 * min(lit, 6) - 0.08 * min(big, 30) + abs(area - 0.42 * total) * 0.06 + (0.05 * take[0]["poly"].centroid.distance(Point(street)) if street else 0)
             if best is None or c < best[0]:
                 best = (c, take)
     return best[1]
+
+
+def near_door(home, region):
+    """A hall of a building on one floor: the home is the 18 x 14 m of it behind its street door."""
+    door = street_door(home, region)
+    at, way = (Point(door["at"]), door["way"]) if door else (region.exterior.interpolate(0), (0, 1))
+    across = (-way[1], way[0])
+    best = None
+    for shift in (0, -4, 4, -7, 7):
+        pts = [(at.x + across[0] * (shift + a) + way[0] * b, at.y + across[1] * (shift + a) + way[1] * b) for a, b in ((-9, -1), (9, -1), (9, 14), (-9, 14))]
+        part = biggest(Polygon(pts).intersection(region))
+        if part is not None and (best is None or part.area > best.area + 1):
+            best = part
+    return tidy(best, 0.02) if best is not None and best.area > 60 else region
 
 
 def plan_house(home):
@@ -333,6 +363,8 @@ def plan_house(home):
     region = inside_of(outline)
     heights = [s["height_m"] for s in env["storeys"]]
     n = len(heights)
+    if n == 1 and region.area > 600:
+        region = near_door(home, region)
     seed = int(str(home["osm_id"]).strip("-")) % 997
     windows = [storey_windows(env, i, heights) for i in range(n)]
     door, gate = street_door(home, region), garage_door(env, outline) if n > 1 else None
@@ -360,9 +392,7 @@ def plan_house(home):
 def with_wing(frame, cut, windows, names, heights, door, doors, car):
     """The main part (with the street door and the stair) and a wing reached by an arm of its hall."""
     world = [frame.world_poly(c) for c in cut]
-    if door and world[0].distance(Point(door["at"])) > world[1].distance(Point(door["at"])):
-        world.reverse()
-    elif not door and world[0].area < world[1].area:
+    if (door and world[0].distance(Point(door["at"])) > world[1].distance(Point(door["at"]))) or (not door and world[0].area < world[1].area):
         world.reverse()
     main, wing = world
     line = main.buffer(0.02).intersection(wing.exterior)
