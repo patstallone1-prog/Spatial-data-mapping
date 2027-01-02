@@ -7,7 +7,7 @@ import path from "node:path";
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
-import { simplify, weld, prune } from "@gltf-transform/functions";
+import { dequantize, simplify, weld, prune } from "@gltf-transform/functions";
 import { MeshoptSimplifier } from "meshoptimizer";
 import sharp from "sharp";
 const arg = (k) => process.argv[process.argv.indexOf(`--${k}`) + 1], HERE = path.dirname(new URL(import.meta.url).pathname), read = (f) => JSON.parse(fs.readFileSync(f));
@@ -48,8 +48,11 @@ async function measure(file, frame = false) {
 const out = arg("out"), list = {}; fs.mkdirSync(out, { recursive: true });
 const add = async (id, role, file, more) => { const m = await measure(file, role === "bed" || role === "single_bed"), name = `${id.replace(/[^a-zA-Z0-9_]/g, "_")}.glb`; fs.copyFileSync(file, path.join(out, name)); list[id] = { role, file: name, ...m, ...more }; };
 const abo = read(path.join(arg("abo"), "pieces.json")), index = read(path.join(arg("abo"), "../abo/models.json"));
-for (const [id, p] of Object.entries(abo)) if (!UNFIT.has(id)) await add(id, p.kind, path.join(arg("abo"), `${id}.glb`), { tint: index[id]?.color || "", source: "abo" });
-for (const [id, p] of Object.entries(read(path.join(arg("kit"), "pieces.json")))) await add(id, p.kind, path.join(arg("kit"), `${id}.glb`), { finish: p.finish, source: "kit", ...(p.top ? { rim: p.top } : {}), ...(p.drop ? { drop: p.drop } : {}) });
+//: Three wardrobes come all but black: stained as oak and walnut instead, their grain kept.
+const STAIN = { B07GFS1WDY: "#b3936c", B07GFWW3S8: "#9c7856", B07GFS1R5B: "#c3ad8c" };
+async function stained(id, tone) { const doc = await io.read(path.join(arg("abo"), `${id}.glb`)), c = [1, 3, 5].map((i) => parseInt(tone.slice(i, i + 2), 16)); for (const t of new Set(doc.getRoot().listMaterials().map((m) => m.getBaseColorTexture()).filter(Boolean))) { const { data, info } = await sharp(Buffer.from(t.getImage())).removeAlpha().raw().toBuffer({ resolveWithObject: true }); let m = 0; for (const v of data) m += v; m /= data.length; for (let i = 0; i < data.length; i += 3) { const l = (data[i] + data[i + 1] + data[i + 2]) / 3, k = Math.min(1.35, 0.72 + 0.28 * (l / m)); for (let j = 0; j < 3; j += 1) data[i + j] = Math.min(255, c[j] * k); } t.setImage(await sharp(data, { raw: info }).jpeg({ quality: 86 }).toBuffer()).setMimeType("image/jpeg"); } const to = path.join(out, "stain.glb"); await io.write(to, doc); return to; }
+for (const [id, p] of Object.entries(abo)) if (!UNFIT.has(id)) await add(id, p.kind, STAIN[id] ? await stained(id, STAIN[id]) : path.join(arg("abo"), `${id}.glb`), { tint: index[id]?.color || "", source: "abo" });
+for (const [id, p] of Object.entries(read(path.join(arg("kit"), "pieces.json")))) await add(id, p.kind, path.join(arg("kit"), `${id}.glb`), { finish: p.finish, source: "kit", ...(p.top ? { rim: p.top } : {}), ...(p.drop ? { drop: p.drop } : {}), ...(p.credit ? { credit: p.credit, page: p.page } : {}) });
 //: Turned to face +z, brought evenly to its real size, and no heavier than it need be.
 async function fitted(file, turn, scale, most, to, role_error = 0.006) {
   const doc = await io.read(file), scene = doc.getRoot().getDefaultScene() || doc.getRoot().listScenes()[0], t = (turn * Math.PI) / 360, hub = doc.createNode("fit").setRotation([0, Math.sin(t), 0, Math.cos(t)]).setScale([scale, scale, scale]);
@@ -63,6 +66,12 @@ const MOST = { armchair: 5000, sofa: 6000, bathtub: 4000, toilet: 3500, cooker: 
 const HAVEN = { alarm_clock_01: 1, wooden_bowl_01: 1, cardboard_box_01: 1, wooden_candlestick: 1, chess_set: 0.75, rubber_duck_toy: 0.45, boombox: 0.75, vintage_grandfather_clock_01: 0.95, ceramic_vase_01: 0.8, ceramic_vase_02: 0.9, ceramic_vase_03: 0.8, brass_vase_01: 0.6, wicker_basket_02: 1, potted_plant_01: 1, potted_plant_02: 1, book_encyclopedia_set_01: 0.9 };
 const haven = read(path.join(arg("ph"), "pieces.json")), fit = path.join(out, "fit.glb");
 for (const [id, scale] of Object.entries(HAVEN)) { await fitted(path.join(arg("ph"), `${id}.glb`), 0, scale, MOST[haven[id].kind] || 2600, fit, 0.02); await add(id, haven[id].kind, fit, { source: "haven" }); fs.rmSync(fit); }
+//: From the game's own objects (docs/city/objects.json has each one's license): only the nearest of the three shapes in a file.
+const goods = read(path.join(HERE, "../../docs/city/objects.json")).assets;
+for (const [id, role, turn, scale] of [["imp-bicycle", "bicycle", 90, 1], ["ph-metal_toolbox", "toolbox", 0, 1], ["ph-old_tyre", "tire", 0, 1], ["ph-wooden_ladder", "ladder", 0, 1], ["ph-cardboard_box_01", "box_floor", 0, 1.2]]) {
+  const doc = await io.read(path.join(HERE, "../../docs/city/models/objects", `${id}.glb`)); for (const n of doc.getRoot().listNodes()) if (/^(far|low)/.test(n.getName())) { n.traverse((c) => c !== n && c.dispose()); n.dispose(); } await doc.transform(prune(), dequantize()); const raw = path.join(out, "raw.glb"); await io.write(raw, doc);
+  const tall = (await measure(raw)).size[1]; await fitted(raw, turn, (scale * goods[id].dims[1]) / tall, 4000, fit); await add(id, role, fit, { source: goods[id].license.startsWith("CC0") ? "haven" : "goods", credit: `${goods[id].title || id}, ${goods[id].author || goods[id].provider} (${goods[id].license})`, page: goods[id].source }); fs.rmSync(fit); fs.rmSync(raw);
+}
 const old = read(path.join(HERE, "../unreal/home-pieces.json")).pieces;
 for (const line of fs.readFileSync(path.join(HERE, "home-picks.txt"), "utf8").split("\n")) {
   if (!line || line.startsWith("#")) continue;

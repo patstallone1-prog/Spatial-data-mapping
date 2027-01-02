@@ -40,7 +40,7 @@ export async function openPage(address) {
   const run = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, sessionId); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || "page error"); return r.result.value; };
   await send("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/${address}` }, sessionId);
   for (let i = 0; i < 100 && !(await run("Boolean(window.ready)")); i++) await new Promise((r) => setTimeout(r, 100));
-  const close = async () => { socket.close(); chrome.kill(); server.close(); await new Promise((r) => setTimeout(r, 300)); fs.rmSync(profile, { recursive: true, force: true }); };
+  const close = async () => { socket.close(); chrome.kill(); server.close(); await new Promise((r) => setTimeout(r, 300)); fs.rmSync(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 }); };
   return { run, close };
 }
 export const writeJpeg = (file, url) => fs.writeFileSync(file, Buffer.from(url.split(",")[1], "base64"));

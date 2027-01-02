@@ -29,7 +29,7 @@ def street_door(home, region):
         return None
     ring = home["footprint"]["coordinates"][0]
     best = None
-    for (x0, y0), (x1, y1) in zip(ring, ring[1:]):
+    for (x0, y0), (x1, y1) in itertools.pairwise(ring):
         length = math.hypot(x1 - x0, y1 - y0)
         if length < 1.25:
             continue
@@ -296,7 +296,7 @@ def rooms_of(got, level, name, street, seed, unit=None, beds=9):
         for k, r in enumerate(sorted(lit, key=lambda r: -r["poly"].area)):
             r["kind"], r["use"] = kinds[k % 5], "guest"
         for k, r in enumerate(sorted((r for r in living if r not in lit), key=lambda r: -r["poly"].area)):
-            r["kind"] = ("media", "office", "games", "library")[k % 4]
+            r["kind"] = ("media", "games", "library", "office")[k % 4]
     else:
         F.private(living, services, windows, seed, beds)
     F.serve(services, living, hall, "private" if name == "flat" else name, seed)
@@ -312,7 +312,7 @@ def rooms_of(got, level, name, street, seed, unit=None, beds=9):
 
 
 #: No larger than this, m2: what is over goes to a closet and a bath of its own (or is a room itself).
-MOST = {"primary_bedroom": 25.0, "bedroom": 21.0, "office": 24.0, "games": 26.0, "library": 28.0}
+MOST = {"primary_bedroom": 25.0, "bedroom": 21.0, "office": 18.0, "games": 26.0, "library": 28.0}
 
 
 def capped(living, services, hall, windows):
@@ -366,7 +366,7 @@ def tiny(name, hall, living, services, windows):
     want = ["kitchen", "full_bathroom"] if name in ("public", "flat") else ["primary_bedroom", "full_bathroom"]
     if name in ("public", "flat") and hall["poly"].area > 7:
         hall["kind"] = "living"
-    for r, kind in zip([*sorted(living, key=lambda r: -r["poly"].area), *spare], want):
+    for r, kind in zip([*sorted(living, key=lambda r: -r["poly"].area), *spare], want, strict=False):
         if kind != "primary_bedroom" or r["poly"].area > 6.5:
             r["kind"] = kind
 
