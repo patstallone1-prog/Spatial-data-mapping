@@ -8,7 +8,7 @@ import math
 from shapely.geometry import LineString, MultiLineString, box
 from shapely.ops import linemerge, unary_union
 
-from .lot import biggest, both, pieces, tidy
+from .lot import biggest, both, less, pieces, tidy
 
 PUBLIC = ("living", "dining", "kitchen", "family")
 SERVICE = ("full_bathroom", "toilet", "utility", "closet")
@@ -108,7 +108,7 @@ def split_zone(room, windows, mouths=(), share=0.5, least=8.0):
             best = (score, t)
     t = best[1]
     one = box(x0 - 1, y0 - 1, t, y1 + 1) if along else box(x0 - 1, y0 - 1, x1 + 1, t)
-    a, b = biggest(p.intersection(one)), biggest(p.difference(one))
+    a, b = biggest(both(p, one)), biggest(less(p, one))
     return ({**room, "poly": a}, {**room, "poly": b}) if a is not None and b is not None and min(a.area, b.area) > least else None
 
 
@@ -197,7 +197,7 @@ def private(rooms, services, windows, seed, beds=9):
     keep = max(1, min(beds, len(lit) if len(lit) < 4 else len(lit) - 1))
     for k, r in enumerate(lit[keep:]):
         r["kind"], r["use"] = more[k % len(more)], None
-    spare = ["media", "library", "office", "games", "dressing"] if seed % 2 else ["office", "media", "library", "games", "dressing"]
+    spare = ["media", "library", "office", "games"] if seed % 2 else ["office", "media", "library", "games"]
     for k, r in enumerate(sorted(dark, key=lambda r: -r["poly"].area)):
         r["kind"] = spare[k % len(spare)]
 

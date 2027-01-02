@@ -5,6 +5,7 @@ from __future__ import annotations
 import itertools
 import math
 
+from shapely import affinity
 from shapely.geometry import LineString, Point, box
 from shapely.ops import unary_union
 
@@ -90,6 +91,9 @@ def storeys(home):
         settle(rooms)
         necks(rooms, stair)
         settle(rooms)
+        if plan["names"][level] == "flats" and level == 0:
+            car_park(rooms, plan["windows"][level])
+        sized(rooms, plan["windows"][level])
         for r in rooms:
             if r["poly"].area < 3.2 and r["cls"] != "hall" and r["kind"] not in ("toilet", "full_bathroom", "closet"):
                 r["kind"] = "closet"
@@ -187,6 +191,89 @@ def necks(rooms, stair, wide=0.98):
             rooms.append({"poly": tidy(new, 0.008), "cls": "room" if big else "service", "kind": "office" if big else "closet" if new.area < 4 else "dressing", "unit": r.get("unit"), "extra": {}})
 
 
+def split(room, windows, mouths=(), share=0.5, least=8.0):
+    """split_zone for a room that lies in the city as it does: cut square to its own walls."""
+    ring = list(room["poly"].minimum_rotated_rectangle.exterior.coords)
+    a, b = max(itertools.pairwise(ring), key=lambda q: math.dist(*q))
+    turn = -math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
+
+    def at(p):
+        return affinity.rotate(Point(p), turn, origin=(0, 0)).coords[0]
+
+    two = F.split_zone({**room, "poly": affinity.rotate(room["poly"], turn, origin=(0, 0))}, [{**w, "a": at(w["a"]), "b": at(w["b"])} for w in windows], [(at(p), at(q)) for p, q in mouths], share, least)
+    return two and tuple({**r, "poly": affinity.rotate(r["poly"], -turn, origin=(0, 0))} for r in two)
+
+
+#: The most a room of a kind may have, m2, and what it is when it has more.
+LARGEST = {"closet": 5.5, "dressing": 9.0, "utility": 8.5, "storage": 4.0, "toilet": 4.2, "full_bathroom": 9.5, "office": 18.5, "bedroom": 21.0, "primary_bedroom": 25.5, "games": 28.0, "library": 28.0, "family": 34.0, "media": 28.0}
+
+
+def fitting(r, lit):
+    """What a room too large for its name is good for."""
+    area, wide = r["poly"].area, F.narrowest(r["poly"])
+    if r["kind"] == "toilet" and area <= 9.5:
+        return "full_bathroom"
+    if r["kind"] in ("closet", "storage") and area <= 9.0:
+        return "dressing"
+    if r["kind"] in ("closet", "storage", "dressing", "utility", "toilet", "full_bathroom"):
+        return "office" if area < 15 or wide < 2.7 else "library"
+    if r["kind"] in ("office", "bedroom", "primary_bedroom") and r["kind"] != "primary_bedroom":
+        return "library" if area <= 28 else r["kind"]
+    return r["kind"]
+
+
+def car_park(rooms, windows):
+    """Under a house of flats what has no window is one room for the cars, not a dozen."""
+    for r in rooms:
+        if r["cls"] == "room" and r.get("unit") is None and r["kind"] != "utility" and r["poly"].area > 9 and not P.within(windows, r["poly"]):
+            r["kind"] = "garage"
+    merged = True
+    while merged:
+        merged = False
+        cars = sorted((r for r in rooms if r.get("kind") == "garage" and r.get("unit") is None), key=lambda r: (r["cls"] != "garage", -r["poly"].area))
+        for a, b in itertools.combinations(cars, 2):
+            sides = F.shared(a, b)
+            one = biggest(unary_union([a["poly"].buffer(0.006, join_style=2), b["poly"].buffer(0.006, join_style=2)]).buffer(-0.006, join_style=2)) if sides and max(math.dist(*q) for q in sides) > 2.4 else None
+            if one is not None and one.area > 0.99 * (a["poly"].area + b["poly"].area):
+                a["poly"] = tidy(one, 0.008)
+                rooms[:] = [r for r in rooms if r is not b]
+                merged = True
+                break
+
+
+def sized(rooms, windows):
+    """No room larger than its name can fill: it is cut in two, or is called what its size is good for."""
+    for _ in range(12):
+        big = next((r for r in rooms if r["cls"] != "hall" and not r.get("whole") and r["poly"].area > LARGEST.get(r.get("kind"), math.inf)), None)
+        if big is None:
+            return
+        most, area = LARGEST[big["kind"]], big["poly"].area
+        here = P.within(windows, big["poly"])
+        mouths = [t for q in rooms if q["cls"] == "hall" and q.get("unit") == big.get("unit") for t in F.shared(big, q)]
+        owner = big["extra"].get("ensuite") if big.get("extra") else None
+        mouths += F.shared(big, owner) if owner is not None and any(q is owner for q in rooms) else []
+        share = min(0.72, max(0.3, most * 0.9 / area))
+        two = split(big, here, mouths, share, 4.2) if area > most + 4.2 or (big["kind"] in ("dressing", "utility", "toilet", "full_bathroom") and area > 12) else None
+        good = two and min(F.narrowest(t["poly"]) for t in two) > 1.45
+        if not good:
+            kind = fitting(big, bool(here))
+            if kind == big["kind"] or big["poly"].area > LARGEST.get(kind, 99):
+                big["whole"] = True
+            big["kind"] = kind if big["poly"].area <= LARGEST.get(kind, 99) * 1.25 else big["kind"]
+            continue
+        # the part that keeps the name is the one with a way in from where the whole had it
+        two = sorted(two, key=lambda t: (-sum(math.dist(*q) for h in rooms if h["cls"] == "hall" or h is owner for q in F.shared(t, h)) > -1.0, abs(t["poly"].area - most * 0.9)))
+        keep, rest = two
+        big["poly"] = keep["poly"]
+        a, lit = rest["poly"].area, bool(P.within(windows, rest["poly"]))
+        bed = big["kind"] in ("bedroom", "primary_bedroom")
+        by_hall = any(math.dist(*q) > 1.1 for h in rooms if h["cls"] == "hall" and h.get("unit") == big.get("unit") for q in F.shared(rest, h))
+        kind = ("dressing" if a <= 9 else "office") if bed and not by_hall else "bedroom" if lit and by_hall and a > 9.5 and F.narrowest(rest["poly"]) > 2.6 and bed else "dressing" if a < 5.5 else "office" if a <= 18.5 else "library"
+        if big["kind"] in ("dressing", "full_bathroom", "toilet") and kind == "dressing":
+            kind = "utility" if by_hall and not any(q.get("kind") == "utility" and q.get("unit") == big.get("unit") for q in rooms) else "dressing"
+        rooms.append({**rest, "kind": kind, "cls": "service" if kind in ("dressing", "utility") else "room", "extra": {"ensuite": big} if bed and not by_hall else {}, "own": bed and not by_hall, "open": None})
+
+
 def tenants(rooms, plan, level):
     """What the cut of a storey of flats left over: a studio where there is a window, else what the whole house shares."""
     spare = ["utility", "office", "library", "games", "office", "library"]
@@ -210,7 +297,7 @@ def tenants(rooms, plan, level):
         if r["poly"].area < 14:
             r["kind"] = "garage"
             continue
-        two = F.split_zone(r, plan["windows"][level], F.shared(r, hall), max(0.3, min(0.5, 7.5 / r["poly"].area)), least=5.0)
+        two = split(r, plan["windows"][level], F.shared(r, hall), max(0.3, min(0.5, 7.5 / r["poly"].area)), least=5.0)
         r["kind"] = "garage"
         if two:
             two = sorted(two, key=lambda t: t["poly"].area)
@@ -430,7 +517,7 @@ def ways(s, plan, home):
                 elif strict and not r.get("own") and r["cls"] not in ("service", "closet"):
                     near = [(n, q) for n, q in near if q["kind"] in P.THROUGH]
                 for n, q in near:
-                    private = q["kind"] in PRIVATE
+                    private = q["kind"] in PRIVATE and q["kind"] != "garage"
                     if private and r["cls"] == "room" and r["kind"] not in OPEN:
                         r["kind"] = "dressing"  # a bedroom's own sitting room, wide open to it
                     if cut(r, q, (1.7 if r["cls"] == "room" and n > 2.4 else 0.86)):

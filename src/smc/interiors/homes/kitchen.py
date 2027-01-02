@@ -146,7 +146,7 @@ def kitchen(s):
     if not any(i.role == "refrigerator" for i in items):
         from .furnish import best_place
 
-        best_place(s, "spawn_home_fridge", lambda w, t, it: -min(it.poly.distance(i.poly) for i in items), None, 0.6, 0.0, role="refrigerator")
+        best_place(s, "spawn_home_fridge", lambda w, t, it: -min(it.poly.distance(i.poly) for i in items), None, 0.6, 0.0, role="refrigerator") or best_place(s, "spawn_home_fridge", lambda w, t, it: -min(it.poly.distance(i.poly) for i in items), None, 0.4, 0.0, False, role="refrigerator")
     uppers(s, items, fin)
     on_top(s, items)
     lead = group[0][0]
