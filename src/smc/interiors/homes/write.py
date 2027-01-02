@@ -25,6 +25,22 @@ def line(a, b):
     return {"type": "LineString", "coordinates": [list(a), list(b)]}
 
 
+def curtained(env, storeys):
+    """The envelope, with ``shut`` on every window before a room nobody can get to: its curtains stay drawn."""
+    out = []
+    for w in env["windows"]:
+        s = next((s for s in storeys if s["elevation"] - 0.3 <= w["v"] < s["elevation"] + s["height"] - 0.6), None)
+        if s and w.get("a"):
+            length = math.dist(w["a"], w["b"]) or 1.0
+            t = (w["u"] + w["w"] / 2) / length
+            at = Point(w["a"][0] + (w["b"][0] - w["a"][0]) * t, w["a"][1] + (w["b"][1] - w["a"][1]) * t)
+            near = min(s["rooms"], key=lambda r: r["poly"].distance(at), default=None)
+            if near is not None and near["cls"] == "closed":
+                w = {**w, "shut": True}
+        out.append(w)
+    return {**env, "windows": out}
+
+
 def _clear(a, b, deep, side=0):
     """The floor in front of (and behind) a way that stays empty."""
     return mapping(LineString([a, b]).buffer(deep, cap_style=2))
@@ -126,7 +142,7 @@ def house_of(home: dict, furnish=None) -> dict:
         "coordinates": "local XY floor plane; object position is [x, elevation, y]", **INFERRED,
         "input_evidence": {"origin_lon_lat": home["origin_lon_lat"]},
         "provenance": {"footprint": "Kerbside published OSM footprint, local tangent-plane metres", "layout": "made by rules, not a survey", "engine": "kerbside-homes/2", "not_an_as_built_survey": True},
-        "envelope": home["envelope"],
+        "envelope": curtained(home["envelope"], storeys),
         "style": {"id": look["id"], "name": look["name"], "style": look["id"], "walls": [look["wall"], *look["quiets"]], "wood": look["wood"], "fabric": look["fabric"], "accent": look["deep"], "metal": look["metal"], "stone": "#e9e6df", "tier": "standard", "kitchen": look["kitchen"]},
         "storeys": out, "stairs": stairs, "total_height_m": sum(plan["heights"]), "vault": vault_spot(storeys, home), "name": home["name"],
         "validation": {"passed": True, "errors": [], "warnings": [], "metrics": {}},
