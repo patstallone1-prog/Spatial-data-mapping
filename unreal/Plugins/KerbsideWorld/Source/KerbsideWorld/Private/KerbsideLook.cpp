@@ -1,6 +1,10 @@
 // For the picture tour (AKerbsideWalker::TakeTour): the walker brought to something to climb or to a bicycle, and a camera that stands
 // still beside them. Pictures only: none of it is in a shipped build.
 #include "Camera/CameraActor.h"
+#include "Animation/AnimSequence.h"
+#include "Animation/SkeletalMeshActor.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Camera/CameraComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
@@ -94,6 +98,35 @@ static FAutoConsoleCommandWithWorldAndArgs NearFence(TEXT("Kerbside.NearFence"),
             }
         }
         UE_LOG(LogTemp, Warning, TEXT("Kerbside near %s: none to climb within 140 m"), *Kind);
+    }));
+
+// "Kerbside.Show <female_03 | female_03_2> [m ahead, 5] [m aside] [turned, 0: facing you]": somebody in one of their outfits stood there, drawn as coarsely as so far
+// off as any passer-by; nothing said: away with them all.
+static FAutoConsoleCommandWithWorldAndArgs ShowSomebody(TEXT("Kerbside.Show"), TEXT("Kerbside.Show <person or outfit> [m ahead] [m aside] [degrees turned]: for pictures, somebody stood there; nothing: away with them"),
+    FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+    {
+        static TArray<TWeakObjectPtr<AActor>> Stood;
+        const AKerbsideWalker* Who = Me(World);
+        if (!Args.Num()) { for (const TWeakObjectPtr<AActor>& A : Stood) if (A.IsValid()) A->Destroy(); Stood.Reset(); }
+        if (!Who || !Args.Num()) return;
+        const FString Name = Args[0]; FString Person = Name;
+        const bool bLook = Name.Len() > 5 && Name[Name.Len() - 2] == TEXT('_');
+        if (bLook) Person = Name.LeftChop(2);
+        const FString Home = TEXT("/Game/KerbsideRuntime/People/") + Person + TEXT("/"), In = bLook ? Home + TEXT("looks/") + Name + TEXT("/") : Home;
+        USkeletalMesh* Mesh = LoadObject<USkeletalMesh>(nullptr, *FString::Printf(TEXT("%s%s/SkeletalMeshes/%s.%s"), *In, *Name, *Name, *Name));
+        UAnimSequence* Idle = LoadObject<UAnimSequence>(nullptr, *(Home + TEXT("Idle.Idle")));
+        const FRotator Way(0.f, Who->GetControlRotation().Yaw, 0.f);
+        const double Ahead = Args.Num() > 1 ? FCString::Atod(*Args[1]) * 100.0 : 500.0, Aside = Args.Num() > 2 ? FCString::Atod(*Args[2]) * 100.0 : 0.0;
+        const FVector At = Who->GetActorLocation() + Way.RotateVector(FVector(Ahead, Aside, 0.0));
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(KerbsideShow), false, Who); FHitResult Hit;
+        const bool bGround = World->LineTraceSingleByChannel(Hit, At + FVector(0, 0, 200), At - FVector(0, 0, 500), ECC_Visibility, Params);
+        ASkeletalMeshActor* One = Mesh && bGround ? World->SpawnActor<ASkeletalMeshActor>(Hit.ImpactPoint, FRotator(0.f, Way.Yaw + 180.f - 90.f + (Args.Num() > 3 ? FCString::Atof(*Args[3]) : 0.f), 0.f)) : nullptr;
+        UE_LOG(LogTemp, Display, TEXT("Kerbside show %s: %s"), *Name, One ? *Hit.ImpactPoint.ToCompactString() : Mesh ? TEXT("no ground there") : TEXT("no such outfit"));
+        if (!One) return;
+        One->GetSkeletalMeshComponent()->SetMobility(EComponentMobility::Movable);
+        One->GetSkeletalMeshComponent()->SetSkeletalMesh(Mesh);
+        if (Idle) One->GetSkeletalMeshComponent()->PlayAnimation(Idle, true);
+        Stood.Add(One);
     }));
 
 static FAutoConsoleCommandWithWorldAndArgs TurnRound(TEXT("Kerbside.Turn"), TEXT("Kerbside.Turn [degrees]: turned round on the spot (180 if not said)"),
