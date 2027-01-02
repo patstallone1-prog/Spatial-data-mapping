@@ -852,9 +852,9 @@ bool FKerbsideCarBlows::RunTest(const FString& Parameters)
                 TestTrue(TEXT("Fifteen meters a second into a wall leaves something"), FKerbsideCarCrush::Meet(M, Shell, nullptr, Mine2, Theirs) && Mine2.Zone == 0 && Mine2.Depth > .2);
                 TestTrue(TEXT("It is this car's first blow"), Marks->Blow(TEXT("t"), Shell, Mine2, M.Hard) == 1 && Marks->IsFresh(TEXT("t")));
                 TestTrue(TEXT("not all of it at once"), Marks->HarmOf(TEXT("t")) && !Marks->HarmOf(TEXT("t"))->Marks.Num());
-                World->RealTimeSeconds += .4; Marks->Grow();
+                World->TimeSeconds += .4; Marks->Grow();
                 TestTrue(TEXT("but before half a second is over"), Marks->HarmOf(TEXT("t"))->Marks.Num() > 0 && Marks->IsFresh(TEXT("t")));
-                World->RealTimeSeconds += 5.0;
+                World->TimeSeconds += 5.0;
                 TestFalse(TEXT("and never confirmed it is not kept"), Marks->IsFresh(TEXT("t")));
             }
         }

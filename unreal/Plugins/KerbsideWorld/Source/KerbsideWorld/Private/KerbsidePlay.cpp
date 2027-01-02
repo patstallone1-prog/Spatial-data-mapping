@@ -303,6 +303,9 @@ bool AKerbsideCar::Bend(bool bPost, const FString& Which, const AKerbsideCar* Ot
     if (!FKerbsideCarCrush::Meet(M, Drive.Shell, Theirs, OnMine, OnTheirs)) return false;
     OutBlow = Marks->Blow(Id, Drive.Shell, OnMine, M.Hard);
     Dress();
+#if !UE_BUILD_SHIPPING
+    if (OnBlow) OnBlow(this);
+#endif
     if (Theirs) { Marks->Blow(Which, *Theirs, OnTheirs, M.Hard); if (Other) const_cast<AKerbsideCar*>(Other)->Dress(); else City->DressNow(Which); }
     if (const double Deep = FMath::Min(OnMine.Depth + OnTheirs.Depth, .7) * 100.0; Deep > 1.5)
     {
@@ -352,7 +355,8 @@ FVector AKerbsideCar::GetVelocity() const
 
 #if !UE_BUILD_SHIPPING
 // (The pedals held for you: see Kerbside.Hurt. While they are, a parked car is not locked.)
-static TAutoConsoleVariable<FString> HeldPedals(TEXT("Kerbside.Drive"), TEXT(""), TEXT("gas and wheel, -1..1 (pictures only)"));
+static TAutoConsoleVariable<FString> HeldPedals(TEXT("Kerbside.Drive"), TEXT(""), TEXT("gas and wheel, -1..1, and 1 for the hand brake (pictures only)"));
+TFunction<void(AKerbsideCar*)> AKerbsideCar::OnBlow;
 #endif
 
 #if !UE_BUILD_SHIPPING
@@ -395,7 +399,7 @@ void AKerbsideCar::Tick(float DeltaSeconds)
         Steer = Down(EKeys::D, EKeys::Right) - Down(EKeys::A, EKeys::Left);
         Do.bHandbrake = Player->IsInputKeyDown(EKeys::SpaceBar);
 #if !UE_BUILD_SHIPPING
-        if (FString Gas, Wheel; HeldPedals.GetValueOnGameThread().TrimStartAndEnd().Split(TEXT(" "), &Gas, &Wheel)) { Throttle = FMath::Max(0.f, FCString::Atof(*Gas)); Brake = FMath::Max(0.f, -FCString::Atof(*Gas)); Steer = FCString::Atof(*Wheel); }
+        if (TArray<FString> Held; HeldPedals.GetValueOnGameThread().ParseIntoArrayWS(Held) >= 2) { const float Gas = FCString::Atof(*Held[0]); Throttle = FMath::Max(0.f, Gas); Brake = FMath::Max(0.f, -Gas); Steer = FCString::Atof(*Held[1]); Do.bHandbrake = Held.Num() > 2 && FCString::Atof(*Held[2]) > 0.f; }
 #endif
         if (UKerbsideRace::Holds(GetWorld())) Do.bHold = true;   // (at the line, before "Go")
         // Short of the end of the map it brakes by itself, whatever the pedal says (AKerbsideWorldEdge).

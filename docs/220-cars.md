@@ -77,6 +77,27 @@ cut finer than the middle; all eleven cars together go from 617,000 to 1,327,000
 
 To look at it without Unreal: `node tools/dev/car_damage.mjs --out build/cars/dmg --cases nudge,wall,pole,side,rear,shot --ids civic`.
 
+For pictures of a crash there is `KerbsideRam.cpp` (never in the shipped game): `Kerbside.Ram sonata 30 wall 20` puts you in a car at 30 mph with a wall 20 m ahead, and
+`Kerbside.BlowShots <folder> <name>` takes pictures 0, 50, 100, 200 and 400 ms after the blow. Its cars are unknown to the helper: what they show is Unreal's own work.
+
+## A whole car to begin with
+
+The models come from several makers, and `tools/unreal/unpack_models.mjs` mends for Unreal what is wrong with them (the files the page draws are as they
+were). Found on 2 January 2027, each on more than one car:
+
+- **See-through arches** (the Sonata, the van). A dark box as wide as the wheel stood behind it; the Sonata's arch is a third wider, and the street behind made its
+  rear bumper look cut away. Each arch now has a well of its own shape, and what stands in it is dark (`car_wells.mjs`).
+- **Sheets inside out** (the sports car's and others' right wheels, the GLK's tires and mirrors). Unreal draws all but the paint from one side. The car is looked at from all
+  round, and what shows its back is turned over or gets a second sheet (`car_sides.mjs`).
+- **Ragged lamps** (the Jeep, the small car, the sports car, the GLK's tail). The lamps we put on were coarse squares with pieces missing at their edges, over the Jeep's round ones, and on
+  two of them the body came through. They are now laid on with eight times the places, over the highest of what is under each, with a smooth outline; the Jeep's is made of its own picture (`car_lamps.mjs`).
+- **Ragged dark places** (the Jeep's windows, mirrors and grille). Its picture keeps how much is paint in the see-through channel, and the step from WebP to PNG multiplied every color by
+  that. It goes through `sharp` now, untouched.
+- **Torn wheels** (the GLK, the Sonata). They came so thinned that the tires had gaps; the makers' files are not kept. They get a wheel of our sports car and our small car (`car_rims.mjs`).
+
+To look at a car's file without Unreal: `node tools/unreal/car_look.mjs --out cars.jpg --views fl,rr,l,r build/unreal-models/*-full.glb`; what Unreal would leave out is magenta. `tests/car_whole.test.mjs`
+finds all but the last in any of the eleven.
+
 ## What it does to the car, and the repair
 
 `ailsOf`: less top speed and pull with the damage, a pull to the side that was hit, smoke from a badly crushed front.
