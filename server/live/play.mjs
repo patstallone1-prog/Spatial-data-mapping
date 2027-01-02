@@ -484,7 +484,7 @@ export class LivePlay {
       case "bike": case "bike_off": return this.bikes.act(body);
       case "home_edit": return this.homeEdit ? this.homeEdit.act(body) : { ok: false, error: "not now" };
       case "tutorial": return this.tutorial ? this.tutorial.act(body) : { ok: false, error: "not now" };
-      case "race_ready": case "race_line": case "race_back": case "race_quit": return this.race.act(body);
+      case "race_ready": case "race_line": case "race_spot": case "race_back": case "race_quit": return this.race.act(body);
       default: if (/^(shop_|wear$)/.test(body.act)) return this.shopping.act(body); if (/^menu_/.test(body.act)) return this.menus.act(body); if (/^kitchen_/.test(body.act)) return this.kitchen.act(body); return (await this.asks.act(body)) || (this.moment ? { ok: false, error: "not now" } : await this.crime.act(body)) || { ok: false, error: "no such act" };
     }
   }
