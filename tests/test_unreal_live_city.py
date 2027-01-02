@@ -269,7 +269,7 @@ def test_black_rubber_in_a_cars_metal_part_is_not_drawn_as_metal(monkeypatch, tm
     assert after["tyre-black"] > 4000 and before["metal"] <= after["metal"] + after["tyre-black"] < before["metal"] * 1.05
     # (A car with tyres of its own keeps them: what is black in its metal is trim.)
     civic = parts(tmp_path / files[1].name)
-    assert "tyre-black" not in civic and civic["trim-black"] > 0 and 1 <= civic["tyre"] / parts(files[1])["tyre"] < 1.25
+    assert "tyre-black" not in civic and civic["trim-black"] > 0 and 1 <= civic["tyre"] / parts(files[1])["tyre"] < 1.4
     # A model in one part says which corners are painted; the rest is not to take the paint.
     truck = ROOT / "docs/city/models/fleet/truck-full.glb"
     subprocess.run(["node", str(ROOT / "tools/unreal/unpack_models.mjs"), str(tmp_path), str(truck)], check=True, capture_output=True, env={**os.environ, "KERBSIDE_UNCUT": "1"})

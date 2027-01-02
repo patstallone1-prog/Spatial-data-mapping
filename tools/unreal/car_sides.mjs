@@ -55,15 +55,20 @@ export function piecesOf(P, of) {
 //: {turned, doubled}: how many triangles.
 //: ``hubs``: of its wheels [x, y, z, radius] (the back axle's in the middle, x 0), which are looked at closely from outside, through their spokes.
 export const closely = (hubs, out) => hubs.flatMap(([x, y, z, r]) => (Math.abs(x) > 0.3 ? [Math.sign(x)] : [-1, 1]).map((side) => ({ at: [side * out, y, z], wide: Math.max(y, r) * 2.9, ways: [-0.9, -0.45, 0, 0.45, 0.9].flatMap((t) => [-0.3, 0.03, 0.35].map((h) => { const l = Math.hypot(1, h, t); return [side / l, h / l, t / l]; })) })));
+//: Looked at again after that: what was turned over may have stood before another sheet's back. Then only second sheets are added.
 export function facesOut(doc, hubs = []) {
+  const done = onePass(doc, hubs, true); done.doubled += onePass(doc, hubs, false).doubled;
+  return done;
+}
+function onePass(doc, hubs, turns) {
   const out = Math.min(0.9, ...hubs.map((h) => Math.abs(h[0])).filter((x) => x > 0.3)), { P, of } = allOf(doc), { front, back } = seenFrom(P, closely(hubs, out)), done = { turned: 0, doubled: 0 }, jobs = new Map();
   // (A piece -- what hangs together by its corners -- that is inside out is so altogether, the small ones of it as well that nobody was seen to look at:
   // the sports car's right wheels are of 48,000.)
   const piece = piecesOf(P, of), F = new Map(), B = new Map(); for (const [t, p] of piece.entries()) { F.set(p, (F.get(p) || 0) + front[t]); B.set(p, (B.get(p) || 0) + back[t]); }
   for (const [t, [part, k]] of of.entries()) {
-    const whole = B.get(piece[t]) > LEAST && B.get(piece[t]) > 4 * F.get(piece[t]); if (whole && back[t] < LEAST && front[t] < LEAST && !TWO_SIDED.test(part.getMaterial()?.getName() || "")) { if (!jobs.has(part)) jobs.set(part, { turn: new Set(), twice: [] }); jobs.get(part).turn.add(k); continue; }
+    const whole = turns && B.get(piece[t]) > LEAST && B.get(piece[t]) > 4 * F.get(piece[t]); if (whole && back[t] < LEAST && front[t] < LEAST && !TWO_SIDED.test(part.getMaterial()?.getName() || "")) { if (!jobs.has(part)) jobs.set(part, { turn: new Set(), twice: [] }); jobs.get(part).turn.add(k); continue; }
     if (TWO_SIDED.test(part.getMaterial()?.getName() || "") || back[t] < LEAST) continue;
-    if (!jobs.has(part)) jobs.set(part, { turn: new Set(), twice: [] }); if (front[t] * 4 < back[t]) jobs.get(part).turn.add(k); else jobs.get(part).twice.push(k);
+    if (!jobs.has(part)) jobs.set(part, { turn: new Set(), twice: [] }); if (turns && front[t] * 4 < back[t]) jobs.get(part).turn.add(k); else jobs.get(part).twice.push(k);
   }
   for (const [part, { turn, twice }] of jobs) {
     const ix = part.getIndices(), at = part.getAttribute("POSITION"), N = part.getAttribute("NORMAL"), keep = [], add = [], from = [], n0 = at.getCount(), a = [], b = [], c = [], n = [];

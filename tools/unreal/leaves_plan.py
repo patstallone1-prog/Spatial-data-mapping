@@ -23,7 +23,16 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tools.unreal.street_mends import FIRM, OVER, SHEET, STREET, WALK, Ground, squares, surfaces  # noqa: E402
+from tools.unreal.street_mends import (
+    FIRM,
+    OVER,
+    SHEET,
+    STREET,
+    WALK,
+    Ground,
+    squares,
+    surfaces,
+)
 
 CELL_M, BLOCK_M = 0.1, 125
 #: A drift's middle is at most so far from the curb, on the street's side.

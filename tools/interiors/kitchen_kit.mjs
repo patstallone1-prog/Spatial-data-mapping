@@ -34,15 +34,17 @@ async function piece(id, kind, finish, build, meta = {}) {
   const make = (k, color, rough, metal = 0, image = null) => { const m = doc.createMaterial(k).setBaseColorFactor([...(image ? [1, 1, 1] : rgb(color)), 1]).setRoughnessFactor(rough).setMetallicFactor(metal); if (image) m.setBaseColorTexture(tex(k, image)); mats[k] = m; return m; };
   make("door", F.door, 0.48, 0, F.wood ? await veneer(F.wood, F.door) : null);
   make("metal", F.metal, 0.3, 0.85); make("steel", "#b9bcbd", 0.28, 0.85); make("dark", "#1a1b1c", 0.6); make("toe", "#2b2a28", 0.8); make("white", "#f2f1ed", 0.22); if (meta.mat) make("mat", meta.mat, 1, 0, await veneer("waffle_pique_cotton", meta.mat));
+  if (meta.sign) make("sign", "#c9a55c", 0.35, 0.3, await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="96"><rect width="64" height="96" fill="#c2a05a"/><text x="32" y="74" font-size="74" font-weight="bold" font-family="Helvetica, Arial" text-anchor="middle" fill="#1d1a16">${meta.sign}</text></svg>`)).jpeg({ quality: 90 }).toBuffer());
+  if (meta.art) { make("art", "#ffffff", 0.7, 0, await sharp(meta.art).resize(512, 512, { fit: "fill" }).jpeg({ quality: 84 }).toBuffer()); make("mount", "#f3efe6", 0.95); make("frame", "#6b4a31", 0.5); }
   make("top", F.top[0], 0.24, 0, F.top[1] ? await stone(...F.top) : await veneer("oak_veneer_01", F.top[0]));
   make("splash", F.splash[0], 0.18, 0, await tiles(...F.splash));
   const glass = doc.createMaterial("glass").setBaseColorFactor([0.8, 0.9, 0.9, 0.18]).setAlphaMode("BLEND").setRoughnessFactor(0.05).setMetallicFactor(0); mats.glass = glass;
   const geo = {};
   const quad = (m, p, n, uv) => { const g = (geo[m] ??= { pos: [], nor: [], uv: [], idx: [] }), b = g.pos.length / 3; for (let i = 0; i < 4; i += 1) { g.pos.push(...p[i]); g.nor.push(...n); g.uv.push(...uv[i]); } g.idx.push(b, b + 1, b + 2, b, b + 2, b + 3); };
   // A box by its middle foot; the picture on it in metres (``s`` of them a tile), grain up, or along when ``lie``.
-  const box = (m, w, h, d, x, y, z, { s = 0.6, lie = false } = {}) => {
+  const box = (m, w, h, d, x, y, z, { s = 0.6, lie = false, fit = false } = {}) => {
     const X = [x - w / 2, x + w / 2], Y = [y, y + h], Z = [z - d / 2, z + d / 2], o = (x * 0.37 + y * 0.21 + z * 0.13) % 1;
-    const face = (n, pts, uw, uh) => { const U = uw / s, V = uh / s; quad(m, pts, n, lie ? [[o, 0], [o, U], [o + V, U], [o + V, 0]] : [[o, V], [o + U, V], [o + U, 0], [o, 0]]); };
+    const face = (n, pts, uw, uh) => { if (fit) { quad(m, pts, n, n[2] === 1 ? [[0, 1], [1, 1], [1, 0], [0, 0]] : [[0, 0], [0.01, 0], [0.01, 0.01], [0, 0.01]]); return; } const U = uw / s, V = uh / s; quad(m, pts, n, lie ? [[o, 0], [o, U], [o + V, U], [o + V, 0]] : [[o, V], [o + U, V], [o + U, 0], [o, 0]]); };
     face([0, 0, 1], [[X[0], Y[0], Z[1]], [X[1], Y[0], Z[1]], [X[1], Y[1], Z[1]], [X[0], Y[1], Z[1]]], w, h);
     face([0, 0, -1], [[X[1], Y[0], Z[0]], [X[0], Y[0], Z[0]], [X[0], Y[1], Z[0]], [X[1], Y[1], Z[0]]], w, h);
     face([1, 0, 0], [[X[1], Y[0], Z[1]], [X[1], Y[0], Z[0]], [X[1], Y[1], Z[0]], [X[1], Y[1], Z[1]]], d, h);
@@ -70,7 +72,7 @@ async function piece(id, kind, finish, build, meta = {}) {
   for (const [m, g] of Object.entries(geo)) { const A = (arr, type, C = Float32Array) => doc.createAccessor().setType(type).setArray(new C(arr)).setBuffer(buf); scene.addChild(doc.createNode(m).setMesh(doc.createMesh(m).addPrimitive(doc.createPrimitive().setAttribute("POSITION", A(g.pos, "VEC3")).setAttribute("NORMAL", A(g.nor, "VEC3")).setAttribute("TEXCOORD_0", A(g.uv, "VEC2")).setIndices(A(g.idx, "SCALAR", Uint16Array)).setMaterial(mat(m))))); }
   void KHRMaterialsTransmission; await doc.transform(weld(), dedup(), join(), prune()); await io.write(path.join(OUT, `${id}.glb`), doc);
   const lo = [9, 9, 9], hi = [-9, -9, -9]; let t = 0; for (const g of Object.values(geo)) { t += g.idx.length / 3; g.pos.forEach((v, i) => { lo[i % 3] = Math.min(lo[i % 3], v); hi[i % 3] = Math.max(hi[i % 3], v); }); }
-  list[id] = { kind, name: `${finish} ${kind}`, size: [0, 1, 2].map((i) => +(hi[i] - lo[i]).toFixed(3)), low: lo.map((v) => +v.toFixed(3)), triangles: t, finish, ...(meta.top ? { top: meta.top } : {}) };
+  list[id] = { kind, name: `${finish} ${kind}`, size: [0, 1, 2].map((i) => +(hi[i] - lo[i]).toFixed(3)), low: lo.map((v) => +v.toFixed(3)), triangles: t, finish, ...(meta.top ? { top: meta.top } : {}), ...(meta.credit ? { credit: meta.credit, page: meta.page } : {}) };
 }
 const Z = 0.29; // the cabinet's face: half of its 58 cm
 for (const fin of Object.keys(FINISH)) {
@@ -99,6 +101,15 @@ for (const fin of Object.keys(FINISH)) {
   }, { top: 0.83 });
 }
 for (const [n, c] of [["white", "#eceae3"], ["sage", "#a3ae9c"], ["sand", "#cdbfa6"], ["grey", "#9ea2a3"]]) await piece(`kit_mat_${n}`, "bath_mat", "white", ({ box }) => { box("mat", 0.8, 0.014, 0.5, 0, 0, 0, { s: 0.3 }); for (const e of [-1, 1]) box("mat", 0.8, 0.018, 0.03, 0, 0, e * 0.2, { s: 0.3 }); }, { mat: c });
+await piece("kit_mat_door", "door_mat", "white", ({ box }) => { box("mat", 1.1, 0.014, 0.66, 0, 0, 0, { s: 0.3 }); }, { mat: "#5b5148" });
+// Letter boxes for a house of flats: a case with rows of small doors, each with its slot and its lock.
+await piece("kit_letterboxes", "letterboxes", "white", ({ box, rod }) => { const C = 4, R = 4, cw = 0.27, ch = 0.16, W = C * cw + 0.05, Hh = R * ch + 0.05; box("metal", W, Hh, 0.14, 0, 0, 0); for (let r = 0; r < R; r += 1) for (let c = 0; c < C; c += 1) { const x = (c - (C - 1) / 2) * cw, y = 0.025 + r * ch; box("steel", cw - 0.012, ch - 0.012, 0.012, x, y + 0.006, 0.074); box("dark", 0.15, 0.012, 0.003, x, y + ch * 0.68, 0.081); rod("metal", [x + cw * 0.34, y + ch * 0.3, 0.08], [x + cw * 0.34, y + ch * 0.3, 0.088], 0.009, 10); } });
+// Numbers and letters of brass for the flats: one a piece, two side by side make 2B.
+for (const c of "0123456789ABCDEFGHIJKL") await piece(`kit_plate_${c}`, "door_number", "white", ({ box }) => { box("sign", 0.05, 0.075, 0.006, 0, 0, 0, { fit: true }); }, { sign: c });
+// Pictures by painters long dead (CC0, Art Institute of Chicago), behind a mount, in a frame.
+if (arg("art") && process.argv.includes("--art")) { const art = JSON.parse(fs.readFileSync(path.join(arg("art"), "art.json"))); const KEEP = [10926, 111436, 14620, 16487, 16549, 16568, 16571, 19018, 20684, 24645, 27992, 28560, 4368, 4371, 64818, 76395, 76571, 81551, 87008, 87088, 889, 68792, 6658];
+  for (const [i, id] of KEEP.entries()) { const r = art[id].ratio, long = [0.62, 0.84, 1.02][i % 3], w = r > 1 ? long : long * r, h = r > 1 ? long / r : long, m = i % 4 === 1 ? 0 : 0.05, f = 0.024, W = w + 2 * (m + f), Hh = h + 2 * (m + f), tone = ["dark", "top", "frame", "metal"][i % 4];
+    await piece(`kit_art_${id}`, "wall_art", "cream", ({ box }) => { for (const e of [-1, 1]) { box(tone, f, Hh, 0.03, e * (W / 2 - f / 2), 0, 0); } box(tone, W - 2 * f, f, 0.03, 0, 0, 0); box(tone, W - 2 * f, f, 0.03, 0, Hh - f, 0); if (m) box("mount", W - 2 * f, Hh - 2 * f, 0.008, 0, f, -0.004); box("art", w, h, 0.004, 0, f + m, 0.002, { fit: true }); }, { art: path.join(arg("art"), `${id}.jpg`), credit: `${art[id].title}, ${art[id].artist || "unknown"}, Art Institute of Chicago (CC0)`, page: art[id].source }); } }
 await piece("kit_hood", "range_hood", "white", ({ box }) => { box("steel", 0.62, 0.06, 0.46, 0, 0, 0); box("dark", 0.5, 0.004, 0.36, 0, -0.003, 0); box("steel", 0.3, 0.72, 0.26, 0, 0.06, -0.1); });
 await piece("kit_shower90", "shower", "white", ({ box, rod }) => {
   const w = 0.9, d = 0.9, H = 2.0; box("white", w, 0.05, d, 0, 0, 0); box("white", w - 0.1, 0.004, d - 0.1, 0, 0.05, 0); rod("steel", [0, 0.054, 0], [0, 0.057, 0], 0.05, 16);
@@ -109,7 +120,7 @@ for (const w of [0.9, 1.3]) await piece(`kit_tv${w * 100}`, "television", "white
 await piece("kit_rail100", "closet_rail", "oak", ({ box, rod }) => { box("door", 1.0, 0.022, 0.42, 0, 1.78, 0); box("door", 1.0, 0.022, 0.42, 0, 0.3, 0); rod("metal", [-0.5, 1.68, 0.02], [0.5, 1.68, 0.02], 0.012, 12); for (const e of [-0.489, 0.489]) box("door", 0.022, 1.8, 0.42, e, 0, 0); });
 //: A throw laid over the foot of a bed: cloth in a soft ridge or two, hanging down both sides (the curtains' cloths).
 for (const cloth of ["linen_sand", "linen_rust", "linen_sage", "herringbone_grey", "weave_ochre", "velvet_navy", "velvet_green"]) for (const wide of [0.92, 1.3, 1.39, 1.5, 1.57, 1.64, 1.77, 1.84, 1.91]) {
-  const doc = new Document(), buf = doc.createBuffer(), D = 0.62, drop = 0.24, r = 0.05, W = wide + 0.03, line = [], pos = [], uv = [], idx = [];
+  const doc = new Document(), buf = doc.createBuffer(), D = 0.62, drop = 0.13, r = 0.05, W = wide + 0.03, line = [], pos = [], uv = [], idx = [];
   line.push([-W / 2 - 0.02, 0], [-W / 2 - 0.006, drop * 0.5], [-W / 2, drop - r], [-W / 2 + r * 0.3, drop - r * 0.3], [-W / 2 + r, drop]); for (let i = 1; i < 12; i += 1) line.push([-W / 2 + r + ((W - 2 * r) * i) / 12, drop + 0.004 * Math.sin(i * 2.1)]); line.push([W / 2 - r, drop], [W / 2 - r * 0.3, drop - r * 0.3], [W / 2, drop - r], [W / 2 + 0.006, drop * 0.5], [W / 2 + 0.02, 0]);
   const rows = 14; let s = 0; line.forEach(([x, y], i) => { if (i) s += Math.hypot(x - line[i - 1][0], y - line[i - 1][1]); for (let k = 0; k <= rows; k += 1) { const t = k / rows, ridge = 0.009 * Math.sin(t * 19 + Math.sin(i * 0.8) * 1.2) * Math.sin(Math.PI * t), side = y < drop - r; pos.push(x + (side ? Math.sign(x) * ridge * 1.5 : 0), Math.max(0, y + (side ? (i === 0 || i === line.length - 1 ? 0.012 * Math.sin(k * 1.7) + 0.012 : 0) : ridge + 0.01 + (k === 0 || k === rows ? -0.006 : 0))), (t - 0.5) * D + 0.012 * Math.sin(i * 0.9)); uv.push(s / 0.62, (t * D) / 0.62); } });
   for (let i = 0; i + 1 < line.length; i += 1) for (let k = 0; k < rows; k += 1) { const a = i * (rows + 1) + k, b = a + rows + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import math
 
 from shapely.geometry import LineString, Point, box
@@ -9,7 +10,7 @@ from shapely.ops import unary_union
 
 from . import finish as F
 from . import plan as P
-from .lot import Frame, biggest, pieces, tidy
+from .lot import Frame, biggest, both, less, pieces, tidy
 
 NIB = 0.13  # of wall left beside a way through
 WIDE = {"living", "dining", "kitchen", "family", "library", "music", "games"}
@@ -86,6 +87,12 @@ def storeys(home):
         if plan["names"][level] == "flats":
             tenants(rooms, plan, level)
         rooms = [x for r in rooms for x in (flat_rooms(r, rooms, plan, level) if r["cls"] == "flat" else [r])]
+        settle(rooms)
+        necks(rooms, stair)
+        settle(rooms)
+        for r in rooms:
+            if r["poly"].area < 3.2 and r["cls"] != "hall" and r["kind"] not in ("toilet", "full_bathroom", "closet"):
+                r["kind"] = "closet"
         for i, r in enumerate(rooms):
             r["id"] = f"{home['id']}:L{level}:{'hall' if r['cls'] == 'hall' and i == 0 else f'R{i}'}"
         s = {"level": level, "elevation": sum(heights[:level]), "height": height, "rooms": rooms, "windows": plan["windows"][level], "frame": frame, "stair": stair, "name": plan["names"][level]}
@@ -94,6 +101,90 @@ def storeys(home):
             ways(s, plan, home)
         out.append(s)
     return out, plan
+
+
+def settle(rooms, least=0.7):
+    """Parts of a room too thin to stand in go to the neighbor they lie along; no two rooms lie over one another."""
+    for r in rooms:
+        for q in rooms:
+            if q is not r and q["poly"].intersects(r["poly"]) and (over := q["poly"].intersection(r["poly"]).area) > 1e-4:
+                big = r if r["poly"].area > q["poly"].area else q
+                other = q if big is r else r
+                del over
+                big["poly"] = biggest(less(big["poly"].buffer(0), other["poly"].buffer(0.001, join_style=2))) or big["poly"]
+    for r in rooms:
+        poly = r["poly"].buffer(0)
+        core = biggest(both(poly.buffer(-least / 2, join_style=2).buffer(least / 2 + 0.002, join_style=2), poly))
+        if core is None or core.area < 0.5 * poly.area:
+            continue
+        for bit in pieces(less(poly, core)):
+            box_ = bit.minimum_rotated_rectangle.exterior.coords
+            long = max(math.dist(p, q) for p, q in itertools.pairwise(box_))
+            if long < 0.45 or (bit.area / long > 0.3 and bit.area < 0.12):
+                continue
+            me = {"poly": bit}
+            near = [(sum(math.dist(*t) for t in F.shared(me, q)), -k) for k, q in enumerate(rooms) if q is not r and q["cls"] != "garage" and F.shared(me, q)]
+            left = biggest(less(r["poly"], bit.buffer(0.001, join_style=2)))
+            if not near or left is None or left.area < 0.8 * r["poly"].area:
+                continue
+            q = rooms[-max(near)[1]]
+            joined = biggest(unary_union([q["poly"].buffer(0.006, join_style=2), bit.buffer(0.006, join_style=2)]).buffer(-0.006, join_style=2))
+            if joined is not None:
+                r["poly"], q["poly"] = tidy(left, 0.008), tidy(joined, 0.008)
+
+
+def main_floor(r, stair=None):
+    """The part of a room's floor where one can stand that the rest of it hangs on: by the stair in a hall, else the largest."""
+    poly = r["poly"] if stair is None else less(r["poly"], stair)
+    parts = pieces(poly.buffer(-0.32, join_style=2))
+    if not parts:
+        return None
+    if r["cls"] == "hall" and stair is not None and r.get("unit") is None and r["poly"].distance(stair) < 0.05:
+        parts = [p for p in parts if p.distance(stair) < 0.6] or parts
+    return max(parts, key=lambda p: p.area)
+
+
+def necks(rooms, stair, wide=0.98):
+    """A neck too narrow to walk through is widened from the room beside it; what stays cut off is a room by itself."""
+    for r in [r for r in rooms if r["cls"] != "garage"]:
+        poly = r["poly"].buffer(0)
+        core = biggest(both(poly.buffer(-wide / 2, join_style=2).buffer(wide / 2 + 0.002, join_style=2), poly))
+        if core is None:
+            continue
+        for bit in pieces(less(poly, core)):
+            box_ = bit.minimum_rotated_rectangle.exterior.coords
+            long = max(math.dist(p, q) for p, q in itertools.pairwise(box_))
+            thin = bit.area / long
+            if bit.area < 0.3 or long < 0.45 or thin < 0.25:
+                continue
+            grown = bit.buffer(wide - thin + 0.01, join_style=2)
+            for q in sorted((q for q in rooms if q is not r and q["cls"] != "hall" and q["poly"].intersects(grown)), key=lambda q: -both(q["poly"], grown).area):
+                left = biggest(less(q["poly"], grown))
+                if left is None or left.area < 0.72 * q["poly"].area or F.narrowest(left) < (1.45 if q["poly"].area > 3.4 else 0.75):
+                    continue
+                more = biggest(unary_union([r["poly"].buffer(0.006, join_style=2), both(q["poly"], grown).buffer(0.006, join_style=2)]).buffer(-0.006, join_style=2))
+                if more is not None:
+                    r["poly"], q["poly"] = tidy(more, 0.008), tidy(left, 0.008)
+                break
+    for r in list(rooms):
+        main = main_floor(r, stair)
+        for part in pieces(r["poly"].buffer(-0.32, join_style=2)) if main is not None else ():
+            if part.equals(main) or part.area < 0.2:
+                continue
+            new = biggest(both(part.buffer(0.34, join_style=2), r["poly"]))
+            left = biggest(less(r["poly"].buffer(0), new.buffer(0.001, join_style=2))) if new is not None else None
+            if left is None or not left.intersects(main):
+                continue
+            r["poly"] = tidy(left, 0.008)
+            if new.area < 3:  # a pocket: to whom it lies open
+                me = {"poly": new}
+                near = [(sum(math.dist(*t) for t in F.shared(me, q)), -k) for k, q in enumerate(rooms) if q is not r and q["cls"] != "garage" and q.get("unit") == r.get("unit") and F.shared(me, q)]
+                if near:
+                    q = rooms[-max(near)[1]]
+                    q["poly"] = tidy(biggest(unary_union([q["poly"].buffer(0.006, join_style=2), new.buffer(0.006, join_style=2)]).buffer(-0.006, join_style=2)) or q["poly"], 0.008)
+                    continue
+            big = new.area > 7.5 and F.narrowest(new) > 2.2
+            rooms.append({"poly": tidy(new, 0.008), "cls": "room" if big else "service", "kind": "office" if big else "closet" if new.area < 4 else "dressing", "unit": r.get("unit"), "extra": {}})
 
 
 def tenants(rooms, plan, level):
@@ -113,6 +204,18 @@ def tenants(rooms, plan, level):
             r["kind"] = spare.pop(0) if spare else "office"
             if r["kind"] == "utility" and r["poly"].area > 13:
                 r["kind"] = spare.pop(0)
+    # no more laundry than one needs: the rest is where the bicycles stand
+    for r in [r for r in rooms if r.get("kind") == "utility" and r.get("unit") is None and r["cls"] != "hall" and r["poly"].area > 9.5]:
+        hall = next(q for q in rooms if q["cls"] == "hall")
+        if r["poly"].area < 14:
+            r["kind"] = "garage"
+            continue
+        two = F.split_zone(r, plan["windows"][level], F.shared(r, hall), max(0.3, min(0.5, 7.5 / r["poly"].area)), least=5.0)
+        r["kind"] = "garage"
+        if two:
+            two = sorted(two, key=lambda t: t["poly"].area)
+            r["poly"] = two[1]["poly"]
+            rooms.append({"poly": two[0]["poly"], "cls": "service", "kind": "utility", "unit": None, "extra": {}})
 
 
 def flat_rooms(flat, rooms, plan, level):
@@ -203,6 +306,11 @@ def ways(s, plan, home):
             if got:
                 sides[i, j] = got
     made = []
+    room_for = {id(r): main_floor(r, s["stair"]) for r in rooms}
+
+    def stands(m, a, b):  # somebody can stand on both sides of the way
+        return all(room_for[id(x)] is not None and room_for[id(x)].distance(Point(m)) < 0.34 for x in (a, b))
+
     index = {id(r): i for i, r in enumerate(rooms)}
 
     def between(a, b):
@@ -220,15 +328,38 @@ def ways(s, plan, home):
             ux, uy = (q[0] - p[0]) / length, (q[1] - p[1]) / length
             if bare or w > 1.3:
                 t = (length - w) / 2
+                if not stands((p[0] + ux * length / 2, p[1] + uy * length / 2), a, b):
+                    if bare or length < 1.0 + 2 * NIB:
+                        continue
+                    w = 0.9
+            if bare or w > 1.3:
+                pass
             else:
                 options = [NIB, length - w - NIB, (length - w) / 2]
                 centre = unary_union([h["poly"] for h in halls]).centroid if halls else a["poly"].centroid
 
-                def near(t):
-                    m = Point(p[0] + ux * (t + w / 2), p[1] + uy * (t + w / 2))
-                    return centre.distance(m) + (1.2 if t == options[2] else 0) + sum(4 for o in made if Point(o["mid"]).distance(m) < (o["width"] + w) / 2 + 0.25)
+                def view(m, ux=ux, uy=uy):  # how far one sees on coming in, straight ahead
+                    got = 9.0
+                    for x in (a, b):
+                        if x["cls"] != "hall":
+                            for side in (1, -1):
+                                ray = LineString([(m.x + uy * 0.06 * side, m.y - ux * 0.06 * side), (m.x + uy * 2.6 * side, m.y - ux * 2.6 * side)]).intersection(x["poly"])
+                                ray = next((g for g in getattr(ray, "geoms", [ray]) if g.distance(m) < 0.1), None)
+                                if ray is not None and ray.length > 0.2:
+                                    got = min(got, ray.length)
+                    return got
 
-                t = min(options, key=near)
+                def near(t, p=p, ux=ux, uy=uy, w=w, centre=centre, options=options):
+                    m = Point(p[0] + ux * (t + w / 2), p[1] + uy * (t + w / 2))
+                    return centre.distance(m) + 3 * max(0.0, 1.8 - view(m)) + (1.2 if t == options[2] else 0) + sum(4 for o in made if Point(o["mid"]).distance(m) < (o["width"] + w) / 2 + 0.25)
+
+                free = [t for t in options if stands((p[0] + ux * (t + w / 2), p[1] + uy * (t + w / 2)), a, b)]
+                if not free:
+                    steps = [NIB + (length - w - 2 * NIB) * k / 8 for k in range(1, 8)]
+                    free = [t for t in steps if stands((p[0] + ux * (t + w / 2), p[1] + uy * (t + w / 2)), a, b)]
+                if not free:
+                    continue
+                t = min(free, key=near)
             m0, m1 = (p[0] + ux * t, p[1] + uy * t), (p[0] + ux * (t + w), p[1] + uy * (t + w))
             made.append({"rooms": (a, b), "a": m0, "b": m1, "width": w, "type": "full_access" if w > 1.5 else "doorway", "bare": bare, "mid": ((m0[0] + m1[0]) / 2, (m0[1] + m1[1]) / 2)})
             return True
@@ -293,7 +424,7 @@ def ways(s, plan, home):
                     continue
                 to = r["extra"].get("ensuite")
                 near = sorted(((math.dist(*between(r, q)[0]), k, q) for k, q in enumerate(rooms) if q is not r and between(r, q) and id(q) in got), key=lambda t: -t[0])
-                near = [(n, q) for n, _, q in near if n > 0.95 and q["kind"] not in ("full_bathroom", "toilet", "closet", "garage", "utility") or q is to]
+                near = [(n, q) for n, _, q in near if (n > 0.95 and q["kind"] not in ("full_bathroom", "toilet", "closet", "garage", "utility")) or q is to]
                 if to is not None and any(q is to for _, q in near):
                     near = [(n, q) for n, q in near if q is to]
                 elif strict and not r.get("own") and r["cls"] not in ("service", "closet"):

@@ -200,7 +200,9 @@ export class BlockWalks {
     if (!pave?.pts || pave.pts.length < 2 || !(pave.length > 1)) return pave;
     this.stats.looked += 1;
     const street = (x, z) => this.street(x, z), P = pave.pts, S = pave.s;
-    if (this.stripes.bare(P, street) <= LOOK.bare_m) { this.stats.kept += 1; return pave; }
+    // (Planned closer than it is held to: they step aside for each other on it.)
+    const own = this.stripes.bare(P, street);
+    if (own <= LOOK.plan_m) { this.stats.kept += 1; return pave; }
     const at = (d) => { let i = 0; while (i + 2 < P.length && S[i + 1] < d) i += 1; return lerp(P[i], P[i + 1], Math.max(0, Math.min(1, (d - S[i]) / (S[i + 1] - S[i] || 1)))); };
     // Every stretch of street on it, and whether there are stripes all the way.
     const runs = [], step = LOOK.step_m, n = Math.ceil(pave.length / step);
@@ -210,7 +212,7 @@ export class BlockWalks {
       if (!run) runs.push(run = { a: d, b: d, bare: 0, worst: 0 });
       run.b = d; run.bare = this.stripes.near(q[0], q[1]) === false ? run.bare + step : 0; run.worst = Math.max(run.worst, run.bare);
     }
-    const bad = runs.filter((r) => r.worst > LOOK.bare_m);
+    const bad = runs.filter((r) => r.worst > LOOK.plan_m);
     if (!bad.length) { this.stats.kept += 1; return pave; }
     // From the sidewalk by the door to the one they are going to; where an end is off any sidewalk's line (a park, a pier), from the
     // kerb before the first street they may not cross so, and to the one after the last.
@@ -224,6 +226,7 @@ export class BlockWalks {
         if (legs) { const out = this.joined(pave, d0, d1, legs, k, at); if (this.bare(out.pts) <= LOOK.bare_m) { this.stats.changed += 1; this.stats.longer_m += out.length - pave.length; return out; } }
       }
     }
+    if (own <= LOOK.bare_m) { this.stats.kept += 1; return pave; }
     this.stats.nowhere += 1;
     return { ...pave, nowhere: true };
   }

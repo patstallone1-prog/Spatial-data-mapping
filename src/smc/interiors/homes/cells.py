@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from shapely.geometry import box
 from shapely.ops import unary_union
 
-from .lot import biggest
+from .lot import biggest, pieces
 
 HALL = 1.15  # clear width of a hall, metres
 FLIGHT = 1.0  # a flight with its railing
@@ -143,7 +143,7 @@ class Cutter:
             return False
         for s in (-1, 1):
             self.forced[s].sort()
-            for (a0, a1, _), (b0, b1, _) in zip(self.forced[s], self.forced[s][1:]):
+            for (_a0, a1, _), (b0, _b1, _) in zip(self.forced[s], self.forced[s][1:], strict=False):
                 if b0 < a1:
                     return False
         self.windows()
@@ -348,7 +348,7 @@ class Cutter:
         return room_cost(area, length, area / length, light, self.prog, rough)
 
     def solve(self):
-        lot, step = self.lot, self.lot.step
+        _lot, step = self.lot, self.lot.step
         caps = range(round(2.75 / step), round(7.0 / step) + 1, max(1, round(0.5 / step)))
         fronts = [(None, self.r0, 0.0)]
         backs = [(None, self.r1, 0.0)]
@@ -447,5 +447,12 @@ class Cutter:
             cells.append(("room", biggest(box(lot.u0 - 1 if self.out0 else lot.at(self.r0), -far, start, far).intersection(region)), {"whole": True}))
         if b[0]:
             cells.append(("room", biggest(box(stop, -far, lot.u1 + 1 if self.out1 else lot.at(self.r1), far).intersection(region)), {"whole": True}))
-        hall = biggest(unary_union(hall).intersection(region).difference(self.stair_box) if core.stair else unary_union(hall).intersection(region))
+        hall = unary_union(hall).intersection(region)
+        if core.stair:  # where a court cuts the hall in two, the hall is the part at the stair
+            parts = pieces(hall.difference(self.stair_box))
+            near = [p for p in parts if p.buffer(0.03).intersection(self.stair_box).area > 0.02] or parts
+            hall = max(near, key=lambda p: p.area)
+            cost += sum(20 + 0.5 * p.area for p in parts if p is not hall and p.area > 2.5)
+        else:
+            hall = biggest(hall)
         return Cut(cost, [c for c in cells if c[1] is not None], hall)
