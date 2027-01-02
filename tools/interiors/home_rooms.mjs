@@ -81,6 +81,11 @@ export function tourOf({ id, street: [x, y, yaw], looks, climbs, homes = 1, hour
   if (!some) for (const q of climbs) out.push(stand(q), `${q[0]}-foot,-,0,0,0,1,2.5,0`, `${q[0]}-up,-,0,0,0,1,3.5,3.2`);
   return [...out, "!Kerbside.HomesTold", `street-again,${x},${y},${yaw},6,1,8,0`, ""].join("\n").replaceAll("street", `${id}-street`).replaceAll(/^(f\d|stairs)/gm, `${id}-$1`);
 }
+//: The home changed by the code for any home (Kerbside.EditHome): before, from above, a room, something put in, and as one walks in on it.
+export function editorTourOf({ id, looks, room = 1, words = "armchair" }) {
+  const q = looks.find((l) => /-living-/.test(l[0])) || looks[0], stand = `!Kerbside.StandIn ${q.slice(1, 5).map(r1).join(" ")}`, stop = (name, s = 3) => `${id}-editor-${name},-,0,0,0,1,${s},0`, E = (w) => `!Kerbside.HomeEditor ${w}`;
+  return ["!Kerbside.Tutorial done", "!Kerbside.Hour 13", "!Kerbside.Homes 1", stand, stop("before", 12), "!Kerbside.EditHome", stop("above", 9), E(`room ${room}`), stop("room", 5), E(`offer ${words}`), stop("offer", 5), E("add 0"), stop("added", 5), E("close"), stand, stop("after", 5), "!Kerbside.HomesTold", ""].join("\n");
+}
 const within = (x, y, ring) => { let yes = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [a, b] = ring[i], [c, d] = ring[j]; if (b > y !== d > y && x < ((c - a) * (y - b)) / (d - b) + a) yes = !yes; } return yes; };
 const numbers = (text, As = Float32Array) => { const b = Buffer.from(text, "base64"); return new As(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); };
 
@@ -156,6 +161,7 @@ async function main() {
   fs.writeFileSync(path.join(out, "rooms.json"), JSON.stringify({ schema: "kerbside.home-rooms-list/1", homes, pieces }));
   // (The same walk without and with the new home, by day; then the lit rooms in the evening.)
   for (const t of tours) for (const [name, more] of [["without", { homes: 0 }], ["with", {}], ["evening", { hour: 21, some: ["living", "kitchen", "dining", "primary_bedroom", "full_bathroom", "hallway"] }]]) fs.writeFileSync(path.join(out, `home-${t.id}-${name}.tour`), tourOf({ ...t, ...more }));
+  for (const t of tours) fs.writeFileSync(path.join(out, `home-${t.id}-editor.tour`), editorTourOf(t));
   console.log(`${homes.length} homes, ${n} models of ${Math.round(tris)} triangles`);
 }
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) await main();

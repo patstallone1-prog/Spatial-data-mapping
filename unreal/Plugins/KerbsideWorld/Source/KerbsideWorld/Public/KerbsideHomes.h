@@ -93,6 +93,14 @@ public:
     /** Which of these homes should be up, the nearest first: those within NearCm, and those already up within FarCm. */
     static TArray<int32> Wanted(const TArray<FBox>& Boxes, const TArray<bool>& Up, const FVector& Eye);
 
+    /** The home whose furniture the home editor draws itself, piece by piece (KerbsideHomeEditor.cpp), or none: here only its walls stay. */
+    void SetBare(const FString& Home);
+    /** That home's number in the city, by what HomeAt says; empty for none. */
+    FString NameOf(int32 Which) const;
+    /** Whether a home stands here with rooms of its own, and how the importer turned its models. */
+    bool Has(const FString& Home, float* OutImportYaw = nullptr) const;
+    /** The homes' own walls among the components of the world: 1 what one sees, 2 what holds one up, 0 neither. */
+    static int32 WallsOf(const UPrimitiveComponent* C);
     /** The lamps of the homes that stand within ``Cm`` of a point (KerbsideHomeLamps.cpp). */
     void LampsRound(const FVector& Eye, double Cm, TArray<struct FKerbsideHomeLamp>& Out) const;
     /** The home, of those that stand, whose rooms a point is in: its number, or -1. */
@@ -115,6 +123,9 @@ private:
     void Bring(int32 Which);
     bool Put(FUp& Home);
     void Take(int32 Which);
+    /** Its furniture is to be put up (again), or taken away with the walls left standing. */
+    static void Fill(FUp& Home);
+    void Strip(FUp& Home);
     /** The map's own rooms where a new home stands: not drawn, not met. */
     void Clear();
 
@@ -123,6 +134,7 @@ private:
     TMap<int32, FUp> Up;
     TMap<FSoftObjectPath, FShared> Shared;
     TWeakObjectPtr<AActor> Keeper;
+    FString Bare;
     /** With what each of them was met before. */
     TMap<TWeakObjectPtr<UPrimitiveComponent>, TEnumAsByte<ECollisionEnabled::Type>> Cleared;
     float Until = 0.f, ClearIn = 0.f;

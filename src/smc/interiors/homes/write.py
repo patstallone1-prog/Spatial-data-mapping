@@ -124,6 +124,7 @@ def house_of(home: dict, furnish=None) -> dict:
     house = {
         "schema": "kerbside.inferred_house/1", "engine": "kerbside-homes/2", "id": hid, "units": "metres",
         "coordinates": "local XY floor plane; object position is [x, elevation, y]", **INFERRED,
+        "input_evidence": {"origin_lon_lat": home["origin_lon_lat"]},
         "provenance": {"footprint": "Kerbside published OSM footprint, local tangent-plane metres", "layout": "made by rules, not a survey", "engine": "kerbside-homes/2", "not_an_as_built_survey": True},
         "envelope": home["envelope"],
         "style": {"id": look["id"], "name": look["name"], "style": look["id"], "walls": [look["wall"], *look["quiets"]], "wood": look["wood"], "fabric": look["fabric"], "accent": look["deep"], "metal": look["metal"], "stone": "#e9e6df", "tier": "standard", "kitchen": look["kitchen"]},
