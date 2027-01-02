@@ -15,6 +15,7 @@
 #include "KerbsideKitchen.h"
 #include "KerbsideJson.h"
 #include "KerbsidePlay.h"
+#include "KerbsideRace.h"
 #include "KerbsideWho.h"
 #include "KerbsideWorldActors.h"
 #include "Components/CapsuleComponent.h"
@@ -282,7 +283,8 @@ void AKerbsideLiveCity::DressNow(const FString& Id)
 void AKerbsideLiveCity::Shove(const FString& Id, const FKerbsideBody2D& After)
 {
     FAgent* A = Vehicles.Find(Id);
-    if (!A) return;
+    // (One you race is not left standing where you pushed it: the helper knocks it aside, and it drives on.)
+    if (!A || UKerbsideRace::IsRacer(Id)) return;
     const double Now = GetWorld()->GetRealTimeSeconds();
     if (!A->Loose.bOn) A->Loose.ToldAt = Now;
     A->Loose.bOn = true; A->Loose.Body = After; A->Loose.Body.bPushed = A->Loose.Body.bFixed = false; A->Loose.MovedAt = Now;

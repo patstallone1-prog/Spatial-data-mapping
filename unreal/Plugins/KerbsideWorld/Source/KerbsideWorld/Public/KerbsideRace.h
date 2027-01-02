@@ -41,6 +41,8 @@ public:
     static float SeeYaw(float Bearing) { return FRotator::NormalizeAxis(Bearing - 30.f); }
     /** The picture is as good as black: what you look at and the dot are not drawn over it. */
     bool IsDark() const { return Dark > .5f; }
+    /** One of the cars you race, by its id (server/live/play-race.mjs names them): bumped, it drives on. */
+    static bool IsRacer(const FString& Id) { return Id.StartsWith(TEXT("race:")); }
     /** You are being put somewhere, or stand at the line before "Go": the car stays where it is. */
     static bool Holds(const UWorld* World);
     /** How far ahead the end of the map is looked for at a speed (cm/s). In a race, on its course, no further than the hardest braking needs: the

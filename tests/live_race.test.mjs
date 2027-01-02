@@ -56,6 +56,8 @@ test("again, against others, for five; the speed cameras do not look; a car you 
   // (A city car hit in a race brought a chase, which was still on at the next meeting place.)
   assert.equal(L.passes({ crime: "hit_vehicle" }), true); assert.equal(L.passes({ crime: "hit_person" }), false, "somebody run over is another matter"); const v = C.live.vehicles.find((q) => !q.parked && !q.hidden && q.vehicle?.owner);
   if (v) { C.at.ms += 6000; await P.act({ act: "crash", n: 2, what: "car", id: v.id, at: [v.x, v.z, 0.5], way: [1, 0], v: 12, slip: [0, 0], me: [v.x + 4, v.z, 0], own: 20, lies: [v.x, v.z, v.yaw] }); assert.ok(!crimes.some((q) => q.startsWith("hit_vehicle")), crimes.join()); }
+  // (Unreal held one you had bumped where it came to lie, and said so five times a second: it stood there before you. It is no parked car.)
+  { const s1 = e.s, at = [e.x, e.z, e.yaw]; let n = 0; await C.step(40, () => { if (n++ % 2 === 0) P.act({ act: "shoved", id: e.id, lies: at }); return true; }); assert.ok(e.s > s1 + 15, `bumped, and held where it was bumped: ${Math.round(e.s - s1)} m in 4 s`); }
   assert.equal(L.struck("veh:somebody", { vx: 1, vz: 0, w: 0 }), false); assert.equal(L.hides({ id: "x", peer: true }), true, "another player's car is not to be seen now");
 });
 

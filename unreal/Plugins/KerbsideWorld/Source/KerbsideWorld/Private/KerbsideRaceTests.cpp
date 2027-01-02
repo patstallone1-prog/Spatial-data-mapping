@@ -53,6 +53,8 @@ bool FKerbsideRaceTest::RunTest(const FString&)
         TestFalse(TEXT("a wall"), UKerbsideRace::Hides(FBox(FVector(-600, -10, 0), FVector(600, 10, 900)), Part));
         TestFalse(TEXT("a low thing"), UKerbsideRace::Hides(FBox(FVector(-60, -60, 0), FVector(60, 60, 45)), Part));
     }
+    TestTrue(TEXT("a car you race drives on when it is bumped"), UKerbsideRace::IsRacer(TEXT("race:founder")));
+    TestFalse(TEXT("one of the city's is pushed"), UKerbsideRace::IsRacer(TEXT("veh:12")));
     return true;
 }
 
