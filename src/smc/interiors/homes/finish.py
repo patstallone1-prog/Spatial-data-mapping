@@ -89,7 +89,7 @@ def join_rest(region, rooms, hall, stair):
     return rooms
 
 
-def split_zone(room, windows, mouths=(), share=0.5):
+def split_zone(room, windows, mouths=(), share=0.5, least=8.0):
     """An open room as two zones, cut across its long side clear of its windows."""
     p = room["poly"]
     x0, y0, x1, y1 = p.bounds
@@ -109,7 +109,22 @@ def split_zone(room, windows, mouths=(), share=0.5):
     t = best[1]
     one = box(x0 - 1, y0 - 1, t, y1 + 1) if along else box(x0 - 1, y0 - 1, x1 + 1, t)
     a, b = biggest(p.intersection(one)), biggest(p.difference(one))
-    return ({**room, "poly": a}, {**room, "poly": b}) if a is not None and b is not None and min(a.area, b.area) > 8 else None
+    return ({**room, "poly": a}, {**room, "poly": b}) if a is not None and b is not None and min(a.area, b.area) > least else None
+
+
+def bare_wall(room, others, windows):
+    """The longest straight stretch of a room's outline that is a wall without a window."""
+    line = LineString(room["poly"].simplify(0.02).exterior.coords)
+    for o in others:
+        if o is not room:
+            line = line.difference(o["poly"].buffer(0.05))
+    for w in windows:
+        line = line.difference(LineString([w["a"], w["b"]]).buffer(0.1))
+    best = 0.0
+    for g in getattr(line, "geoms", [line]):
+        pts = list(g.coords)
+        best = max([best, *(math.dist(p, q) for p, q in itertools.pairwise(pts))])
+    return best
 
 
 def zones(rooms, windows, street, hall=None):
@@ -140,6 +155,7 @@ def zones(rooms, windows, street, hall=None):
     area = [r["poly"].area for r in rooms]
     lit = [light(r, windows) for r in rooms]
     far = [r["poly"].centroid.distance(_pt(street)) if street else 0 for r in rooms]
+    bare = [bare_wall(r, rooms, windows) for r in rooms]
     want = {"living": 26, "dining": 15, "kitchen": 14}
     best = None
     for pick in itertools.permutations(range(n), min(3, n)):
@@ -148,6 +164,8 @@ def zones(rooms, windows, street, hall=None):
         for k, name in zip(pick, names):
             c += abs(area[k] - want[name]) / want[name] * (2.0 if name == "living" else 1.4)
             c += {"living": 5.0, "dining": 0.8, "kitchen": 0.6}[name] * (lit[k] < 0.8)
+        if len(pick) > 1:  # a kitchen needs a straight wall for its counter
+            c += 2.2 * max(0.0, 3.6 - bare[pick[1]])
         if len(pick) > 2:
             liv, kit, din = pick
             c += 2.6 * (touch.get((kit, din), 0) < 1.3) + 0.8 * (touch.get((liv, din), 0) < 1.3)
@@ -155,7 +173,7 @@ def zones(rooms, windows, street, hall=None):
         if best is None or c < best[0]:
             best = (c, dict(zip(pick, names)))
     names = best[1]
-    spare = ["family", "library", "office", "music", "games", "gym"]
+    spare = ["family", "library", "office", "music", "games"]
     for i, r in sorted(enumerate(rooms), key=lambda t: -t[1]["poly"].area):
         r["kind"] = names.get(i) or next((k for k in spare if not any(q.get("kind") == k for q in rooms)), "library")
     return rooms
@@ -174,12 +192,12 @@ def private(rooms, services, windows, seed, beds=9):
     for k, r in enumerate(lit[1:]):
         r["use"] = ("child", "guest", "child", "guest")[(k + seed) % 4]
     # more rooms than one household sleeps in: a study, a playroom, and so on
-    more = ["office", "games", "library", "gym", "music", "studio"]
+    more = ["office", "games", "library", "music", "studio"]
     more = more[seed % 2 :] + more[: seed % 2]
     keep = max(1, min(beds, len(lit) if len(lit) < 4 else len(lit) - 1))
     for k, r in enumerate(lit[keep:]):
         r["kind"], r["use"] = more[k % len(more)], None
-    spare = ["media", "gym", "library", "office", "games"] if seed % 2 else ["office", "library", "media", "games", "gym"]
+    spare = ["media", "library", "office", "games", "dressing"] if seed % 2 else ["office", "media", "library", "games", "dressing"]
     for k, r in enumerate(sorted(dark, key=lambda r: -r["poly"].area)):
         r["kind"] = spare[k % len(spare)]
 
@@ -200,8 +218,8 @@ def serve(services, rooms, hall, name, seed):
         order = ["full_bathroom", "utility", "full_bathroom", "closet", "closet"]
     for k, s in enumerate(hallside):
         s["kind"] = order[min(k, len(order) - 1)]
-        if s["kind"] in ("closet", "pantry") and s["poly"].area > 6:
-            s["kind"] = "office" if s["poly"].area > 7.5 and narrowest(s["poly"]) > 2.3 else "storage"
+        if s["kind"] in ("closet", "pantry", "storage") and s["poly"].area > 4:
+            s["kind"] = "office" if s["poly"].area > 6.8 and narrowest(s["poly"]) > 2.1 else "dressing"
         # a second bathroom beside the parents' room is theirs
         if s["kind"] == "full_bathroom" and k > 0:
             for r in rooms:

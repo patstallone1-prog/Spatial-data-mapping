@@ -34,3 +34,12 @@ towel kiln:towel
 knife_block kiln:knife_block*0.8
 bookshelf spawn_home_shelf*0.9
 pendant spawn_home_pendant*0.8
+plate 1ca4e736
+mug 5f5ccee1
+cutting_board d1b5036b*0.9 03bb0fbd
+candle f114a1df*0.8
+bottle 97789b21*1.3
+radio df04a7c1*0.8
+wall_clock 174a3fc8 2e964ac0 ba594695
+remote kiln:remote
+box ace6b94b

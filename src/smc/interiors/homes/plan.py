@@ -101,9 +101,15 @@ def cores(lot, heights):
     if straight < lot.u1 - lot.u0 - 2 * C.LANDING:
         for u in us:
             a = lot.u0 + round((u - straight / 2 - lot.u0) / lot.step) * lot.step
-            for e in edges:
+            # on the outside wall as it stands along this very stretch, so that no strip is lost behind the stair
+            beside = [lot.spans[i] for i in range(max(0, lot.index(a)), min(lot.n, lot.index(a + straight) + 1)) if i < lot.n and lot.spans[i]]
+            if not beside:
+                continue
+            e, t = max(s[0][0] for s in beside), min(s[-1][1] for s in beside)
+            lost = sum(s[0][0] for s in beside) / len(beside), sum(s[-1][1] for s in beside) / len(beside)
+            if e - lost[0] < 0.25:
                 yield C.Core(lot, e + C.FLIGHT, wide, "straight", -1, a, a + straight, C.FLIGHT)
-            for t in tops:
+            if lost[1] - t < 0.25:
                 yield C.Core(lot, t - C.FLIGHT - wide, wide, "straight", 1, a, a + straight, C.FLIGHT)
     first = math.ceil(n / 2)
     depth = (max(first, n - first) - 1) * TREAD + C.LANDING
@@ -283,14 +289,14 @@ def rooms_of(got, level, name, street, seed, unit=None, beds=9):
         F.private(rest, services, windows, seed, beds)
     elif name == "flats":
         for k, r in enumerate(living):
-            r["kind"] = ("utility", "storage", "gym")[k] if k < 3 else "storage"  # the laundry, and the tenants' stores
+            r["kind"] = "utility" if k == 0 else "garage"  # the laundry, and where the tenants park
     elif name == "ground":
         lit = [r for r in living if F.light(r, windows) > 0.5]
-        kinds = ["family", "bedroom", "office", "gym", "library"]
+        kinds = ["family", "bedroom", "office", "games", "library"]
         for k, r in enumerate(sorted(lit, key=lambda r: -r["poly"].area)):
             r["kind"], r["use"] = kinds[k % 5], "guest"
         for k, r in enumerate(sorted((r for r in living if r not in lit), key=lambda r: -r["poly"].area)):
-            r["kind"] = ("media", "gym", "storage", "games", "library")[k % 5]
+            r["kind"] = ("media", "office", "games", "library")[k % 4]
     else:
         F.private(living, services, windows, seed, beds)
     F.serve(services, living, hall, "private" if name == "flat" else name, seed)
@@ -298,10 +304,58 @@ def rooms_of(got, level, name, street, seed, unit=None, beds=9):
         if r["cls"] == "closet":
             r["kind"] = "closet"
     tiny(name, hall, living, services, windows)
+    living, services = capped(living, services, hall, windows)
     everything = [hall, *living, *services, *(r for r in rooms if r["cls"] == "garage"), *flats]
     for r in everything:
         r["unit"] = unit
     return everything, stair
+
+
+#: No larger than this, m2: what is over goes to a closet and a bath of its own (or is a room itself).
+MOST = {"primary_bedroom": 25.0, "bedroom": 21.0, "office": 24.0, "games": 26.0, "library": 28.0}
+
+
+def capped(living, services, hall, windows):
+    """A room past its size gives up an end of itself: another room off the hall, else its own closet and bath."""
+    out, served = [], list(services)
+    for r in living:
+        most = MOST.get(r.get("kind"))
+        two = F.split_zone(r, windows, F.shared(r, hall), 0.64, least=5.0) if most and r["poly"].area > most else None
+        if not two:
+            out.append(r)
+            continue
+        two = sorted(two, key=lambda t: -t["poly"].area)
+        for q in two:
+            q["hallside"] = bool((got := F.shared(q, hall)) and math.dist(*got[0]) > 1.05)
+        main, rest = two if two[0]["hallside"] or not two[1]["hallside"] else (two[1], two[0])
+        r["poly"] = main["poly"]
+        out.append(r)
+        if rest["hallside"] and rest["poly"].area > 9 and F.light(rest, windows) > 0.5:
+            out.append({"poly": rest["poly"], "cls": "room", "extra": {}, "kind": "office" if r["kind"] != "office" else "bedroom", "use": "guest"})
+            continue
+        bits = F.split_zone(rest, windows, (), 0.5, least=3.9) if rest["poly"].area > 9 else None
+        for k, b in enumerate(bits or [rest]):
+            touches = any(math.dist(*t) > 0.95 for t in F.shared(b, r))
+            served.append({"poly": b["poly"], "cls": "service", "extra": {"ensuite": r} if touches or not k else {}, "own": True, "kind": "dressing" if k == 0 else "full_bathroom"})
+    for s in [s for s in served if s.get("kind") == "full_bathroom" and s["poly"].area > 9.5]:
+        owner = s["extra"].get("ensuite") or hall
+        two = F.split_zone(s, windows, F.shared(s, owner), 0.56, least=3.9)
+        if not two:
+            continue
+        near = [t for t in two if (got := F.shared(t, owner)) and math.dist(*got[0]) > 1.05]
+        if not near:
+            continue
+        # the walk-in closet is passed on the way to the bath when only one of them has the door
+        bath = max(near, key=lambda t: t["poly"].area) if len(near) > 1 else next(t for t in two if t is not near[0])
+        other = next(t for t in two if t is not bath)
+        if owner is hall and len(near) < 2:
+            continue
+        s["poly"] = bath["poly"]
+        closet = {"poly": other["poly"], "cls": "service", "extra": {"ensuite": owner} if owner is not hall else {}, "own": owner is not hall, "kind": "dressing"}
+        if len(near) < 2:
+            s["extra"]["ensuite"], s["own"] = closet, True
+        served.append(closet)
+    return out, served
 
 
 def tiny(name, hall, living, services, windows):

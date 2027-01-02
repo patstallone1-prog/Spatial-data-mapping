@@ -19,7 +19,7 @@ PIECES = json.loads((Path(__file__).parent / "pieces.json").read_text())
 BY_ROLE: dict[str, list[str]] = {}
 for _k, _p in PIECES.items():
     BY_ROLE.setdefault(_p["role"], []).append(_k)
-BODY = 0.27  # half of what a person walking needs
+BODY = 0.40  # half of a free way: 80 cm
 GRID = 0.1
 
 
@@ -116,6 +116,7 @@ class Space:
     """One room, ``poly`` to the middle of its inner walls and the face of the outer ones."""
 
     def __init__(self, room, storey, house_id, look, vault=None):
+        self.body = BODY if room["poly"].area > 9 else 0.34 if room["poly"].area > 5 else 0.29  # a bath or a closet is tighter
         self.room, self.storey, self.look, self.id = room, storey, look, f"{house_id}:{room['id']}"
         poly = room["poly"]
         self.high = storey["height"] - 0.15
@@ -173,7 +174,9 @@ class Space:
             keep.append(storey["stair"].buffer(0.95, join_style=2) if room["cls"] == "hall" else storey["stair"])
         self.keep = unary_union(keep) if keep else Polygon()
         self.items: list[Item] = []
+        self.tone = look["wood"]  # the wood of the room's first large piece: the others go with it
         self.solid = []
+        self.tiles = []
         self._grid()
 
     def _open_sides(self, w, storey, room):
@@ -203,7 +206,7 @@ class Space:
         self.gx, self.gy = np.arange(x0 + GRID / 2, x1, GRID), np.arange(y0 + GRID / 2, y1, GRID)
         self.X, self.Y = np.meshgrid(self.gx, self.gy)
         # the ways are part of what one walks on
-        walk = unary_union([self.floor.buffer(-BODY), *[LineString([o["a"], o["b"]]).buffer(0.5, cap_style=2).intersection(self.floor.buffer(0.01)) for o in self.ways]])
+        walk = unary_union([self.floor.buffer(-min(self.body, 0.36)), *[LineString([o["a"], o["b"]]).buffer(0.5, cap_style=2).intersection(self.floor.buffer(0.01)) for o in self.ways]])
         self.open = shapely.contains_xy(walk, self.X, self.Y)
         self.spots = []
         for o in self.ways:
@@ -222,7 +225,7 @@ class Space:
         free = self.open.copy()
         for it in extra:
             if not it.soft and it.on is None:
-                free &= ~shapely.contains_xy(it.rect(BODY - 0.05), self.X, self.Y)
+                free &= ~shapely.contains_xy(it.rect(self.body - 0.05), self.X, self.Y)
         spots = [*self.spots, *[p for it in [*self.items, *extra] for p in it.tags.get("reach", [])]]
         if len(spots) < 1 or not free.any():
             return not spots
@@ -258,7 +261,7 @@ class Space:
             self.items.append(it)
             if not it.soft and it.on is None:
                 self.solid.append(it)
-                self.open &= ~shapely.contains_xy(it.rect(BODY - 0.05), self.X, self.Y)
+                self.open &= ~shapely.contains_xy(it.rect(self.body - 0.05), self.X, self.Y)
         return items[0] if items else None
 
     def try_put(self, *items, pad=0.0):
@@ -296,4 +299,5 @@ class Space:
     def choose(self, role, tone=None, where=None, weight=1.0, words=""):
         """The pieces of a role, best liked first: near the home's color, and no two homes the same."""
         keys = [k for k in BY_ROLE.get(role, []) if where is None or where(PIECES[k])]
-        return sorted(keys, key=lambda k: (apart(PIECES[k]["color"], tone) * weight if tone else 0) + number(f"{self.id.split(':')[0]}:{role}:{words}:{k}") * 0.5)
+        hung = self.look.setdefault("hung", {})  # no picture twice in a home while there are others
+        return sorted(keys, key=lambda k: hung.get(k, 0) * 9 + (apart(PIECES[k]["color"], tone) * weight if tone else 0) + number(f"{self.id}:{role}:{words}:{k}") * (0.5 if weight < 2 else 0.22))

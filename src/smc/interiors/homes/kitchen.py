@@ -22,8 +22,15 @@ def runs(s):
     out = []
     for w in s.walls:
         for p, q in w.free(0.93, 0.0):
-            if q - p >= 0.85:
-                out.append((w, p, q))
+            # only as far as a cabinet's depth is free: a counter stops short of a doorway round the corner
+            n = max(1, round((q - p) / 0.05))
+            good = [s.ok(Item(None, "x", w.at(p + (q - p) * (k + 0.5) / n, DEEP / 2 + 0.006), facing(w.n), size=((q - p) / n - 0.004, 0.9, DEEP - 0.02))) for k in range(n)]
+            k = 0
+            for yes, same in itertools.groupby(good):
+                m = len(list(same))
+                if yes and (q - p) * m / n >= 0.85:
+                    out.append((w, p + (q - p) * k / n, p + (q - p) * (k + m) / n))
+                k += m
     return out
 
 
@@ -114,7 +121,7 @@ def kitchen(s):
     best = None
     for group, how in legs(s, found):
         total = sum(q - p for _, p, q in group) - (1.26 if how == "corner" else 0)
-        for need in (names, names[:3]):
+        for need in (names, names[:3], names[1:3]):
             if total < sum(WIDE[n] for n in need):
                 continue
             splits = [(need, [])] if len(group) == 1 else [(list(a), [x for x in need if x not in a]) for n in range(1, len(need)) for a in itertools.combinations(need, n)]
@@ -125,7 +132,7 @@ def kitchen(s):
                     continue
                 split = 3 * (("sink" in one) != ("dish" in one) and "dish" in need)
                 worth = min(total, 5.4) * 2.2 - max(0, total - 6.2) * 1.5
-                c = a[0] + b[0] + split - worth + (4 if need is not names else 0) + (0 if how else 0.8)
+                c = a[0] + b[0] + split - worth + (4 - len(need)) * 5 + (0 if how else 0.8)
                 if best is None or c < best[0]:
                     items = build(s, group, how, [a[1], b[1]], fin)
                     if all(s.ok(i) for i in items if i.on is None) and s.walks(items):
@@ -136,10 +143,15 @@ def kitchen(s):
         return small_kitchen(s, fin)
     _, group, how, items = best
     s.put(*items)
+    if not any(i.role == "refrigerator" for i in items):
+        from .furnish import best_place
+
+        best_place(s, "spawn_home_fridge", lambda w, t, it: -min(it.poly.distance(i.poly) for i in items), None, 0.6, 0.0, role="refrigerator")
     uppers(s, items, fin)
     on_top(s, items)
     lead = group[0][0]
-    if not island(s, lead, fin):
+    eats = any(r["kind"] == "dining" and r.get("unit") == s.room.get("unit") for r in s.storey["rooms"])
+    if not island(s, lead, fin) and not eats:
         breakfast(s)
     if s.high > 2.55:
         from .furnish import centre, lights, pictures

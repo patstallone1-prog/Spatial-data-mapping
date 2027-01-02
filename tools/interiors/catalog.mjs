@@ -15,7 +15,7 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies(
 await MeshoptDecoder.ready; await MeshoptEncoder.ready; await MeshoptSimplifier.ready;
 //: Looked at and not fit: broken when made small, a brand on it, or an empty back (docs/230-homes.md).
 const UNFIT = new Set("B0857JW1B9 B0853QJ6VS B0857JWWVP B07QK35B7K B07B4VXZZC B075QMHYVD B07HSL4TS1 B07B4Y45GY B07JFGPVZD B0722L1N3X B073WHYS32 B071V8DQTL B07B4ZZGKK B07B4YXR45 B07B4YR6KF B07B4YZWKD B07MF1RNW1 B07B8RYY41 B07B7DL32H B0857JZJPR B07PQS58XN B07B4YXRQ6 B07B51N75G B07B78G1BW B07B79WSKT B07B7GYMQ9 B07B4SBZJJ B07B7DFR8X B07B7DMLPL".split(" "));
-async function measure(file) {
+async function measure(file, frame = false) {
   const doc = await io.read(file), C = 0.02, tris = [], colors = [];
   let n = 0;
   for (const node of doc.getRoot().listNodes()) {
@@ -39,25 +39,31 @@ async function measure(file) {
   const bins = new Map(); for (const y of map) if (y >= 0) { const k = Math.round(y / 0.01); bins.set(k, (bins.get(k) || 0) + 1); }
   let top = null; for (const k of [...bins.keys()].sort((a, b) => b - a)) { const s = (bins.get(k) || 0) + (bins.get(k - 1) || 0) + (bins.get(k + 1) || 0); if (s > W * D * 0.25) { top = k; break; } }
   let flat = null; if (top !== null) { let best = -1, b = top; for (const k of [top - 1, top, top + 1]) if ((bins.get(k) || 0) > best) { best = bins.get(k) || 0; b = k; } const X = [W, 0], Z = [D, 0], all = []; map.forEach((y, i) => { if (Math.abs(y - b * 0.01) < 0.012) { all.push(y); const x = i % W, z = Math.floor(i / W); X[0] = Math.min(X[0], x); X[1] = Math.max(X[1], x + 1); Z[0] = Math.min(Z[0], z); Z[1] = Math.max(Z[1], z + 1); } }); all.sort((a, b2) => a - b2); flat = [+all[all.length >> 1].toFixed(3), +((X[1] - X[0]) * C).toFixed(2), +((Z[1] - Z[0]) * C).toFixed(2)]; }
-  let r = [0, 0, 0], w = 0; for (const [mat, k] of colors) { if (!mat) continue; const f = mat.getBaseColorFactor(), t = mat.getBaseColorTexture(); let c = [1, 1, 1]; if (t) { const s = await sharp(Buffer.from(t.getImage())).resize(32, 32, { fit: "fill" }).removeAlpha().raw().toBuffer(); let q = 0; c = [0, 0, 0]; for (let i = 0; i < s.length; i += 3) { if (s[i] + s[i + 1] + s[i + 2] < 12 || s[i] + s[i + 1] + s[i + 2] > 756) continue; for (let j = 0; j < 3; j += 1) c[j] += (s[i + j] / 255) ** 2.2; q += 1; } c = c.map((v) => (q ? v / q : 0.8)); } for (let j = 0; j < 3; j += 1) r[j] += c[j] * f[j] * k; w += k; }
+  let r = [0, 0, 0], w = 0; for (const [mat, k] of colors) { if (!mat) continue; const f = mat.getBaseColorFactor(), t = mat.getBaseColorTexture(); let c = [1, 1, 1]; if (t) { const s = await sharp(Buffer.from(t.getImage())).resize(32, 32, { fit: "fill" }).removeAlpha().raw().toBuffer(); let q = 0; c = [0, 0, 0]; for (let i = 0; i < s.length; i += 3) { const sum = s[i] + s[i + 1] + s[i + 2]; if (sum < 12 || sum > (frame ? 480 : 756)) continue; /* a bed is the color of its frame, not of its sheets */ for (let j = 0; j < 3; j += 1) c[j] += (s[i + j] / 255) ** 2.2; q += 1; } c = c.map((v) => (q ? v / q : 0.8)); } for (let j = 0; j < 3; j += 1) r[j] += c[j] * f[j] * k; w += k; }
   r = r.map((v) => Math.round(255 * (v / (w || 1)) ** (1 / 2.2)));
-  return { low: lo.map((v) => +v.toFixed(3)), size: lo.map((v, i) => +(hi[i] - v).toFixed(3)), top: flat, color: `#${r.map((v) => Math.min(255, v).toString(16).padStart(2, "0")).join("")}`, tris: n };
+  // how high the foot of a bed bulges: a throw lies on that
+  let foot = 0; if (frame) for (let z = Math.floor(D * 0.68); z < D * 0.9; z += 1) for (let x = Math.floor(W * 0.2); x < W * 0.8; x += 1) foot = Math.max(foot, map[z * W + x]);
+  return { ...(frame ? { foot: +foot.toFixed(3) } : {}), low: lo.map((v) => +v.toFixed(3)), size: lo.map((v, i) => +(hi[i] - v).toFixed(3)), top: flat, color: `#${r.map((v) => Math.min(255, v).toString(16).padStart(2, "0")).join("")}`, tris: n };
 }
 const out = arg("out"), list = {}; fs.mkdirSync(out, { recursive: true });
-const add = async (id, role, file, more) => { const m = await measure(file), name = `${id.replace(/[^a-zA-Z0-9_]/g, "_")}.glb`; fs.copyFileSync(file, path.join(out, name)); list[id] = { role, file: name, ...m, ...more }; };
+const add = async (id, role, file, more) => { const m = await measure(file, role === "bed"), name = `${id.replace(/[^a-zA-Z0-9_]/g, "_")}.glb`; fs.copyFileSync(file, path.join(out, name)); list[id] = { role, file: name, ...m, ...more }; };
 const abo = read(path.join(arg("abo"), "pieces.json")), index = read(path.join(arg("abo"), "../abo/models.json"));
 for (const [id, p] of Object.entries(abo)) if (!UNFIT.has(id)) await add(id, p.kind, path.join(arg("abo"), `${id}.glb`), { tint: index[id]?.color || "", source: "abo" });
-for (const [id, p] of Object.entries(read(path.join(arg("kit"), "pieces.json")))) await add(id, p.kind, path.join(arg("kit"), `${id}.glb`), { finish: p.finish, source: "kit", ...(p.top ? { rim: p.top } : {}) });
-const old = read(path.join(HERE, "../unreal/home-pieces.json")).pieces;
+for (const [id, p] of Object.entries(read(path.join(arg("kit"), "pieces.json")))) await add(id, p.kind, path.join(arg("kit"), `${id}.glb`), { finish: p.finish, source: "kit", ...(p.top ? { rim: p.top } : {}), ...(p.drop ? { drop: p.drop } : {}) });
 //: Turned to face +z, brought evenly to its real size, and no heavier than it need be.
-async function fitted(file, turn, scale, most, to) {
+async function fitted(file, turn, scale, most, to, role_error = 0.006) {
   const doc = await io.read(file), scene = doc.getRoot().getDefaultScene() || doc.getRoot().listScenes()[0], t = (turn * Math.PI) / 360, hub = doc.createNode("fit").setRotation([0, Math.sin(t), 0, Math.cos(t)]).setScale([scale, scale, scale]);
   for (const n of scene.listChildren()) { scene.removeChild(n); hub.addChild(n); } scene.addChild(hub);
   let n = 0; for (const m of doc.getRoot().listMeshes()) for (const p of m.listPrimitives()) n += (p.getIndices()?.getCount() ?? p.getAttribute("POSITION").getCount()) / 3;
-  if (n > most * 1.2) await doc.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: most / n, error: 0.004 }), prune());
+  if (n > most * 1.2) await doc.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: most / n, error: role_error }), prune());
   await io.write(to, doc);
 }
-const MOST = { armchair: 5000, sofa: 6000, bathtub: 4000, toilet: 3500, cooker: 6000, laptop: 1500, plant_small: 3000, shoe_rack: 2500 };
+const MOST = { armchair: 5000, sofa: 6000, bathtub: 4000, toilet: 3500, cooker: 6000, laptop: 1500, plant_small: 3000, shoe_rack: 2500, plant: 4500, chess: 5000, book_row: 2400, globe: 2500 };
+//: Poly Haven's (CC0), at their own size (polyhaven_pieces.mjs); these scales bring a toy to a toy's.
+const HAVEN = { alarm_clock_01: 1, wooden_bowl_01: 1, cardboard_box_01: 1, wooden_candlestick: 1, chess_set: 0.75, rubber_duck_toy: 0.45, boombox: 0.75, vintage_grandfather_clock_01: 0.95, ceramic_vase_01: 0.8, ceramic_vase_02: 0.9, ceramic_vase_03: 0.8, brass_vase_01: 0.6, wicker_basket_02: 1, potted_plant_01: 1, potted_plant_02: 1, book_encyclopedia_set_01: 0.9 };
+const haven = read(path.join(arg("ph"), "pieces.json")), fit = path.join(out, "fit.glb");
+for (const [id, scale] of Object.entries(HAVEN)) { await fitted(path.join(arg("ph"), `${id}.glb`), 0, scale, MOST[haven[id].kind] || 2600, fit, 0.02); await add(id, haven[id].kind, fit, { source: "haven" }); fs.rmSync(fit); }
+const old = read(path.join(HERE, "../unreal/home-pieces.json")).pieces;
 for (const line of fs.readFileSync(path.join(HERE, "home-picks.txt"), "utf8").split("\n")) {
   if (!line || line.startsWith("#")) continue;
   const [role, ...ids] = line.split(/\s+/);

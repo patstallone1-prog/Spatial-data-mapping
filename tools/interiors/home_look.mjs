@@ -50,7 +50,7 @@ try {
         const v = await run(`look.views(${level},${JSON.stringify(r.id)})`);
         for (const [i, l] of v.looks.entries()) cells.push({ jpg: await run(`look.shot(${JSON.stringify({ ...l, y: v.y })})`), title: `${r.kind} ${r.area.toFixed(1)} m2 ${i ? "back" : "in"}${v.stuck ? " NO PLACE TO STAND" : ""}` });
       }
-      write(path.join(opt.out, `${name}-f${level}.jpg`), await sheet(cells, 3)); console.log(path.join(opt.out, `${name}-f${level}.jpg`), cells.length);
+      for (let i = 0, n = 0; i < cells.length; i += 24, n += 1) { const f = path.join(opt.out, `${name}-f${level}${n ? `-${n + 1}` : ""}.jpg`); write(f, await sheet(cells.slice(i, i + 24), 3)); console.log(f, Math.min(24, cells.length - i)); }
     }
   }
 } finally { await close(); }

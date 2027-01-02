@@ -13,7 +13,7 @@ import math
 from shapely.geometry import LineString, Point, mapping
 
 from .kitchen import kitchen, laundry
-from .space import PIECES, Item, Space, facing
+from .space import BY_ROLE, PIECES, Item, Space, apart, facing
 
 WOODS = {"dining_table", "coffee_table", "side_table", "nightstand", "dresser", "wardrobe", "sideboard", "tv_stand", "bookshelf", "desk", "console_table", "bench"}
 
@@ -23,7 +23,7 @@ def size(key):
 
 
 def wood(s, role, where=None, words=""):
-    return s.choose(role, s.look["wood"], where, 1.0, words)
+    return s.choose(role, s.tone, where, 2.2, words)
 
 
 # ---- small things -------------------------------------------------------------------------------------------------
@@ -50,7 +50,7 @@ def lamp_on(s, under, fx, words=""):
     return set_on(s, under, key, fx, -0.1) if key else None
 
 
-def dress(s, under, words, kinds=("vase", "plant_small", "bowl", "book", "tray", "globe"), most=2, lamp=True):
+def dress(s, under, words, kinds=("vase", "plant_small", "bowl", "book", "tray", "candle", "radio", "book_row", "wicker"), most=2, lamp=True):
     """A lamp at one end and a thing or two beside it, never a row of them."""
     side = 1 if s.rand(words + "side") < 0.5 else -1
     if lamp and under.top[1] > 0.7:
@@ -74,6 +74,7 @@ def hang(s, wall, t, key, middle=1.52, role=None, low=None):
     it = Item(key, role or PIECES[key]["role"], wall.at(t, d / 2 + 0.004), facing(wall.n), low if low is not None else middle - h / 2, "wall")
     if it.elev + h > s.high - 0.12 or any(o.poly.buffer(0.03).intersects(it.poly) and o.elev < it.elev + h + 0.04 and o.elev + o.size[1] > it.elev - 0.04 for o in s.items if not o.soft):
         return None
+    s.look["hung"][key] = s.look["hung"].get(key, 0) + 1
     return s.put(it)
 
 
@@ -202,6 +203,7 @@ def shelf(s, words="", low=False, front=0.55, near=None, most=1, books=True):
     """Bookshelves, side by side when there are several."""
     done = 0
     keys = s.choose("bookshelf", s.look["wood"], lambda p: (p["size"][1] < 1.3) == low and (p["source"] == "store" or not books), 0.4, words)
+    keys = [k for k in keys if (k == "spawn_home_shelf_2") == (words in ("linen", "store"))] or keys  # linen in the laundry, books elsewhere
     if not keys:
         return 0
     key = keys[0]
@@ -267,6 +269,35 @@ def pictures(s, most=2, words="", least=1.3):
 # ---- rooms --------------------------------------------------------------------------------------------------------
 
 
+def enrich(s):
+    """A room that still looks bare gets another piece or two along its walls, until about a fifth of its floor is furnished."""
+    if s.room["kind"] in ("hallway", "closet", "storage", "garage", "full_bathroom", "toilet", "utility", "kitchen", "dressing") or s.floor.area < 7:
+        return
+    share = lambda: sum(o.poly.area for o in s.solid) / s.floor.area  # noqa: E731
+    sleeps = s.room["kind"] in ("bedroom", "primary_bedroom")
+    steps = ["chair", "shelf", "console", "bench", "low", "chair2"] if not sleeps else ["chair", "bench", "low", "console"]
+    for step in sorted(steps, key=lambda k: s.rand("more" + k)):
+        if share() > 0.2:
+            return
+        if step.startswith("chair"):
+            key = s.choose("armchair", s.look["deep"], lambda p: p["size"][0] < 0.9, 0.3, "more")[0]
+            it = in_corner(s, key, step)
+            if it:
+                for k in s.choose("floor_lamp", None, lambda p: p["size"][0] < 0.45)[:2]:
+                    if any(s.try_put(Item(k, "floor_lamp", it.world(e * (it.size[0] / 2 + size(k)[0] / 2 + 0.05), -0.15), it.rot)) for e in (1, -1)):
+                        break
+        elif step == "shelf":
+            shelf(s, "more", most=2)
+        elif step == "low":
+            shelf(s, "morelow", low=True, most=1)
+        elif step == "console":
+            wall_piece(s, "console_table", "more", where=lambda p: p["size"][2] < 0.45)
+        elif step == "bench":
+            for k in s.choose("bench", s.look["fabric"], lambda p: p["size"][0] < 1.3)[:2]:
+                if best_place(s, k, lambda w, t, it: -min((Point(it.at).distance(LineString([q["a"], q["b"]])) for q in s.windows), default=0), None, 0.5):
+                    break
+
+
 def seat_reach(it, far=0.42):
     return [it.world(0, it.size[2] / 2 + far)]
 
@@ -316,6 +347,12 @@ def seating(s, big=False, tv=True):
                     gap = back - sd - need
                     c = -glare - sill - rank * 0.35 - abs(gap - 2.0) * 0.55 + (0.9 if against else -0.35 if area > 26 else -1.6) - abs(t - wall.length / 2) * 0.35
                     c += min(sw, 2.3) * 0.5 - (0.5 if gap < 1.35 else 0)
+                    for o in s.ways:  # nobody sits with their back to the door
+                        x, y = o["mid"][0] - sofa.at[0], o["mid"][1] - sofa.at[1]
+                        if x * wall.n[0] + y * wall.n[1] > sd / 2 and not against:
+                            c -= 1.3 if o["width"] < 1.5 else 0.5
+                    if area > 22:  # a large room is furnished from its middle
+                        c -= 0.3 * Point(wall.at(t, back / 2)).distance(s.floor.centroid)
                     if best is None or c > best[0]:
                         sofa.tags["reach"] = []
                         if s.walks([x for x in (screen, sofa) if x]):
@@ -334,6 +371,8 @@ def seating(s, big=False, tv=True):
         return sofa
     _, sofa, screen, _, _, gap = best
     s.put(*[x for x in (sofa, screen) if x])
+    if screen:
+        s.tone = PIECES[screen.key]["color"]
     if screen:
         wide = [k for k in s.choose("television", None, lambda p: p["size"][0] <= screen.size[0] - 0.1)]
         key = max(wide, key=lambda k: size(k)[0], default=None)
@@ -408,7 +447,7 @@ def finish_seating(s, sofa, screen, gap):
     if PIECES[sofa.key]["role"] == "sofa" and PIECES[sofa.key]["source"] == "abo" and seat and seat[0] < 0.62:
         for n, side in enumerate((-1, 1)[: 1 + (s.rand("cush") < 0.6)]):
             k = cushions[n % 2]
-            s.put(Item(k, "cushion", sofa.world(side * (sofa.size[0] / 2 - 0.42), -0.02), sofa.rot - side * 14, seat[0] - 0.02, sofa, tags={"lean": True}))
+            s.put(Item(k, "cushion", sofa.world(side * (sofa.size[0] / 2 - 0.44), -sofa.size[2] / 2 + 0.38), sofa.rot - side * 14, seat[0] - 0.02, sofa, tags={"lean": True}))
     if behind(s, sofa):
         art_over(s, sofa, "sofa", 0.75)
 
@@ -422,13 +461,63 @@ def living(s):
         shelf(s, "living", low=s.rand("low") < 0.3, most=2 if area > 20 else 1)
     if area > 19:
         wall_piece(s, "console_table" if s.rand("con") < 0.5 else "sideboard", "livingwall", prefer=lambda w, t, it: min((it.poly.distance(o.poly) for o in s.solid), default=2) * 0.2)
-    reading(s, area > 26)
+    zones(s, "living")
     plant(s)
     if area > 15:
         plant(s, "second")
     pictures(s, 1 + (area > 20), "living")
     if s.high > 2.55:
         lights(s, at=centre(s))
+
+
+def pair(s, at, rot, words):
+    """Two chairs with a small table between them on a rug, as one thing."""
+    key = s.choose("armchair", s.look["deep"], None, 0.3, words)[0]
+    side = wood(s, "side_table", lambda p: p["size"][1] < 0.66 and p["size"][0] < 0.55, words)[0]
+    gap = size(side)[0] / 2 + size(key)[0] / 2 + 0.07
+    hub = Item(None, "x", at, rot, size=(0.1, 0.1, 0.1))
+    return [Item(key, "armchair", hub.world(-gap, 0), rot - 14), Item(side, "side_table", at, rot), Item(key, "armchair", hub.world(gap, 0), rot + 14)], hub
+
+
+def zones(s, words, most=2):
+    """An empty part of a large room gets a purpose of its own: two chairs to read in, a table to play at, a desk."""
+    kinds = ["pair", "table", "pair"] if s.rand(words + "zone") < 0.6 else ["table", "pair", "table"]
+    if s.room["kind"] in ("primary_bedroom", "bedroom"):
+        kinds = ["pair"]
+    if any(r["kind"] == "dining" and r.get("unit") == s.room.get("unit") for r in s.storey["rooms"]):
+        kinds = [k for k in kinds if k != "table"]
+    for n, kind in enumerate(kinds[:most]):
+        pts = [Point(x, y) for x, y, yes in zip(s.X.ravel()[::9], s.Y.ravel()[::9], s.open.ravel()[::9], strict=True) if yes]
+        room = sorted(((min([s.floor.exterior.distance(p), *[o.poly.distance(p) for o in s.solid], 3 if s.keep.is_empty else s.keep.distance(p) + 0.45]), k) for k, p in enumerate(pts)), reverse=True)
+        if not room or room[0][0] < 1.25:
+            return
+        for _, k in room[:: max(1, len(room) // 60)][:12]:
+            p = pts[k]
+            light = min((LineString([q["a"], q["b"]]) for q in s.windows), key=p.distance, default=None)
+            base = facing(max(s.walls, key=lambda w: w.length).n)
+            if kind == "pair":
+                away = (s.floor.centroid.x - p.x, s.floor.centroid.y - p.y)
+                turn = base + round((facing(away) - base) / 90) * 90 if math.hypot(*away) > 0.2 else base
+                group, hub = pair(s, (p.x, p.y), turn, f"{words}{n}")
+            else:
+                key = next(q for q in wood(s, "dining_table", lambda q: abs(q["size"][0] - q["size"][2]) < 0.05 and q["size"][0] < 1.25, words))
+                chair = s.choose("dining_chair", s.tone, None, 0.6, words)[0]
+                t = Item(key, "dining_table", (p.x, p.y), base)
+                group = [t, *[Item(chair, "dining_chair", t.world(-math.sin(math.radians(a)) * (size(key)[0] / 2 + size(chair)[2] / 2 - 0.16), math.cos(math.radians(a)) * (size(key)[0] / 2 + size(chair)[2] / 2 - 0.16)), base + a + 180) for a in (0, 90, 180, 270)]]
+                hub = t
+            del light
+            if not all(s.ok(i, 0.0) and all(o.poly.distance(i.poly) > 0.55 for o in s.solid) for i in group) or not s.walks(group):
+                continue
+            s.put(*group)
+            rug_under(s, hub.world(0, 0.2 if kind == "pair" else 0), hub.rot, 2.9, 2.5, f"{words}{n}")
+            if kind == "pair":
+                lamp = small(s, "table_lamp", words, lambda q, w=group[1].top[1]: q["size"][0] < w - 0.03)
+                set_on(s, group[1], lamp) if lamp else None
+            else:
+                set_on(s, hub, small(s, "bowl", words), 0, 0)
+            break
+        else:
+            return
 
 
 def reading(s, yes):
@@ -446,7 +535,7 @@ def reading(s, yes):
 
 
 def plant(s, words="", key=None):
-    return in_corner(s, key or "objaverse:1ab9bf841df04c07b1819be596327629", "plant" + words)
+    return in_corner(s, key or s.choose("plant", None, None, 1, words + s.room["id"])[0], "plant" + words)
 
 
 def dining(s, seats=None):
@@ -499,11 +588,31 @@ def dining(s, seats=None):
     rug_under(s, table.at, table.rot, w + 1.3, d + 1.3, "dining") if s.rand("drug") < 0.55 else None
     k = small(s, "bowl" if s.rand("dt") < 0.4 else "vase", "dining")
     set_on(s, table, k, 0, 0)
+    if s.rand("laid") < 0.55:
+        lay_table(s, table)
     low = table.size[1] + 0.72
     lamps = [q for q in s.choose("ceiling_lamp", None, lambda p: p["size"][1] > 0.6 and p["size"][0] < 0.95, 1, "dining") + s.choose("pendant", None) if s.high - size(q)[1] >= low]
     if lamps:
         lights(s, lamps[0], table.at, low)
     return table
+
+
+def lay_table(s, table):
+    """A plate before each chair, a mug beside some."""
+    for n, chair in enumerate([i for i in s.items if i.role == "dining_chair" and i.poly.distance(table.poly) < 0.25]):
+        dx, dz = table.at[0] - chair.at[0], table.at[1] - chair.at[1]
+        r = math.radians(table.rot)
+        lx, lz = dx * -math.cos(r) + dz * -math.sin(r), dx * math.sin(r) - dz * math.cos(r)
+        _, w, d = table.top
+        fx, fz = max(-1, min(1, lx / (w / 2))), max(-1, min(1, lz / (d / 2)))
+        if abs(lz) / d > abs(lx) / w:
+            fz = math.copysign(0.86, lz)
+        else:
+            fx = math.copysign(0.9, lx)
+        set_on(s, table, "objaverse:1ca4e736a7184b628544f07f7d614971", fx, fz, chair.rot - table.rot)
+        if s.rand(f"mug{n}") < 0.5:
+            side = 0.2 / (w / 2)
+            set_on(s, table, "objaverse:5f5ccee1514c440887c072fae8e0d699", min(0.95, fx + side), fz * 0.72, 40)
 
 
 def dining_room(s):
@@ -553,6 +662,10 @@ def bedroom(s):
         return sitting(s)
     _, bed, tables = best
     s.put(bed)
+    if apart(PIECES[bed.key]["color"], "#ffffff") > 0.35:
+        s.tone = PIECES[bed.key]["color"]
+    table = min(wood(s, "nightstand")[:3], key=lambda k: abs(size(k)[0] - tw))
+    tw = size(table)[0]
     if not child:
         for e, yes in zip((1, -1), tables, strict=True):
             if yes:
@@ -565,6 +678,7 @@ def bedroom(s):
         rug_under(s, bed.world(0, 0.45), bed.rot + (0 if s.rand("rr") < 0.5 else 0), bed.size[0] + 1.3, bed.size[2] + 0.2, "bed")
     else:
         rug_under(s, centre(s), bed.rot, 2.6, 1.8, "child")
+    dress_bed(s, bed)
     got = behind(s, bed)
     if got and bed.size[1] < 1.6 and not child:
         art_over(s, bed, "bed", 0.6, 0.18)
@@ -593,15 +707,33 @@ def bedroom(s):
             for k in s.choose("bench", s.look["fabric"], lambda p: p["size"][0] < bed.size[0] - 0.1)[:2]:
                 if s.try_put(Item(k, "bench", bed.world(0, bed.size[2] / 2 + size(k)[2] / 2 + 0.06), bed.rot)):
                     break
-        if area > 20 and kind == "primary_bedroom":
-            reading(s, True)
+        if area > 20:
+            zones(s, "bed", 1)
         elif area > 14:
             desk(s, small_=True) if s.rand("desk") < 0.4 else None
+        t = next((i for i in s.items if i.role == "nightstand"), None)
+        if t and s.rand("alarm") < 0.6:
+            set_on(s, t, "alarm_clock_01", 0.7, 0.7)
         if s.rand("fm") < 0.5:
             best_place(s, small(s, "floor_mirror"), lambda w, t, it: -corner(w, t, it.size[0]) * 0.3, None, 0.6)
     plant(s, "bed")
     pictures(s, 2 if area > 14 else 1, "bed")
     lights(s, at=centre(s))
+
+
+def dress_bed(s, bed):
+    """A throw over the foot of the bed, and a cushion or two on the pillows."""
+    top = PIECES[bed.key]["top"]
+    if not top or PIECES[bed.key]["size"][0] > PIECES[bed.key]["size"][2]:
+        return
+    cloth = s.choose("throw", s.look["fabric"] if s.rand("throwtone") < 0.5 else s.look["deep"], None, 0.5)[0].rsplit("_", 1)[0]
+    wide = min((k for k in BY_ROLE["throw"] if k.startswith(cloth + "_")), key=lambda k: abs(size(k)[0] - top[1] - 0.04))
+    if abs(size(wide)[0] - top[1]) < 0.12:
+        s.put(Item(wide, "throw", bed.world(0, bed.size[2] / 2 - 0.62), bed.rot, PIECES[bed.key].get("foot", top[0]) - PIECES[wide]["drop"] + 0.002, bed, tags={"lie": True}))
+    if top[1] > 1.3:
+        for n, side in enumerate((-1, 1)[: 1 + (s.rand("bedcushion") < 0.7)]):
+            key = s.choose("cushion", s.look["fabric"], lambda p: p["size"][1] > 0.35, 0.5, "bed")[n % 2]
+            s.put(Item(key, "cushion", bed.world(side * top[1] * 0.2, -bed.size[2] / 2 + 0.52), bed.rot, top[0] + 0.03, bed, tags={"lean": True}))
 
 
 def sitting(s):
@@ -723,7 +855,7 @@ def bathroom(s):
     """Basin under a mirror first, then the toilet, then the tub or the shower."""
     fin = s.look["kitchen"]
     full = s.room["kind"] == "full_bathroom"
-    wash = [f"kit_{fin}_vanity80", "kit_white_vanity80"]
+    wash = [*([f"kit_{fin}_vanity120"] if s.floor.area > 6 else []), f"kit_{fin}_vanity80", "kit_white_vanity80"]
     def near_door(it):
         return min((Point(it.at).distance(Point(o["mid"])) for o in s.ways), default=1)
 
@@ -768,9 +900,50 @@ def bathroom(s):
         for wall, t in sorted(spots, key=lambda q: Point(q[0].at(q[1])).distance(Point(near.at)) if near else 0):
             if hang(s, wall, t, towel, 1.25, "towel"):
                 break
+    tiles(s, tub)
+    for it in (tub, vanity):  # a mat where one steps out
+        if it:
+            key = s.choose("bath_mat", None, None, 1)[0]
+            mat = Item(key, "rug", it.world(0, it.size[2] / 2 + size(key)[2] / 2 + 0.07), it.rot, soft=True)
+            if s.floor.contains(mat.poly) and not any(o.poly.intersects(mat.poly) for o in [*s.solid, *[i for i in s.items if i.soft]]):
+                s.put(mat)
+                break
     best_place(s, small(s, "bath_cabinet"), lambda w, t, it: -corner(w, t, it.size[0]), None, 0.45) if s.floor.area > 7 else None
     in_corner(s, small(s, "laundry_basket"), "bath") if s.floor.area > 6 else None
-    pictures(s, 1, "bath", 0.9)
+
+
+TILES = [{"size": [0.2, 0.1], "colour": "#f2f0ea", "grout": "#c9c5bc"}, {"size": [0.6, 0.3], "colour": "#dcd9d2", "grout": "#bdb9b0"}, {"size": [0.2, 0.1], "colour": "#c7d3ce", "grout": "#e6e4dc"}, {"size": [0.1, 0.1], "colour": "#eef0ee", "grout": "#b9bdbb", "stack": True}, {"size": [0.6, 0.3], "colour": "#c4c7c5", "grout": "#aaa8a2"}]
+
+
+def tiles(s, tub):
+    """Tiles to a hand's rest all round, and up to the ceiling where the water falls."""
+    look = TILES[int(s.rand("tiles") * len(TILES)) if s.room.get("unit") else int(number_of(s) * len(TILES))]
+    for w in s.walls:
+        wet = None
+        if tub is not None:
+            t = [(x - w.a[0]) * w.u[0] + (y - w.a[1]) * w.u[1] for x, y in tub.poly.exterior.coords]
+            off = min((x - w.a[0]) * w.n[0] + (y - w.a[1]) * w.n[1] for x, y in tub.poly.exterior.coords)
+            if off < 0.2 and min(t) < w.length and max(t) > 0:
+                wet = (max(0, min(t) - 0.04), min(w.length, max(t) + 0.04))
+        cuts = sorted({0.0, w.length, *(v for p, q, *_ in w.blocks for v in (p, q)), *(wet or ())})
+        cuts = [c for c in cuts if 0 <= c <= w.length]
+        for p, q in itertools.pairwise(cuts):
+            if q - p < 0.004:
+                continue
+            m = (p + q) / 2
+            high = s.high if wet and wet[0] <= m <= wet[1] else 1.2
+            spans = [(0.0, high)]
+            for bp, bq, sill, head in w.blocks:
+                if bp <= m <= bq:
+                    spans = [x for lo, hi in spans for x in ((lo, min(hi, sill)), (max(lo, head), hi)) if x[1] - x[0] > 0.01]
+            for lo, hi in spans:
+                s.tiles.append({"a": list(w.at(p, -0.006)), "b": list(w.at(q, -0.006)), "n": list(w.n), "y0": round(lo, 3), "y1": round(hi, 3), "u0": round(p, 3), "look": look, "room_id": s.room["id"]})
+
+
+def number_of(s):
+    from .space import number
+
+    return number(s.id.split(":")[0] + ":tiles")
 
 
 def hallway(s):
@@ -806,10 +979,34 @@ def hallway(s):
         if not it or rack is None:
             best_place(s, small(s, "shoe_cabinet"), near, None, 0.7)
         plant(s, "entry")
-    elif s.floor.area > 12:
+    elif s.floor.area > 7:
         wall_piece(s, "console_table", "hall", where=lambda p: p["size"][2] < 0.42, front=0.8)
         plant(s, "hall")
-    pictures(s, 2 + int(s.floor.area / 9), "hall", 1.0)
+    if s.door and s.floor.area > 9:
+        best_place(s, "kiln:shoe_rack", lambda w, t, it: -Point(it.at).distance(Point(s.door["at"])), None, 0.7)
+    pictures(s, 2 + int(s.floor.area / 5), "hall", 1.0)
+    long_way(s, (u, n), sides[0][0])
+
+
+def long_way(s, frame, length):
+    """A long hall is lit every three metres or so, by small lamps close to the ceiling, and has wall lamps between its pictures."""
+    (u, n), c = frame, s.floor.centroid
+    flat = [k for k in s.choose("ceiling_lamp", None, lambda p: p["size"][1] < 0.34 and p["size"][0] < 0.45, 1, "hall") if s.high - size(k)[1] > 2.05]
+    if flat:
+        count = max(1, round(length / 3.4))
+        for k in range(count):
+            a = length * ((k + 0.5) / count - 0.5)
+            for b in (0, 0.3, -0.3, 0.6, -0.6, 1, -1):
+                p = (c.x + u[0] * a + n[0] * b, c.y + u[1] * a + n[1] * b)
+                if s.floor.buffer(-0.35).contains(Point(p)) and not s.keep.intersection(Point(p).buffer(0.01)).area > 1:
+                    lights(s, flat[0], p)
+                    break
+    lamp = s.choose("wall_lamp", None, lambda p: p["size"][2] < 0.22, 1, "hall")
+    hung = 0
+    for wall in sorted(s.walls, key=lambda w: -w.length):
+        for p, q in wall.free(1.9, 0.12, 1.3):
+            if lamp and q - p > 0.9 and hung < 1 + length / 5 and hang(s, wall, (p if s.rand("wl") < 0.5 else q) + (0.2 if s.rand("wl") < 0.5 else -0.2), lamp[0], 1.66):
+                hung += 1
 
 
 def closet(s):
@@ -856,6 +1053,7 @@ ROOMS = {
 CREDIT = {
     "abo": ("CC-BY-4.0", "https://amazon-berkeley-objects.s3.amazonaws.com/index.html", "Amazon Berkeley Objects (c) Amazon.com, CC BY 4.0, made smaller"),
     "kit": ("CC0-1.0", "tools/interiors/kitchen_kit.mjs", "Kerbside; veneers by Poly Haven (CC0)"),
+    "haven": ("CC0-1.0", "https://polyhaven.com/models", "Poly Haven (CC0), made smaller"),
     "store": ("see NOTICES", "tools/unreal/home-pieces.json", "Kerbside's own store of furniture"),
 }
 SEATS = {"sofa", "armchair", "dining_chair", "office_chair", "bar_stool", "bench", "ottoman", "bean_bag", "kids_chair", "toilet"}
@@ -871,7 +1069,7 @@ def record(s, it, n, elevation):
     role = {"sectional": "sofa", "single_bed": "bed"}.get(it.role, it.role)
     front = it.world(0, it.size[2] / 2 + 0.4)
     return {
-        "id": it.tags["id"], "role": role, "position_m": [it.at[0], elevation + it.elev, it.at[1]], "size_m": list(it.size), "rotation_deg": it.rot % 360, "footprint": mapping(it.poly), "room_id": s.room["id"],
+        "id": it.tags["id"], "role": role, "position_m": [it.at[0], elevation + it.elev + (0.014 if it.soft else 0), it.at[1]], "size_m": list(it.size), "rotation_deg": it.rot % 360, "footprint": mapping(it.poly), "room_id": s.room["id"],
         "required": it.need, "support": {"kind": kind, "id": under, "surface_y_m": elevation + it.elev}, **({"soft": True} if it.soft else {}),
         "asset": {"id": it.key, "model": f"/store/homes/2/{p['file']}", "as_is": True, "license": license_, "source": source, "attribution": credit, "dimensions_m": p["size"], "role": role, "procedural": False},
         "interaction_point_m": list(front), "grade": "inferred",
@@ -892,5 +1090,7 @@ def furnish(house, look, storeys, plan):
             if not fill or not space.walls:
                 continue
             fill(space)
+            enrich(space)
+            out.setdefault("tiles", []).extend(space.tiles)
             order = sorted(space.items, key=lambda i: (not (i.on is None or isinstance(i.on, str)), i.elev))
             out["objects"] += [record(space, it, n, out["elevation_m"]) for n, it in enumerate(order)]

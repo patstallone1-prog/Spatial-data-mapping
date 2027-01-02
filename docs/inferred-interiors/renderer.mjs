@@ -5,7 +5,9 @@ import {wallRoom,wallRoomCuts,wallTileColour,wallCapColour} from './finishes.mjs
 import {fruitBowlGeometry,mergeSimple,mugGeometry,placeSetting} from '../city/tableware.mjs';
 import {groundStorey} from './grounding.mjs';
 import {landingGuards,railingOf,RAILING} from './stair-guards.mjs';
-import {stairMeshes} from './stairs-build.mjs';
+import {stairDress,stairMeshes} from './stairs-build.mjs';
+const between=(a,b,apart)=>{const L=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.round(L/apart));return Array.from({length:n+1},(_,i)=>[a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n]);};
+import {curtainGroup} from '../curtains.mjs';
 import {layFloor,nearestSet} from '../floor-finish.mjs';
 import {rugMesh,textileMaterial} from '../textiles.mjs';
 import {FILE as PLANTS,housePlant,plantGroup} from './house-plants.mjs';
@@ -573,6 +575,22 @@ export function buildInferredHouse(THREE, house, options = {}) {
       }
     }).catch(error=>assetErrors.push({id:o.asset.id,message:String(error)}));pending.push(job);
   }
+  // A tiled piece of wall: 10 x 20 cm or 30 x 60 cm tiles in a running bond, or small squares, with thin grout.
+  const tileLooks=new Map();
+  function tiledWall(t,y){
+    const look=t.look||{size:[.2,.1],colour:'#f1efe9',grout:'#cfcbc2'},key=JSON.stringify(look);
+    if(!tileLooks.has(key)){
+      const [tw,th]=look.size,per=Math.max(2,Math.round(.6/tw)),rows=2*Math.max(1,Math.round(.3/th)),c=document.createElement('canvas'),g=c.getContext('2d');c.width=1024;c.height=Math.round(1024*rows*th/(per*tw));
+      const px=c.width/per,py=c.height/rows,gap=Math.max(2,.002/tw*px);g.fillStyle=look.grout;g.fillRect(0,0,c.width,c.height);const base=new THREE.Color(look.colour);
+      for(let r=0;r<rows;r++)for(let i=-1;i<per;i++){const x=(i+(look.stack?0:(r%2)*.5))*px,k=.985+(((r*5+((i+per)%per)*3)%7)/7)*.03;g.fillStyle='#'+base.clone().multiplyScalar(k).getHexString();g.fillRect(x+gap/2,r*py+gap/2,px-gap,py-gap);g.fillStyle='#ffffff30';g.fillRect(x+gap/2,r*py+gap/2,px-gap,2);}
+      const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;map.wrapS=map.wrapT=THREE.RepeatWrapping;map.anisotropy=8;
+      tileLooks.set(key,{mat:material('#ffffff',{map,roughness:.22,side:THREE.DoubleSide}),w:per*tw,h:rows*th});
+    }
+    const {mat,w,h}=tileLooks.get(key),[a,b]=[t.a,t.b],L=Math.hypot(b[0]-a[0],b[1]-a[1]),p=[a[0],y+t.y0,a[1],b[0],y+t.y0,b[1],b[0],y+t.y1,b[1],a[0],y+t.y1,a[1]],u0=t.u0||0,g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('uv',new THREE.Float32BufferAttribute([u0/w,t.y0/h,(u0+L)/w,t.y0/h,(u0+L)/w,t.y1/h,u0/w,t.y1/h],2));
+    g.setAttribute('normal',new THREE.Float32BufferAttribute([0,1,2,3].flatMap(()=>[t.n[0],0,t.n[1]]),3));g.setIndex([0,1,2,0,2,3]);
+    const m=new THREE.Mesh(g,mat);m.receiveShadow=true;m.userData={surface:'wall_tiles',roomId:t.room_id,look};return m;
+  }
   const joinery=new Map();
   function timber(color){if(joinery.has(color))return joinery.get(color);const canvas=document.createElement('canvas');canvas.width=256;canvas.height=512;const ctx=canvas.getContext('2d');ctx.fillStyle=color;ctx.fillRect(0,0,256,512);
     for(let i=0;i<100;i++){const x=(i*71)%256;ctx.strokeStyle=i%3?'#1f100b22':'#ffffff1c';ctx.lineWidth=i%7===0?2:1;ctx.beginPath();ctx.moveTo(x,0);ctx.bezierCurveTo(x+9,160,x-7,340,x+2,512);ctx.stroke();}
@@ -674,7 +692,7 @@ export function buildInferredHouse(THREE, house, options = {}) {
     const slabRing=grown(f.footprint,-SLAB_INSET_M);
     const sub=slab(fg,slabRing,house.style.wood||'#8a6d4f',f.elevation_m-.14,.145,wells.map(w=>grown(w,.01)));sub.userData={surface:'subfloor',grade:'inferred'};
     for(const [k,room] of f.rooms.entries()) {
-      if(room.kind==='stair')continue;
+      if(room.kind==='stair'&&!(house.engine==='kerbside-homes/2'&&f.level===0))continue;
       // (Grown by a little over half the thinnest wall's depth: the finish runs in under the
       // baseboard. Two rooms' floors lap in the doorway between them, so each lies a millimetre
       // over the last: level, they fought there.)
@@ -686,7 +704,7 @@ export function buildInferredHouse(THREE, house, options = {}) {
     // to the next storey's floor, past the foot of that storey's sub-floor (14 cm), so the walls
     // run into it and it into the slab above: nothing open between them.
     // (The top storey's is thin: 15 cm thick, its upper face lay in the roof itself and came through it, docs/176.)
-    if(ceilings){const c=slab(fg,slabRing,ceilingShade(f.level),f.elevation_m+f.height_m-.15,f.level<house.storeys.length-1?.15:TOP_CEILING_M,
+    if(ceilings){const c=slab(fg,slabRing,house.engine==='kerbside-homes/2'?'#f6f4ee':ceilingShade(f.level),f.elevation_m+f.height_m-.15,f.level<house.storeys.length-1?.15:TOP_CEILING_M,
       f.level<house.storeys.length-1?[...house.stairs.filter(s=>s.from_level===f.level),...(house.ramps||[]).filter(s=>s.from_level===f.level)].map(s=>s.footprint):[]);c.userData={surface:'ceiling',grade:'inferred'};}
     const pieces=wallPieces(f.walls,f.openings,f.rooms);
     jointSegments=pieces.map(p=>[p.a,p.b]);
@@ -710,7 +728,7 @@ export function buildInferredHouse(THREE, house, options = {}) {
       for(let i=0;i<coords.length-1;i++)wall(fg,coords[i],coords[i+1],y0,hw,customPaint,w.thickness_m,null,null,shade);
       const a=coords[0],b=coords.at(-1);
       const p=[(a[0]+b[0])/2,(a[1]+b[1])/2],L=Math.hypot(b[0]-a[0],b[1]-a[1]),left=[p[0]-(b[1]-a[1])/L*.12,p[1]+(b[0]-a[0])/L*.12],right=[2*p[0]-left[0],2*p[1]-left[1]];
-      const wet=point=>f.rooms.some(r=>['full_bathroom','toilet','professional_kitchen'].includes(r.kind)&&inPolygon(...point,r.polygon));
+      const wet=point=>house.engine!=='kerbside-homes/2'&&f.rooms.some(r=>['full_bathroom','toilet','professional_kitchen'].includes(r.kind)&&inPolygon(...point,r.polygon));
       const paint=customPaint,faces=[wet(left)?floorMaterial(wallTileColour(house,paint[0]),'tile'):paint[0],wet(right)?floorMaterial(wallTileColour(house,paint[1]),'tile'):paint[1]];
       if(wet(left)||wet(right))wall(fg,a,b,f.elevation_m+tileFrom,Math.min(1.2,wallHeight)-tileFrom,faces,(w.thickness_m||.10)+.006);
       for(const child of fg.children.slice(firstChild))child.userData.editorTarget={type:'wall',index:wallIndex,level:f.level};
@@ -787,6 +805,16 @@ export function buildInferredHouse(THREE, house, options = {}) {
         for(let x=u;x<=u+w;x+=.16){const p=at(x,d);box(fg,.025,1.02,.025,p[0],y+.51,p[1],dark);}
       }
     }
+    // The new homes (docs/230): tiles on a bath's walls where its plan lays them, and the curtains of each window.
+    for(const t of f.tiles||[])fg.add(tiledWall(t,f.elevation_m));
+    if(house.engine==='kerbside-homes/2'&&wallHeight>1.5)for(const o of house.envelope?.windows||[]){
+      if(!o.a||o.v<f.elevation_m-.3||o.v>=f.elevation_m+f.height_m-.6)continue;
+      const g=curtainGroup(THREE,{w:o.w,h:o.h,house:house.id,key:o.id,base:assetBase});if(!g)continue;
+      const L=Math.hypot(o.b[0]-o.a[0],o.b[1]-o.a[1])||1,ux=(o.b[0]-o.a[0])/L,uz=(o.b[1]-o.a[1])/L,[nx,nz]=o.normal,inward=exteriorThickness/2+.065;
+      // (its own right is the wall's way or against it: whichever makes its z look into the room)
+      const along=ux*-nz+uz*nx<0?-1:1,s=along>0?o.u:o.u+o.w;
+      g.position.set(o.a[0]+ux*s-nx*inward,o.v,o.a[1]+uz*s-nz*inward);g.rotation.y=Math.atan2(-uz*along,ux*along);fg.add(g);
+    }
     if(exterior&&entranceDoors)for(const o of f.openings.filter(o=>o.leaf_count&&o.entrance))door(fg,f,o);
     for(const o of f.objects)furnish(fg,o);
     for(const ramp of house.ramps||[])if(ramp.from_level===f.level){
@@ -805,7 +833,9 @@ export function buildInferredHouse(THREE, house, options = {}) {
       const ring=lift.footprint.coordinates[0];plane(fg,lift.footprint,'#a2abaa',f.elevation_m+.012);
       // The shaft walls are serialized in the same geometry used for walking.
     }
-    if(wallHeight>1.5)for(const room of f.rooms.filter(r=>!['stair','closet'].includes(r.kind))){
+    // (A room of the new homes with a lamp of its own on the ceiling has no second one.)
+    const lamped=new Set(house.engine==='kerbside-homes/2'?f.objects.filter(o=>o.role==='ceiling_lamp').map(o=>o.room_id):[]);
+    if(wallHeight>1.5)for(const room of f.rooms.filter(r=>!['stair','closet'].includes(r.kind)&&!lamped.has(r.id))){
       const y=f.elevation_m+f.height_m-.18,tone=DOWNLIGHTS.task.includes(room.kind)?DOWNLIGHTS.cool:DOWNLIGHTS.warm;
       for(const [x,z] of downlightSpots(room.polygon)){
       // The fitting glows; it is not a light in the scene. A PointLight a room made the number of
@@ -839,7 +869,9 @@ export function buildInferredHouse(THREE, house, options = {}) {
     // The railing at a stair's head, where the way down is a fall (stair-guards.mjs).
     for(const g of landingGuards(house))if(g.level===f.level) {
       const {posts,from,to}=railingOf(g),y=f.elevation_m,L=Math.hypot(to[0]-from[0],to[1]-from[1]),{post_m,high_m,rail_r_m}=RAILING;
-      for(const [x,z] of posts)box(fg,post_m,high_m,post_m,x,y+high_m/2,z,dark);
+      // (Of the same make as the stair it guards, in the new homes.)
+      const joined=house.stairs.some(s=>s.flights),balusters=joined?stairDress(house).iron?dark:material('#f3f0e8',{roughness:.5}):dark;
+      for(const [x,z] of joined?between(from,to,.115):posts)box(fg,joined&&!stairDress(house).iron?.03:post_m,high_m,joined&&!stairDress(house).iron?.03:post_m,x,y+high_m/2,z,balusters);
       const rail=new THREE.Mesh(new THREE.CylinderGeometry(rail_r_m,rail_r_m,L,8),wood);
       rail.position.set((from[0]+to[0])/2,y+high_m,(from[1]+to[1])/2);
       rail.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3((to[0]-from[0])/L,0,(to[1]-from[1])/L));fg.add(rail);

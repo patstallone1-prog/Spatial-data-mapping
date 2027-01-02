@@ -83,6 +83,8 @@ def storeys(home):
             if box_ is not None:
                 stair = part["frame"].world_poly(box_)
             rooms += world_rooms(here, part["frame"])
+        if plan["names"][level] == "flats":
+            tenants(rooms, plan, level)
         rooms = [x for r in rooms for x in (flat_rooms(r, rooms, plan, level) if r["cls"] == "flat" else [r])]
         for i, r in enumerate(rooms):
             r["id"] = f"{home['id']}:L{level}:{'hall' if r['cls'] == 'hall' and i == 0 else f'R{i}'}"
@@ -92,6 +94,20 @@ def storeys(home):
             ways(s, plan, home)
         out.append(s)
     return out, plan
+
+
+def tenants(rooms, plan, level):
+    """What the cut of a storey of flats left over: a studio where there is a window, else what the whole house shares."""
+    spare = ["utility", "office", "library", "games", "office", "library"]
+    left = [r for r in rooms if r["cls"] == "room" and r.get("kind") in ("utility", "garage", "storage")]
+    for r in sorted(left, key=lambda r: -r["poly"].area):
+        lit = P.within(plan["windows"][level], r["poly"])
+        if lit and r["poly"].area > 21 and F.narrowest(r["poly"]) > 3.0:
+            r["cls"], r["kind"] = "flat", None
+        elif level or lit:
+            r["kind"] = spare.pop(0) if spare else "office"
+            if r["kind"] == "utility" and r["poly"].area > 13:
+                r["kind"] = spare.pop(0)
 
 
 def flat_rooms(flat, rooms, plan, level):
@@ -272,7 +288,7 @@ def ways(s, plan, home):
                     continue
                 to = r["extra"].get("ensuite")
                 near = sorted(((math.dist(*between(r, q)[0]), k, q) for k, q in enumerate(rooms) if q is not r and between(r, q) and id(q) in got), key=lambda t: -t[0])
-                near = [(n, q) for n, _, q in near if n > 0.95 and q["kind"] not in ("full_bathroom", "toilet", "closet", "garage", "utility")]
+                near = [(n, q) for n, _, q in near if n > 0.95 and q["kind"] not in ("full_bathroom", "toilet", "closet", "garage", "utility") or q is to]
                 if to is not None and any(q is to for _, q in near):
                     near = [(n, q) for n, q in near if q is to]
                 elif strict and not r.get("own") and r["cls"] not in ("service", "closet"):
