@@ -50,16 +50,16 @@ test("places are changed over, and stay as they were put through a save", () => 
 
 test("the vault: in and out, changed over on a full place, only at home, and stolen things are yours in it", () => {
   const c = at_home(); for (const i of EIGHT) c.do("buy_online", { item: i }); c.do("buy_online", { item: "drill" }); const before = count(c.all());
-  assert.match(c.do("vault_take", { item: "drill" }).error, /places are taken/); const r = c.do("vault_take", { item: "drill", at: 3 }); assert.ok(r.ok, r.error); assert.equal(r.put, "axe"); assert.equal(c.p.places[3], "drill"); assert.equal(c.p.stored.axe, 1); assert.equal(count(c.all()), before);
-  assert.ok(c.do("vault_put", { at: 0 }).ok); assert.equal(c.p.places[0], null); assert.equal(c.p.places[3], "drill", "the others stay where they are"); assert.equal(count(c.all()), before);
+  assert.match(c.do("vault_take", { item: "drill" }).error, /places are taken/); const r = c.do("vault_take", { item: "drill", place: 3 }); assert.ok(r.ok, r.error); assert.equal(r.put, "axe"); assert.equal(c.p.places[3], "drill"); assert.equal(c.p.stored.axe, 1); assert.equal(count(c.all()), before);
+  assert.ok(c.do("vault_put", { place: 0 }).ok); assert.equal(c.p.places[0], null); assert.equal(c.p.places[3], "drill", "the others stay where they are"); assert.equal(count(c.all()), before);
   c.do("buy_online", { item: "lamp" }); assert.ok(c.do("vault_put", { item: "lamp" }).ok); assert.equal(c.p.stored.lamp, 1); assert.ok(c.do("vault_take", { item: "lamp" }).ok); assert.equal(c.p.inventory.lamp, 1);
   const th = c.w.thingBook().make("necklace", { owner: "npc:x", at: { kind: "held", holder: c.p.account }, t: T0 }); th.hot = { from: "person:x", owner: "npc:x", at: T0, value: 100, home: false }; c.p.inventory.necklace = 1; assert.ok(c.do("vault_put", { item: "necklace" }).ok); assert.equal(th.owner, c.p.account); assert.equal(th.at.kind, "stored");
   c.do("drop", { item: "wrench", home: "b1" }); assert.ok(c.do("vault_open").ok); assert.equal(c.p.stored.wrench, 1, "what was left about the house is in it");
-  for (const [cmd, a] of [["vault_open", {}], ["vault_put", { at: 3 }], ["vault_take", { item: "axe", at: 3 }]]) assert.equal(c.do(cmd, { ...a, at: a.at ?? undefined, ...(cmd === "vault_open" ? { at: { x: 900, z: 900, lon: -122.43, lat: 37.79 } } : {}) }).ok, false, `${cmd} from afar`);
+  for (const [cmd, a] of [["vault_open", {}], ["vault_put", { place: 3 }], ["vault_take", { item: "axe", place: 3 }]]) assert.equal(c.do(cmd, { ...a, at: { x: 900, z: 900, lon: -122.43, lat: 37.79 } }).ok, false, `${cmd} from afar`);
 });
 
 test("killed, you lose what is on you; the vault is whole. Evicted or moved out, it is kept for your next home", () => {
-  const c = at_home(); for (const i of [...EIGHT, "drill"]) c.do("buy_online", { item: i }); c.do("vault_put", { at: 0 }); const kept = { ...c.p.stored }; c.w.loseOnHand(c.p); c.w.settlePlaces(c.p); assert.equal(c.p.places.filter(Boolean).length, 0); assert.deepEqual(c.p.stored, kept);
+  const c = at_home(); for (const i of [...EIGHT, "drill"]) c.do("buy_online", { item: i }); c.do("vault_put", { place: 0 }); const kept = { ...c.p.stored }; c.w.loseOnHand(c.p); c.w.settlePlaces(c.p); assert.equal(c.p.places.filter(Boolean).length, 0); assert.deepEqual(c.p.stored, kept);
   c.w.evict(c.p, "evicted"); assert.equal(c.p.home, null); assert.deepEqual(c.p.stored, kept); assert.equal(count(c.p.evicted.lost), 0); c.w.submit("me", "status"); assert.deepEqual(c.p.stored, kept);
   c.w.letRoom(c.p, { ...HOME, id: "b2" }); assert.deepEqual(c.p.stored, kept); assert.ok(c.do("vault_take", { item: Object.keys(kept)[0] }).ok);
   const line = yourHomes(R, c.w, c.p, T0)[0].acts.find((a) => a.cmd === "end_lease").confirm; assert.match(line, /kept for you/); assert.doesNotMatch(line, /lost/); const had = { ...c.p.stored }; assert.ok(c.do("end_lease", { leave: true }).ok); assert.deepEqual(c.p.stored, had);
@@ -82,17 +82,17 @@ for (const v of ["1.3", "1.4"]) test(`a save of ${v}: nothing in it is lost`, ()
 
 function live({ plan = null, home = { building: "b1", x: 0, z: 0 } } = {}) {
   const c = at_home(), said = [], save = { all: {}, kept: 0, keep() { this.kept += 1; } }, P = { R, at: { x: 0, z: 0, yaw: 0 }, room: "b1", car: {}, courtroom: {}, police: {}, choices: { close() {} }, sounds: { hear() {} }, notify: (s) => said.push(s), self: () => c.p, world: () => c.w, fresh: async () => {}, now: () => T0,
-    send: async (cmd, a) => c.do(cmd, { ...a, at: a.at ?? undefined }), crime: { glass: { hand: () => c.p.hands || null }, robbery: { hot: () => [] } } };
+    send: async (cmd, a) => c.do(cmd, { ...a, at: { x: 0, z: 0, lon: -122.44, lat: 37.8 } })   /* (as economy.mjs: where you stand goes with every command) */, crime: { glass: { hand: () => c.p.hands || null }, robbery: { hot: () => [] } } };
   P.vault = new LiveVault(P, { save, home: () => home, plan: async () => plan }); return { ...c, P, V: P.vault, save, said };
 }
 test("the pop-up: your inventory anywhere, the vault at its door, put away when you walk off", async () => {
   const c = live(), V = c.V; for (const i of [...EIGHT, "drill", "sandwich"]) c.do("buy_online", { item: i }); assert.equal(V.snapshot(), null); assert.ok((await V.act({ act: "bag_open" })).ok); assert.equal(V.snapshot().vault, false);
-  let l = await V.act({ act: "things_list" }); assert.equal(l.places.length, PLACES); assert.ok(l.places.every((t) => t.name && t.icon && t.tint)); assert.deepEqual(l.stored, [], "the vault is not seen from here"); assert.deepEqual(l.pockets.map((t) => t.id), ["sandwich"]);
+  let l = await V.act({ act: "things_list" }); assert.equal(l.places.length, PLACES); assert.ok(l.places.every((t) => t.name && t.icon && t.tint)); assert.deepEqual(l.stored, [], "the vault is not seen from here"); assert.deepEqual(l.pockets.map((t) => t.id), ["sandwich"]); assert.equal(l.hand, -1, "nothing in the hand is no place");
   assert.equal((await V.act({ act: "things_take", item: "drill", at: 0 })).ok, false, "nor reached"); l = await V.act({ act: "things_hold", at: 2 }); assert.ok(l.ok, l.error); assert.equal(l.hand, 2); assert.equal(c.p.hands, c.p.places[2]); l = await V.act({ act: "things_hold", at: 2 }); assert.equal(c.p.hands, null);
   c.P.at.x = 5; V.step(); assert.equal(V.open, false); c.P.at.x = 0;
   // The vault.
   await V.act({ act: "vault_door", building: "b1", door: { x: 8, z: 0, nx: -1, nz: 0 } }); assert.equal(c.save.kept, 1); assert.match((await V.act({ act: "vault_open" })).error, /door of your vault/); c.P.at.x = 7; assert.ok((await V.act({ act: "vault_open" })).ok); assert.equal(V.snapshot().vault, true);
-  l = await V.act({ act: "things_list" }); assert.deepEqual(l.stored.map((t) => t.id), ["drill"]); l = await V.act({ act: "things_take", item: "drill", at: 1 }); assert.ok(l.ok, l.error); assert.equal(l.places[1].id, "drill"); assert.equal(l.stored[0].id, EIGHT[1]); l = await V.act({ act: "things_put", item: "sandwich" }); assert.equal(l.pockets.length, 0);
+  l = await V.act({ act: "things_list" }); assert.deepEqual(l.stored.map((t) => t.id), ["drill"]); l = await V.act({ act: "things_take", item: "drill", at: 1 }); assert.ok(l.ok, l.error); assert.equal(l.places[1].id, "drill"); assert.equal(l.stored[0].id, EIGHT[1]); l = await V.act({ act: "things_put", at: 2 }); assert.ok(l.ok, l.error); assert.equal(l.places[2], null); assert.ok(l.stored.some((t) => t.id === EIGHT[2])); l = await V.act({ act: "things_put", item: "sandwich" }); assert.equal(l.pockets.length, 0);
   assert.equal(V.told()?.open ?? true, true); assert.ok((await V.act({ act: "things_close" })).ok); await null; assert.equal(V.snapshot(), null); assert.equal(V.told().open, false); c.P.police.chase = { on: true }; assert.equal((await V.act({ act: "vault_open" })).ok, false, "not with the police after you");
 });
 test("Q takes out your places in their order, then nothing; clothes and food never", async () => {

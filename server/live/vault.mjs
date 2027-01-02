@@ -59,7 +59,8 @@ export class LiveVault {
   //: The door as Unreal hung it, kept with the save so that it is where it was; null: it found no wall for one; undefined: it has not said.
   stood() { const h = this.homeAt(); return h ? this.save?.all.vaults?.[String(h.building)] : undefined; }
   nearDoor(m = DOOR_M) { const d = this.stood(), at = this.play.at; return Boolean(d) && Math.hypot(d.x - at.x, d.z - at.z) < m; }
-  atHome() { const h = this.homeAt(), P = this.play, w = P.world(), p = P.self(); return Boolean(h && p && (String(P.room ?? "") === String(h.building) || w?.atHome?.(p))); }
+  //: (By where you are now: the record's own place for you is that of your last deed.)
+  atHome() { const h = this.homeAt(), P = this.play; return Boolean(h) && (String(P.room ?? "") === String(h.building) || this.nearDoor() || Math.hypot(P.at.x - h.x, P.at.z - h.z) <= this.R.vitals.home_reach_m); }
   //: Whether what is put down in your home would stand before the vault's door (home-editor.mjs).
   blocks(house, id) { const d = this.stood(), s = d && this.found?.spots.find((q) => Math.hypot(q.x - d.x, q.z - d.z) < 0.6)?.plan; return Boolean(s) && inFront(house.storeys.find((q) => q.level === s.storey)?.objects.find((o) => o.id === id), s); }
   //: R puts stolen things away by the door of a home that has no vault in it, as it did before there was one (play-robbery.mjs).
@@ -103,7 +104,7 @@ export class LiveVault {
     const P = this.play, R = this.R, U = this.up, p = P.self(); if (!U || !p) return { ok: false, error: "that is gone" };
     const byKind = (a, b) => Number(isReal(R, b.id)) - Number(isReal(R, a.id)) || a.icon.localeCompare(b.icon) || a.name.localeCompare(b.name), many = (o) => Object.entries(o || {}).filter(([id, n]) => n > 0 && R.items[id]).map(([id, n]) => this.tile(id, n)).sort(byKind);
     const { places } = placesOf(R, p), hand = P.crime.glass.hand();
-    return { ok: true, n: U.n, vault: U.vault, title: U.vault ? "Your vault" : "Your inventory", places: places.map((id) => (id ? this.tile(id) : null)), hand: places.indexOf(hand), pockets: many(pocketsOf(R, p)), stored: U.vault ? many(p.stored) : [],
+    return { ok: true, n: U.n, vault: U.vault, title: U.vault ? "Your vault" : "Your inventory", places: places.map((id) => (id ? this.tile(id) : null)), hand: hand ? places.indexOf(hand) : -1, pockets: many(pocketsOf(R, p)), stored: U.vault ? many(p.stored) : [],
       line: U.vault ? "Drag things across, or click one to send it over. What is in here is safe." : "Drag to rearrange. Click one to take it in your hand. Q takes out the next one.",
       empty: U.vault ? "Nothing in here yet. Click something of yours to put it away." : "" };
   }
@@ -122,8 +123,8 @@ export class LiveVault {
     else if (!this.up.vault) r = { ok: false, error: "That is done at your vault" };
     else if (a === "things_put") {
       const p = P.self(), id = at === null ? String(body.item) : placesOf(this.R, p).places[at], hot = P.crime.robbery.hot().some((t) => t.sku === id);
-      r = await P.send("vault_put", at === null ? { item: id, qty: Math.min(n, p.inventory?.[id] || 1) } : { at }); if (r.ok && hot) said = "Yours now. No shop will buy it, but a fence will.";
-    } else if (a === "things_take") r = await P.send("vault_take", { item: String(body.item), at, qty: n });
+      r = await P.send("vault_put", at === null ? { item: id, qty: Math.min(n, p.inventory?.[id] || 1) } : { place: at }); if (r.ok && hot) said = "Yours now. No shop will buy it, but a fence will.";
+    } else if (a === "things_take") r = await P.send("vault_take", { item: String(body.item), place: at, qty: n });
     else return { ok: false, error: "no such act" };
     await P.fresh?.(); if (r.ok && a !== "things_hold") P.sounds.hear("bag");
     return { ...this.list(), ok: Boolean(r.ok), ...(r.ok ? (said ? { said } : {}) : { error: cap(r.error || "That did not work.") }) };
