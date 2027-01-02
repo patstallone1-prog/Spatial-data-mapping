@@ -1,0 +1,77 @@
+{
+ "about": "What is said about the Hush Hush Racing Club (docs/222-racing.md): by its founder, who is always m_andre, and by you. Recorded by tools/race/record.py; not part of npc-script.json nor of the Dialogue Tree.",
+ "voice": "m_andre",
+ "founder": {
+  "hey": [
+   {"id": "race.hey.0", "m": "friendly", "t": "Hey, hold up a second. That new car out on the street, that's yours, right?"},
+   {"id": "race.hey.1", "m": "friendly", "t": "Hey! You're the one who just bought that car, aren't you? I thought so."},
+   {"id": "race.hey.2", "m": "friendly", "t": "Excuse me, sorry. I saw you pull in with the new car a few minutes ago. Nice pick."}
+  ],
+  "pitch": [
+   {"id": "race.pitch.0", "m": "friendly", "t": "So listen. I just started the Hush Hush racing club. Few people, decent cars, quiet streets. You want to join?"},
+   {"id": "race.pitch.1", "m": "friendly", "t": "I just started this thing, the Hush Hush racing club. It's small, and we keep it quiet. You want in?"}
+  ],
+  "what": [
+   {"id": "race.what.0", "m": "calm", "t": "You and me, a couple of miles of empty street, first one over the line. The first one's free. I just want to see how you drive."},
+   {"id": "race.what.1", "m": "joking", "t": "It's racing, but everybody goes home after. Nobody blocks a street, nobody hurts anybody, and nobody talks about it. That's the hush part."}
+  ],
+  "meet": [
+   {"id": "race.meet.0", "m": "friendly", "t": "Good. Meet me on Marina Boulevard, right by the Green. Bring the car."},
+   {"id": "race.meet.1", "m": "friendly", "t": "Nice. Okay, Marina Boulevard, along the Green. I'll be the one parked in the middle of the street."}
+  ],
+  "no": [
+   {"id": "race.no.0", "m": "calm", "t": "That's fine. If you change your mind, I'm around."},
+   {"id": "race.no.1", "m": "friendly", "t": "No? Alright, no pressure. Enjoy the car."}
+  ],
+  "again": [
+   {"id": "race.again.0", "m": "friendly", "t": "Hey, it's me again. Hush Hush. You had some time to think about it. You in?"}
+  ],
+  "ready": [
+   {"id": "race.ready.0", "m": "friendly", "t": "There you are. So, you want to race?"},
+   {"id": "race.ready.1", "m": "friendly", "t": "Okay. Down the Green, around Fort Mason and back up to here. Just follow the blue line. You want to race?"}
+  ],
+  "wait": [
+   {"id": "race.wait.0", "m": "calm", "t": "Take your time. Tell me when."}
+  ],
+  "go": [
+   {"id": "race.go.0", "m": "joking", "t": "Alright. Try and keep up."},
+   {"id": "race.go.1", "m": "joking", "t": "Okay, on three. Don't scratch it."}
+  ],
+  "won": [
+   {"id": "race.won.0", "m": "joking", "t": "Okay. Okay! You can drive."},
+   {"id": "race.won.1", "m": "friendly", "t": "Damn. Where did you learn that? Good race."}
+  ],
+  "lost": [
+   {"id": "race.lost.0", "m": "friendly", "t": "That was close. You're braking too early, that's all it is."},
+   {"id": "race.lost.1", "m": "joking", "t": "Good run. You'll get me next time. Maybe."}
+  ],
+  "bent": [
+   {"id": "race.bent.0", "m": "joking", "t": "Ouch. Yeah, you're going to want somebody to look at that."}
+  ],
+  "after": [
+   {"id": "race.after.0", "m": "calm", "t": "Text the club whenever you want to go again. It's five to race, and twenty if you win."}
+  ],
+  "quit": [
+   {"id": "race.quit.0", "m": "calm", "t": "You're done? That's okay. The street's not going anywhere."}
+  ]
+ },
+ "you": {
+  "yes": [
+   {"id": "race.you.yes.0", "m": "friendly", "t": "Yeah. I'm in."},
+   {"id": "race.you.yes.1", "m": "friendly", "t": "Sure, why not."}
+  ],
+  "what": [
+   {"id": "race.you.what.0", "m": "calm", "t": "What kind of racing?"}
+  ],
+  "no": [
+   {"id": "race.you.no.0", "m": "calm", "t": "No, I'm good. Thanks."}
+  ],
+  "race": [
+   {"id": "race.you.race.0", "m": "friendly", "t": "Yeah. Let's go."},
+   {"id": "race.you.race.1", "m": "friendly", "t": "Let's race."}
+  ],
+  "wait": [
+   {"id": "race.you.wait.0", "m": "calm", "t": "Give me a minute."}
+  ]
+ }
+}

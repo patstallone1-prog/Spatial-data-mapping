@@ -32,7 +32,7 @@ export const TABS = ["players", "npc", "system"];
 export const MESSAGE_COMMANDS = ["send_message", "reply_text", "read_thread", "create_group", "add_to_group", "leave_group", "rename_group",
   "add_friend", "unfriend", "answer", "ride_note", "serve_jury"];
 //: The world actions a message's choice may run, and nothing else.
-const CHOICE_ACTS = new Set(["vote", "pay_bill", "pay_case", "contest", "add_friend", "decline_friend", "lawyer_ask", "jury_confirm", "jury_defer", "ride_wait", "ack", "accept_buyer", "decline_buyer", "deal_answer", ...TRIAL_ACTS]);
+const CHOICE_ACTS = new Set(["vote", "pay_bill", "pay_case", "contest", "add_friend", "decline_friend", "lawyer_ask", "jury_confirm", "jury_defer", "ride_wait", "ack", "accept_buyer", "decline_buyer", "deal_answer", "race_next", "race_off", ...TRIAL_ACTS]);
 
 const fresh = () => ({ seq: 0, threads: new Map(), friends: {}, asked: {}, seen: {}, day: null, ride: {}, jurySince: {}, hood: {}, wrote: {}, queue: {} });
 const pair = (a, b) => [a, b].sort().join("|");

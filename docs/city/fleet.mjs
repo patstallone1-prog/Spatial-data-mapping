@@ -3743,7 +3743,7 @@ export function laneSide(st) {
     // (``dodge``: swung out so far to go round what stands in the lane.)
     // (Its lane on this segment: on the one it is on, its own; on those before and after it, the
     // lane its own leads from and into -- a turn's way out in the lane for it: laneInto.)
-    const on = laneSync(st, route), dodge = st.dodge || 0;
+    const on = laneSync(st, route), dodge = (st.dodge || 0) + (st.over || 0);   // (``over``: moved aside for a race, server/live/play-race.mjs)
     if (M.route !== route || M.on !== on || M.lane !== st.lane || M.from !== st.from || M.lt !== st.lt || M.dodge !== dodge || M.pl !== st.prevLane || M.pf !== st.prevFrom || M.ps !== st.prevSeg) {
       M.route = route; M.on = on; M.lane = st.lane; M.from = st.from; M.lt = st.lt; M.dodge = dodge; M.pl = st.prevLane; M.pf = st.prevFrom; M.ps = st.prevSeg; M.at.length = 0;
     } else if (M.at[i] !== undefined) return M.at[i];

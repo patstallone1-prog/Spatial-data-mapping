@@ -95,8 +95,10 @@ export function position(canon, srv, pid, at, realNow, player = null) {
     const moved = Math.hypot(at.x - last.x, at.z - last.z), seconds = Math.max(0, (realNow - last.t) / 1000);
     if (moved > LIMITS.speed_mps * seconds + LIMITS.slack_m) {
       const h = player?.home, atHome = Number.isFinite(h?.x) && Math.hypot(at.x - h.x, at.z - h.z) <= LIMITS.home_m;
-      if (!atHome || !(player.sent_home || seconds >= LIMITS.away_s)) throw new Refused("you cannot have got there that fast", "movement");
-      player.sent_home = null;
+      // (Taken over to a race by the club, or back from it: racing-world.mjs ``race_move``.)
+      const r = player?.sent_race, raced = r && Math.hypot(at.x - r.x, at.z - r.z) <= LIMITS.home_m + LIMITS.slack_m; if (raced) player.sent_race = null;
+      else if (!atHome || !(player.sent_home || seconds >= LIMITS.away_s)) throw new Refused("you cannot have got there that fast", "movement");
+      if (atHome) player.sent_home = null;
     }
   }
   return { x: at.x, z: at.z, lon, lat, county: canon.county };
