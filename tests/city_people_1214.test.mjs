@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { loadRules } from "../docs/city/core.mjs";
+import { makeClock, fleetTime } from "../docs/city/clock.mjs";
 import { City, Roster } from "../docs/city/fleet.mjs";
 import { SAME_SEX_COUPLE, householdsFor } from "../docs/city/households.mjs";
 import { FIRST_BY, LAST_BY } from "../docs/city/names.mjs";
@@ -153,6 +154,25 @@ test("over the whole area the homes round you are housed, and a home let go come
   // And back: the same people again.
   ringed.houseNear({ x: 0, z: 0 }, new Set());
   for (const id of near) assert.equal(ringed.people.get(id)?.name, all.people.get(id).name);
+});
+
+test("a car parked in front of you stays when one more step takes you out of reach of its owner's home", () => {
+  // (2 January 2027: one was run into and was gone from the street in that moment, unhurt and unpaid. Its owner lived 680.1 m off,
+  // and only those within 680 were looked at.)
+  const streets = grid(), roster = new Roster(R, { seed: "parked" }); roster.add(blocks(streets));
+  const Near = { ...R, density: { ...R.density, scan_ring_over: 0, scan_ring_m: 50 } }, clock = makeClock(R.clock), city = new City(Near, roster, streets, { seed: "parked", timeAt: (ms) => fleetTime(clock, ms) });
+  const noon = clock.real(Date.UTC(2026, 10, 16, 20)), t = city.timeAt(noon), pl = roster.places, reach = 150, far = (p, q) => Math.max(Math.abs(p.x - q.x), Math.abs(p.z - q.z));
+  const told = (focus) => new Set(city.scan(noon, focus, reach - 50, 200).vehicles.map((e) => e.v.id)); let looked = 0;
+  for (const v of roster.vehicles.values()) {
+    const s = city.vehicleAt(v, t), p = roster.people.get(v.owner), home = pl.get(p?.home), work = pl.get(p?.work); if (s?.state !== "parked" || s.hidden || !home) continue;
+    // From a place where its owner's home is just within reach, a step on to where it is just out of it: the car within 200 m of both.
+    const sx = Math.sign(s.x - home.x) || 1, a = { x: home.x + sx * (reach - 1), z: s.z }, b = { x: a.x + sx * 2, z: s.z }; if (far(a, home) >= reach || far(s, a) > 190 || far(s, b) > 190 || (work && far(work, b) < reach)) continue;
+    city.lookedAt = undefined; if (!told(a).has(v.id)) continue; looked += 1;
+    assert.ok(told(b).has(v.id), `${v.id} is gone after two metres`);
+    // And whoever you leave behind is let go as before.
+    told({ x: s.x + sx * 2000, z: s.z }); assert.ok(!told(b).has(v.id), "let go once you were far away"); if (looked >= 5) break;
+  }
+  assert.ok(looked >= 3, `${looked} such cars`);
 });
 
 test("a day's driving pays the meters at the stops that have one, by the minutes stood there", () => {
