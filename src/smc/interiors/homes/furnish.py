@@ -1192,11 +1192,16 @@ def long_way(s, frame, length):
                 hung += 1
 
 
+def rails(s, many):
+    """Open rails with clothes on them, each its own."""
+    return s.choose("closet_rail", None, lambda p: p.get("filled") == "clothes", 1.0, s.id)[:many]
+
+
 def closet(s):
     """Clothes on a rail, shoes under them and boxes on a shelf: one reaches in and need not walk about."""
     near = lambda w, t, it: -corner(w, t, it.size[0])  # noqa: E731
-    for _ in range(3):
-        if not best_place(s, "kit_rail100", near, 1.0, 0.45, 0.0, reach=False):
+    for key in rails(s, 3):
+        if not best_place(s, key, near, 1.0, 0.45, 0.0, reach=False):
             break
     for key in [k for k in s.choose("bookshelf", s.look["wood"], lambda p: p.get("filled") == "store" and p["size"][0] < 0.9 and p["size"][1] > 1.3)][:3]:
         if best_place(s, key, near, None, 0.35, 0.0, reach=False):
@@ -1208,8 +1213,8 @@ def closet(s):
 def dressing(s):
     """Clothes one sees: open rails and shelves along the walls, one wardrobe at most."""
     near = lambda w, t, it: -corner(w, t, it.size[0])  # noqa: E731
-    for _ in range(2 + (s.floor.area > 6)):
-        best_place(s, "kit_rail100", near, 1.0, 0.6, 0.0)
+    for key in rails(s, 2 + (s.floor.area > 6)):
+        best_place(s, key, near, 1.0, 0.6, 0.0)
     for key in s.choose("bookshelf", s.look["wood"], lambda p: p.get("filled") == "store" and p["size"][0] < 0.95 and p["size"][1] > 1.3)[:3]:
         if best_place(s, key, near, None, 0.6, 0.0):
             break
