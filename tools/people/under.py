@@ -9,7 +9,7 @@ the weights stay.
 
 ``python under.py --player <ready>``: the two bodies a player wears clothes on, round the waist only. What is tucked in lies there where the
 skin lies, or a little under it: a belt of skin showed over the trousers as an officer took hold of the player. It is let in by ``WAIST``
-where every top with every trousers or skirt covers it.
+where every top with every trousers or skirt covers it, and so does a dress.
 """
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ from patches import numbers, read, write
 DEEP, WAY, OVER, BELOW = .022, .03, .07, .012
 #: A player's waist: how deep (m), and how far under the lowest and over the highest edge of what they wear on their legs.
 WAIST, LOWER, HIGHER, EASE = .015, .24, .05, .02
-TOPS, BOTTOMS = ("Tee", "LongSleeve", "Sweater", "Hoodie", "Jacket"), ("Jeans", "Shorts", "Skirt")
+TOPS, BOTTOMS, ALONE = ("Tee", "LongSleeve", "Sweater", "Hoodie", "Jacket"), ("Jeans", "Shorts", "Skirt"), ("SummerDress",)
 #: The looks out from the skin: straight, and aslant all round. Cloth on every one of them covers it.
 SLANT = .6
 
@@ -78,8 +78,8 @@ def sunk(skin: np.ndarray, normal: np.ndarray, cloth: np.ndarray) -> np.ndarray:
     return np.where(covered[back][:, None], place[back], skin)
 
 
-def waist(skin: np.ndarray, normal: np.ndarray, tops: list[np.ndarray], bottoms: list[np.ndarray]) -> np.ndarray:
-    """The body's points again, round the waist deeper where each of ``tops`` with each of ``bottoms`` (triangles) covers it."""
+def waist(skin: np.ndarray, normal: np.ndarray, tops: list[np.ndarray], bottoms: list[np.ndarray], alone: list[np.ndarray] = ()) -> np.ndarray:
+    """The body's points again, round the waist deeper where each of ``tops`` with each of ``bottoms``, and each of ``alone``, covers it (triangles)."""
     place, back, n, looks = places(skin, normal)
     edge = [max(t[..., 1].max() for t in bottoms), min(t[..., 1].max() for t in bottoms)]
     # (A band dips in front: its lowest edge, looked for all round.)
@@ -90,12 +90,14 @@ def waist(skin: np.ndarray, normal: np.ndarray, tops: list[np.ndarray], bottoms:
     high = np.minimum((place[:, 1] - edge[1] + LOWER) / EASE, (edge[0] + HIGHER - place[:, 1]) / EASE).clip(0, 1)
     at = np.flatnonzero(high > 0)
     near = lambda t: t[(t[..., 1].max(1) > edge[1] - LOWER - OVER) & (t[..., 1].min(1) < edge[0] + HIGHER + OVER)]  # noqa: E731
-    tops, bottoms = ([near(t) for t in kind] for kind in (tops, bottoms))
-    over = [[np.stack([hits(place[at] - BELOW * n[at], w[at], OVER + BELOW, t) for w in looks]) for t in kind] for kind in (tops, bottoms)]
+    tops, bottoms, alone = ([near(t) for t in kind] for kind in (tops, bottoms, alone))
+    over = [[np.stack([hits(place[at] - BELOW * n[at], w[at], OVER + BELOW, t) for w in looks]) for t in kind] for kind in (tops, bottoms, alone)]
     covered = np.ones(len(at), bool)
     for a in over[0]:
         for b in over[1]:
             covered &= (a | b).all(0)
+    for a in over[2]:
+        covered &= a.all(0)
     place = place.copy()
     bare = place[at[~covered]]
     at, far = at[covered], np.ones(covered.sum())
@@ -123,13 +125,13 @@ def player(ready: Path) -> None:
         j, blob = read(path)
         return np.concatenate([numbers(j, blob, q["attributes"]["POSITION"])[numbers(j, blob, q["indices"]).reshape(-1, 3).astype(int)].astype(float) for m in j["meshes"] for q in m["primitives"]])
     for sex in ("male", "female"):
-        tops, bottoms = ([worn(p) for n in names if (p := ready / f"{sex}__{n}.glb").exists()] for names in (TOPS, BOTTOMS))
+        tops, bottoms, alone = ([worn(p) for n in names if (p := ready / f"{sex}__{n}.glb").exists()] for names in (TOPS, BOTTOMS, ALONE))
         path = ready / f"{sex}_player_01.glb"
         j, blob = read(path)
         out = bytearray(blob)
         for q in (q for m in j["meshes"] for q in m["primitives"] if j["materials"][q["material"]]["name"] == "human_body"):
             p, n = (numbers(j, blob, q["attributes"][k]).astype(float) for k in ("POSITION", "NORMAL"))
-            new = waist(p, n, tops, bottoms).astype("<f4")
+            new = waist(p, n, tops, bottoms, alone).astype("<f4")
             put(j, out, q["attributes"], new)
             d = np.linalg.norm(new - p, axis=1)
             print(f"{sex}: {(d > 1e-4).sum()} points of the waist deeper, {100 * d.max():.1f} cm at most, from {100 * p[d > 1e-4, 1].min():.0f} to {100 * p[d > 1e-4, 1].max():.0f} cm up", flush=True)
