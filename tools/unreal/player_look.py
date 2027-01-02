@@ -2,7 +2,8 @@
 
 ``KERBSIDE_PEOPLE``: a folder of player.json files; ``KERBSIDE_PICTURES``: where the pictures go (<name>_face, _side, _body).
 A file may also name a move and a moment of it (``"clip": "Kneel", "moment": 1.5``) and close views instead of the three
-(``"close": {"waist": [at what share of the height, from where round (degrees, 0: in front), how many cm high]}``).
+(``"close": {"waist": [at what share of the height, from where round (degrees, 0: in front), how many cm high, and, if
+not level, at what share of the height the eye is]}``).
 Does by hand what KerbsidePerson.cpp does in the game; only to look at.
 
 Run:  UnrealEditor-Cmd Kerbside.uproject -run=pythonscript -script=player_look.py -AllowCommandletRendering
@@ -101,6 +102,9 @@ class Stage:
             b = _load(f"{folder}/P_Beanie").get_imported_bounds()
             hat = b.origin.z - b.box_extent.z + 2.5
         idle, moment = _load(f"{folder}/{p.get('clip', 'Idle')}"), float(p.get("moment", 0.4))
+        if idle is None:
+            unreal.log_warning(f"KERBSIDE LOOK no move {p['clip']}: standing")
+            idle, moment = _load(f"{folder}/Idle"), 0.4
         hide_a = unreal.LinearColor(top == "Tee", top in LONG, bottom == "Jeans", bottom == "Shorts")
         hide_b = unreal.LinearColor(bottom == "Skirt", shoes != "None", dress, 0)
         for name, colour in [("Body", None), *pieces]:
@@ -136,9 +140,9 @@ def main():
         p = json.loads(f.read_text())
         tall = stage.person(p)
         head = tall * .925
-        for name, (share, turn, high) in p.get("close", {}).items():
+        for name, (share, turn, high, *eye) in p.get("close", {}).items():
             a, far = math.radians(turn), high / 2 / math.tan(math.radians(10))
-            stage.picture(out / f"{f.stem}_{name}.png", (far * math.cos(a), far * math.sin(a), tall * share + far * .06), (0, 0, tall * share), 20, 900, 900)
+            stage.picture(out / f"{f.stem}_{name}.png", (far * math.cos(a), far * math.sin(a), tall * eye[0] if eye else tall * share + far * .06), (0, 0, tall * share), 20, 900, 900)
         if "close" in p:
             unreal.log(f"KERBSIDE LOOK {f.stem}")
             continue

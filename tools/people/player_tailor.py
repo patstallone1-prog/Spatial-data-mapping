@@ -20,8 +20,9 @@ BUILD = {"female": {"Weight": -0.20, "Muscle": 0.0, "arm": ((0.15, 1.0), (0.4, 1
 LIES = {"Tee": (0.6, 1.4), "LongSleeve": (0.5, 0.75), "Sweater": (0.8, 1.8), "Hoodie": (0.8, 2.0), "Jacket": (1.3, 2.4), "Vest": (0.45, 0.8), "Jeans": (0.6, 3.0), "Shorts": (0.6, 3.2)}
 #: How much of its own folds a close garment keeps: a long sleeve had a ridge round the upper arm, like a short one over it.
 FOLDS = {"Tee": 0.7, "LongSleeve": 0.2, "Sweater": 0.8}
-#: A waistband, what goes over it, or into it, and how far down in it that ends (cm).
-BAND, OVER, INTO, DEEP = (0.75, 1.0), 0.35, 0.35, 5.0
+#: A waistband, what goes over it, or into it, and how far down in it that ends (cm). (What is tucked in lies where the skin was before it was
+#: taken half a centimeter deeper under clothes: anywhere else it came out through the trousers at every step.)
+BAND, OVER, INTO, DEEP = (0.75, 1.0), 0.35, (-0.30, -0.15), 5.0
 
 
 def smooth(t):
@@ -121,6 +122,36 @@ def lining_out(p: np.ndarray, tri: np.ndarray, out: np.ndarray) -> np.ndarray:
     mark = np.zeros(len(p))
     np.add.at(mark, tri[(turned_ < -0.2) & free].ravel(), 1)
     return mark / np.maximum(np.bincount(tri.ravel(), minlength=len(p)), 1)
+
+
+def sewn_on_wrong(p: np.ndarray, tri: np.ndarray, most: int = 1000) -> np.ndarray:
+    """The triangles of small closed parts that are inside out: the studded strap down each thigh was, and the game drew it black, like a slit."""
+    one, _ = welded(p, tri)
+    t = one[tri]
+    n = one.max() + 1
+    part = connected_components(coo_matrix((np.ones(2 * len(t)), (np.r_[t[:, 0], t[:, 1]], np.r_[t[:, 1], t[:, 2]])), (n, n)), directed=False)[1][t[:, 0]]
+    many = np.maximum(np.bincount(part, minlength=n), 1)
+    mid = np.stack([np.bincount(part, p[tri].mean(1)[:, k], minlength=n) for k in range(3)], 1) / many[:, None]
+    a, b, c = (p[tri[:, k]] - mid[part] for k in range(3))
+    way = np.cross(b - a, c - a) / 2
+    area = np.maximum(np.bincount(part, np.linalg.norm(way, axis=1), minlength=n), 1e-12)
+    whole = np.linalg.norm(np.stack([np.bincount(part, way[:, k], minlength=n) for k in range(3)], 1), axis=1) / area       # (nought: closed all round)
+    holds = np.bincount(part, np.einsum("tc,tc->t", a, way) / 3, minlength=n) / area                                       # (what it holds, less than nothing when inside out)
+    return ((whole < 0.15) & (holds < -0.00005) & (many < most))[part]
+
+
+def outwards(n: np.ndarray, tri: np.ndarray, out: np.ndarray) -> np.ndarray:
+    """The normals, with those of these triangles pointing away from the body."""
+    at, n = np.unique(tri), n.copy()
+    n[at] *= np.where(np.einsum("vc,vc->v", n[at], out[at]) < 0, -1, 1)[:, None]
+    return n
+
+
+def ribbon(tri: np.ndarray, turned: np.ndarray) -> np.ndarray:
+    """The triangles of every part (joined in the picture, not only in space) of which a good share is turned."""
+    n = tri.max() + 1
+    part = connected_components(coo_matrix((np.ones(2 * len(tri)), (np.r_[tri[:, 0], tri[:, 1]], np.r_[tri[:, 1], tri[:, 2]])), (n, n)), directed=False)[1][tri[:, 0]]
+    return (np.bincount(part, turned, minlength=n) / np.maximum(np.bincount(part, minlength=n), 1) > 0.2)[part]
 
 
 def splinters(p: np.ndarray, tri: np.ndarray, which: np.ndarray, most: float = 0.12, wide: float = 0.0008) -> np.ndarray:
@@ -306,8 +337,18 @@ def over(skin: Skin, p: np.ndarray, limbs: np.ndarray, under: list[np.ndarray], 
     return p + together(out * push[:, None], 2)
 
 
-def inside(skin: Skin, p: np.ndarray, over_: list[np.ndarray], band: float) -> np.ndarray:
-    """What is tucked in lies a good millimetre inside the trousers it goes into, and never under the skin."""
+def rim(cloths: list[np.ndarray], p: np.ndarray, band: float) -> np.ndarray:
+    """How high the lowest of these waistbands reaches on the side each point is on: they dip in front, and a shirt tucked in at one height left the belly bare."""
+    turn, way = np.linspace(-np.pi, np.pi, 49), lambda q: np.arctan2(q[:, 0], q[:, 2])
+    high = np.full(49, np.inf)
+    for q in cloths:
+        q = q[(q[:, 1] > band - 0.12) & (np.abs(q[:, 0]) < 0.25)]
+        high = np.minimum(high, [q[np.abs((way(q) - t + np.pi) % (2 * np.pi) - np.pi) < 0.12, 1].max(initial=band - 0.12) for t in turn])
+    return np.interp(way(p), turn, high)
+
+
+def inside(skin: Skin, p: np.ndarray, over_: list[np.ndarray], band: np.ndarray) -> np.ndarray:
+    """What is tucked in lies a good millimetre inside the trousers it goes into, and no deeper than the skin lies there."""
     _, out, far = skin.hips(p)
     room = np.full(len(p), 1.0)
     for cloth in over_:
@@ -317,7 +358,7 @@ def inside(skin: Skin, p: np.ndarray, over_: list[np.ndarray], band: float) -> n
         along = np.einsum("vkc,vc->vk", to, out)
         beside = np.linalg.norm(to - along[:, :, None] * out[:, None], axis=2)
         room = np.minimum(room, np.where((beside < 0.02) & (np.abs(along) < 0.03), along, 1).min(1))
-    pull = np.minimum(np.maximum(0.0025 - room, 0), np.maximum(far - 0.001, 0))
+    pull = np.minimum(np.maximum(0.0025 - room, 0), np.maximum(far + 0.0035, 0))
     return p - out * (pull * smooth((band - 0.008 - p[:, 1]) / 0.012))[:, None]
 
 

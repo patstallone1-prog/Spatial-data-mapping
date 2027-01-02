@@ -247,3 +247,47 @@ def test_the_build_lets_the_shoulders_down():
     p = np.array([[0.19, 1.52, 0], [-0.19, 1.52, 0], [0.04, 1.52, 0], [0.12, 1.30, 0]])
     d = tailor.capped(body, p, 0.70, 0.88)
     assert (d[:2, 1] < -0.015).all() and np.allclose(d[0] * [-1, 1, 1], d[1]) and np.abs(d[2:]).max() < 0.002
+
+
+def test_a_strap_sewn_on_inside_out_is_turned():
+    """The studded strap down each thigh was inside out, and the game drew it black, like a slit in the trousers."""
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("scipy")
+    import player_tailor as tailor
+
+    box = np.array([[x, y, z] for x in (0, 0.02) for y in (0, 0.3) for z in (0, 0.002)], float)
+    right = np.array([[0, 1, 3], [0, 3, 2], [4, 6, 7], [4, 7, 5], [0, 4, 5], [0, 5, 1], [2, 3, 7], [2, 7, 6], [0, 2, 6], [0, 6, 4], [1, 5, 7], [1, 7, 3]])
+    sheet = np.array([[1, 0, 0], [1, 1, 0], [1, 0, 1]], float)
+    p = np.concatenate([box, box + np.array([0.1, 0, 0]), sheet])
+    tri = np.concatenate([right, right[:, ::-1] + 8, [[16, 18, 17]]])
+    wrong = tailor.sewn_on_wrong(p, tri)
+    assert not wrong[:12].any() and wrong[12:24].all() and not wrong[24]
+
+
+def test_the_inside_of_cloth_is_no_black(setup):
+    assert float(re.search(r"C \* ([\d.]+) : C", setup.PIECE_HLSL)[1]) >= 0.7
+
+
+def test_a_bow_of_ribbon_looks_the_same_on_both_sides():
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("scipy")
+    import player_tailor as tailor
+
+    strip = lambda at, k: np.array([[at + i, at + i + 1, at + i + 2] for i in range(k)])  # noqa: E731
+    tri = np.concatenate([strip(0, 10), strip(20, 10)])
+    turned = np.zeros(20, bool)
+    turned[[3, 4, 5, 15]] = True
+    assert tailor.ribbon(tri, turned).tolist() == [True] * 10 + [False] * 10
+
+
+def test_a_shirt_is_tucked_in_along_the_edge_of_the_band():
+    """A waistband dips in front; tucked in at one height all round, the shirt left a strip of the belly bare."""
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("scipy")
+    import player_tailor as tailor
+
+    t = np.linspace(-np.pi, np.pi, 400)
+    top = 1.04 - 0.03 * (np.cos(t) > 0.5)
+    band = np.concatenate([np.c_[np.sin(t) * 0.14, top - d, np.cos(t) * 0.10] for d in (0, 0.02, 0.05)])
+    at = tailor.rim([band, band + np.array([0, 0.02, 0])], np.array([[0, 1.0, 0.1], [0, 1.0, -0.1]]), 1.04)
+    assert np.allclose(at, [1.01, 1.04], atol=0.002)

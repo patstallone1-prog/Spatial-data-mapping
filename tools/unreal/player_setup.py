@@ -89,8 +89,8 @@ PIECE_HLSL = r"""
 float3 Dye = Whose.r >= Whose.g ? Main : Under;
 float3 C = Base * 1.38;
 C = lerp(C, C * Dye, saturate(Life.b * 1.02));
-// (Its inside: the same cloth, in its own shade. Blue: a hood or a collar, turned over.)
-return Side < 0 && Whose.b < 0.5 ? C * 0.4 : C;
+// (Its inside: the same cloth, a little darker; the light does the rest. At less than half a fold under an arm read as a slit. Blue: a hood or a collar, turned over.)
+return Side < 0 && Whose.b < 0.5 ? C * 0.75 : C;
 """
 SHADE_HLSL = "return lerp(0.55, 1.0, saturate(Life.r));"
 HAIR_HLSL = r"""
@@ -268,6 +268,8 @@ def master(kind: str, sample: dict):
         constant(0.28, prop.MP_ROUGHNESS)
         constant(0.4, prop.MP_SPECULAR)
     material_flags.mark(mat, ("skeletal_mesh", "morph_targets"))
+    # (While its nodes are joined the engine compiles it half made and says it failed: only what it says after this line counts.)
+    unreal.log_warning(f"KERBSIDE LOOK {kind}: joined")
     mel.recompile_material(mat)
     _lib().set_metadata_tag(mat, SOURCE_TAG, mark)
     _lib().save_loaded_asset(mat, only_if_is_dirty=False)
