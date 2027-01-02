@@ -1,4 +1,4 @@
-// Nobody crosses a street where no stripes are painted (docs/222): the paint as it is in Unreal's map,
+// Nobody crosses a street where no stripes are painted (docs/226): the paint as it is in Unreal's map,
 // the ways worked out by it, and the living city walking them.
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";

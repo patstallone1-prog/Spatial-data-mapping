@@ -2536,7 +2536,7 @@ export class City {
   }
   //: The walk ``p`` is late on when the stay after it has begun (``seg``): held at a light or behind others, or sent round by a
   //: crossing with stripes (paveFor), they are still out, and come in when they get there. They were gone from the middle of the
-  //: sidewalk at the minute their day had them inside (docs/222). Null when they are not late, and never into what comes after the stay.
+  //: sidewalk at the minute their day had them inside (docs/226). Null when they are not late, and never into what comes after the stay.
   stillWalking(p, t, seg) {
     if (!this.striped || !seg || seg.kind !== "stay" || t.minute - seg.t0 > LATE_MOST_MIN) return null;
     const segs = this.planOf(p, t).segs, was = segs[segs.indexOf(seg) - 1];
@@ -3148,7 +3148,7 @@ export class City {
       return this.walkerLine(half, where, k, o);
     };
     let pave = this.legalize(pavementRoute(this.streets, route, { ...ends, side: hash32(p.id) % 2 ? 1 : -1, offset }));
-    // (Over a street only where stripes are painted under it: server/live/block-walks.mjs, docs/222. The page has none given it.)
+    // (Over a street only where stripes are painted under it: server/live/block-walks.mjs, docs/226. The page has none given it.)
     if (this.striped && pave) { const was = pave; pave = this.striped.mend(pave, { k: (k - LANE_SPREAD[0]) / (LANE_SPREAD[1] - LANE_SPREAD[0]) }); if (pave !== was) pave = City.prototype.joinDivided.call(this, pave); }
     if (pave) pave.narrowShare = all > 0 ? narrow / all : 0;
     return pave;

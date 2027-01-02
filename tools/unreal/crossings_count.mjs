@@ -1,4 +1,4 @@
-// Who crosses a street in the living city, and whether there are stripes under them (docs/222).
+// Who crosses a street in the living city, and whether there are stripes under them (docs/226).
 //
 //   node tools/unreal/crossings_count.mjs [--minutes 3] [--hours 8,12.5,17.5,21] [--at x:z,x:z] [--json file]
 //

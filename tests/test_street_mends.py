@@ -1,4 +1,4 @@
-"""Tree openings over the sidewalk, poles out of the street, fallen leaves (docs/222): the plans, and what the editor's script makes of them."""
+"""Tree openings over the sidewalk, poles out of the street, fallen leaves (docs/226): the plans, and what the editor's script makes of them."""
 
 from __future__ import annotations
 

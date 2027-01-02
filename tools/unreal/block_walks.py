@@ -1,4 +1,4 @@
-"""The sidewalks round every block as lines, joined only where a crossing is painted (docs/222).
+"""The sidewalks round every block as lines, joined only where a crossing is painted (docs/226).
 
 Who has to cross a street is sent over stripes. So that they can work out the way to the nearest
 crossing that has any, this lays down once what there is to walk on: round each block a line along

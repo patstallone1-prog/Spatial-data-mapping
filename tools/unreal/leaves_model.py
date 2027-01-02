@@ -1,4 +1,4 @@
-"""Fallen leaves for Unreal: small drifts of real scanned leaves, cut from ambientCG's pictures (docs/222).
+"""Fallen leaves for Unreal: small drifts of real scanned leaves, cut from ambientCG's pictures (docs/226).
 
     python tools/unreal/leaves_model.py <folder with LeafSet008, 011, 013, 021 unpacked> [unreal/assets/leaves]
 

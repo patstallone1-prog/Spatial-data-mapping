@@ -154,7 +154,7 @@ export class LiveCity {
     const city = new City(R, roster, streets, { seed, timeAt: this.fleetAt, delay });
     city.through = R.density?.through_driven ?? 0.3;
     this.city = city;
-    // Nobody goes over a street where no stripes are painted (docs/222): the paint as it is in Unreal's map, and the ways by it.
+    // Nobody goes over a street where no stripes are painted (docs/226): the paint as it is in Unreal's map, and the ways by it.
     const stripes = ground ? readStripes() : null;
     city.striped = stripes && readWalks(undefined, { stripes, onRoad: ground.onRoad, streets });
     if (ground) { city.setKerbside(ground); city.setLots(ground.stalls); }
