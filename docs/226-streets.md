@@ -88,7 +88,7 @@ models in the map itself, read out of their own files (`map_pieces.py`):
 - **Trees in houses** (`crowns_in_walls.py`). Of 5,608 trees the crowns of 815 reached more than 40 cm into a building, measured with every
   leaf of each tree's own model and the buildings as exported, bays with them. The first of these that is enough: turned (457), smaller, not under
   three quarters (164), moved up to 30 cm from the wall (69), a slim form of its own kind (114). 11 are done as well as that goes and still reach 0.4 to
-  0.8 m in, one of them 3.35 m, at (-21, -931), where the trunk itself stands in the building as drawn. None is taken away. The far copies hold the same trees and change with them.
+  0.8 m in, one of them 3.35 m, at (-21, -931): a tree in a courtyard, over which the export draws a roof. No trunk stands in a building. None is taken away. The far copies hold the same trees and change with them.
 
 Changed in the map: the files of the models `tree_pit*`, `pebbles*`, `furniture_tree_grate*`, `walk*` (not what is laid under it) and some `furniture_*`; the
 pads' looks; the living city's actor (signal lenses on moved poles); 144 new actors "Kerbside leaves x,z". The far
