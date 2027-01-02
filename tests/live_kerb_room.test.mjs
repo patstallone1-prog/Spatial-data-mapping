@@ -66,3 +66,11 @@ test("a car that stands over the crossing and waits for them is walked round, no
   assert.equal(W.waitsAtKerb({ key: "k", pave: pave(false), d: 39.5, dir: 1 }, 10, at(null, 39.5)), true);
   assert.equal(W.waitsAtKerb({ key: "k", pave: pave(true), d: 39.5, dir: 1 }, 10, at(null, 39.5)), false, "the street's traffic goes by a driveway");
 });
+
+test("two side by side do not each wait for the other once the way is free (2027-01-02)", () => {
+  const W = new Walkers({ walkEnds: at, holdWalk() {}, lagOf: () => 0, wallAt: () => false, roadAt: () => false, signalAt: () => "red" });
+  const walk = { key: "k", pave: PAVE, d: 39, dir: 1 }, me = { x: 0, z: -39, yaw: -0.4, v: 0.5 }, stands = (x, z, yaw) => [{ x, z, yaw, kerb: true, moving: false }];
+  assert.equal(W.queued(walk, me, stands(0.45, -39.1, 0.4)), false);
+  assert.equal(W.queued(walk, { ...me, x: 0.45, z: -39.1, yaw: 0.4 }, stands(0, -39, -0.4)), false);
+  assert.equal(W.queued(walk, { ...me, yaw: 0 }, stands(0, -39.55, 0)), true, "one who stands in front is waited behind");
+});

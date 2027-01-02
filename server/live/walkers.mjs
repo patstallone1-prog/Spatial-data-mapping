@@ -20,7 +20,7 @@ export const NEAR_M = 82;
 //: hand past a car's line (s), how long a driver or a walker is patient (s), how far back they stand (m).
 const CROSS_GAP_S = 4, WALK_OVER_MS = 1.35, CROSS_MARGIN_S = 2, CAR_TURN_S = 6, WALKER_PATIENCE_S = 18, KERB_BACK_M = [1.2, 0.5, 5], KERB_CLEAR_M = 0.8;
 //: A car over a crossing is walked round once it has stood so long, by who has waited so long: at a driveway's mouth, at a street (s).
-const ROUND_CAR_S = [4, 5, 20], LANE_NEAR_M = 10;
+const ROUND_CAR_S = [4, 5, 20], LANE_NEAR_M = 10, BEHIND_M = 0.3;
 //: Those who wait to cross stand this far from one another (m), and look for it from so far before the kerb.
 const ROOM_M = 0.76, QUEUE_M = 14;
 //: Whoever is not on rails turns no quicker than this, and from this rate their legs step (rad/s).
@@ -118,6 +118,8 @@ export class Walkers {
     const v = at.v || 0, look = 0.2 + v * 0.1 + v * v / (2 * RAILS.brake), yaw = at.yaw || 0, hx = -Math.sin(yaw), hz = -Math.cos(yaw);
     for (const q of others) {
       if (!q.kerb || q.moving || Math.cos((q.yaw || 0) - yaw) < 0.5) continue;
+      // (Behind, not beside: two who came side by side each waited for the other when the way had long been free, 2027-01-02.)
+      if ((q.x - at.x) * hx + (q.z - at.z) * hz < BEHIND_M) continue;
       const dx = q.x - at.x, dz = q.z - at.z, now = Math.hypot(dx, dz), next = Math.hypot(dx - hx * Math.min(look, Math.max(0, dx * hx + dz * hz)), dz - hz * Math.min(look, Math.max(0, dx * hx + dz * hz)));
       if (next < ROOM_M && next < now) return true;
     }
