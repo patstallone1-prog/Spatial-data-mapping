@@ -863,11 +863,11 @@ def play(s):
 def bathroom(s):
     """The first way to have them all: a tub or a shower, a basin and a toilet; in a room too small for that, no tub."""
     keep = s.kept()
-    for least in (False, True):
+    for least in ("", "basin", "toilet"):  # what goes in first when there is no room for a tub
         bath(s, least)
         if {"toilet", "bath_sink"} <= {i.role for i in s.items}:
             return
-        if not least:
+        if least != "toilet":
             s.back(keep)
 
 
@@ -880,9 +880,10 @@ def bath(s, least):
         return min((Point(it.at).distance(Point(o["mid"])) for o in s.ways), default=1)
 
     tub = None
-    if least:  # (what one cannot do without first)
+    if least == "toilet":  # (what one cannot do without first)
         best_place(s, sorted(s.choose("toilet", None, None, 1), key=lambda k: size(k)[2])[0], lambda w, t, it: near_door(it) * 0.5 - 0.5 * min(corner(w, t, it.size[0]), 0.6), 0.9, 0.4)
-        wash = wash[-1:]
+    if least:
+        wash = [k for k in (f"kit_{fin}_vanity60", "kit_white_vanity60", *wash[-1:]) if k in PIECES]
     if full and not least:
         tubs = s.choose("bathtub", None, None, 1) if s.floor.area > 4.6 else []
         order = (["kit_shower90", *tubs]) if s.rand("tub") < 0.35 or s.floor.area < 4.6 else [*tubs, "kit_shower90"]
@@ -1212,6 +1213,7 @@ def furnish(house, look, storeys, plan):
                 ROOMS[other](space)
                 next(r for r in out["rooms"] if r["id"] == room["id"])["kind"] = other
                 room.setdefault("was", was)
+            space.clear()
             enrich(space)
             for key in {i.key for i in space.items if i.key and i.role not in SAME}:
                 space.stood[key] = space.stood.get(key, 0) + 1

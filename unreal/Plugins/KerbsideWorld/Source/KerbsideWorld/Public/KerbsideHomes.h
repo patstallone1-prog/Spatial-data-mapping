@@ -41,6 +41,9 @@ public:
     /** Filled from home_rooms.mjs's file; ``Folder`` holds the models. False where the file is not one. */
     UFUNCTION(BlueprintCallable, Category="Kerbside|Homes") bool ReadFile(const FString& Json, const FString& Folder, float InImportYaw);
 
+    /** No distance field for a model of these: the rooms take no part in that lighting, and a home's walls took minutes to reckon. In the editor. */
+    UFUNCTION(BlueprintCallable, Category="Kerbside|Homes") static bool WithoutDistanceField(UStaticMesh* Mesh);
+
     static constexpr int32 PieceNumbers = 6;
     /** Where a piece goes, from the home's origin. */
     static FTransform Stands(const FVector& Where, float Yaw, bool bMirrored, float ImportYaw);

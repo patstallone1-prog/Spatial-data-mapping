@@ -54,7 +54,7 @@ def _box(mesh):
     return [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z]
 
 
-def bring_in(file: Path, want: str, surfaces, *, shell=False, hold=False) -> bool:
+def bring_in(file: Path, want: str, surfaces, *, shell=False, hold=False, looks=None) -> bool:
     """One model. False: this very file was in already."""
     import surfaces_setup
     from play_setup import _exists, _import
@@ -75,18 +75,25 @@ def bring_in(file: Path, want: str, surfaces, *, shell=False, hold=False) -> boo
     if not hold:
         for i, slot in enumerate(mesh.get_editor_property("static_materials")):
             own = slot.material_interface
+            if looks is not None:  # (a home's walls: the materials all homes share)
+                mesh.set_material(i, looks[own.get_name()])
+                continue
             if own is None or surfaces_setup.see_through(own, "furnishing"):  # (glass stays as it came)
                 solid = solid and own is None
                 continue
             mesh.set_material(i, surfaces.look(own, "interior" if shell else "furnishing", indoors=True)[0])
     library = unreal.KerbsideWorldLibrary
+    unreal.KerbsideHomeRooms.without_distance_field(mesh)
     if not library.configure_surface_nanite(mesh, solid and not hold, 4 if shell else 5, False, False) or not library.configure_world_mesh(mesh, hold):
         raise RuntimeError(f"{name} could not be set up")
     if not lib.rename_asset(mesh.get_path_name().split(".")[0], want):
         raise RuntimeError(f"{want} was not made")
     lib.set_metadata_tag(mesh, TAG, mark)
-    lib.save_directory(parts, only_if_is_dirty=False, recursive=True)
     lib.save_asset(want, only_if_is_dirty=False)
+    if looks is None and not hold:
+        lib.save_directory(parts, only_if_is_dirty=False, recursive=True)
+    else:  # (nothing of what came along with it is used)
+        lib.delete_directory(parts)
     return True
 
 
@@ -107,9 +114,12 @@ def main() -> None:
     told = json.loads((came / "rooms.json").read_text())
     surfaces, lib = surfaces_setup.Surfaces(), unreal.EditorAssetLibrary
     done = {"made": 0, "kept": 0, "left": 0, "homes": 0, "failed": []}
+    _looks = f"{FOLDER}/Shells/SM_home_looks"
+    bring_in(came / "shells" / "SM_home_looks.glb", _looks, surfaces, shell=True)
+    looks = {str(s.material_slot_name): s.material_interface for s in lib.load_asset(_looks).get_editor_property("static_materials")}
     files = [(came / "pieces" / f"{p['mesh']}.glb", f"{FOLDER}/Pieces/{p['mesh']}", {}, p["box"]) for p in told["pieces"]]
     for h in told["homes"]:
-        files += [(came / "shells" / f"{h['shell']}.glb", f"{FOLDER}/Shells/{h['shell']}", {"shell": True}, h["box"]), (came / "shells" / f"{h['hold']}.glb", f"{FOLDER}/Shells/{h['hold']}", {"hold": True}, None)]
+        files += [(came / "shells" / f"{h['shell']}.glb", f"{FOLDER}/Shells/{h['shell']}", {"shell": True, "looks": looks}, h["box"]), (came / "shells" / f"{h['hold']}.glb", f"{FOLDER}/Shells/{h['hold']}", {"hold": True}, None)]
     began = time.monotonic()
     for n, (file, want, kind, _) in enumerate(files):
         if time.monotonic() > until:
