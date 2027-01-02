@@ -280,7 +280,16 @@ export class LiveRace {
   //: Just before a block one car wide (and not in it): whoever goes in there now would have the race behind them all the way down.
   narrowsAt(s) { const C = this.course, tight = (k) => { const t = C.at(s + k); return t.left + t.right < 2.6; }; return !tight(0) && (tight(14) || tight(28)); }
   //: (walkers.mjs) Whether racers come by here in the next moments: nobody steps into the street before them. (Who is in it already has the time to get over.)
-  comesBy(x, z, side = 12) { if (!this.race || !["ready", "race"].includes(this.phase) || this.race.state === "done") return false; const q = this.by(x, z); return Boolean(q && q.d < side && this.ahead(q.s) < EASE.walk_m); }
+  //: By where each of them will be, not by the nearest place of the course: one that goes down a street twice was asked about the wrong time.
+  comesBy(x, z, side = 12) {
+    if (!this.race || !this.course || !["ready", "race"].includes(this.phase) || this.race.state === "done") return false;
+    if (this.soonOn?.C !== this.course) {
+      const C = this.course, pts = []; for (const e of this.race.entrants) if (e.time === null) for (let d = 0; d <= EASE.walk_m; d += 8) { if (!C.ring && e.s + d > C.length + 30) break; const q = C.at(e.s + d); pts.push(q.x, q.z); }
+      this.soonOn = { C, pts };          // (once a step)
+    }
+    const pts = this.soonOn.pts, far = side * side + 16; for (let i = 0; i < pts.length; i += 2) { const dx = pts[i] - x, dz = pts[i + 1] - z; if (dx * dx + dz * dz < far) return true; }
+    return false;
+  }
   //: (sim.mjs) How fast one may go just now: those on the course move over and go slowly, those about to come onto it wait.
   limit(id) { return this.slow?.get(id) ?? null; }
   ease(dt) {
@@ -318,7 +327,7 @@ export class LiveRace {
   // ---- each step --------------------------------------------------------------------------------------------
   //: A fault in here ends the race, never the city: it is said once and everything is put back.
   step(dt) {
-    try { this.goOn(dt); } catch (error) {
+    this.soonOn = null; try { this.goOn(dt); } catch (error) {
       this.play.log?.(`kerbside race: ${this.phase}: ${String(error?.stack || error).split("\n").slice(0, 3).join(" ")}`);
       try { this.stop(); } catch { this.phase = "idle"; this.race = null; } this.slow?.clear?.();
     }
