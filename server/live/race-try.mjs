@@ -7,7 +7,7 @@ export async function raceTry(sidecar, { skip = false, late = 0 } = {}) {
   const { economy: E, city } = sidecar, P = city.play; if (!E || !sidecar.joined) return { ok: false, error: "not yet" };
   if (late) {
     const L = P.race, R = L.race, C = L.course; if (L.phase !== "race" || R?.state !== "race") return { ok: false, error: "no race" }; const by = C.length - late - R.me.s; if (by < 20) return { ok: true, by: 0 };
-    const mine = R.me.s; R.entrants.forEach((e, i) => { const at = e === R.me ? e.s + by : mine + by - 14 * i, q = C.beside(at, 0); Object.assign(e, { s: at, good: at, x: q.x, z: q.z, yaw: q.yaw, v: 0 }); });
+    const mine = R.me.s; R.entrants.forEach((e, i) => { const at = e === R.me ? e.s + by : mine + by - 70 * i, q = C.beside(at, 0); Object.assign(e, { s: at, good: at, x: q.x, z: q.z, yaw: q.yaw, v: 0 }); });
     L.toCourse(); return { ok: true, by };
   }
   await P.fresh?.(); if (!P.cars.read().length) {

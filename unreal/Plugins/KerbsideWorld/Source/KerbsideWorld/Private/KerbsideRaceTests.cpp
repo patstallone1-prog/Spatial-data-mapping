@@ -43,6 +43,16 @@ bool FKerbsideRaceTest::RunTest(const FString&)
         TestTrue(FString::Printf(TEXT("At %.0f cm/s less far than elsewhere"), V), UKerbsideRace::RaceStoppingCm(V) < AKerbsideWorldEdge::StoppingCm(V));
         TestTrue(FString::Printf(TEXT("At %.0f cm/s no wall is met that hard braking avoids"), V), UKerbsideRace::RaceStoppingCm(V) >= V * V / (2.f * 980.f));
     }
+    // What hides him: a young tree and a parking meter, a grown tree by its trunk; not the ground, a wall, or a curb.
+    {
+        FBox Part(ForceInit);
+        TestTrue(TEXT("a young tree"), UKerbsideRace::Hides(FBox(FVector(-70, -70, 0), FVector(70, 70, 380)), Part) && Part.GetSize().X > 100.0);
+        TestTrue(TEXT("a parking meter"), UKerbsideRace::Hides(FBox(FVector(-9, -7, 0), FVector(9, 7, 150)), Part));
+        TestTrue(TEXT("a grown tree: its trunk"), UKerbsideRace::Hides(FBox(FVector(-300, -300, 0), FVector(300, 300, 900)), Part) && Part.GetSize().X < 60.0);
+        TestFalse(TEXT("the ground"), UKerbsideRace::Hides(FBox(FVector(-6400, -6400, -20), FVector(6400, 6400, 100)), Part));
+        TestFalse(TEXT("a wall"), UKerbsideRace::Hides(FBox(FVector(-600, -10, 0), FVector(600, 10, 900)), Part));
+        TestFalse(TEXT("a low thing"), UKerbsideRace::Hides(FBox(FVector(-60, -60, 0), FVector(60, 60, 45)), Part));
+    }
     return true;
 }
 

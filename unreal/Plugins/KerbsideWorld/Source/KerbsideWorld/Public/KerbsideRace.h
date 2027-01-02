@@ -34,6 +34,9 @@ public:
     void DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas);
     /** Over everything else: the dark between two places. */
     void DrawDark(AKerbsideHUD* Hud, UCanvas* Canvas) const;
+    /** What of a thing with these bounds hides a face behind it: a young tree or a post all of it, a grown tree its trunk (its leaves are
+     *  over your heads), the ground, a wall and a low thing nothing (those are solid, and asked for by touch). Pure. */
+    static bool Hides(const FBox& Of, FBox& OutPart);
     /** The view's way when he stands ``Bearing`` from you: he is to your right in the picture, and your head not before his. Pure. */
     static float SeeYaw(float Bearing) { return FRotator::NormalizeAxis(Bearing - 30.f); }
     /** The picture is as good as black: what you look at and the dot are not drawn over it. */
