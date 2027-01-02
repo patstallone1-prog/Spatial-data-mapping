@@ -68,7 +68,7 @@ export class LiveFight {
     if (had && blows < f.stands) response = "hit back"; else if (response === "hit back" && blows >= f.stands + 1) response = temperamentOf(q.person).nerve > 0.6 ? "call police" : "flee";
     if (response === "hit back") { this.start(q, { blows }); return; }
     this.stop(q.id);
-    P.reacting.set(q.id, { kind: { flee: "flee", "call police": "call", "call for help": "call", freeze: "freeze" }[response] || "freeze", stance: response === "freeze" ? "HandsUp" : null, act: null, until: P.now() + KEEP_MS, t: P.now(), x: q.x, z: q.z, wait: P.now() + 900, yaw: Math.atan2(q.x - P.at.x, q.z - P.at.z) });
+    P.reacting.set(q.id, { kind: { flee: "flee", "call police": "call", "call for help": "call", freeze: "freeze" }[response] || "freeze", stance: response === "freeze" ? "HandsUp" : null, act: null, until: P.now() + KEEP_MS, t: P.now(), x: q.x, z: q.z, wait: P.now() + 350, yaw: Math.atan2(q.x - P.at.x, q.z - P.at.z) });
   }
 
   // ---- they come at you -------------------------------------------------------------------------------

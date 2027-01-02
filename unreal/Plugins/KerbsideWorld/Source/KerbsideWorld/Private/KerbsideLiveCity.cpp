@@ -1293,7 +1293,7 @@ void AKerbsideLiveCity::Draw(double Now)
         FSeen S = Between(A, T);
         const double Far2 = FVector::DistSquared2D(S.At, Me);
         // (In a blow, or down from one: they are where it has them, and the city's place for them is theirs again after it.)
-        if (FVector2D LedAt; Moves && Moves->Leads(P.Key, A.Act, A.Lift, LedAt, S.Yaw))
+        if (FVector2D LedAt; Moves && Moves->Leads(P.Key, A.Act, A.Lift, FVector2D(S.At), LedAt, S.Yaw))
         {
             float Z = 0.f;
             // (It is always by you, whatever height the city has them at.)

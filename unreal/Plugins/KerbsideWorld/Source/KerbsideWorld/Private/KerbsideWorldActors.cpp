@@ -1518,6 +1518,8 @@ void AKerbsideWalker::JumpUp()
     if (bCarried) return;
     if (UKerbsideClimb* Climbs = GetWorld()->GetSubsystem<UKerbsideClimb>(); Climbs && Climbs->Jumped(this)) return;
     // (The knees first, KerbsideJump.h; a body without that move is off at once.)
+    // (Out of the end of a blow as out of anything: KerbsideMoves.h.)
+    if (UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld())) Moves->GiveWay(this);
     if (Jumping.Press(this)) return;
     Jump();
 }

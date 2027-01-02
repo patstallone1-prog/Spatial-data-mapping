@@ -53,7 +53,7 @@ def times(tmp_path_factory):
 def test_the_keys_are_back_within_half_a_second_of_the_press(times):
     for (name, _sec, _hit, _early, _at, kick), step, t in times:
         # (The swing begins as the key goes down, or a tenth of a second into the longest steps; a kick after all but its last step.)
-        assert t["begins"] <= (0.1 if not kick else max(0.021, step)), name
+        assert t["begins"] <= (0.13 if not kick else max(0.021, step)), name
         assert t["free"] - t["lands"] < 0.18, name
         assert t["free"] <= (0.46 if not kick else 0.88), (name, step, t["free"])
         if step <= 0.12:

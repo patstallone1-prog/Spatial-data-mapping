@@ -1,4 +1,5 @@
 #include "KerbsideMoves.h"
+#include "KerbsideBlowTime.h"
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -666,7 +667,7 @@ UKerbsideMoves::FPlaces UKerbsideMoves::PlacesFor(float Apart, float Aside, floa
     const FVector2D Off = B - (Ahead * Apart + Left * Aside) * 100.0 - A;
     Out.A = A + Off * .75; Out.B = B - Off * .25;
     const float TurnA = FMath::Abs(FMath::FindDeltaAngleDegrees(YawA, Out.YawA)), TurnB = FMath::Abs(FMath::FindDeltaAngleDegrees(YawB, Out.YawB));
-    Out.Seconds = FMath::Clamp(FMath::Max3(static_cast<float>(Off.Size() * .75) / 260.f, TurnA / 420.f, TurnB / 330.f), .08f, StepMostS);
+    Out.Seconds = FMath::Clamp(FMath::Max3(static_cast<float>(Off.Size() * .75) / 420.f, TurnA / 800.f, TurnB / 600.f), .04f, StepMostS);
     return Out;
 }
 
@@ -701,7 +702,8 @@ UKerbsideGaitAnim* UKerbsideMoves::GaitOf(const AActor* Who)
 
 UKerbsideMoves::FActing* UKerbsideMoves::ActingOf(const AActor* Who) { return Who ? Acting.FindByPredicate([Who](const FActing& P) { return P.Who.Get() == Who; }) : nullptr; }
 const UKerbsideMoves::FActing* UKerbsideMoves::ActingOf(const AActor* Who) const { return Who ? Acting.FindByPredicate([Who](const FActing& P) { return P.Who.Get() == Who; }) : nullptr; }
-bool UKerbsideMoves::IsActing(const AActor* Who) const { return ActingOf(Who) != nullptr; }
+bool UKerbsideMoves::IsActing(const AActor* Who) const { const FActing* P = ActingOf(Who); return P && !P->bRides; }
+float UKerbsideMoves::FActing::Into(double When) const { return FKerbsideBlowTime::At(In, static_cast<float>(FMath::Max(0.0, When - Begins)), Rate, RateTo); }
 
 AActor* UKerbsideMoves::BodyOf(const FString& Person) const
 {
@@ -818,6 +820,7 @@ UKerbsideMoves::FActing* UKerbsideMoves::Begin(AActor* Who, const FKerbsideMove*
     P->At = At; P->Yaw = Yaw; P->Set = Now; P->There = P->Begins = Begins; P->In = In; P->Ends = Begins + (Move->bLoop ? 1e9 : Move->Seconds - In);
     P->Bout = INDEX_NONE; P->bA = P->bBegun = P->bLetGo = P->bFallen = P->bGotUp = false; P->Fade = .2f;
     P->Thrown = FVector2D::ZeroVector; P->ThrownFor = P->Spun = P->InFor = 0.f;
+    P->Free = P->Takes = 0.0; P->Rate = 1.f; P->RateTo = 0.f; P->bRides = false;
     P->bRises = FMath::Abs(Move->Goes.Y) > .12; P->Z = static_cast<float>(Here.Z);
     Gait->bLed = true;
     if (!bWas) { Gait->Move = nullptr; Gait->MoveShare = 0.f; }
@@ -919,17 +922,32 @@ bool UKerbsideMoves::HoldsKeys(const AActor* Who, bool bMoves)
 {
     FActing* P = ActingOf(Who);
     if (!P) return false;
-    // A key down where the move may be left: it is let go of, and the body is yours as soon as that is seen.
     const double Now = Clock();
+    // A blow that has landed, or one you took: the legs are yours from here, and the arms finish what they began (the owner, 2 January 2027:
+    // "one natural movement, then your control comes back immediately").
+    if (bMoves && !P->bRides && P->IsFree(Now)) P->bRides = true;
+    if (P->bRides) return false;
+    // A key down where the move may be left: it is let go of, and the body is yours as soon as that is seen.
     if (bMoves && !P->bLetGo && !P->Move->bLoop && !P->Move->bHold && P->Move->Early > 0.f && Now > P->Ends - P->Move->Early) Stop(Who, .16f);
     return true;
 }
 
-bool UKerbsideMoves::Leads(const FString& Person, FName Act, float Lift, FVector2D& At, float& Yaw)
+void UKerbsideMoves::GiveWay(const AActor* Who)
+{
+    FActing* P = ActingOf(Who);
+    if (!P || !P->IsFree(Clock())) return;
+    // (The arms go over from where they are into what comes next: no cut.)
+    if (UKerbsideGaitAnim* Gait = GaitOf(Who)) { Gait->bLed = false; Gait->Touch = FKerbsideTouch(); }
+    Acting.RemoveAt(static_cast<int32>(P - Acting.GetData()));
+}
+
+bool UKerbsideMoves::Leads(const FString& Person, FName Act, float Lift, const FVector2D& Sent, FVector2D& At, float& Yaw)
 {
     FActing* P = Acting.FindByPredicate([&Person](const FActing& Q) { return !Q.bYou && Q.Person == Person; });
     if (!P) return false;
     At = P->Now; Yaw = P->NowYaw;
+    // (Over it, and off: whoever runs from you runs now, not when the last of it has been played.)
+    if (!P->bLetGo && P->IsFree(Clock()) && FVector2D::DistSquared(Sent, P->Now) > FMath::Square(45.0)) Stop(P->Who.Get(), .25f);
     if (P->bFallen)
     {
         // Down till the city has them up: on the ground as they fell, and off it on the crew's stretcher.
@@ -975,27 +993,42 @@ void UKerbsideMoves::Drive(FActing& P, double Now, float Dt)
     AActor* Who = P.Who.Get();
     UKerbsideGaitAnim* Gait = GaitOf(Who);
     const FVector2D Was = P.Now; const float WasYaw = P.NowYaw;
+    AKerbsideWalker* Own = Cast<AKerbsideWalker>(Who);
+    // What takes more than your arms has you from when it lands, and not before.
+    const bool bTaken = P.bRides && P.Takes > 0.0 && Now >= P.Takes;
+    if (P.bRides && Own && (Own->IsSat() || Own->IsHidden() || Own->IsCarried() || Own->IsFlying() || (Gait->Move && Gait->Move != P.Move && P.bBegun))) { P.bLetGo = true; P.Ends = Now; return; }
     // (Put somewhere else by other hands in the middle of it -- the hospital, home, a courtroom: let go of, not dragged back.)
-    if (P.bYou && P.bBegun && Scene.Step == 0 && FVector2D::Distance(FVector2D(Who->GetActorLocation()), Was) > 120.0) { P.bLetGo = true; P.bFallen = false; P.Ends = Now; return; }
+    if (P.bYou && P.bBegun && !P.bRides && Scene.Step == 0 && FVector2D::Distance(FVector2D(Who->GetActorLocation()), Was) > 120.0) { P.bLetGo = true; P.bFallen = false; P.Ends = Now; return; }
     const double S = P.Wear->Leg * Gait->GetSkelMeshComponent()->GetComponentScale().Z * 100.0;
+    if (P.bRides && !bTaken) { P.Now = P.From = P.At = FVector2D(Who->GetActorLocation()); P.NowYaw = P.FromYaw = static_cast<float>(Who->GetActorRotation().Yaw); }
     // The small steps to where it begins, on their own feet.
-    if (Now < P.There)
+    else if (Now < P.There)
     {
         const float K = Smooth(0.f, 1.f, static_cast<float>((Now - P.Set) / FMath::Max(.001, P.There - P.Set)));
         P.Now = FMath::Lerp(P.From, P.At, static_cast<double>(K));
         P.NowYaw = FRotator::NormalizeAxis(P.FromYaw + FMath::FindDeltaAngleDegrees(P.FromYaw, P.Yaw) * K);
     }
-    else if (Now < P.Begins) { P.Now = P.At; P.NowYaw = P.Yaw; }
+    else { P.Now = P.At; P.NowYaw = P.Yaw; }
+    const FVector2D Base = P.Now; const float BaseYaw = P.NowYaw;
     float T = P.In, Rise = 0.f;
-    if (Now >= P.Begins)
+    if (Now >= P.Begins && P.bRides && !bTaken) T = P.Into(Now);
+    else if (Now >= P.Begins)
     {
         // As far as the captured body had gone by now: its feet are where theirs were, and nothing slides.
-        T = P.In + static_cast<float>(Now - P.Begins);
+        // (The steps up to the other go on under it: one movement, not one after the other.)
+        T = P.Into(Now);
         FKerbsideTurns Pose; FKerbsideWent Start, Went;
         Book->Sample(*P.Move, P.In, Pose, &Start); Book->Sample(*P.Move, T, Pose, &Went);
         const FVector D = Went.At - Start.At; const double R = FMath::DegreesToRadians(P.Yaw);
-        P.Now = P.At + FVector2D(FMath::Cos(R) * D.Z + FMath::Sin(R) * D.X, FMath::Sin(R) * D.Z - FMath::Cos(R) * D.X) * S;
-        P.NowYaw = FRotator::NormalizeAxis(P.Yaw - FMath::RadiansToDegrees(Went.Turn - Start.Turn));
+        const FVector2D Gone = FVector2D(FMath::Cos(R) * D.Z + FMath::Sin(R) * D.X, FMath::Sin(R) * D.Z - FMath::Cos(R) * D.X) * S;
+        if (bTaken)
+        {
+            // From where you are and as you are turned, into where it has you.
+            P.bRides = false; P.Takes = 0.0; P.From = P.At = FVector2D(Who->GetActorLocation()) - Gone; P.FromYaw = static_cast<float>(Who->GetActorRotation().Yaw); P.Set = Now; P.There = Now + .14;
+            P.Now = P.At + Gone; P.NowYaw = P.FromYaw;
+        }
+        else P.Now = Base + Gone;
+        P.NowYaw = FRotator::NormalizeAxis((bTaken ? P.FromYaw : BaseYaw) - FMath::RadiansToDegrees(Went.Turn - Start.Turn));
         Rise = static_cast<float>(D.Y * S);
         if (P.ThrownFor > 0.f)
         {
@@ -1008,9 +1041,12 @@ void UKerbsideMoves::Drive(FActing& P, double Now, float Dt)
     // The striker's guard is up as they step in; whoever is hit is hit at once.
     const double Early = P.bA ? .15 : .0;
     const float InFor = P.InFor > 0.f ? P.InFor : P.bA ? .15f : P.In > 0.f ? .1f : .08f;
-    float Share = FMath::Clamp(static_cast<float>(Now - (P.Begins - Early)) / InFor, 0.f, 1.f);
+    float Share = FMath::Clamp(static_cast<float>(Now - FMath::Max(P.Begins - Early, P.Set)) / InFor, 0.f, 1.f);
     if (P.bLetGo || !P.Move->bHold) Share = FMath::Min(Share, FMath::Clamp(static_cast<float>(P.Ends - Now) / P.Fade, 0.f, 1.f));
     else if (Now > P.Ends && !P.bFallen) { static const FName Fall(TEXT("fall")); P.bFallen = P.Move->Group == Fall; }
+    // Whose the legs are: the walk's while they step up to the other, and again as soon as the keys are yours.
+    const float Legs = P.bRides || (Now < P.There && FVector2D::DistSquared(P.From, P.At) > FMath::Square(static_cast<double>(FKerbsideBlowTime::WalkedCm))) ? 0.f : 1.f;
+    Gait->LegShare = FMath::FInterpConstantTo(Gait->LegShare, Legs, Dt, 9.f); Gait->LegsToldAt = GFrameCounter;
     if (Now >= P.Begins - Early && (Gait->Move != P.Move || !P.bBegun))
     {
         // (The same again is begun again.)
@@ -1021,7 +1057,8 @@ void UKerbsideMoves::Drive(FActing& P, double Now, float Dt)
     // (Out of one and not yet in the next: the last goes on to its end meanwhile.)
     else if (Gait->Move) Gait->MoveTime += Dt;
     // The body put there.
-    if (AKerbsideWalker* You = Cast<AKerbsideWalker>(Who))
+    if (P.bRides) return;
+    if (AKerbsideWalker* You = Own)
     {
         FVector To(P.Now, P.bRises ? P.Z + Rise : You->GetActorLocation().Z);
         You->GetCharacterMovement()->Velocity = FVector(0.0, 0.0, P.bRises ? 0.0 : You->GetCharacterMovement()->Velocity.Z);
@@ -1065,7 +1102,7 @@ void UKerbsideMoves::Touches(double Now)
         if (B.bTwo)
         {
             FKerbsideTurns Pose; FVector At[22];
-            Book->Sample(*O->Move, O->In + static_cast<float>(FMath::Max(0.0, Now - O->Begins)), Pose);
+            Book->Sample(*O->Move, O->Into(Now), Pose);
             O->Wear->Places(*Book, Pose, At);
             // Two who were captured holding on: the hand kept on the arm it held, whatever the size of the two.
             if (B.Blow->GripAt < 0.f) continue;
@@ -1080,11 +1117,15 @@ void UKerbsideMoves::Touches(double Now)
         }
         Touch.Limb = FKerbsideMoves::JointOf(B.Blow->Limb);
         if (Touch.Limb == INDEX_NONE) continue;
+        // (Walked out of: it goes where it was thrown.)
+        if (B.Pair.End == EKerbsideEnd::Miss) { Gait->Touch = FKerbsideTouch(); continue; }
+        // So far into the blow, by the moment it lands: quicker up to there, as captured from there on.
+        const auto Into = [&B, A](double At) { return At >= B.Lands ? B.Blow->HitAt + static_cast<float>(At - B.Lands) : A->Into(At); };
         // As they stand, read off their bones, till what was captured has them.
         if (!O->bBegun && Now < B.Lands) O->Wear->Stood(O->Body.Get(), B.Other.Stand);
         if (!B.bMarked)
         {
-            FVector On[2]; const int32 N = Marks(*Book, B.Pair, B.Other, static_cast<float>(FMath::Min(Now, B.Lands) - A->Begins), B.High, On);
+            FVector On[2]; const int32 N = Marks(*Book, B.Pair, B.Other, Into(FMath::Min(Now, B.Lands)), B.High, On);
             const bool bWas = B.Pair.End == EKerbsideEnd::Dodge;
             for (int32 I = 0; I < 2; ++I) B.Mark[I] = bWas ? Placed(*O, O->At, O->Yaw, On[0]) : WorldOf(*O, On[FMath::Min(I, N - 1)]);
             // (From the moment it lands the head goes, and the fist does not go after it.)
@@ -1095,8 +1136,8 @@ void UKerbsideMoves::Touches(double Now)
         if (const float After = static_cast<float>(Now - B.Lands); After > 0.f && After < .4f && B.Pair.End != EKerbsideEnd::Dodge)
         {
             // It has landed: it goes on from there as it was captured, but along the skin, not through it.
-            FKerbsideTurns Pose; FKerbsidePose Is; Book->Sample(*A->Move, A->In + static_cast<float>(Now - A->Begins), Pose); A->Wear->Pose(*Book, Pose, Is);
-            FVector On[2], Out[2]; const float T = static_cast<float>(Now - A->Begins);
+            FKerbsideTurns Pose; FKerbsidePose Is; Book->Sample(*A->Move, Into(Now), Pose); A->Wear->Pose(*Book, Pose, Is);
+            FVector On[2], Out[2]; const float T = Into(Now);
             const int32 N = Marks(*Book, B.Pair, B.Other, T, B.High, On); Marks(*Book, B.Pair, B.Other, T, B.High, Out, .1f);
             const auto Along = [&](int32 I, int32 Limb, const FVector& Tip, const FVector& Landed)
             {
@@ -1121,8 +1162,8 @@ void UKerbsideMoves::Step(float Dt)
     if (Foes.Num()) ComeAtYou(Now);
     if (Scene.Step > 0) RunScene(Now, Dt);
     // A blow asked for while the last was still being thrown.
-    if (PressedAt > Now - .4)
-        if (AKerbsideWalker* You = Cast<AKerbsideWalker>(GetWorld()->GetFirstPlayerController() ? GetWorld()->GetFirstPlayerController()->GetPawn() : nullptr); You && !ActingOf(You)) { PressedAt = -10.0; Strike(You, bPressedTool); }
+    if (PressedAt > Now - .6)
+        if (AKerbsideWalker* You = Cast<AKerbsideWalker>(GetWorld()->GetFirstPlayerController() ? GetWorld()->GetFirstPlayerController()->GetPawn() : nullptr); You && (!ActingOf(You) || ActingOf(You)->IsFree(Now))) { PressedAt = -10.0; Strike(You, bPressedTool); }
     if (!Acting.Num()) return;
     for (int32 I = Acting.Num() - 1; I >= 0; --I)
     {
@@ -1138,6 +1179,7 @@ void UKerbsideMoves::Step(float Dt)
     {
         FBout& B = Bouts[I];
         // Said a moment before it lands: the sound of it is back from the city by then.
+        if (!B.bTold) Follow(B, Now);
         if (!B.bTold && Now >= B.Lands - .12) { B.bTold = true; Tell(B); }
         const FActing *A = ActingOf(B.A.Get()), *O = ActingOf(B.B.Get());
         if ((!A || A->Bout != B.Number) && (!O || O->Bout != B.Number) && B.bTold)
@@ -1159,7 +1201,8 @@ bool UKerbsideMoves::Strike(AKerbsideWalker* You, bool bTool)
     {
         // In the middle of something: kept for when it is over, or thrown now if this one may be left.
         if (P->bFallen || P->bGotUp || Scene.Step > 0) return true;
-        if (!(P->bA && P->Move->Early > 0.f && Now > P->Ends - P->Move->Early)) { PressedAt = Now; bPressedTool = bTool; return true; }
+        // (At once from the moment it landed: blows that follow one another, not a wait for the arm to come all the way back.)
+        if (!P->IsFree(Now) && !(P->bA && P->Move->Early > 0.f && Now > P->Ends - P->Move->Early)) { PressedAt = Now; bPressedTool = bTool; return true; }
     }
     if (You->GetCharacterMovement()->IsFalling()) return true;
     AActor* Them = InFront(You, bTool);
@@ -1176,7 +1219,15 @@ void UKerbsideMoves::Air(AKerbsideWalker* You, bool bTool)
     if (Any.Num())
     {
         const FKerbsideMove* M = Any[Dice.RandHelper(Any.Num())];
-        if (FActing* P = Begin(You, M, FVector2D(You->GetActorLocation()), static_cast<float>(You->GetActorRotation().Yaw), Clock() + .08, 0.f)) P->bA = true;
+        static const FName Left(TEXT("LeftFoot")), Right(TEXT("RightFoot"));
+        const FKerbsideBlowTime When = FKerbsideBlowTime::Air(M->HitAt, M->Limb == Left || M->Limb == Right);
+        const FVector Going = You->GetVelocity(); const double Now = Clock();
+        if (FActing* P = Begin(You, M, FVector2D(You->GetActorLocation()), static_cast<float>(You->GetActorRotation().Yaw), Now + When.Begins, 0.f))
+        {
+            // (A fist at nobody is thrown over whatever the legs do: walking, it goes on walking.)
+            P->bA = true; P->Rate = When.Rate; P->RateTo = M->HitAt; P->Free = Now + FMath::Max(.001f, When.Free); P->Ends = P->Begins + FKerbsideBlowTime::Long(0.f, M->Seconds, When.Rate, M->HitAt);
+            if (When.Free <= 0.f && Going.SizeSquared2D() > 400.0) { P->bRides = true; You->GetCharacterMovement()->Velocity = Going; }
+        }
         Recent.Add(M->Id); while (Recent.Num() > 6) Recent.RemoveAt(0);
     }
     if (AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld())) Play->Act(TEXT("punch"), TEXT("\"air\":true"));
@@ -1197,7 +1248,7 @@ bool UKerbsideMoves::Fight(AActor* A, AActor* B, bool bYours, bool bTool, bool b
     const FNear* Them = Near.Find(PersonOf(bYours ? B : A));
     const float Strength = Them ? Them->Strength : 50.f, Edge = FMath::Clamp((bYours ? 50.f - Strength : Strength - 50.f) / 50.f, -1.f, 1.f);
     // (One still reeling from the last does not get an arm up.)
-    const bool bBusy = ActingOf(B) != nullptr;
+    const bool bBusy = ActingOf(B) && !ActingOf(B)->IsFree(Now);
     const float Block = bBusy ? 0.f : bYours ? (Them ? Them->Block : .1f) : .17f, Dodge = bBusy ? 0.f : bYours ? (Them ? Them->Dodge : .08f) : .13f;
     EKerbsideEnd End = EndFor(Dice.GetFraction(), Block, Dodge, Edge, Stand.AwayDeg < 110.f);
     if (bAsked) End = AskedEnd;
@@ -1222,15 +1273,53 @@ bool UKerbsideMoves::Fight(AActor* A, AActor* B, bool bYours, bool bTool, bool b
     const FKerbsideMovePair& Pair = Book->Pairs[Which];
     const FKerbsideMove &MA = Book->Moves[Pair.A], &MB = Book->Moves[Pair.B];
     const FPlaces Go = PlacesFor(Set.Apart, Set.Aside, Pair.Turn, AtA, YawA, AtB, YawB);
-    const double Begins = Now + Go.Seconds;
-    if (!Begin(A, &MA, Go.A, Go.YawA, Begins, 0.f) || !Begin(B, &MB, Go.B, Go.YawB, Begins + FMath::Max(0.f, Pair.At), FMath::Max(0.f, -Pair.At))) return false;
+    static const FName LeftFoot(TEXT("LeftFoot")), RightFoot(TEXT("RightFoot"));
+    const FKerbsideBlowTime When = FKerbsideBlowTime::Of(MA.HitAt, Pair.At, Go.Seconds, MA.Limb == LeftFoot || MA.Limb == RightFoot);
+    const double Begins = Now + When.Begins;
+    // (Whoever is struck while they wind up does not strike: what they had begun is over, and nobody is told of it.)
+    for (FBout& Old : Bouts) if (!Old.bTwo && !Old.bTold && (Old.A == B || Old.A == A)) Old.bTold = true;
+    const FVector Going = B->GetVelocity();
+    if (!Begin(A, &MA, Go.A, Go.YawA, Begins, 0.f) || !Begin(B, &MB, Go.B, Go.YawB, Now + When.OtherBegins, When.OtherIn)) return false;
     FBout& Bout = Bouts.AddDefaulted_GetRef();
-    Bout.Number = ++Numbers; Bout.A = A; Bout.B = B; Bout.Pair = Pair; Bout.Blow = &MA; Bout.Lands = Begins + MA.HitAt; Bout.bYours = bYours; Bout.Other = Theirs; Bout.High = Set.High;
+    Bout.Number = ++Numbers; Bout.A = A; Bout.B = B; Bout.Pair = Pair; Bout.Blow = &MA; Bout.Lands = Now + When.Lands; Bout.FromAt = Go.A; Bout.ToAt = Go.B; Bout.bYours = bYours; Bout.Other = Theirs; Bout.High = Set.High;
     FActing *PA = ActingOf(A), *PB = ActingOf(B);
-    PA->Bout = PB->Bout = Bout.Number; PA->bA = true; PB->There = Begins;
+    PA->Bout = PB->Bout = Bout.Number; PA->bA = true; PA->There = PB->There = Now + When.There;
+    PA->Rate = When.Rate; PA->RateTo = MA.HitAt; PA->Ends = PA->Begins + FKerbsideBlowTime::Long(0.f, MA.Seconds, When.Rate, MA.HitAt);
+    PA->Free = bYours ? Now + When.Free : Bout.Lands + .3;
+    // Over it by then, and free to hit back, to run, to walk on. Not one who goes down.
+    const auto Over = [End](bool bYou) -> float
+    {
+        using E = FKerbsideBlowTime::EEnd;
+        const E Was = End == EKerbsideEnd::Block ? E::Block : End == EKerbsideEnd::Dodge ? E::Dodge : End == EKerbsideEnd::Behind ? E::Behind : End == EKerbsideEnd::Hard ? E::Hard : E::Hit;
+        return FKerbsideBlowTime::OverIt(Was, bYou);
+    };
+    if (End != EKerbsideEnd::Fall) PB->Free = !bYours && FKerbsideBlowTime::LeavesLegs(End == EKerbsideEnd::Hard ? FKerbsideBlowTime::EEnd::Hard : End == EKerbsideEnd::Dodge ? FKerbsideBlowTime::EEnd::Dodge : FKerbsideBlowTime::EEnd::Hit) ? Now + .001 : Bout.Lands + Over(!bYours);
+    if (!bYours)
+    {
+        // Somebody coming at you takes no key from you: you walk, and what they land is seen on you as you go; sent back or down, it has you as it lands.
+        // (Standing still, all of you takes it, as it was captured, till you touch a key.)
+        PB->bRides = Going.SizeSquared2D() > 1600.0;
+        if (End == EKerbsideEnd::Hard || End == EKerbsideEnd::Fall || End == EKerbsideEnd::Dodge) PB->Takes = Bout.Lands;
+        if (AKerbsideWalker* Struck = Cast<AKerbsideWalker>(B)) Struck->GetCharacterMovement()->Velocity = Going;
+    }
+    // The first of theirs comes as soon as they are over yours, not when your arm is back at your side.
+    if (bYours) for (FFoe& F : Foes) if (F.Id == PB->Person) F.Next = FMath::Min(F.Next, FMath::Max(Now, PB->Free) + .05 + .2 * Dice.GetFraction());
     Recent.Add(MA.Id); while (Recent.Num() > 6) Recent.RemoveAt(0);
-    UE_LOG(LogTemp, Display, TEXT("Kerbside blow: %s %s -> %s (%s), %.2f m apart, %.0f degrees away, steps %.0f cm in %.2f s to %.2f m, lands %.2f s on"), bYours ? TEXT("you") : TEXT("they"), *MA.Id.ToString(), *MB.Id.ToString(), EndWord(End), Stand.ApartM, Stand.AwayDeg, FVector2D::Distance(AtA, Go.A), Go.Seconds, Set.Apart, Bout.Lands - Now);
+    UE_LOG(LogTemp, Display, TEXT("Kerbside blow: %s %s -> %s (%s), %.2f m apart, %.0f degrees away, steps %.0f cm in %.2f s to %.2f m, begins %.2f, lands %.2f, keys back %.2f, the other begins %.2f s on"), bYours ? TEXT("you") : TEXT("they"), *MA.Id.ToString(), *MB.Id.ToString(), EndWord(End), Stand.ApartM, Stand.AwayDeg, FVector2D::Distance(AtA, Go.A), Go.Seconds, Set.Apart, When.Begins, When.Lands, When.Free, When.OtherBegins);
     return true;
+}
+
+void UKerbsideMoves::Follow(FBout& B, double Now)
+{
+    // Only one who comes at you, for it is only you who walk while they wind up.
+    FActing *A = ActingOf(B.A.Get()), *O = ActingOf(B.B.Get());
+    if (B.bYours || B.bTwo || !A || !O || A->Bout != B.Number || O->Bout != B.Number || !O->bRides) return;
+    const FVector2D Off = O->Now - B.ToAt;
+    A->At = B.FromAt + Off.GetClampedToMaxSize(FollowCm);
+    if (Now < B.Lands - .12 || Off.Size() <= FollowCm) return;
+    // Out of their reach: they hit nothing, and you nothing felt.
+    B.Pair.End = EKerbsideEnd::Miss;
+    O->bLetGo = true; O->Takes = 0.0; O->Ends = Now;
 }
 
 void UKerbsideMoves::Tell(const FBout& Bout)
@@ -1259,8 +1348,9 @@ void UKerbsideMoves::Read(const TSharedPtr<FJsonObject>& Fight_)
     TArray<FFoe> Had = MoveTemp(Foes); Foes.Reset();
     for (const TSharedPtr<FJsonObject>& O : Objects(Fight_, TEXT("foes")))
     {
-        FFoe F; F.Id = Str(O, TEXT("id")); F.bPush = Str(O, TEXT("does")) == TEXT("push"); F.Next = Now + .25 + .5 * Dice.GetFraction();
+        FFoe F; F.Id = Str(O, TEXT("id")); F.bPush = Str(O, TEXT("does")) == TEXT("push"); F.Next = Now + .05 + .2 * Dice.GetFraction();
         if (const FFoe* W = Had.FindByPredicate([&F](const FFoe& Q) { return Q.Id == F.Id; })) F.Next = W->Next;
+        else if (const AActor* Body = BodyOf(F.Id)) if (const FActing* P = ActingOf(Body); P && P->Free > 0.0) F.Next = FMath::Max(Now, P->Free) + .05 + .2 * Dice.GetFraction();
         Foes.Add(F);
     }
     // "Attack", picked in a talk.
@@ -1297,13 +1387,15 @@ void UKerbsideMoves::ComeAtYou(double Now)
     const APlayerController* PC = GetWorld()->GetFirstPlayerController();
     AKerbsideWalker* You = Cast<AKerbsideWalker>(PC ? PC->GetPawn() : nullptr);
     const AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
-    if (!You || You->IsHidden() || You->IsSat() || You->IsFlying() || You->IsCarried() || Scene.Step > 0 || (Play && Play->IsHeld()) || ActingOf(You) || You->GetCharacterMovement()->IsFalling()) return;
+    if (!You || You->IsHidden() || You->IsSat() || You->IsFlying() || You->IsCarried() || Scene.Step > 0 || (Play && Play->IsHeld()) || (ActingOf(You) && !ActingOf(You)->IsFree(Now)) || You->GetCharacterMovement()->IsFalling()) return;
+    // (One at a time: whoever is next waits till this one has landed.)
+    for (const FBout& B : Bouts) if (!B.bYours && !B.bTwo && Now < B.Lands + .1) return;
     if (const UKerbsideGlass* Glass = GetWorld()->GetSubsystem<UKerbsideGlass>(); Glass && Glass->IsClimbing()) return;
     for (FFoe& F : Foes)
     {
         AActor* Them = Now >= F.Next ? BodyOf(F.Id) : nullptr;
-        if (!Them || ActingOf(Them) || FVector::Dist2D(Them->GetActorLocation(), You->GetActorLocation()) > 215.0 || FMath::Abs(Them->GetActorLocation().Z - You->GetActorLocation().Z) > 90.0) continue;
-        F.Next = Now + 1.1 + 1.3 * Dice.GetFraction();
+        if (!Them || (ActingOf(Them) && !ActingOf(Them)->IsFree(Now)) || FVector::Dist2D(Them->GetActorLocation(), You->GetActorLocation()) > 215.0 || FMath::Abs(Them->GetActorLocation().Z - You->GetActorLocation().Z) > 90.0) continue;
+        F.Next = Now + .9 + .9 * Dice.GetFraction();
         if (Fight(Them, You, false, false, F.bPush)) return;
     }
 }

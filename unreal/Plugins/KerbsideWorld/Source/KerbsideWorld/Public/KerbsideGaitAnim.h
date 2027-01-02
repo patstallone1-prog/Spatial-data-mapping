@@ -90,6 +90,7 @@ private:
     TArray<FKerbsideTouch, TInlineAllocator<4>> Holds;
     FKerbsideSeatWarp Seat;
     FKerbsideClimbFit Climb;
+    float LegShare = 1.f;
     float MoveTime = 0.f, MoveShare = 0.f, Mix = 1.f, MixFor = .16f, Curl = .3f;
     int32 MoveNumber = 0;
     bool bPosed = false;
@@ -170,6 +171,9 @@ public:
     float MoveTime = 0.f, MoveShare = 0.f, MixFor = .16f;
     /** The pose it comes out of is seen from a body turned so far to the left since, its hips over the new one's. */
     float MoveTurned = 0.f;
+    /** How much of the legs is the move's (1), or the walk's under it (0). */
+    float LegShare = 1.f;
+    uint64 LegsToldAt = 0;
     bool bMoveJoined = false;
     int32 MoveNumber = 0;
     FKerbsideTouch Touch;
