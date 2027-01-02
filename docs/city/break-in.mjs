@@ -4,7 +4,7 @@
 //   barOf(R, seed, value)     {stripes: [[from, to], ...] of 0..1, cross_s}: a dearer thing's line is quicker
 //   marksOf(stripes, holds)   how it went: the bar in pieces [{from, to, white, held}], and the shares
 //                             of the white held and of the black left alone
-//   judge(R, stripes, holds)  {white, black, ok, words, pieces}; with the crossing's seconds, a hand's lateness forgiven
+//   judge(R, stripes, holds)  {white, black, ok, words, pieces}; with the crossing's seconds, a hand's 120 ms forgiven at each edge
 //
 // The world's side: ``break_in`` books what a try came to -- nothing for a quiet miss, an offence
 // for getting in or for the alarm. Who sees it, and what comes of it, is the law's (law.mjs, police.mjs).
@@ -22,9 +22,7 @@ export function crossingS(R, value) {
 }
 export function barOf(R, seed, value) {
   const B = R.crime.break_in, u = (k) => (hash32(String(seed), String(k)) % 100003) / 100003, cross_s = crossingS(R, value);
-  // No stripe and no gap is over quicker than a hand can press and let go (least_s): on a quick line they are wider, and fewer.
-  const [white, black] = [Math.max(B.stripe[0], B.least_s[0] / cross_s), Math.max(B.gap[0], B.least_s[1] / cross_s)];
-  const n = Math.min(B.stripes[0] + Math.floor(u("n") * (B.stripes[1] - B.stripes[0] + 1)), Math.max(3, Math.floor((1 - black) / (white + black))));
+  const [white, black] = [B.stripe[0], B.gap[0]], n = B.stripes[0] + Math.floor(u("n") * (B.stripes[1] - B.stripes[0] + 1));
   const room = Math.max(0, 1 - n * white - (n + 1) * black), more = Math.min(Math.max(0, B.stripe[1] - white), (room * 0.6) / n);
   const wide = Array.from({ length: n }, (_, i) => white + u(`w${i}`) * more);
   // What is left is black, shared out unevenly.
@@ -49,21 +47,18 @@ export function marksOf(stripes, holds) {
   }
   return { white: sum.white ? sum.held / sum.white : 0, black: sum.black ? sum.left / sum.black : 1, pieces };
 }
-//: Nobody is told: what a hand, a keyboard and a picture on its way to the eye are late (or early) by is not counted. All of a try
-//: may be off by up to lag_s the same way, and each press and each letting go by pad_s more: that near a stripe's edge, it was on it.
-export function forgiven(R, stripes, holds, cross_s, ease = 1) {
-  const B = R.crime.break_in, H = plainHolds(holds); if (!(cross_s > 0) || !H.length) return H;
-  const pad = B.pad_s * ease / cross_s, lag = B.lag_s * ease / cross_s; let best = H, most = -1;
-  for (let k = -4; k <= 4; k += 1) {
-    const by = (lag * k) / 4, near = (x, side) => { let to = x - by, d = pad; for (const s of stripes) if (Math.abs(s[side] - (x - by)) < d) { d = Math.abs(s[side] - (x - by)); to = s[side]; } return to; };
-    const moved = plainHolds(H.map(([a, b]) => [near(a, 0), near(b, 1)])), m = marksOf(stripes, moved), good = Math.min(m.white / B.white, 1) + Math.min(m.black / B.black, 1) + (m.white + m.black) / 100 - Math.abs(k) / 1000;
-    if (good > most) { most = good; best = moved; }
-  }
-  return best;
+//: A press or a letting go within ``grace_s`` of a stripe's edge, early or late, was on it (the owner, 2 January 2027). Holds that no white is near are
+//: left as they were. So how a place of the bar counts is settled grace_s after the line has gone over it, by what the key had done till then, and
+//: nothing after that changes it: the game fills the bar that far behind the line (KerbsideBreakInBar.h, the same law; tests/test_unreal_break_in.py).
+export function corrected(stripes, holds, grace) {
+  const near = (x, side, after) => { let to = x, d = grace; for (const s of stripes) if (s[side] > after && Math.abs(s[side] - x) <= d) { d = Math.abs(s[side] - x); to = s[side]; } return to; };
+  // (One press more than there are stripes: from then on it is tapping, and stays where it was.)
+  return plainHolds(plainHolds(holds).map(([from, upto], i) => { if (i > stripes.length) return [from, upto]; const a = near(from, 0, -1); return [a, near(upto, 1, a)]; }));
 }
-//: ``ease``: how much more a practiced hand is forgiven (abilities.mjs pick_ease).
+//: A try's grace (s). ``ease``: how much more a practiced hand is forgiven (abilities.mjs pick_ease).
+export const graceS = (R, ease = 1) => Math.round(R.crime.break_in.grace_s * ease * 1000) / 1000;
 export function judge(R, stripes, holds, cross_s = 0, ease = 1) {
-  const B = R.crime.break_in, m = marksOf(stripes, forgiven(R, stripes, holds, cross_s, ease)), white = Math.round(m.white * 100), black = Math.round(m.black * 100);
+  const B = R.crime.break_in, m = marksOf(stripes, cross_s > 0 ? corrected(stripes, holds, graceS(R, ease) / cross_s) : holds), white = Math.round(m.white * 100), black = Math.round(m.black * 100);
   return { white, black, ok: white >= B.white * 100 && black >= B.black * 100, words: `${white}% on white, ${black}% on black`, pieces: m.pieces };
 }
 //: What a car is worth now (dollars): the price of that very car (cars.mjs, by its number ``shade``; without one, its kind's) by its

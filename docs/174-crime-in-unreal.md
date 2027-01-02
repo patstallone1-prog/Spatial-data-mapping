@@ -39,6 +39,11 @@ Every number is in `docs/city/rules.json`, under `crime` and `law.chase`.
 | Robbing, tills, stolen goods, fences | `robbery.mjs` | `play-robbery.mjs` | `KerbsideArms` (what `R` does) |
 | The pistol and its register | `arms.mjs` | `play-robbery.mjs` | `KerbsideArms` |
 
+**The bar, from 2 January 2027.** The line of 1.3.0 a tenth slower (4.67 s for a cheap car, 1.78 s for the dearest), and a press or a letting go within 120 ms of
+a stripe's edge, early or late, was on it. Nothing else is forgiven: what 1.4.0 had added (wider stripes, a slower quick line, all of a try shifted,
+lower marks) is out. The bar fills 120 ms behind the line, each place in the color it keeps: by then the key has said all that can matter to it
+(`corrected`, `KerbsideBreakInBar.h`, one test over both). From one press more than there are stripes on, presses are not corrected: that is tapping.
+
 **Glass.** `tools/unreal/panes.mjs` reads every pane of an export's tiles into `server/live/panes/`: run it again after
 an export that moves windows. Unreal cuts the eight nearest broken panes out of the tiles' one glass material
 (`MPC_KerbsideHoles`) and stands the same pane there, fractured in Blender (`tools/unreal/fracture_glass.py`). Boards go up, and

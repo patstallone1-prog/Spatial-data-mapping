@@ -25,6 +25,7 @@
 #include "KerbsideGlass.h"
 #include "KerbsideCornerMap.h"
 #include "KerbsideClimb.h"
+#include "KerbsideBreakInBar.h"
 #include "KerbsideCrime.h"
 #include "KerbsideBike.h"
 #include "KerbsideMoves.h"
@@ -766,6 +767,10 @@ bool FKerbsideTakenCar::RunTest(const FString& Parameters)
     { FDrive C; C.Is.Speed = 1800.f; C.Hold(0.f, 0.f, 1.f, true, .8f); TestTrue(TEXT("The hand brake in a bend lets its back go"), C.Is.SkidBack > .9f && C.Yaw > 50.f); }
     { FDrive C; C.Hold(0.f, 0.f, 1.f, false, 1.f); TestEqual(TEXT("It does not turn where it stands"), C.Yaw, 0.f); }
     { FDrive C; C.Is.Speed = Fifty; C.Hold(0.f, 0.f, 1.f, false, .1f); C.Hold(0.f, 0.f, 0.f, false, 1.5f); TestTrue(TEXT("A tap at fifty is a touch, not a swing"), C.Yaw > .1f && C.Yaw < 2.f); TestEqual(TEXT("and the wheel comes back to the middle"), C.Is.Wheel, 0.f); }
+    // Looked at from over its roof: a little higher than it was behind a car, clearly higher behind what is tall.
+    const FVector2D Sedan = AKerbsideCar::SeenFrom(243.f, 146.f), Van = AKerbsideCar::SeenFrom(309.f, 255.f), Box = AKerbsideCar::SeenFrom(355.f, 320.f);
+    TestTrue(TEXT("A car from about three meters up"), Sedan.Y > 285.0 && Sedan.Y < 320.0);
+    TestTrue(TEXT("a van and a truck from a meter and a half over their roofs"), Van.Y > 255.0 + 150.0 && Box.Y > 320.0 + 150.0 && Box.Y > Van.Y && Box.X > Van.X && Van.X > Sedan.X);
     // In the street (the owner, 31 December 2026): up and down the steepest hill at full speed, over a kerb, and with wheels over nothing.
     for (const float Slope : { .31f, -.31f })
         for (const float Dt : { .016f, .05f })
@@ -1377,6 +1382,8 @@ bool FKerbsideBreakIn::RunTest(const FString& Parameters)
     const TArray<FVector4> Pieces = UKerbsideCrime::Pieces({ FVector2D(.1, .3) }, { FVector2D(.2, .4) }, .5f);
     TestEqual(TEXT("Black, white missed, white held, black held, black"), Pieces.Num(), 5);
     TestTrue(TEXT("White held is green"), Pieces[2].Z > 0.0 && Pieces[2].W > 0.0 && UKerbsideCrime::ColourOf(true, true).G > .5f);
+    const TArray<FVector2D> Late = FKerbsideBreakInBar::Corrected({ FVector2D(.1, .3) }, { FVector2D(.13, .33) }, .04);
+    TestTrue(TEXT("A little late at both ends is on it"), Late.Num() == 1 && Late[0].X == .1 && Late[0].Y == .3);
     TestTrue(TEXT("Black held is red"), Pieces[3].Z == 0.0 && Pieces[3].W > 0.0 && UKerbsideCrime::ColourOf(false, true).R > .5f);
     return true;
 }

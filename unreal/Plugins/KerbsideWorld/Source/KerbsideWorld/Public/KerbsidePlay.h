@@ -46,6 +46,9 @@ public:
      *  (always nothing here): the city took the driven car for a standing one. */
     virtual FVector GetVelocity() const override;
 
+    /** Where it is looked at from: so far behind its middle, and so high over the street (cm), by its size. Pure. */
+    static FVector2D SeenFrom(float HalfLongCm, float HighCm);
+
     /** What four wheels stand on, front, back, right, left: a wheel over nothing (a gap, a lawn's edge) has the height the street
      *  under the others goes on with, ``Rise`` and ``Tilt`` being what it rose and tilted by (cm from back to front, right to left)
      *  a moment ago. False when there is nothing under any of them. Pure. */

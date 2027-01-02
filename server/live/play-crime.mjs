@@ -2,7 +2,7 @@
 // beside it. LivePlay (play.mjs) makes one, asks it to ``act`` and ``step``, and sends what
 // ``snapshot`` gives under ``play.crime``:
 //
-//   bar   {n, name, stripes [[from, to]], cross_s, lead_s, count, left, state, marks, end} -- ``count``: so many seconds
+//   bar   {n, name, stripes [[from, to]], cross_s, grace_s, lead_s, count, left, state, marks, end} -- ``count``: so many seconds
 //         counted down before this one starts (the first try), ``end``: what the last miss comes to; state "run" while the
 //         line crosses (Unreal runs it from when it first sees ``n``, and sends the holds), "done" with
 //         its marks {pieces, words, ok} while they are read, then the next bar, or "in" / "alarm"
@@ -11,7 +11,7 @@
 //
 // Acts: {act: "break_in", kind: "car"|"cycle"|"door", id, name, lock, x, z}, {act: "bar", n, holds},
 // {act: "bar_off"}.
-import { barOf, carValue, judge, lockOf } from "../../docs/city/break-in.mjs";
+import { barOf, carValue, graceS, judge, lockOf } from "../../docs/city/break-in.mjs";
 import { LiveGlass } from "./play-glass.mjs";
 import { HOMES_WITH_VALUABLES, shutHomes } from "./home.mjs";
 import { LiveRobbery } from "./play-robbery.mjs";
@@ -134,7 +134,7 @@ export class LiveCrime {
 
   snapshot() {
     const b = this.bar;
-    return { bar: b ? { n: b.n, name: b.what.name, stripes: b.stripes, cross_s: b.cross_s, lead_s: b.lead_s, count: b.count, left: b.tries, state: b.state, marks: b.marks, end: b.end } : null, open: this.open, shut: this.shut(), home: String(this.play.home()?.building ?? ""), ...this.glass.snapshot(), ...this.robbery.snapshot() };
+    return { bar: b ? { n: b.n, name: b.what.name, stripes: b.stripes, cross_s: b.cross_s, grace_s: graceS(this.R, b.ease), lead_s: b.lead_s, count: b.count, left: b.tries, state: b.state, marks: b.marks, end: b.end } : null, open: this.open, shut: this.shut(), home: String(this.play.home()?.building ?? ""), ...this.glass.snapshot(), ...this.robbery.snapshot() };
   }
 }
 const P_SEED = (play) => Math.floor(play.now() / 1000);

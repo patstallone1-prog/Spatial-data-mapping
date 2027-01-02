@@ -57,14 +57,15 @@ public:
 
 private:
     void Send();
+    /** How much of the bar the line goes over in the time a hand is forgiven: the bar is filled so far behind it, in the colors it keeps. */
+    float Behind() const { return CrossS > 0.f ? GraceS / CrossS : 0.f; }
     bool bHeard = false, bSent = false, bWasDown = false, bStopped = false;
     int32 Number = -1, OpenNumber = 0, Left = 0, CountFrom = 0;
     FString State, Name, Words, HomeBuilding, LastMiss;
     TMap<FString, FString> ShutHomes;
     bool bWon = false;
-    float CrossS = 3.f, LeadS = 1.f, Last = 0.f;
+    float CrossS = 3.f, LeadS = 1.f, GraceS = .12f, Last = 0.f;
     double StartedAt = 0.0;
     TArray<FVector2D> Stripes, Holds;
-    TArray<FVector4> Marks;
     TSet<FString> Opened;
 };

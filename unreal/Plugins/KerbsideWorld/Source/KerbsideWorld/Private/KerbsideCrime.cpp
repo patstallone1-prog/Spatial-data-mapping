@@ -6,6 +6,7 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "KerbsideBike.h"
+#include "KerbsideBreakInBar.h"
 #include "KerbsideDoors.h"
 #include "KerbsideJson.h"
 #include "KerbsidePlay.h"
@@ -92,7 +93,7 @@ void UKerbsideCrime::Read(const TSharedPtr<FJsonObject>& Crime)
         if (const int32 N = static_cast<int32>(Num(Bar, TEXT("n"))); N != Number)
         {
             Number = N; StartedAt = GetWorld()->GetRealTimeSeconds(); Last = -1.f; bSent = bWasDown = false;
-            CrossS = Float(Bar, TEXT("cross_s"), 3.f); LeadS = Float(Bar, TEXT("lead_s"), 1.f);
+            CrossS = Float(Bar, TEXT("cross_s"), 3.f); LeadS = Float(Bar, TEXT("lead_s"), 1.f); GraceS = Float(Bar, TEXT("grace_s"), .12f);
             CountFrom = static_cast<int32>(Num(Bar, TEXT("count"))); LastMiss = Str(Bar, TEXT("end"));
             Holds.Reset(); Stripes.Reset();
             for (const TSharedPtr<FJsonValue>& V : *Arr(Bar, TEXT("stripes")))
@@ -100,9 +101,6 @@ void UKerbsideCrime::Read(const TSharedPtr<FJsonObject>& Crime)
         }
         const TSharedPtr<FJsonObject> Told = Obj(Bar, TEXT("marks"));
         Words = Str(Told, TEXT("words")); bWon = Flag(Told, TEXT("ok"));
-        Marks.Reset();
-        for (const TSharedPtr<FJsonValue>& V : *Arr(Told, TEXT("pieces")))
-            if (const TArray<TSharedPtr<FJsonValue>>* S = nullptr; V.IsValid() && V->TryGetArray(S) && S->Num() == 4) Marks.Emplace((*S)[0]->AsNumber(), (*S)[1]->AsNumber(), (*S)[2]->AsNumber(), (*S)[3]->AsNumber());
     }
     // Let into: once for each time it is said.
     const TSharedPtr<FJsonObject> Open = Obj(Crime, TEXT("open"));
@@ -152,7 +150,8 @@ void UKerbsideCrime::Tick(float Dt)
     // (Down before the line set off is not held on anything until it does.)
     if (bDown && At > 0.f) Hold(Holds, FMath::Max(Last, 0.f), At, bWasDown && Last > 0.f);
     bWasDown = bDown; Last = At;
-    if (At >= 1.f) Send();
+    // (What was held last counts a moment after the line has left the bar.)
+    if (At >= 1.f + Behind()) Send();
 }
 
 TStatId UKerbsideCrime::GetStatId() const { RETURN_QUICK_DECLARE_CYCLE_STAT(UKerbsideCrime, STATGROUP_Tickables); }
@@ -163,7 +162,7 @@ void UKerbsideCrime::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas) const
     UFont* Font = GEngine ? GEngine->GetMediumFont() : nullptr;
     const float W = Canvas->ClipX, H = Canvas->ClipY, Wide = FMath::Clamp(W * .46f, 360.f, 900.f), High = 34.f, X = (W - Wide) * .5f, Y = H * .64f;
     const bool bRun = State == TEXT("run");
-    const float At = bRun ? FMath::Clamp(LineAt(static_cast<float>(GetWorld()->GetRealTimeSeconds() - StartedAt), LeadS, CrossS), 0.f, 1.f) : 1.f;
+    const float Runs = bRun ? LineAt(static_cast<float>(GetWorld()->GetRealTimeSeconds() - StartedAt), LeadS, CrossS) : 2.f, At = FMath::Clamp(Runs, 0.f, 1.f);
     const auto Text = [&](const FString& Say, float Top, float Scale, const FLinearColor& Colour)
     {
         float TextW = 0.f, TextH = 0.f;
@@ -174,10 +173,11 @@ void UKerbsideCrime::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas) const
     Hud->DrawRect(FLinearColor(.5f, .5f, .52f, .9f), X - 3.f, Y - 3.f, Wide + 6.f, High + 6.f);
     Hud->DrawRect(FLinearColor(.012f, .012f, .014f), X, Y, Wide, High);
     for (const FVector2D& S : Stripes) Hud->DrawRect(FLinearColor(.93f, .93f, .93f), X + Wide * S.X, Y, Wide * (S.Y - S.X), High);
-    // As it goes, and then as it was marked.
-    for (const FVector4& P : Marks.Num() ? Marks : Pieces(Stripes, Holds, At))
+    // Each place of it as it counts, once that is settled: it is never another color after.
+    for (const FVector4& P : Pieces(Stripes, FKerbsideBreakInBar::Corrected(Stripes, Holds, Behind()), FMath::Clamp(Runs - Behind(), 0.f, 1.f)))
         if (P.Z > 0.0 || P.W > 0.0) Hud->DrawRect(ColourOf(P.Z > 0.0, P.W > 0.0), X + Wide * P.X, Y, Wide * (P.Y - P.X), High);
-    if (bRun) Hud->DrawRect(FLinearColor(1.f, .72f, .1f), X + Wide * At - 2.f, Y - 9.f, 4.f, High + 18.f);
+    // (The line itself says at once that the key is down: it is thicker.)
+    if (const float Thick = bWasDown ? 8.f : 4.f; bRun) Hud->DrawRect(FLinearColor(1.f, .72f, .1f), X + Wide * At - Thick * .5f, Y - 9.f, Thick, High + 18.f);
     if (!Name.IsEmpty()) Text(FString::Printf(TEXT("Break %s %s"), Name.EndsWith(TEXT("bicycle")) ? TEXT("the lock of") : TEXT("into"), *Name), Y - 44.f, 1.1f, FLinearColor::White);
     if (!Words.IsEmpty()) Text(Words + (bWon ? TEXT("  ·  You are in") : Left > 0 ? FString::Printf(TEXT("  ·  %d %s left"), Left, Left == 1 ? TEXT("try") : TEXT("tries")) : TEXT("  ·  ") + (LastMiss.IsEmpty() ? FString(TEXT("The alarm goes off")) : LastMiss)), Y + High + 14.f, 1.1f, bWon ? FLinearColor(.45f, .95f, .5f) : FLinearColor(1.f, .55f, .5f));
     // Counted in, before the first try: large, in the middle, each second its own.

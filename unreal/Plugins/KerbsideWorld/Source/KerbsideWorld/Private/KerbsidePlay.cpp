@@ -110,6 +110,11 @@ void AKerbsideCar::Wear(const AKerbsideLiveCity::FTaken& Of, UMaterialInterface*
     const float Under = 42.f, Half = FMath::Max(25.f, (High - Under) * .5f);
     Body->SetBoxExtent(FVector(HalfLong, HalfWide, Half));
     Stands = FTransform(FRotator(0.f, Of.Turn, 0.f), FVector(0.f, 0.f, -(Under + Half)));
+    // Looked at from over its roof, and further back from a long one.
+    const FVector2D From = SeenFrom(HalfLong, High);
+    Boom->TargetArmLength = static_cast<float>(From.X);
+    Boom->SocketOffset = FVector(0.f, 0.f, static_cast<float>(From.Y) - Under - Half);
+    Camera->SetRelativeRotation(FRotator(-FMath::Lerp(8.f, 12.f, FMath::Clamp((High - 150.f) / 150.f, 0.f, 1.f)), 0.f, 0.f));
     Wheels = Of.Wheels;
     Drive = Of.Drive;
     Dmg = Of.Dmg;
@@ -263,6 +268,12 @@ void AKerbsideCar::Say(const TCHAR* What, const FString& Which, const AKerbsideC
             if (UKerbsideCarMarks* Marks = UKerbsideCarMarks::In(Self->GetWorld())) Marks->Take(Self->Id, Now, Str(Told, TEXT("row")));
             if (Now) { Self->Dmg = Now; Self->Dress(); }
         });
+}
+
+FVector2D AKerbsideCar::SeenFrom(float HalfLongCm, float HighCm)
+{
+    // (A family car: seven meters back and three up, where it was 2.6 up to 1.4.0. A box truck: nine and a half back, and nearly five up.)
+    return FVector2D(680.0 + FMath::Max(0.f, HalfLongCm - 240.f) * 1.7, HighCm + 155.0 + FMath::Max(0.f, HighCm - 150.f) * .25);
 }
 
 bool AKerbsideCar::StandOn(const TOptional<float>& F, const TOptional<float>& B, const TOptional<float>& R, const TOptional<float>& L, float Rise, float Tilt, float (&Out)[4])
@@ -437,6 +448,9 @@ void AKerbsideCar::Tick(float DeltaSeconds)
     const FRotator Lean(FMath::Clamp(Going.Ahead * .0016f * High, -2.4f, 2.f), 0.f, FMath::Clamp(Going.Aside * -.0026f * High, -5.f, 5.f));
     const FVector Foot0(0.f, 0.f, 25.f - Deep);
     Sprung->SetRelativeLocationAndRotation(Foot0 - Lean.RotateVector(Foot0), Lean);
+    // Sliding, one looks where it goes and not only where its nose points.
+    const float Aim = Going.Speed > 300.f ? FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(Going.Slide - Going.Turn * Wheelbase * Drive.Nose, Going.Speed)) * .5f, -32.f, 32.f) : 0.f;
+    Boom->SetRelativeRotation(FRotator(0.f, FMath::FInterpTo(static_cast<float>(Boom->GetRelativeRotation().Yaw), Aim, Dt, 4.f), 0.f));
     Squeal();
 }
 
