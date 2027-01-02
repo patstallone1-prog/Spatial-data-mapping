@@ -383,8 +383,13 @@ def trimmed(p: np.ndarray, tri: np.ndarray, rim: np.ndarray, mine: np.ndarray, d
     return tri[~(((p[:, 1] - rim)[tri].max(1) < -deep) & mine[tri].all(1))]
 
 
+#: How far inside the trousers what is tucked in lies (m).
+TUCKED = 0.005
+
+
 def inside(skin: Skin, p: np.ndarray, over_: list[np.ndarray], band: np.ndarray) -> np.ndarray:
-    """What is tucked in lies a good millimetre inside the trousers it goes into, and no deeper than the skin lies there."""
+    """What is tucked in lies half a centimetre inside the trousers it goes into, from their very edge down, and no deeper than the skin lies there.
+    (With a quarter of one, begun under the edge, a man's shirt came out between his belt loops in teeth: docs/232-body.md.)"""
     _, out, far = skin.hips(p)
     room = np.full(len(p), 1.0)
     for cloth in over_:
@@ -394,8 +399,8 @@ def inside(skin: Skin, p: np.ndarray, over_: list[np.ndarray], band: np.ndarray)
         along = np.einsum("vkc,vc->vk", to, out)
         beside = np.linalg.norm(to - along[:, :, None] * out[:, None], axis=2)
         room = np.minimum(room, np.where((beside < 0.02) & (np.abs(along) < 0.03), along, 1).min(1))
-    pull = np.minimum(np.maximum(0.0025 - room, 0), np.maximum(far + 0.0035, 0))
-    return p - out * (pull * smooth((band - 0.008 - p[:, 1]) / 0.012))[:, None]
+    pull = np.minimum(np.maximum(TUCKED - room, 0), np.maximum(far + 0.0055, 0))
+    return p - out * (pull * smooth((band + 0.006 - p[:, 1]) / 0.010))[:, None]
 
 
 def turned(p: np.ndarray, q: np.ndarray, n: np.ndarray, tri: np.ndarray, normals) -> np.ndarray:
