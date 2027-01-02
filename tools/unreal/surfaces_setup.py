@@ -263,7 +263,7 @@ def night_input(material, x: int, y: int):
 #: none of its rooms is not drawn, walls end low but for those behind the room in hand, and what is not of that room is plain gray. HomeSides, two pixels a side: its
 #: ends; whether it is of the room in hand, whether its wall is whole (1), low (0) or low with stairs beside it (-1), and which way is in (UKerbsideHomeEditor::Dress, IsWhole).
 HOME_FOLDER = "/Game/KerbsideRuntime/Home"
-HOME_MASTERS = {"M_KerbsideHome3": (SOLID, False, False), "M_KerbsideHomeBoards3": ("M_KerbsideBoards", False, True), "M_KerbsideHomeCut3": (CUT, True, False)}
+HOME_MASTERS = {"M_KerbsideHome4": (SOLID, False, False), "M_KerbsideHomeBoards4": ("M_KerbsideBoards", False, True), "M_KerbsideHomeCut4": (CUT, True, False)}
 HOME_HLSL = """
 Gray = 0.0;
 int n = (int)(Count + 0.5), m = (int)(Look.x + 0.5);
@@ -353,7 +353,7 @@ def home_masters(flat, weather) -> list[str]:
 
 #: What is out of reach in the home editor: floors a little darker than what stands on them.
 HOME_GRAY = "M_KerbsideHomeGray"
-GRAYS = (0.13, 0.24)
+GRAYS = (0.17, 0.2)
 
 
 def home_gray() -> str:
@@ -497,8 +497,11 @@ def _master(name: str, cut: bool, two_sided: bool = True, flat=None, weather=Non
             there = both
         mel.connect_material_property(there, "", unreal.MaterialProperty.MP_OPACITY_MASK)
         # (Out of reach: its own colour gone, by lamplight too.)
-        plain = skins.custom(mat, f"return lerp(Colour, abs(N.z) > 0.7 ? {GRAYS[0]} : {GRAYS[1]}, Gray);", ["Colour", "N", "Gray"], returns="3", at=(100, 0), description="Kerbside home: gray where it is not the room in hand")
-        for key, source, pin in (("Colour", skin, ""), ("N", world["N"], ""), ("Gray", held, "Gray")):
+        plain = skins.custom(mat, "return lerp(Colour, abs(N.z) > 0.7 ? Grays.x : Grays.y, Gray);", ["Colour", "N", "Gray", "Grays"], returns="3", at=(100, 0), description="Kerbside home: gray where it is not the room in hand")
+        grays = mel.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -200, 200)
+        _set(grays, "parameter_name", "HomeGrays")
+        _set(grays, "default_value", unreal.LinearColor(*GRAYS, 0, 0))
+        for key, source, pin in (("Colour", skin, ""), ("N", world["N"], ""), ("Gray", held, "Gray"), ("Grays", grays, "")):
             if not mel.connect_material_expressions(source, pin, plain, key):
                 raise RuntimeError(f"{name}: {key} did not connect")
         mel.connect_material_property(plain, "", unreal.MaterialProperty.MP_BASE_COLOR)

@@ -183,6 +183,9 @@ private:
     /** The city's lights as they were: which channels each shone on, and the sky's own. */
     TMap<TWeakObjectPtr<class ULightComponent>, uint8> Shone;
     TArray<TWeakObjectPtr<class USkyLightComponent>> Skies;
+    /** Whether the haze, the sky and the clouds are left out of the picture, and which were in it. */
+    bool bNoAir = false;
+    uint8 Air = 0;
     TMap<TWeakObjectPtr<UPrimitiveComponent>, float> Drawing;     // (how far each was drawn, before)
 
     TWeakObjectPtr<AActor> Keeper;
@@ -196,6 +199,7 @@ private:
     /** The sides of the floor's rooms, for the masters (HomeSides), and the plain gray of what is out of reach. */
     UPROPERTY(Transient) TObjectPtr<UTexture2D> SidesMap;
     UPROPERTY(Transient) TObjectPtr<UMaterialInterface> Gray;
+    UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> Dull;      // (that gray, on the pieces of the other rooms)
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Plate;
     TArray<FSide> Seen;
     FString DressedAs;

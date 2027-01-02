@@ -4,6 +4,8 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Engine/TextureCube.h"
+#include "Engine/GameViewportClient.h"
+#include "ShowFlags.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StaticMesh.h"
@@ -36,15 +38,18 @@ namespace
     //: Where the models and the cut masters are (tools/unreal/home_pieces_setup.py).
     const TCHAR* HomeFolder = TEXT("/Game/KerbsideRuntime/Home/");
     //: A master of the rooms, and the same one that leaves the changed boxes out.
-    const TPair<const TCHAR*, const TCHAR*> CutMasters[] = { { TEXT("M_KerbsideSkin3"), TEXT("M_KerbsideHome3") }, { TEXT("M_KerbsideBoards"), TEXT("M_KerbsideHomeBoards3") }, { TEXT("M_KerbsideSkinCut3"), TEXT("M_KerbsideHomeCut3") } };
+    const TPair<const TCHAR*, const TCHAR*> CutMasters[] = { { TEXT("M_KerbsideSkin3"), TEXT("M_KerbsideHome4") }, { TEXT("M_KerbsideBoards"), TEXT("M_KerbsideHomeBoards4") }, { TEXT("M_KerbsideSkinCut3"), TEXT("M_KerbsideHomeCut4") } };
     constexpr double HalfFov = 18.0;            // (degrees: a narrow eye far up, so that walls hardly lean)
     constexpr double CutCm = 270.0;             // the floors are cut open so far over each: under the lowest ceiling there is (2.95 m)
     constexpr double NearCm = 9000.0;           // your home is put right when you are this near its door
     constexpr int32 CardsMost = 10, KindRows = 2;
     constexpr float CardAcross = 288.f / 240.f;     // (a card's picture, as tools/unreal/home_cards.mjs makes them)
     constexpr double LowCm = 20.0;              // what is left of a wall that would hide something
-    float LampLux = 110.f;
-    constexpr float EyeEv = 6.f;                // (the picture's brightness: that of white under LampLux and the light from all round)
+    // The light in here: the lamps in lux, and the even light from all round as what white gives back in the picture itself (1 is white). The
+    // engine lays that one on after the exposure (AmbientCubemapComposite.usf: "does not apply View.PreExposure"), so it is no luminance:
+    // taken for one it was 77 times too strong and burnt everything out. And what the other rooms are, floors and the rest.
+    float LampLux = 130.f, EvenShare = .4f, GrayFloor = .17f, GrayRest = .2f;
+    constexpr float EyeEv = 6.f;
 
     /** The keys are the editor's while it is up: letters search, Escape goes a step back, nobody walks. */
     class FHomeTypist : public IInputProcessor
@@ -359,7 +364,7 @@ void UKerbsideHomeEditor::Look(bool bOn)
             }
             FPostProcessSettings& Post = Camera->PostProcessSettings;
             Post.bOverride_AmbientCubemapTint = Post.bOverride_AmbientCubemapIntensity = true;
-            Post.AmbientCubemap = Even; Post.AmbientCubemapTint = FLinearColor::White; Post.AmbientCubemapIntensity = LampLux * .27f;
+            Post.AmbientCubemap = Even; Post.AmbientCubemapTint = FLinearColor::White; Post.AmbientCubemapIntensity = EvenShare;
             Post.bOverride_AmbientOcclusionIntensity = Post.bOverride_AmbientOcclusionRadius = Post.bOverride_AmbientOcclusionStaticFraction = true;
             Post.AmbientOcclusionIntensity = 1.f; Post.AmbientOcclusionRadius = 45.f; Post.AmbientOcclusionStaticFraction = 1.f;
             // (Nothing that remembers the sun: no light thrown back by what it shone on.)
@@ -697,7 +702,8 @@ void UKerbsideHomeEditor::Command(const TArray<FString>& Args)
 {
     const FString What = Args.Num() ? Args[0] : FString(), Of = FString::JoinBy(Args.Num() > 1 ? TArray<FString>(Args.GetData() + 1, Args.Num() - 1) : TArray<FString>(), TEXT(" "), [](const FString& S) { return S; });
     const int32 N = FCString::Atoi(*Of);
-    if (What == TEXT("light")) { LampLux = FCString::Atof(*Of); if (bUp) Light(true); }
+    if (What == TEXT("light")) { if (Args.Num() > 1) LampLux = FCString::Atof(*Args[1]); if (Args.Num() > 2) EvenShare = FCString::Atof(*Args[2]); if (bUp) Light(true); }
+    else if (What == TEXT("gray")) { if (Args.Num() > 1) GrayFloor = FCString::Atof(*Args[1]); if (Args.Num() > 2) GrayRest = FCString::Atof(*Args[2]); DressedAs.Reset(); }
     else if (What == TEXT("close")) Close();
     else if (What == TEXT("back")) Back();
     else if (!bUp) { StandInside(); Open(); }
@@ -919,6 +925,7 @@ void UKerbsideHomeEditor::Dressed(UMaterialInstanceDynamic* Own, int32 Walls) co
     const FFloor* F = Here();
     const bool bOn = bUp && F && SidesMap;
     Own->SetVectorParameterValue(TEXT("HomeLook"), FLinearColor(bOn ? static_cast<float>(Seen.Num()) : 0.f, F ? static_cast<float>(F->Z + LowCm) : 0.f, static_cast<float>(Walls), static_cast<float>(FMath::Atan2(Along().Y, Along().X))));
+    Own->SetVectorParameterValue(TEXT("HomeGrays"), FLinearColor(GrayFloor, GrayRest, 0.f, 0.f));
     if (SidesMap) Own->SetTextureParameterValue(TEXT("HomeSides"), SidesMap);
 }
 
@@ -967,6 +974,8 @@ void UKerbsideHomeEditor::Dress()
         return true;
     });
     for (const FMasked& M : Masked) if (M.Component.IsValid()) for (const TPair<int32, TWeakObjectPtr<UMaterialInterface>>& S : M.Slots) if (UMaterialInstanceDynamic* Own = Cast<UMaterialInstanceDynamic>(M.Component->GetMaterial(S.Key))) Dressed(Own, WallsOf(M));
+    if (Gray && !Dull) Dull = UMaterialInstanceDynamic::Create(Gray, this);
+    if (Dull) Dull->SetVectorParameterValue(TEXT("Colour"), FLinearColor(GrayRest, GrayRest, GrayRest, 1.f));
     for (int32 I = 0; I < Pieces.Num() && I < Parts.Num(); ++I)
     {
         const FPiece& P = Pieces[I];
@@ -979,7 +988,7 @@ void UKerbsideHomeEditor::Dress()
         if (bOut && !bGone) for (double Z = 40.0; Z <= P.High && !bGone; Z += 20.0) bGone = RoomAt(FVector2D(P.At) + Up * (Z * Slant)) == In;
         C->SetVisibility(!bGone);
         C->SetCullDistance(bUp ? 0.f : 6000.f);
-        if (bOut && Gray) for (int32 M = 0; M < C->GetNumMaterials(); ++M) C->SetMaterial(M, Gray);
+        if (bOut && Gray) for (int32 M = 0; M < C->GetNumMaterials(); ++M) C->SetMaterial(M, Dull ? static_cast<UMaterialInterface*>(Dull) : Gray.Get());
         else if (C->GetNumOverrideMaterials()) C->EmptyOverrideMaterials();
     }
     SinceHide = 1.f;
@@ -988,7 +997,14 @@ void UKerbsideHomeEditor::Dress()
 void UKerbsideHomeEditor::Light(bool bOn)
 {
     for (int32 I = 0; I < Lamps.Num(); ++I) if (Lamps[I]) { Lamps[I]->SetIntensity(I ? LampLux * .45f : LampLux); Lamps[I]->SetVisibility(bOn); }
-    if (Camera) Camera->PostProcessSettings.AmbientCubemapIntensity = LampLux * .27f;
+    if (Camera) Camera->PostProcessSettings.AmbientCubemapIntensity = EvenShare;
+    // The air is left out: from up here, with an eye set for a room by lamplight, the day's haze lay over everything as blue.
+    if (UGameViewportClient* Port = GetWorld()->GetGameViewport())
+    {
+        FEngineShowFlags& Show = Port->EngineShowFlags;
+        if (bOn && !bNoAir) { bNoAir = true; Air = static_cast<uint8>((Show.Fog ? 1 : 0) | (Show.Atmosphere ? 2 : 0) | (Show.Cloud ? 4 : 0) | (Show.VolumetricFog ? 8 : 0)); Show.SetFog(false); Show.SetAtmosphere(false); Show.SetCloud(false); Show.SetVolumetricFog(false); }
+        else if (!bOn && bNoAir) { bNoAir = false; Show.SetFog((Air & 1) != 0); Show.SetAtmosphere((Air & 2) != 0); Show.SetCloud((Air & 4) != 0); Show.SetVolumetricFog((Air & 8) != 0); }
+    }
     if (!bOn)
     {
         for (const TPair<TWeakObjectPtr<ULightComponent>, uint8>& L : Shone) if (L.Key.IsValid()) L.Key->SetLightingChannels((L.Value & 1) != 0, (L.Value & 2) != 0, (L.Value & 4) != 0);
@@ -1035,7 +1051,7 @@ void UKerbsideHomeEditor::Build()
         const FVector2D D = W.B - W.A, M = (W.A + W.B) * .5;
         C->SetWorldLocationAndRotation(FVector(M, (Low + High) * .5), FRotator(0.0, FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X)), 0.0));
         C->SetWorldScale3D(FVector((D.Size() + Past * 2.0) / 100.0, Half / 50.0, (High - Low) / 100.0));
-        if (UMaterialInstanceDynamic* Own = Cast<UMaterialInstanceDynamic>(C->GetMaterial(0))) Own->SetVectorParameterValue(TEXT("Colour"), bPale ? FLinearColor(.56f, .55f, .53f, 1.f) : FLinearColor(.2f, .2f, .2f, 1.f));
+        if (UMaterialInstanceDynamic* Own = Cast<UMaterialInstanceDynamic>(C->GetMaterial(0))) Own->SetVectorParameterValue(TEXT("Colour"), bPale ? FLinearColor(.56f, .55f, .53f, 1.f) : FLinearColor(GrayRest, GrayRest, GrayRest, 1.f));
         C->SetVisibility(true);
     };
     if (bUp && F && A && Cube && Gray) for (const FWall& W : F->Walls)
@@ -1221,13 +1237,14 @@ void UKerbsideHomeEditor::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
     {
         const float X = Wide - 92.f, S = 60.f;
         const FBox2D At = P.Area(X, Y, S, S);
-        P.Round(X, Y, S, S, 14.f, bCan && Hud->Over(At) ? FLinearColor(1.f, 1.f, 1.f, .22f) : FLinearColor(1.f, 1.f, 1.f, .07f));
-        const FLinearColor C = bCan ? White : FLinearColor(.045f, .047f, .055f, 1.f);      // (a line has no see-through: dark, where there is no floor that way)
+        P.Round(X, Y, S, S, 14.f, bCan && Hud->Over(At) ? FMath::Lerp(Plain, White, .2f) : Plain);
+        const FLinearColor C = bCan ? White : FLinearColor(.16f, .165f, .18f, 1.f);      // (a line has no see-through: dull, where there is no floor that way)
         const float A = bUpwards ? Y + 38.f : Y + 22.f, B = bUpwards ? Y + 21.f : Y + 39.f;
         P.Line(X + 14.f, A, X + 30.f, B, 5.f, C); P.Line(X + 30.f, B, X + 46.f, A, 5.f, C);
         if (bCan) Hud->AddButton(At, TEXT("home"), bUpwards ? TEXT("up") : TEXT("down"));
     };
     Arrow(In ? 200.f : 380.f, true, Floor + 1 < Floors.Num());
+    P.Round(Wide - 84.f, In ? 263.f : 443.f, 44.f, 34.f, 9.f, Plain);
     P.Middle(FString::Printf(TEXT("%d"), Floor + 1), Wide - 62.f, In ? 267.f : 447.f, 22.f, White, true);
     Arrow(In ? 300.f : 480.f, false, Floor > 0);
     // ---- the whole floor
@@ -1248,13 +1265,16 @@ void UKerbsideHomeEditor::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
             const FVector2D M = ToScreen(View, FVector(MiddleOf(R.Ring), Ground)) / U;
             if (bOn) { const float W = P.Wide(R.Name, 18.f, true); P.Round(M.X - W * .5f - 10.f, M.Y - 15.f, W + 20.f, 30.f, 9.f, FLinearColor(0.f, 0.f, 0.f, .7f)); P.Middle(R.Name, M.X, M.Y - 11.f, 18.f, White, true); }
         }
-        P.Say(FString::Printf(TEXT("Your home, floor %d"), Floor + 1), 30.f, 24.f, 24.f, White, true);
+        const FString Title = FString::Printf(TEXT("Your home, floor %d"), Floor + 1);
+        P.Round(16.f, 14.f, FMath::Max(P.Wide(Title, 24.f, true), P.Wide(TEXT("Choose a room"), 16.f, false)) + 28.f, 66.f, 10.f, Plain);
+        P.Say(Title, 30.f, 24.f, 24.f, White, true);
         P.Say(TEXT("Choose a room"), 30.f, 54.f, 16.f, Soft);
     }
     // ---- one room
     else
     {
-        P.Say(In->Name, 120.f, 24.f, 24.f, White, true);
+        P.Round(112.f, 22.f, P.Wide(In->Name, 24.f, true) + 24.f, 40.f, 10.f, Plain);
+        P.Say(In->Name, 124.f, 24.f, 24.f, White, true);
         const FItem* On = Picked();
         double Met = 0.0;
         const FItem* Over = !Dragging && Mouse.Y < 600.f * U && Mouse.Y > 80.f * U ? Under(Mouse, Met) : nullptr;

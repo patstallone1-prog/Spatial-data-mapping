@@ -40,7 +40,9 @@ drawn of the walls, and what is gray, the rooms' own masters decide from the sid
 each low one and behind each whole one (`Build`), from the plan's walls (`wallsOf`).
 
 The light is the editor's own, the same at every hour: three lamps without shadows and an even light from all round, which alone is
-darker where things meet; the eye is held still. The city's sun and lamps shine on no channel meanwhile and the sky's light is out
+darker where things meet; the eye is held still. The even light is laid on after the exposure, so its strength is a share of
+white (0.4), not lux. The haze, the sky and the clouds are out of the picture too. To try others: `Kerbside.HomeEditor light <lux> <share>`
+and `Kerbside.HomeEditor gray <floors> <the rest>`. The city's sun and lamps shine on no channel meanwhile and the sky's light is out
 (`Light`); all are put back on leaving. The street, the house's front and the neighbours' rooms are not drawn.
 
 Only furniture and decoration can be changed; `changeable` in `home-editor.mjs` is the one list. Small things, a mug or a remote, cannot be
@@ -72,7 +74,7 @@ Walls, floors, stairs and doors stay the map's. Until every model is in, and whe
     KERBSIDE_HOME_PIECES=<folder> UnrealEditor-Cmd <project> -run=pythonscript -script=tools/unreal/home_pieces_setup.py
 
 The first writes the models (502, 128 MB) and `tools/unreal/home-pieces.json`, the list with each maker and licence. The second makes the cards, the third
-brings them into `/Game/KerbsideRuntime/Home`, and makes the masters that leave boxes out (`M_KerbsideHome3`, `M_KerbsideHomeBoards3`, `M_KerbsideHomeCut3`; those without the 2 are from 1.3.0) and `M_KerbsideHomeGray`. A run cut short goes on where it stopped.
+brings them into `/Game/KerbsideRuntime/Home`, and makes the masters that leave boxes out (`M_KerbsideHome4`, `M_KerbsideHomeBoards4`, `M_KerbsideHomeCut4`; those without the 2 are from 1.3.0) and `M_KerbsideHomeGray`. A run cut short goes on where it stopped.
 
 ### To look at it
 
