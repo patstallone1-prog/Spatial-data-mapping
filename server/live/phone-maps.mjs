@@ -69,7 +69,7 @@ export function carsOf(o) {
 export function spotOf(o, id) {
   const [what, ...rest] = String(id || "").split(":"), arg = rest.join(":");
   if (what === "home") return o.home ? { id, x: o.home.x, z: o.home.z, name: "Home", sub: address(o.address) || "Where you live", kind: "home" } : null;
-  if (what === "car") { const c = carsOf(o).find((q) => q.id === arg); return c && Number.isFinite(c.x) ? { id, x: c.x, z: c.z, name: `Your ${c.name.toLowerCase()}`, sub: c.plate, kind: "car" } : null; }
+  if (what === "car") { const c = carsOf(o).find((q) => q.id === arg); return c && Number.isFinite(c.x) ? { id, x: c.x, z: c.z, name: `Your ${c.name.replace(/^Your /, "")}`, sub: c.plate, kind: "car" } : null; }
   if (what === "work") { const j = o.job, p = j ? null : o.player?.job?.place; return j ? { id, x: j.x, z: j.z, name: j.place || "Work", sub: j.title || "", kind: "work" } : p ? { id, ...door(o, p), name: nameAt(o, p), sub: o.player.job.title, kind: "work" } : null; }
   if (what === "court") { const c = (o.cases || []).find((q) => String(q.id) === arg && Number.isFinite(q.court?.x)); return c ? { id, x: c.court.x, z: c.court.z, name: c.court.name || "The court", sub: c.what, kind: "court" } : null; }
   if (what === "shop") { const p = o.places?.get(arg) || o.places?.get(Number(arg)); return p ? { id, ...doorOf(p), name: placeLabel(o.R, p), sub: [kindOf(o.R, p), addressOf(p)].filter(Boolean).join(", "), kind: "place", place: p } : null; }

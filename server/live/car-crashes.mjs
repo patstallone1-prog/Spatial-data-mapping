@@ -98,7 +98,9 @@ export class CarCrashes {
     if (hard >= WRECK_MS && q.vehicle && !P.wrecks.has(q.id)) { P.wrecks.set(q.id, { x: q.x, z: q.z, yaw: q.yaw || 0, slide: { path, t: now } }); return; }
     if (P.wrecks.has(q.id)) { Object.assign(P.wrecks.get(q.id), { slide: { path, t: now } }); return; }
     if (drives) P.live.drivers.stop(q.id, { who: "me", speed: hard, x: q.x, z: q.z, yaw: q.yaw, until: Date.now() / 1000 + STOP_MS / 1000 });
-    this.shoves.set(q.id, { path, t: now, from: { ...o }, off: null });
+    // (Struck again: where the city has it, not where the first blow already had it drawn, or it jumped back there and you were in it.)
+    const g = this.shoves.get(q.id)?.gap || { x: 0, z: 0, yaw: 0 };
+    this.shoves.set(q.id, { path, t: now, from: { x: o.x - g.x, z: o.z - g.z, yaw: o.yaw - g.yaw }, gap: g, off: null });
   }
   //: Where every shoved car and wreck has got to, each frame.
   step() {
@@ -111,7 +113,8 @@ export class CarCrashes {
     const now = this.play.now(), q = s.path.at(Math.min((now - s.t) / 1000, s.path.t)), gone = Math.hypot(v.x - s.from.x, v.z - s.from.z);
     if (gone > 1.5 && !s.off) s.off = now;
     const k = s.off ? 1 - (now - s.off) / OFF_MS : 1; if (k <= 0 || gone > 40) { this.shoves.delete(v.id); return v; }
-    return { ...v, x: v.x + (q.x - s.from.x) * k, z: v.z + (q.z - s.from.z) * k, yaw: (v.yaw || 0) + (q.yaw - s.from.yaw) * k };
+    s.gap = { x: (q.x - s.from.x) * k, z: (q.z - s.from.z) * k, yaw: (q.yaw - s.from.yaw) * k };
+    return { ...v, x: v.x + s.gap.x, z: v.z + s.gap.z, yaw: (v.yaw || 0) + s.gap.yaw };
   }
   //: Two of the city's own that could not stop.
   between(h, list) { for (const [id, zone] of [[h.car, "front"], [h.who, "rear"]]) { const v = list.find((q) => q.id === id); if (!v) continue; const r = this.record(id) || { condition: 100 }; r.damage = damaged(r.damage, { zone }, { model: v.model, shade: v.shade ?? 0, speed: h.speed }); if (!this.record(id)) this.units.set(id, r); } }

@@ -62,6 +62,14 @@ test("a wall, a pole and a parked car: yours bends where it was hit, theirs is s
   // The same after the city is shut and opened again.
   const again = CityWorld.fromJSON(R, JSON.parse(JSON.stringify(c.rec.world.toJSON()))); assert.deepEqual(again.registry.get(id).attrs.damage, attrs().damage); assert.deepEqual(again.harm.get(parked.id).damage, theirs.damage);
 });
+test("a car struck twice goes on from where the first blow left it, never back into yours", async () => {
+  const c = await city(), P = c.play, id = await own(c); await P.act({ act: "cars", crash: 1 }); assert.ok((await P.takeCar({ id })).ok); await c.step(2);
+  const v = P.shownVehicles.find((q) => q.parked && q.vehicle && q.model !== "bike"), see = () => P.shownVehicles.find((q) => q.id === v.id), yaw = v.yaw || 0, f = [-Math.sin(yaw), -Math.cos(yaw)], on = (q) => (q.x - v.x) * f[0] + (q.z - v.z) * f[1];
+  const into = async (n, speed) => { const q = see(), me = [q.x - f[0] * 4.6, q.z - f[1] * 4.6, yaw]; const r = await P.act({ act: "crash", n, what: "car", id: v.id, at: [q.x - f[0] * 2.3, q.z - f[1] * 2.3, 0.55], way: [-f[0], -f[1]], v: speed, slip: [0, 0], me, own: speed }); assert.ok(r.ok, r.error); };
+  c.to(v.x - f[0] * 5, v.z - f[1] * 5); at(c, v.x - f[0] * 5, v.z - f[1] * 5, yaw, 6); await c.step(1); await into(50, 6); await c.step(12); const first = on(see()); assert.ok(first > 0.3, `shoved ${first} m`);
+  await into(51, 5); let least = Infinity; for (let i = 0; i < 15; i += 1) { await c.step(1); least = Math.min(least, on(see())); }
+  assert.ok(least > first - 0.05, `back to ${least} m from ${first}`); assert.ok(on(see()) > first + 0.2, `on to ${on(see())} m`);
+});
 test("a stolen car you left is run into where it stands, and the city keeps what that did to it", async () => {
   const c = await city(), P = c.play, v = P.shownVehicles.find((q) => q.parked && q.vehicle && q.model !== "bike"); (P.had ||= new Map()).set("left-one", { model: "sedan", plate: "7ABC123", shade: 0 });
   Object.assign(P.car, { vehicle: v.id, model: v.model, plate: v.plate }); at(c, v.x, v.z, 0, 11);
