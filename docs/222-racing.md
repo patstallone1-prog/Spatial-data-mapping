@@ -17,7 +17,7 @@ The owner's words (2 January 2027): a few minutes after you buy a car somebody w
 
 ## The courses
 
-`tools/race/courses.mjs` lays them from corners named in its `PLAN` along streets the city's own cars may use, the way they may use them, and writes `docs/city/race-courses.json` and `docs/city/race-places.mjs`. `tools/race/map.mjs <folder>` and `tools/race/draw.py <folder>` draw each on the map; look at the picture after changing one.
+`tools/race/courses.mjs` lays them from corners named in its `PLAN` along streets the city's own cars may use, the way they may use them, and writes `docs/city/race-courses.json` and `docs/city/race-places.mjs`. `tools/race/map.mjs <folder>` and `tools/race/draw.py <folder>` draw each on the map; look at the picture after changing one. The line is an elastic band, and it gave in round the ends of islands: where a car's side would touch for several places in a row and there is room on the other side, it is moved over (`CLEAR`), and a test looks for such places.
 
 | | Length | Past |
 |---|---|---|
@@ -37,6 +37,9 @@ One street is driven against its one way: Filbert Street up to Hyde, in the duel
 `docs/city/racing.mjs`. Eight of them, each with a side of the street, a temper and a car. They drive by the same figures as your car does (the city's table of cars), on lines of their own beside the one that is drawn for you, and keep near you: a little ahead when you are slow, a little behind when you are fast. Each asks a certain time of a course (`beats`): be slower than that and it wins, be faster and you do. The better the driver, the faster the time. Who turns up goes by how many you have won.
 
 The race itself (`Race`) knows nothing of the city and nothing of who is at a wheel: `step(dt, poses)` takes the poses of those who are driven by people. A second player is one more pose.
+
+One you bump is knocked aside and drives on. (Unreal held it like a parked car that was pushed: it stood before you for three seconds and more.)
+Right before you in a bend it keeps at least 0.7 of its speed, and 0.4 on the straight: one that was to let you by crept round the bend and you behind it.
 
 ## The street about a race
 
@@ -65,7 +68,7 @@ Near you people wait at the curb for a gap in the traffic; further off than 82 m
 speed that is under four seconds away, and somebody was run over in the middle of the street in every test race. In a race
 those beside the course up to 190 m ahead wait at the curb as well (`comesBy`, walkers.mjs). That holds for
 marked crossings and for everybody about to step off the curb anywhere (`steppingOut`): most who were hit had cut a corner, which is on no
-crossing's list. Whoever is in the street already goes on over it.
+crossing's list. Whoever is in the street already goes on over it; still beside the racing line, they stand and let the cars by.
 
 ## How he comes up to you
 
@@ -73,8 +76,10 @@ He is picked from your own sidewalk if anybody is there. As he comes near, Unrea
 a body, and nothing between his face and the view that will look at him) and tells them (`race_spot`); the city takes the first that is
 on the sidewalk, in no car and in nobody. He walks there round parked cars. As he begins, you turn to each other, body and view, in a
 second and a half, and not against you: a step of yours ends it. Everybody you race has a paint of their own, and never yours.
+His own day goes on meanwhile: when it has him in a shop or on a bus, he is kept in the street till he is done with you (`kept`).
 
 ## The tour
 
 `Kerbside.RaceLook <folder> [grip]` (KerbsideRaceLook.cpp, not in the packed game) goes through the first race by itself and takes
-pictures. The helper has to be started with `KERBSIDE_TRY=1` (server/live/race-try.mjs): a car in the tour's own save, and the founder at once.
+pictures. The helper has to be started with `KERBSIDE_TRY=1` (server/live/race-try.mjs): a car in the tour's own save, and the founder at once. The middle of the course is left out (the cars are
+set down 350 m before the finish) unless `whole` is given. When the car is struck or stands, the log says what is round it.
