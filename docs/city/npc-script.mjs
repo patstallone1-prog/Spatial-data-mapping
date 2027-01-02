@@ -164,6 +164,8 @@ function choose(lines, c, ctx, ...seed) {
 }
 //: Whether they (or you, for a line of yours) are the one recorded saying it.
 const voiced = (line, c) => { const by = CLIPS.get(line.id); return Boolean(by && (by[c.voice] || PLAYERS.some((k) => by[k]))); };
+//: Whether people here are heard: every voice with recordings of its own.
+export const aloud = () => Boolean(VOICES?.own && CLIPS.size);
 //: Of several talks, those this voice has; all of them where it has none.
 const theirs = (list, has) => { const mine = VOICES?.own ? list.filter(has) : list; return mine.length ? mine : list; };
 function out(line, ctx = {}) {
@@ -234,10 +236,12 @@ function start(kind, topic, c, ctx) {
 //: What you could get somebody talking of, by its name on a choice: one that goes with the weather, the hour and them (``topic`` of the
 //: script), or null. "Small talk" was the same two words to everybody.
 const SUBJECTS = { food: "Talk food", fog_karl: "Talk fog", neighbors: "Talk neighbors", rent: "Talk rent", money: "Talk money", weekend: "Talk weekend", work: "Talk work", vote: "Talk politics", car_noise: "Talk cars", band: "Talk music",
-  lotto: "Talk lottery", chess_man: "Talk chess", art_buy: "Talk art", phone_mom: "Talk family" };
+  lotto: "Talk lottery", chess_man: "Talk chess", art_buy: "Talk art", phone_mom: "Talk family", audition: "Talk acting", yard_gnome: "Talk gnomes" };
 export function subjectFor(person, ctx = {}) {
   const c = who(person, ctx), list = script().talk.filter((t) => SUBJECTS[t.id] && allows(t, c, ctx) && !t.open.some((l) => (ctx.recent || []).includes(l.id))); if (!list.length) return null;
-  const t = pickOf(theirs(list, (q) => q.open.some((l) => voiced(l, c))).flatMap((q) => (q.when ? [q, q, q] : [q])), ...seedOf(ctx, c, "subject"));
+  // (Each subject is recorded in two or three voices. One they have no recording of was answered by a caption and silence: 2 January 2027.)
+  const said = aloud() ? list.filter((q) => q.open.some((l) => voiced(l, c))) : list; if (!said.length) return null;
+  const t = pickOf(said.flatMap((q) => (q.when ? [q, q, q] : [q])), ...seedOf(ctx, c, "subject"));
   return { topic: t.id, word: SUBJECTS[t.id] };
 }
 
@@ -255,7 +259,8 @@ export function openTalk({ person = {}, ...ctx } = {}) {
       const recent = ctx.recent || [];
       const fresh = open.filter((t) => !t.open.some((l) => recent.includes(l.id)));
       // (The weather's topics come up more while it is that weather.)
-      const pool = theirs(fresh.length ? fresh : open, (t) => t.open.some((l) => voiced(l, c))).flatMap((t) => (t.when ? [t, t, t] : [t]));
+      // (And one of theirs heard before sooner than one nobody hears.)
+      const own = (t) => t.open.some((l) => voiced(l, c)), pool = theirs(fresh.some(own) || (fresh.length && !aloud()) ? fresh : open, own).flatMap((t) => (t.when ? [t, t, t] : [t]));
       topic = pickOf(pool, ...seedOf(ctx, c, "topic"));
     }
   }
