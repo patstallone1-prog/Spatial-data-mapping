@@ -258,7 +258,7 @@ def test_a_strap_sewn_on_inside_out_is_turned():
     box = np.array([[x, y, z] for x in (0, 0.02) for y in (0, 0.3) for z in (0, 0.002)], float)
     right = np.array([[0, 1, 3], [0, 3, 2], [4, 6, 7], [4, 7, 5], [0, 4, 5], [0, 5, 1], [2, 3, 7], [2, 7, 6], [0, 2, 6], [0, 6, 4], [1, 5, 7], [1, 7, 3]])
     sheet = np.array([[1, 0, 0], [1, 1, 0], [1, 0, 1]], float)
-    p = np.concatenate([box, box + [0.1, 0, 0], sheet])
+    p = np.concatenate([box, box + np.array([0.1, 0, 0]), sheet])
     tri = np.concatenate([right, right[:, ::-1] + 8, [[16, 18, 17]]])
     wrong = tailor.sewn_on_wrong(p, tri)
     assert not wrong[:12].any() and wrong[12:24].all() and not wrong[24]
