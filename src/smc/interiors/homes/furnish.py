@@ -164,7 +164,7 @@ def best_place(s, key, score, high=None, front=0.0, pad=0.02, reach=True, role=N
         c = score(wall, t, it)
         if c is not None:
             found.append((c, it))
-    for _, it in sorted(found, key=lambda q: -q[0])[:10]:
+    for _, it in sorted(found, key=lambda q: -q[0])[: 36 if s.room["kind"] in ("full_bathroom", "toilet", "kitchen") else 12]:
         if front:
             zone = it.rect(-0.05, front)
             if zone.intersection(s.floor).area < zone.area * 0.93 or any(o.poly.intersects(zone) for o in s.solid):

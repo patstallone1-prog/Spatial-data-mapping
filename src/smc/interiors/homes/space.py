@@ -228,7 +228,7 @@ class Space:
         x0, y0, x1, y1 = self.floor.bounds
         self.gx, self.gy = np.arange(x0 + GRID / 2, x1, GRID), np.arange(y0 + GRID / 2, y1, GRID)
         self.X, self.Y = np.meshgrid(self.gx, self.gy)
-        for body in (min(self.body, 0.36), 0.3, 0.25):
+        for body in (min(self.body, 0.36), 0.3, 0.25, 0.19):
             self._walked(body)
             if self.walks() and self._most():
                 self.body = min(self.body, body + 0.02)
