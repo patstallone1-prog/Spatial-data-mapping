@@ -21,7 +21,7 @@ const sun=new THREE.DirectionalLight('#fff1d6',2.2);sun.position.set(14,16,-9);s
 const lamp=new THREE.PointLight("#fff1dc",4.2,14,1.5);lamp.castShadow=true;lamp.shadow.mapSize.set(1024,1024);lamp.shadow.bias=-.002;lamp.shadow.normalBias=.03;scene.add(lamp);
 const camera=new THREE.PerspectiveCamera(66,W/H,.05,80);
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(160,160),new THREE.MeshStandardMaterial({color:'#8f9a84'}));ground.rotation.x=-Math.PI/2;ground.position.y=-.2;scene.add(ground);
-let built=null,house=null,world=null;
+let shell=null,built=null,house=null,world=null;
 const centroid=r=>{const p=r.polygon.coordinates[0].slice(0,-1);let a=0,x=0,z=0;for(let i=0;i<p.length;i++){const q=p[(i+1)%p.length],c=p[i][0]*q[1]-q[0]*p[i][1];a+=c;x+=(p[i][0]+q[0])*c;z+=(p[i][1]+q[1])*c;}return [x/3/a,z/3/a];};
 window.look={
  async load(h,{rules=true,swap=true}={}){
@@ -53,6 +53,10 @@ window.look={
   const f=house.storeys.filter(s=>s.elevation_m<=y+.3).at(-1);lamp.position.set((at[0]+to[0]*2)/3,f.elevation_m+Math.min(2.05,f.height_m-.45),(at[1]+to[1]*2)/3);
   renderer.render(scene,camera);return renderer.domElement.toDataURL('image/jpeg',.86);
  },
+ //: The home's own walls, floors and stairs, and what one walks on, for Unreal (tools/interiors/home_rooms.mjs).
+ async shell(m){shell=await m.shellOf(built,house);return {materials:shell.materials.length,pictures:Object.keys(shell.pictures)};},
+ part(m,i){return typeof i==='number'?m.parcel(shell.materials[i]):shell.pictures[i];},
+ solid(m){return m.parcel(m.solidOf(house));},
  plan(level){const f=house.storeys.find(s=>s.level===level);return {f,house};},
 };
 window.ready=true;

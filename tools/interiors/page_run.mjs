@@ -32,7 +32,10 @@ export async function openPage(address) {
   const chrome = spawn(program, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--hide-scrollbars", "--window-size=980,640", "--use-angle=metal", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   const ws = await new Promise((done, fail) => { let s = ""; chrome.stderr.on("data", (d) => { s += d; const m = /DevTools listening on (ws:\S+)/.exec(s); if (m) done(m[1]); }); chrome.on("exit", () => fail(new Error("chrome ended: " + s.slice(-400)))); });
   const socket = new WebSocket(ws); await new Promise((r) => socket.addEventListener("open", r));
+  process.on("exit", () => chrome.kill()); for (const s of ["SIGTERM", "SIGINT"]) process.on(s, () => process.exit(1));
   let n = 0; const waiting = new Map();
+  //: A line that broke answers everybody who waits, rather than nobody.
+  let shut = null; socket.addEventListener("close", (e) => { shut = `the page is gone (${e.code} ${e.reason})`; for (const f of waiting.values()) f({ error: { message: shut } }); waiting.clear(); });
   socket.addEventListener("message", (m) => { const d = JSON.parse(m.data); if (d.id) { waiting.get(d.id)?.(d); waiting.delete(d.id); } else if (d.method === "Runtime.exceptionThrown") console.error("page:", d.params.exceptionDetails.exception?.description?.slice(0, 500)); });
   const send = (method, params = {}, sessionId) => new Promise((done, fail) => { const id = ++n; waiting.set(id, (d) => (d.error ? fail(new Error(d.error.message)) : done(d.result))); socket.send(JSON.stringify({ id, method, params, sessionId })); });
   const { targetId } = await send("Target.createTarget", { url: "about:blank" }), { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });

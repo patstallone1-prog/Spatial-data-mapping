@@ -1,0 +1,120 @@
+#!/usr/bin/env node
+// The new homes (docs/230-homes.md) for Unreal. Each home's own walls, floors, stairs, trim and curtains as one model and what one
+// walks on as another; the furniture of all of them once, a model a piece; and for each home a list of where its pieces stand.
+// home_rooms_setup.py brings the folder in; UKerbsideHomes puts a home up when somebody comes near. No map is touched.
+//
+//   KB_LOOK_PIECES=<pieces> node tools/interiors/home_rooms.mjs --out DIR [--inputs inputs.json] plan.json[.gz] ...
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
+
+import { frameOf } from "../../server/live/district.mjs";
+
+const ROOT = fileURLToPath(new URL("../../", import.meta.url)), r1 = (v) => Math.round(v * 10) / 10, cm = (v) => r1(v * 100);
+//: Words and pictures read the right way round; everything else may stand mirrored, as the plans do in the city (x east, y north).
+export const READ = new Set(["door_number", "wall_art", "wall_clock", "table_clock", "letterboxes", "book", "books", "book_stack", "globe"]);
+export const meshName = (asset) => `SM_piece_${String(asset).toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 60)}`;
+//: From how far a piece is drawn, cm: as long as it is four pixels wide on a screen 1,080 high, and never further than rooms are (130 m).
+export const drawnTo = (size) => Math.round(Math.min(13000, Math.max(2500, Math.hypot(...size) * 21000)));
+
+//: Where a piece of the plan stands, from the home's origin: [x, y, z cm, yaw, mirrored].
+export function placeOf(o) {
+  const [x, y, z] = o.position_m, yaw = -(o.rotation_deg || 0), read = READ.has(o.role), a = ((read ? yaw + 180 : yaw) % 360 + 540) % 360 - 180;
+  return [cm(x), cm(-z), cm(y), r1(a), read ? 0 : 1];
+}
+//: What stands in a walker's way as boxes by their turn: [[yaw, [x, y, z, wide, deep, high, ...]], ...].
+export function boxesOf(house) {
+  const by = new Map();
+  for (const f of house.storeys) for (const o of f.objects) {
+    const kind = o.support?.kind, [w, h, d] = o.size_m, foot = o.position_m[1] - f.elevation_m;
+    if (o.soft || !["floor", "wall"].includes(kind) || foot > 1.75 || foot + h < 0.2) continue;
+    const t = o.footprint.coordinates[0], yaw = r1(((-(o.rotation_deg || 0)) % 90 + 90) % 90), turned = Math.round((((-(o.rotation_deg || 0)) % 180) + 180) % 180 - yaw) === 90, n = t.length - 1, mx = t.slice(0, n).reduce((s, p) => s + p[0], 0) / n, my = t.slice(0, n).reduce((s, p) => s + p[1], 0) / n;
+    if (!by.has(yaw)) by.set(yaw, []); by.get(yaw).push(cm(mx), cm(-my), cm(o.position_m[1] + h / 2), cm(turned ? d : w), cm(turned ? w : d), cm(h));
+  }
+  return [...by];
+}
+export function homeOf(house, { origin, floor, frame }) {
+  const [x, z] = frame.fromLonLat(...origin), id = house.id.replace(/^osm-/, ""), models = [], at = new Map(), pieces = [], ring = house.storeys[0].footprint.coordinates[0];
+  for (const f of house.storeys) for (const o of f.objects) {
+    const key = meshName(o.asset.id); if (!at.has(key)) { at.set(key, models.length); models.push({ mesh: key, asset: o.asset.id, model: o.asset.model, drawn_cm: drawnTo(o.size_m) }); }
+    pieces.push([at.get(key), ...placeOf(o)]);
+  }
+  const lamps = house.storeys.flatMap((f) => f.objects.filter((o) => o.role === "ceiling_lamp").map((o) => [cm(o.position_m[0]), cm(-o.position_m[2]), cm(o.position_m[1])])), top = Math.max(...house.storeys.map((f) => f.elevation_m + f.height_m));
+  return { schema: "kerbside.home-rooms/1", id, at: [cm(x), cm(z), cm(floor)], foot: ring.slice(0, -1).map((p) => [cm(p[0]), cm(-p[1])]), high: cm(top), shell: `SM_home_${id}`, hold: `SM_home_${id}_hold`, models: models.map((m) => ({ mesh: m.mesh, drawn_cm: m.drawn_cm })), pieces, boxes: boxesOf(house), lamps, _models: models };
+}
+
+//: The pictures of one home as the game's own tour has them (AKerbsideWalker::LoadTour): from the street, in every room, up each stair.
+export function tourOf({ id, street: [x, y, yaw], looks, climbs }) {
+  const stand = (q) => `!Kerbside.StandIn ${q.slice(1, 5).map(r1).join(" ")}`, out = ["!Kerbside.Tutorial done", "!Kerbside.Homes 0", `street-before,${x},${y},${yaw},6,1,14,0`, "!Kerbside.Homes 1", `street,${x},${y},${yaw},6,1,16,0`, "!Kerbside.HomesTold", `street-up,${x},${y},${yaw},24,1,4,0`];
+  const nth = Math.ceil(looks.length / 36); // (a house of flats: every other look will do)
+  for (const [i, q] of looks.entries()) if (i % nth === 0) out.push(stand(q), `${q[0]},-,0,0,0,1,3,0`);
+  for (const q of climbs) out.push(stand(q), `${q[0]}-foot,-,0,0,0,1,2.5,0`, `${q[0]}-up,-,0,0,0,1,3.5,3.2`);
+  return [...out, "!Kerbside.HomesTold", `street-again,${x},${y},${yaw},6,1,8,0`, ""].join("\n").replaceAll("street", `${id}-street`).replaceAll(/^(f\d|stairs)/gm, `${id}-$1`);
+}
+const numbers = (text, As = Float32Array) => { const b = Buffer.from(text, "base64"); return new As(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); };
+
+async function main() {
+  const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(k); return i < 0 ? d : args.splice(i, 2)[1]; }, out = opt("--out"), inputs = opt("--inputs"), library = process.env.KB_LOOK_PIECES;
+  if (!out || !inputs || !library || !args.length) { console.error("home_rooms.mjs --out DIR --inputs inputs.json plan ... (KB_LOOK_PIECES: the pieces)"); process.exit(2); }
+  const { Document, NodeIO } = await import("@gltf-transform/core"), { ALL_EXTENSIONS } = await import("@gltf-transform/extensions"), F = await import("@gltf-transform/functions"), { MeshoptDecoder } = await import("meshoptimizer"), { default: sharp } = await import("sharp"), { openPage } = await import("./page_run.mjs");
+  await MeshoptDecoder.ready;
+  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.decoder": MeshoptDecoder }), frame = frameOf(JSON.parse(fs.readFileSync(path.join(ROOT, "server/city/canon/marina.json"))).projection), floors = JSON.parse(fs.readFileSync(path.join(ROOT, "tools/unreal/house-floors.json"))).floors, known = JSON.parse(fs.readFileSync(inputs));
+  for (const d of ["shells", "pieces", "homes"]) fs.mkdirSync(path.join(out, d), { recursive: true });
+  const write = async (file, name, parts, pictures = {}) => {
+    const doc = new Document(), buffer = doc.createBuffer(), mesh = doc.createMesh(name), had = new Map(); let triangles = 0;
+    for (const p of parts) {
+      const m = doc.createMaterial(p.name).setBaseColorFactor([...p.colour, p.alpha ?? 1]).setRoughnessFactor(p.rough).setMetallicFactor(p.metal).setDoubleSided(true); if ((p.alpha ?? 1) < 1) m.setAlphaMode("BLEND");
+      if (p.picture) { if (!had.has(p.picture)) had.set(p.picture, doc.createTexture(p.picture).setURI(`${p.picture}.jpg`).setMimeType("image/jpeg").setImage(new Uint8Array(Buffer.from(pictures[p.picture].split(",")[1], "base64")))); m.setBaseColorTexture(had.get(p.picture)); }
+      const a = (type, array) => doc.createAccessor().setType(type).setArray(array).setBuffer(buffer), prim = doc.createPrimitive().setMaterial(m).setAttribute("POSITION", a("VEC3", p.pos)).setIndices(a("SCALAR", p.idx));
+      if (p.nor?.length) prim.setAttribute("NORMAL", a("VEC3", p.nor)); if (p.uv?.length) prim.setAttribute("TEXCOORD_0", a("VEC2", p.uv)); if (p.col?.length) prim.setAttribute("COLOR_0", a("VEC3", p.col));
+      mesh.addPrimitive(prim); triangles += p.idx.length / 3;
+    }
+    doc.createScene(name).addChild(doc.createNode(name).setMesh(mesh)); await io.write(file, doc); return triangles;
+  };
+  const page = await openPage("inferred-interiors/look.html"), homes = [], tours = [], wanted = new Map();
+  try {
+    for (const file of args) {
+      const raw = fs.readFileSync(file), house = JSON.parse(raw[0] === 0x1f ? gunzipSync(raw) : raw), id = house.id.replace(/^osm-/, ""), floor = floors[id]; if (!Number.isFinite(floor)) { console.error(`${id}: no floor height known (house-floors.json); left out`); continue; }
+      const made = await page.run(`look.load(${JSON.stringify(house)},{rules:false,swap:false})`); if (made.errors.length) throw new Error(`${id}: ${made.errors.length} models failed`);
+      const M = "import('/inferred-interiors/home-shell.mjs')", has = await page.run(`${M}.then(m=>look.shell(m))`), shell = { materials: [], pictures: {} }; // (in parts: one answer may not be too long)
+      for (let i = 0; i < has.materials; i += 1) shell.materials.push(await page.run(`${M}.then(m=>look.part(m,${i}))`)); for (const k of has.pictures) shell.pictures[k] = await page.run(`${M}.then(m=>look.part(m,${JSON.stringify(k)}))`);
+      const solid = await page.run("import('/inferred-interiors/home-shell.mjs').then(m=>look.solid(m))");
+      for (const m of [...shell.materials, solid]) { for (const k of ["pos", "nor", "uv", "col"]) if (m[k]) m[k] = numbers(m[k]); m.idx = numbers(m.idx, Uint32Array); }
+      const h = homeOf(house, { origin: known[id].origin_lon_lat, floor, frame });
+      h.triangles = await write(path.join(out, "shells", `${h.shell}.glb`), h.shell, shell.materials, shell.pictures); h.solid = await write(path.join(out, "shells", `${h.hold}.glb`), h.hold, [{ name: "hold", colour: [1, 1, 1], rough: 1, metal: 0, ...solid }]);
+      // For the pictures: standing in each room from its way in and from its far corner, and at the foot of each stair.
+      const turn = (dx, dy) => r1((Math.atan2(-dy, dx) * 180) / Math.PI), looks = []; for (const r of made.rooms.filter((q) => !["stair", "closet"].includes(q.kind))) { const v = await page.run(`look.views(${r.level},${JSON.stringify(r.id)})`); if (!v.stuck) for (const [i, l] of v.looks.entries()) looks.push([`f${r.level}-${r.kind}-${r.id.split(":").pop()}-${i ? "b" : "a"}`, h.at[0] + cm(l.at[0]), h.at[1] + cm(-l.at[1]), h.at[2] + cm(v.y), turn(l.to[0] - l.at[0], l.to[1] - l.at[1])]); }
+      const climbs = house.stairs.filter((q) => q.flights?.length).map((q) => { const f = q.flights[0], L = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]), ux = (f.b[0] - f.a[0]) / L, uy = (f.b[1] - f.a[1]) / L; return [`stairs-${q.from_level}`, h.at[0] + cm(f.a[0] - ux * 0.5), h.at[1] + cm(-(f.a[1] - uy * 0.5)), h.at[2] + cm(house.storeys[q.from_level].elevation_m), turn(ux, uy), cm(f.to_m - f.from_m)]; });
+      const d = known[id], street = [h.at[0] + cm(d.door[0] + d.door_out[0] * 9), h.at[1] + cm(-(d.door[1] + d.door_out[1] * 9)), turn(-d.door_out[0], -d.door_out[1])]; tours.push({ id, street, looks, climbs });
+      for (const m of h._models) wanted.set(m.mesh, m); delete h._models;
+      const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const { pos: P } of shell.materials) for (let i = 0; i < P.length; i += 1) { lo[i % 3] = Math.min(lo[i % 3], P[i]); hi[i % 3] = Math.max(hi[i % 3], P[i]); }
+      h.box = [cm(lo[0]), cm(lo[2]), cm(lo[1]), cm(hi[0]), cm(hi[2]), cm(hi[1])]; fs.writeFileSync(path.join(out, "homes", `${id}.json`), JSON.stringify(h)); homes.push({ id, shell: h.shell, hold: h.hold, box: h.box });
+      console.log(`${id}: ${h.triangles} triangles in ${shell.materials.length} materials, ${h.solid} to walk on, ${h.pieces.length} pieces of ${h.models.length} models, ${h.boxes.reduce((t, b) => t + b[1].length / 6, 0)} boxes`);
+    }
+  } finally { await page.close(); }
+  let n = 0, tris = 0; const pieces = [];
+  for (const m of wanted.values()) {
+    const to = path.join(out, "pieces", `${m.mesh}.glb`), from = path.join(library, path.basename(m.model)), sha = createHash("sha1").update(fs.readFileSync(from)).digest("hex").slice(0, 10);
+    const doc = await io.read(from), root = doc.getRoot(); await doc.transform(F.dequantize());
+    for (const q of root.listMaterials()) { const mr = q.getMetallicRoughnessTexture(); if (mr) q.setMetallicRoughnessTexture(null).setMetallicFactor(0).setRoughnessFactor(0.65); q.setNormalTexture(null).setOcclusionTexture(null).setEmissiveTexture(null); }
+    for (const p of root.listMeshes().flatMap((q) => q.listPrimitives())) for (const s of p.listSemantics()) if (!["POSITION", "NORMAL", "TEXCOORD_0", "COLOR_0"].includes(s)) p.setAttribute(s, null);
+    // (What the game draws is the picture, its color, how rough and how metal: nothing else goes along. Large things 1,024 pixels, small ones 512.)
+    for (const e of root.listExtensionsUsed()) if (/materials_(?!unlit)/i.test(e.extensionName) && !/transmission/i.test(e.extensionName)) e.dispose();
+    await doc.transform(F.flatten(), F.join({ keepNamed: false }), F.prune()); const seen = F.getBounds(root.listScenes()[0]), wide = Math.hypot(...seen.max.map((v, i) => v - seen.min[i])) > 0.9 ? 1024 : 512;
+    for (const [i, t] of root.listTextures().entries()) {
+      const clear = root.listMaterials().some((q) => q.getBaseColorTexture() === t && q.getAlphaMode() !== "OPAQUE"), small = sharp(t.getImage()).resize(wide, wide, { fit: "inside", withoutEnlargement: true });
+      t.setImage(new Uint8Array(clear ? await small.png().toBuffer() : await small.flatten({ background: "#888" }).jpeg({ quality: 88 }).toBuffer())).setMimeType(clear ? "image/png" : "image/jpeg").setURI("").setName(`${m.mesh.slice(3)}_${i}`);
+    }
+    for (const node of root.listNodes()) if (node.getMesh()) { F.transformMesh(node.getMesh(), node.getWorldMatrix()); node.setMatrix([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]); }
+    const meshes = root.listMeshes(), first = meshes[0]; for (const q of meshes.slice(1)) { for (const p of q.listPrimitives()) { q.removePrimitive(p); first.addPrimitive(p); } for (const node of root.listNodes()) if (node.getMesh() === q) node.dispose(); q.dispose(); }
+    first.setName(m.mesh); for (const e of root.listExtensionsUsed()) if (/webp|meshopt|quantization|basisu/i.test(e.extensionName)) e.dispose();
+    await io.write(to, doc); const b = F.getBounds(root.listScenes()[0]), t = first.listPrimitives().reduce((s, p) => s + (p.getIndices()?.getCount() ?? p.getAttribute("POSITION").getCount()) / 3, 0); tris += t; n += 1;
+    pieces.push({ mesh: m.mesh, sha, triangles: Math.round(t), box: [cm(b.min[0]), cm(b.min[2]), cm(b.min[1]), cm(b.max[0]), cm(b.max[2]), cm(b.max[1])] });
+  }
+  fs.writeFileSync(path.join(out, "rooms.json"), JSON.stringify({ schema: "kerbside.home-rooms-list/1", homes, pieces }));
+  for (const t of tours) fs.writeFileSync(path.join(out, `home-${t.id}.tour`), tourOf(t));
+  console.log(`${homes.length} homes, ${n} models of ${Math.round(tris)} triangles`);
+}
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) await main();
