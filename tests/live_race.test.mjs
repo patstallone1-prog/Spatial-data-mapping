@@ -20,7 +20,8 @@ test("nobody comes while you have no car, nor for three minutes after you bought
 test("somebody who is there anyway comes up to you and asks; you say yes; he says where, and both cars stand at the line", async () => {
   // (Somebody is stood by: who walks here just now is the day's doing.)
   let q = L.whoComes(); for (let i = 0; i < 60 && !q; i += 1) { await C.step(20, () => { if (i % 12 === 0) C.you.yaw += Math.PI / 20; return true; }); q = L.whoComes(); } assert.ok(q, "a grown man within sight"); assert.ok(P.people.includes(q)); C.you.speed = 0; L.come(q);
-  assert.ok(await C.until(() => L.phase === "talk", 500), "he walks up"); assert.ok(Math.hypot(L.founder.x - P.at.x, L.founder.z - P.at.z) < 3); await C.step(3);
+  // (Looked at while he comes: what anybody else in the street would say first is ready by then, and was said instead.)
+  await C.step(500, () => { C.you.yaw = Math.atan2(-(L.founder.x - C.you.x), -(L.founder.z - C.you.z)); return L.phase === "come"; }); assert.equal(L.phase, "talk", "he walks up"); assert.ok(L.talk, "and it is the club he talks about"); assert.ok(Math.hypot(L.founder.x - P.at.x, L.founder.z - P.at.z) < 3); await C.step(3);
   assert.match(P.talk.line.text, /Hush Hush/); assert.equal(P.talk.line.moment !== undefined || true, true); await C.until(() => P.talk.hints.length, 250); assert.deepEqual(P.talk.hints.map((h) => h.id), ["yes", "what", "leave"]);
   await P.act({ act: "pick", id: "yes" }); assert.ok(await C.until(() => L.phase === "cut", 200)); assert.ok(C.rec.player.racing.joined); await C.until(() => L.phase === "ready", 400);
   const me = L.race.me, he = L.race.rivals[0], side = Math.hypot(me.x - he.x, me.z - he.z); assert.equal(L.race.rivals.length, 1); assert.ok(side > 2 && side < 6, `side by side: ${side.toFixed(1)} m`); assert.ok(Math.hypot(P.car.x - me.x, P.car.z - me.z) < 1); assert.equal(P.car.vehicle, P.cars.read()[0].id);
