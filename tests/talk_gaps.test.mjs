@@ -53,8 +53,8 @@ test("what you begin a talk with is fetched while you only stand before them", a
 });
 
 test("what you do is in the very next snapshot: the helper steps at once after it, but not for what only asks, nor twice at once", async () => {
-  const { Sidecar } = await import("../server/live/serve.mjs"); let t = 1000, steps = 0;
-  const s = Object.assign(Object.create(Sidecar.prototype), { ready: true, now: () => t, log() {}, step() { this.steppedAt = t; steps += 1; }, city: { play: { act: async () => ({ ok: true }) } } });
+  const { LiveSidecar } = await import("../server/live/serve.mjs"); let t = 1000, steps = 0;
+  const s = Object.assign(Object.create(LiveSidecar.prototype), { ready: true, now: () => t, log() {}, step() { this.steppedAt = t; steps += 1; }, city: { play: { act: async () => ({ ok: true }) } } });
   await s.command({ act: "pick", id: "a" }); assert.equal(steps, 1); await s.command({ act: "pick", id: "b" }); assert.equal(steps, 1, "not twice at once");
   t += 40; await s.command({ act: "cars" }); assert.equal(steps, 1, "only asked"); await s.command({ act: "blow" }); assert.equal(steps, 2);
 });
