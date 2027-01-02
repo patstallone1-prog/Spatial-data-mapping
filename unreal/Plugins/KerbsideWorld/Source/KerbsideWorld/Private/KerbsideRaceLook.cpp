@@ -7,6 +7,7 @@
 #if !UE_BUILD_SHIPPING
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Containers/Ticker.h"
+#include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
@@ -25,8 +26,8 @@ struct FKerbsideRaceLook
     FString Folder, Thread;
     float Grip = .6f;
     int32 Step = 0, Shots = 0, CountSeen = 0, Backs = 0, Waits = 0;
-    double Began = 0.0, StepAt = 0.0, AskedAt = -10.0, StuckAt = 0.0, TurnedAt = 0.0, Top = 0.0;
-    bool bShot = false, bShot2 = false, bBend = false, bMid = false, bAsking = false, bTried = false;
+    double Began = 0.0, StepAt = 0.0, AskedAt = -10.0, StuckAt = 0.0, TurnedAt = 0.0, Top = 0.0, SweptAt = 0.0;
+    bool bShot = false, bShot2 = false, bBend = false, bMid = false, bAsking = false, bTried = false, bLate = false;
 
     static TSharedPtr<FKerbsideRaceLook>& Now() { static TSharedPtr<FKerbsideRaceLook> Is; return Is; }
 
@@ -80,6 +81,8 @@ struct FKerbsideRaceLook
         if (!P || !P->City) return true;
         UKerbsideChoices* Ask = UKerbsideChoices::In(W);
         AKerbsideCar* Car = P->Driving.Get();
+        // (On a machine with too little room, what has gone is given back soon.)
+        if (T - SweptAt > 20.0) { SweptAt = T; if (GEngine) GEngine->ForceGarbageCollection(true); }
         const bool bClear = Race->Dark < .03f && !Race->bPutting;
         // (How long each may take at the most; then it is over, and the log says where.)
         static const float Longest[] = { 60.f, 55.f, 45.f, 30.f, 45.f, 25.f, 20.f, 195.f, 20.f, 30.f, 20.f };
@@ -153,6 +156,8 @@ struct FKerbsideRaceLook
             if (!bShot && For > .3) { bShot = true; Shot(TEXT("08-go")); }
             if (!bShot2 && For > 9.0) { bShot2 = true; Shot(TEXT("09-on-the-road")); }
             if (!bBend && For > 11.0 && Race->Here >= 0 && Car && FMath::Abs(UKerbsideRace::BendAt(Race->Line, Race->bRing, Race->Here + FMath::RoundToInt32(500.0 / FVector2D::Distance(Race->Line[0], Race->Line[1])), 3)) > 1.0 / 2600.0) { bBend = true; Shot(TEXT("10-in-a-bend")); }
+            // (The road has been seen: the rest of it is left out, and the cars stand 350 m before the finish. A tour of five minutes, on a small machine.)
+            if (!bLate && bBend && For > 30.0 && Race->State == TEXT("race")) { bLate = true; StuckAt = T; P->City->Ask(TEXT("{\"act\":\"race_try\",\"late\":350}"), [](const TSharedPtr<FJsonObject>&) {}); UE_LOG(LogTemp, Display, TEXT("Kerbside race look: on to the last 350 m, after %.1f s"), For); }
             if (!bMid && Race->Done > .55f) { bMid = true; Shot(TEXT("11-past-the-middle")); }
             if (Race->bResult || Race->Phase == TEXT("after"))
             {

@@ -4,6 +4,7 @@
 #include "KerbsideCrime.h"
 #include "KerbsideWork.h"
 
+#include "KerbsideHomeLamps.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/BoxComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -427,7 +428,9 @@ void UKerbsideDoorways::Lamp(const FVector& Feet, float Dt)
     // One lamp, in the room you are in: at the light nearest you of the storey you are on.
     FVector To = FVector::ZeroVector;
     double Best = FMath::Square(900.0);
-    if (bIndoors)
+    // (A home with lamps of its own lights itself: KerbsideHomeLamps.cpp.)
+    const bool bLamp = bIndoors && !UKerbsideHomeLamps::Lights(GetWorld(), Feet + FVector(0.0, 0.0, 60.0));
+    if (bLamp)
         for (const TWeakObjectPtr<AKerbsideDoors>& Known : Tiles)
             if (const AKerbsideDoors* Tile = Known.Get())
                 for (const FVector& At : Tile->Lights)
@@ -435,7 +438,7 @@ void UKerbsideDoorways::Lamp(const FVector& Feet, float Dt)
                     const double Over = At.Z - Feet.Z, D = FVector::DistSquared2D(At, Feet);
                     if (Over > 120.0 && Over < 420.0 && D < Best) { Best = D; To = At; }
                 }
-    const bool bLit = bIndoors && !To.IsZero();
+    const bool bLit = bLamp && !To.IsZero();
     if (bLit && !RoomLamp)
     {
         LampActor = GetWorld()->SpawnActor<AActor>();

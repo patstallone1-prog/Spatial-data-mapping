@@ -43,6 +43,9 @@ TILE_M = 250.0
 GAP_M = 0.008
 #: A pole's foot clears the street by this much.
 CLEAR_M = 0.03
+#: The sidewalk is cut away under an opening (docs/226): Unreal draws it simplified, a centimetre or more off up close and more from afar, so
+#: no gap between the two is enough. The sheet lies on the sidewalk's edge by TUCK_M; what is cut lies from BELOW_M under it to ABOVE_M over it.
+TUCK_M, BELOW_M, ABOVE_M = 0.03, 0.3, 0.1
 #: What bears no wire is taken out of the street when the nearest sidewalk is further than this; a wire's pole always goes there.
 FAR_M, WIRE_FAR_M = 6.5, 13.0
 #: A sidewalk is so much higher than the street under it; a ramp is not.
@@ -186,7 +189,7 @@ def openings(sheets: list[np.ndarray], overs: list[np.ndarray], walk: Ground | N
         top = np.maximum.reduce([sheet, *(heights(o, lo[0], lo[1], n, cell) for o in mine if len(o) < 400)])
         need = lack(sheet, under, cell)
         out.append({"at": ((lo + hi) / 2).tolist(), "size": (hi - lo).tolist(), "up": need, "shows": float(((under > top - 0.001) & np.isfinite(sheet)).sum() * cell ** 2),
-                    "goes": need > 0.0005})
+                    "goes": need > 0.0005, "cut": outline(p, need if need > 0.0005 else 0.0)})
     return out
 
 
@@ -363,6 +366,21 @@ def boxed(opening: dict) -> list[float]:
     return [round(100 * v, 1) for v in (x - w / 2 - rim, z - d / 2 - rim, x + w / 2 + rim, z + d / 2 + rim)] + [round(100 * opening["up"], 2)]
 
 
+def outline(sheet: np.ndarray, up: float) -> list[float] | None:
+    """What is cut out of the sidewalk under an opening: [low, high, x, y, x, y, ...] in cm and Unreal's axes, a little within the
+    sheet's own edge, so that it still lies on the sidewalk all round. None for a sheet that is not of one convex piece."""
+    from shapely.geometry import MultiPoint
+    a, b = sheet[:, 1] - sheet[:, 0], sheet[:, 2] - sheet[:, 0]
+    area, hull = float(np.abs(a[:, 0] * b[:, 2] - a[:, 2] * b[:, 0]).sum() / 2), MultiPoint(sheet.reshape(-1, 3)[:, [0, 2]].astype(float)).convex_hull
+    if hull.geom_type != "Polygon" or not 0.97 < area / hull.area < 1.03:
+        return None
+    within = hull.buffer(-TUCK_M, join_style="mitre").simplify(0.002)
+    if within.geom_type != "Polygon" or within.area < 0.04:
+        return None
+    y = sheet[:, :, 1] + up
+    return [round(100 * v, 2) for v in (float(y.min()) - BELOW_M, float(y.max()) + ABOVE_M, *(c for p in list(within.exterior.coords)[:-1] for c in p))]
+
+
 def packed(moves: list[tuple[np.ndarray, np.ndarray]]) -> dict:
     """Corners and how each moves, one of each, in centimetres and Unreal's axes."""
     at, by = (np.concatenate([m[k] for m in moves]).astype(float)[:, [0, 2, 1]] * 100 for k in (0, 1))
@@ -375,7 +393,7 @@ def main() -> None:
     p.add_argument("tiles", nargs="+", type=Path)
     p.add_argument("--out", type=Path, required=True)
     a = p.parse_args()
-    parts, firm, street, road, pits, raised = [], [], [], [], [], {}
+    parts, firm, street, road, pits, raised, cuts, whole = [], [], [], [], [], {}, {}, 0
     moves: dict[str, list] = {}
     for key, path in squares(a.tiles):
         walk, sheets, overs = [], [], []
@@ -402,6 +420,9 @@ def main() -> None:
         pits.extend(mine)
         if boxes := [boxed(o) for o in mine if o["goes"]]:
             raised[key] = boxes
+        if outs := [o["cut"] for o in mine if o["cut"]]:
+            cuts[key] = outs
+        whole += sum(not o["cut"] for o in mine)
         print(f"{key}: {len(mine)} openings, {sum(o['shows'] > 0.02 for o in mine)} with the sidewalk through them, {sum(o['goes'] for o in mine)} go up", flush=True)
     ground = Ground(np.concatenate(firm))
     poles = plan_poles(parts, ground, Ground(np.concatenate(street)), pits)
@@ -414,9 +435,9 @@ def main() -> None:
         for key, m in q.pop("move").items():
             moves.setdefault(key, []).extend(m)
     doc = {"schema": "kerbside.street_mends/1", "gap_m": GAP_M, "openings": {"all": len(pits), "shown": int(sum(o["shows"] > 0.02 for o in pits)), "up": int(sum(o["goes"] for o in pits))},
-           "stand": int(sum(q["stands"] for q in parts)), "poles": poles, "tiles": {k: {**({"openings": {"n": len(raised[k]), "boxes": raised[k]}} if k in raised else {}), **({"poles": packed(moves[k])} if k in moves else {})} for k in sorted({*raised, *moves})}}
+           "stand": int(sum(q["stands"] for q in parts)), "poles": poles, "cuts": cuts, "tiles": {k: {**({"openings": {"n": len(raised[k]), "boxes": raised[k]}} if k in raised else {}), **({"poles": packed(moves[k])} if k in moves else {})} for k in sorted({*raised, *moves})}}
     a.out.write_bytes(gzip.compress(json.dumps(doc, separators=(",", ":")).encode(), 9, mtime=0))
-    print(json.dumps({k: doc[k] for k in ("openings", "stand")}), f"{len(poles)} poles over the street, {sum(q['gone'] for q in poles)} taken out")
+    print(json.dumps({k: doc[k] for k in ("openings", "stand")}), f"{sum(map(len, cuts.values()))} cut out of the sidewalk, {whole} of another shape left; {len(poles)} poles over the street, {sum(q['gone'] for q in poles)} taken out")
     for q in sorted(poles, key=lambda q: math.hypot(q["by"][0], q["by"][2])):
         print(f"  {q['surface'][10:]:14} {q['at'][0]:9.2f} {q['at'][1]:9.2f}  {'taken out' if q['gone'] else format(100 * math.hypot(q['by'][0], q['by'][2]), '.0f') + ' cm'}, {100 * q['by'][1]:.0f} up, {q['pieces']} pieces, {q['wires']} wires")
 

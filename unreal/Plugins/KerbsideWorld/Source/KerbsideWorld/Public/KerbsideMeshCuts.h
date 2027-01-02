@@ -18,6 +18,9 @@ public:
     UFUNCTION(BlueprintCallable, Category="Kerbside|Import")
     static int32 TakeOut(UStaticMesh* Mesh, const TArray<FVector>& Middles, const TArray<FVector>& Halves, const TArray<float>& Turns, bool bCount = false);
 
+    /** TakeOut's work, for any choice of triangles by their three corners (KerbsideHomeCuts.cpp). */
+    static int32 TakeWhere(UStaticMesh* Mesh, TFunctionRef<bool(const FVector&, const FVector&, const FVector&)> Goes, bool bCount);
+
     /** The separate solids of ``Mesh`` between ``Least`` and ``Most`` high and no wider than a metre: the corners of each
      *  (a corner's copies as one), one solid after another, and how many each has. */
     UFUNCTION(BlueprintCallable, Category="Kerbside|Import")

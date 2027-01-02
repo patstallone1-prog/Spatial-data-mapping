@@ -114,8 +114,10 @@ def cores(lot, heights):
     first = math.ceil(n / 2)
     depth = (max(first, n - first) - 1) * TREAD + C.LANDING
     width = 2 * C.FLIGHT + 0.1
-    for u in us:
-        a = lot.u0 + round((u - width / 2 - lot.u0) / lot.step) * lot.step
+    starts = [lot.u0 + round((u - width / 2 - lot.u0) / lot.step) * lot.step for u in us]
+    if lot.u1 - lot.u0 < 9:  # (in a small house no strip beside the stair is to spare: against either end of it too)
+        starts = sorted({round(a, 4) for a in [*starts, lot.u0, lot.u1 - width] if lot.u0 - 0.01 <= a <= lot.u1 - width + 0.01})
+    for a in starts:
         for vh in mids:
             for side in (-1, 1):
                 yield C.Core(lot, vh, wide, "return", side, a, a + width, depth)
@@ -169,8 +171,9 @@ def units(area, count):
     return (area > 215 and count >= 3) or area > 330
 
 
-def solve(ring, windows, names, heights, doors, car=None, deep=5, dry=False):
+def solve(ring, windows, names, heights, doors, car=None, deep=5, dry=False, keep=None):
     """The best hall, stair and cut of one region (world metres) for all its storeys.
+    ``keep``: a street door no hall comes to: the stair stays clear of it all the same.
     ``doors``: (middle on the inner wall, way in, level or None for every storey)."""
     region_w = Polygon(ring).buffer(0)
     tried = []
@@ -190,7 +193,7 @@ def solve(ring, windows, names, heights, doors, car=None, deep=5, dry=False):
                 if not cut.ok and level == 0 and cars:
                     cut = C.Cutter(rough[level], moved(rough[level], core), prog, at[level])
                     cost += 6
-                done = cut.solve() if cut.ok else None
+                done = cut.solve() if cut.ok and not (keep and blocks(cut, frame.local(keep))) else None
                 if not done:
                     cost = None
                     break
@@ -217,6 +220,11 @@ def solve(ring, windows, names, heights, doors, car=None, deep=5, dry=False):
         if len(cuts) == len(heights) and (best is None or total < best["cost"]):
             best = {"cost": total, "lost": max(c.lost for _, c in cuts), "frame": frame, "region": region, "windows": wins, "core": core, "cuts": cuts}
     return best
+
+
+def blocks(cut, at):
+    """Whether one would come in at ``at`` and stand against the stair."""
+    return bool(cut.core.stair) and cut.stair_box.distance(Point(at)) < 0.85
 
 
 def local_window(w, frame):
@@ -434,7 +442,9 @@ def plan_house(home):
         got = with_wing(frame, cut, windows, names, heights, door, doors, car)
     if not got:
         ring = list(region.exterior.coords)
-        one = solve(ring, windows, names, heights, doors, car) or solve(ring, windows, names, heights, doors, None, 40) or solve(ring, windows, names, heights, [], None, 40)
+        one = solve(ring, windows, names, heights, doors, car) or solve(ring, windows, names, heights, doors, None, 40) or (door and solve(ring, windows, names, heights, [], None, 40, keep=door["at"]))
+        if not one and not (door and region.area < 30):  # (so small, and the stair would stand in the door: one open room, the floor above shut)
+            one = solve(ring, windows, names, heights, [], None, 40)
         got = [one] if one else []
         if one and one["lost"] > 28 and (cut := parted(frame.local_poly(region), True)):
             two = with_wing(frame, cut, windows, names, heights, door, doors, car)
