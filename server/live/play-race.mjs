@@ -13,6 +13,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { carId, carOf, shadeFor } from "../../docs/city/cars.mjs";
+import { paintNameOf } from "../../docs/city/vehicles.mjs";
 import { Course, DRIVERS, RACE, Race, carFor, field } from "../../docs/city/racing.mjs";
 import { meetingFor, partOf, raceById } from "../../docs/city/racing-world.mjs";
 import { RACE_PLACES } from "../../docs/city/race-places.mjs";
@@ -50,6 +51,13 @@ export class RaceTalk {
     return { said, line, ends: true };
   }
   decided() { return null; }
+}
+
+//: The number of a car ``id`` in the first of these paints that is not yours: two white cars side by side were hard to tell apart.
+export function inPaint(id, paints, yours) {
+  const [model] = id.split("."), want = paints.find((p) => p !== yours);
+  for (let i = 0; i < 6000; i += 1) { const s = (0.137 + i * 0.000731) % 1; if (paintNameOf(model, s) === want && carId(model, s) === id) return s; }
+  return shadeFor(id, 0.3);
 }
 
 export class LiveRace {
@@ -128,7 +136,7 @@ export class LiveRace {
     const P = this.play, place = raceById(id), legs = place.legs.map((q) => this.courseOf(q)), mine = this.drawnAs(this.ride), car = carOf(this.R, mine.model, mine.shade), cars = this.R.vehicles.cars, r = this.rec || {};
     let who = first ? [DRIVERS[0]] : field({ races: Math.max(1, r.races || 0), wins: r.wins || 0, last: this.last || [], u: P.random }); if (place.duel) who = who.slice(-1);
     this.last = who.map((d) => d.id); const f = this.rec?.founder || this.founder;
-    const rivals = who.map((d) => { const row = carFor(d, car, cars), [model] = row.id.split("."); const q = { ...d, id: `race:${d.id}`, name: d.id === "founder" ? (f?.name || "Hush").split(" ")[0] : d.name, car: row }; this.rides.set(q.id, { model, shade: shadeFor(row.id, d.paint), plate: `HUSH${DRIVERS.indexOf(d) + 1}` }); return q; });
+    const rivals = who.map((d) => { const row = carFor(d, car, cars), [model] = row.id.split("."); const q = { ...d, id: `race:${d.id}`, name: d.id === "founder" ? (f?.name || "Hush").split(" ")[0] : d.name, car: row }; this.rides.set(q.id, { model, shade: inPaint(row.id, d.paint, paintNameOf(mine.model, mine.shade)), plate: `HUSH${DRIVERS.indexOf(d) + 1}` }); return q; });
     this.race = new Race({ courses: legs, me: { id: "me", name: "You", car }, rivals, common: cars["sedan.sonata"], u: P.random, first }); this.place = place; this.first = first; this.result = null; this.fee = 0; this.paid = false; this.setLine();
   }
   setLine() { this.course = this.race.course; this.lineN += 1; }
@@ -250,7 +258,7 @@ export class LiveRace {
   //: Just before a block one car wide (and not in it): whoever goes in there now would have the race behind them all the way down.
   narrowsAt(s) { const C = this.course, tight = (k) => { const t = C.at(s + k); return t.left + t.right < 2.6; }; return !tight(0) && (tight(14) || tight(28)); }
   //: (walkers.mjs) Whether racers come by here in the next moments: nobody steps into the street before them. (Who is in it already has the time to get over.)
-  comesBy(x, z, side = 12) { if (!this.race || this.phase !== "race" || this.race.state === "done") return false; const q = this.by(x, z); return Boolean(q && q.d < side && this.ahead(q.s) < EASE.walk_m); }
+  comesBy(x, z, side = 12) { if (!this.race || !["ready", "race"].includes(this.phase) || this.race.state === "done") return false; const q = this.by(x, z); return Boolean(q && q.d < side && this.ahead(q.s) < EASE.walk_m); }
   //: (sim.mjs) How fast one may go just now: those on the course move over and go slowly, those about to come onto it wait.
   limit(id) { return this.slow?.get(id) ?? null; }
   ease(dt) {

@@ -33,6 +33,8 @@ public:
     void DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas);
     /** Over everything else: the dark between two places. */
     void DrawDark(AKerbsideHUD* Hud, UCanvas* Canvas) const;
+    /** The picture is as good as black: what you look at and the dot are not drawn over it. */
+    bool IsDark() const { return Dark > .5f; }
     /** You are being put somewhere, or stand at the line before "Go": the car stays where it is. */
     static bool Holds(const UWorld* World);
     /** How far ahead the end of the map is looked for at a speed (cm/s). In a race, on its course, no further than the hardest braking needs: the
