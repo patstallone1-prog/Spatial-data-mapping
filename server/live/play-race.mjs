@@ -316,7 +316,14 @@ export class LiveRace {
   pushed(id, [x, z, yaw]) { const e = this.race?.rivals.find((q) => q.id === id); if (!e) return false; Object.assign(e, { x, z, yaw }); return true; }
 
   // ---- each step --------------------------------------------------------------------------------------------
+  //: A fault in here ends the race, never the city: it is said once and everything is put back.
   step(dt) {
+    try { this.goOn(dt); } catch (error) {
+      this.play.log?.(`kerbside race: ${this.phase}: ${String(error?.stack || error).split("\n").slice(0, 3).join(" ")}`);
+      try { this.stop(); } catch { this.phase = "idle"; this.race = null; } this.slow?.clear?.();
+    }
+  }
+  goOn(dt) {
     const P = this.play, now = P.now(); for (const l of (this.later || []).filter((q) => now > q.t)) { this.later = this.later.filter((q) => q !== l); l.run(); }
     if (!P.self()) return;
     if (this.phase === "idle") { if (this.mayCome()) { const q = this.whoComes(); if (q) { this.come(q); this.founder.far = Boolean(this.soon); this.soon = false; } } else this.meeting(); if (this.eased?.size) this.letDrive(); }

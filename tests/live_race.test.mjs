@@ -83,3 +83,10 @@ test("what Unreal is told is in its own frame: where the car is put, and which m
 test("everybody you race has a paint of their own, and none has yours", () => {
   for (const d of DRIVERS) for (const yours of ["white", d.paint[0]]) { const s = inPaint(d.car, d.paint, yours), [model] = d.car.split("."); assert.equal(carId(model, s), d.car, d.id); assert.notEqual(paintNameOf(model, s), yours); assert.ok(d.paint.includes(paintNameOf(model, s)), `${d.id} ${paintNameOf(model, s)}`); }
 });
+
+test("a fault in the race ends the race and not the city", async () => {
+  const said = [], log = P.log; P.log = (q) => said.push(q);
+  for (const phase of ["come", "talk", "cut", "ready", "race", "after"]) { Object.assign(L, { phase, race: null, course: null, founder: null }); L.step(0.1); L.told(); await C.step(2); L.stop(); }
+  P.log = log; assert.ok(said.length >= 3 && said.every((q) => q.startsWith("kerbside race:")), said.join("\n")); assert.equal(L.phase, "idle");
+  for (const a of [{ act: "race_ready", n: 99 }, { act: "race_line" }, { act: "race_back" }, { act: "race_spot", spots: [null, [1], "x", [NaN, 2]] }]) await P.act(a);
+});
