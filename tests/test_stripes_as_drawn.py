@@ -80,7 +80,7 @@ def ground(crossings, painted, houses=(), ways=()):
     z = (np.arange(h) + 0.5) / 2
     road = np.repeat((abs(z - 125) < 5)[:, None], w, 1)
     for x in ways:
-        road[int(2 * 130) : int(2 * 150), int(2 * x) : int(2 * (x + 4))] = True
+        road[(2 * 130) : (2 * 150), int(2 * x) : int(2 * (x + 4))] = True
     walk = np.repeat(((abs(z - 125) > 5) & (abs(z - 125) < 9))[:, None], w, 1)
     pack = lambda a: B.base64.b64encode(np.packbits(a, bitorder="little").tobytes()).decode()  # noqa: E731
     doc = {"box": [0, 0, 250, 250], "w": w, "h": h, "road": pack(road), "drawn": {"walk": pack(walk), "crossings": [{"x": x, "z": 125, "ux": 0, "uz": 1, "length": 10, "width": 3.7} for x in crossings], "streets": []}}
