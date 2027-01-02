@@ -15,6 +15,8 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies(
 await MeshoptDecoder.ready; await MeshoptEncoder.ready; await MeshoptSimplifier.ready;
 //: Looked at and not fit: broken when made small, a brand on it, or an empty back (docs/230-homes.md).
 const UNFIT = new Set("B0857JW1B9 B0853QJ6VS B0857JWWVP B07QK35B7K B07B4VXZZC B075QMHYVD B07HSL4TS1 B07B4Y45GY B07JFGPVZD B0722L1N3X B073WHYS32 B071V8DQTL B07B4ZZGKK B07B4YXR45 B07B4YR6KF B07B4YZWKD B07MF1RNW1 B07B8RYY41 B07B7DL32H B0857JZJPR B07PQS58XN B07B4YXRQ6 B07B51N75G B07B78G1BW B07B79WSKT B07B7GYMQ9 B07B4SBZJJ B07B7DFR8X B07B7DMLPL".split(" "));
+//: How far a throw hangs down a bed's sides.
+const HANGS_M = 0.13;
 async function measure(file, frame = false) {
   const doc = await io.read(file), C = 0.02, tris = [], colors = [];
   let n = 0;
@@ -42,8 +44,14 @@ async function measure(file, frame = false) {
   let r = [0, 0, 0], w = 0; for (const [mat, k] of colors) { if (!mat) continue; const f = mat.getBaseColorFactor(), t = mat.getBaseColorTexture(); let c = [1, 1, 1]; if (t) { const s = await sharp(Buffer.from(t.getImage())).resize(32, 32, { fit: "fill" }).removeAlpha().raw().toBuffer(); let q = 0; c = [0, 0, 0]; for (let i = 0; i < s.length; i += 3) { const sum = s[i] + s[i + 1] + s[i + 2]; if (sum < 12 || sum > (frame ? 480 : 756)) continue; /* a bed is the color of its frame, not of its sheets */ for (let j = 0; j < 3; j += 1) c[j] += (s[i + j] / 255) ** 2.2; q += 1; } c = c.map((v) => (q ? v / q : 0.8)); } for (let j = 0; j < 3; j += 1) r[j] += c[j] * f[j] * k; w += k; }
   r = r.map((v) => Math.round(255 * (v / (w || 1)) ** (1 / 2.2)));
   // how high the foot of a bed bulges: a throw lies on that
-  let foot = 0; if (frame) for (let z = Math.floor(D * 0.68); z < D * 0.9; z += 1) for (let x = Math.floor(W * 0.2); x < W * 0.8; x += 1) foot = Math.max(foot, map[z * W + x]);
-  return { ...(frame ? { foot: +foot.toFixed(3) } : {}), low: lo.map((v) => +v.toFixed(3)), size: lo.map((v, i) => +(hi[i] - v).toFixed(3)), top: flat, color: `#${r.map((v) => Math.min(255, v).toString(16).padStart(2, "0")).join("")}`, tris: n };
+  let foot = 0, span = 0; if (frame) for (let z = Math.floor(D * 0.54); z < D * 0.9; z += 1) for (let x = Math.floor(W * 0.06); x < W * 0.94; x += 1) foot = Math.max(foot, map[z * W + x]);
+  // (and how wide the bed is there where its ends hang: bedding and rails from a hand's breadth under the top)
+  if (frame) for (let z = Math.floor(D * 0.54); z < D * 0.9; z += 1) { let a = W, b = 0; for (let x = 0; x < W; x += 1) if (map[z * W + x] > foot - HANGS_M) { a = Math.min(a, x); b = Math.max(b, x + 1); } span = Math.max(span, 2 * Math.max(W / 2 - a, b - W / 2) * C); }
+  return { ...(frame ? { foot: +foot.toFixed(3), span: +span.toFixed(3) } : {}), low: lo.map((v) => +v.toFixed(3)), size: lo.map((v, i) => +(hi[i] - v).toFixed(3)), top: flat, color: `#${r.map((v) => Math.min(255, v).toString(16).padStart(2, "0")).join("")}`, tris: n };
+}
+if (process.argv.includes("--beds")) {  // (the beds alone measured again: --beds --out DIR --list FILE)
+  const had = read(arg("list")); for (const p of Object.values(had)) if (p.role === "bed" || p.role === "single_bed") { const m = await measure(path.join(arg("out"), p.file), true); p.foot = m.foot; p.span = m.span; }
+  fs.writeFileSync(arg("list"), `{\n${Object.entries(had).map(([k, v]) => `${JSON.stringify(k)}:${JSON.stringify(v)}`).join(",\n")}\n}\n`); process.exit(0);
 }
 const out = arg("out"), list = {}; fs.mkdirSync(out, { recursive: true });
 const add = async (id, role, file, more) => { const m = await measure(file, role === "bed" || role === "single_bed"), name = `${id.replace(/[^a-zA-Z0-9_]/g, "_")}.glb`; fs.copyFileSync(file, path.join(out, name)); list[id] = { role, file: name, ...m, ...more }; };

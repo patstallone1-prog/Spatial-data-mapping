@@ -119,12 +119,15 @@ def _some(units):
             yield tuple(itertools.chain.from_iterable([*slots[i], *([order[i]] if i < len(order) else [])] for i in range(len(named) + 1)))
 
 
-def kitchen(s):
+def kitchen(s, short=False):
+    """``short``: a row of under three metres in a room one lives in."""
     fin = s.look["kitchen"]
     found = runs(s)
+    if short:
+        found = [(w, *ends) for w, p, q in found if q - p > 1.52 for ends in ({(p, min(q, p + 2.95)), (max(p, q - 2.95), q)})]
     names = ["fridge", "cook", "sink", "dish"]
     best = None
-    for group, how in legs(s, found):
+    for group, how in [([f], None) for f in found] if short else legs(s, found):
         total = sum(q - p for _, p, q in group) - (1.26 if how == "corner" else 0)
         for need in (names, names[:3], names[1:3]):
             if total < sum(WIDE[n] for n in need):
@@ -156,6 +159,8 @@ def kitchen(s):
             best_place(s, f"kit_{fin}_tall60", lambda w, t, it: -min(it.poly.distance(i.poly) for i in items), None, 0.45, 0.0, role="refrigerator")
     uppers(s, items, fin)
     on_top(s, items)
+    if short:
+        return items
     lead = group[0][0]
     eats = any(r["kind"] == "dining" and r.get("unit") == s.room.get("unit") for r in s.storey["rooms"])
     if not island(s, lead, fin) and not eats:

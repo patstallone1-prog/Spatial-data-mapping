@@ -125,6 +125,7 @@ class Space:
         if room["kind"] in ("full_bathroom", "utility") and room["poly"].buffer(-0.84).is_empty:  # so narrow, it has things on one side and one passes by the other
             self.body = min(self.body, 0.26)
         self.room, self.storey, self.look, self.id = room, storey, look, f"{house_id}:{room['id']}"
+        self.vault = vault
         poly = room["poly"]
         self.high = storey.get("ceiling", storey["height"] - 0.15)
         lines, self.ways = [], []
