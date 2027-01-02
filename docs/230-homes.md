@@ -39,6 +39,37 @@ Two shapes: one straight flight beside the hall (storeys up to 3.4 m), or two fl
 half way, turning back (higher storeys, and wide houses). `stairs[].steps[]` are the solid treads
 (`footprint`, `top_m` above the storey's floor), as before; `stairs[].kind` is `straight` or `return`.
 
+## What every household has
+
+A building is counted by households: a house is one, each flat of a house of flats is one (`household.py`). Each has a bath, a kitchen with
+cooker, sink and refrigerator, a bed, a seat and a table. The cut of a floor names rooms by what fits, and of a small flat's three rooms none
+came out a bedroom; 15 % of 1,479 flats had no bed until this was counted. In this order: a room that can spare its name takes the missing
+one; a large room gives up a part; a bedroom too full of closets for a bed takes one of them back; where there is only one room, it has a row
+of kitchen under three meters and a bed in a corner. `household.lacks(plan)` names what is missing, and the run over all homes counts it.
+
+Each flat has its own look (paint, boards, wood, kitchen) and its own pictures, none twice. Under a house of flats the room behind the wide
+door is the garage; another hall of more than 45 m2, which no car gets into, is walled off unless somebody has to go through it.
+
+## Curtains
+
+One rule for the page and the map (`docs/curtains.mjs`): one design per shape of window in a house, each window open, closed, or open by 20, 35,
+50 or 70 %, and most windows of a house alike. Closed ones end 4.5 cm above the sill. No blinds.
+
+In the map they are not part of a home's own model. `tools/interiors/home_curtains.mjs` writes, per home, two lengths and a rod a window (nine
+numbers each); `KerbsideHomeCurtains.cpp` hangs fifteen shared lengths in fifteen cloths as instances, from 600 m on, whether the rooms stand
+or not. So nothing changes in a window as one comes nearer. The blinds and curtains that were painted into the facades are known by their exact
+twelve colors and how rough they are, and are taken out within the homes' outlines (`old_rooms.py`, `HUNG`).
+
+## Light inside, in the map
+
+- The engine's own exposure turns any room to middle gray. Inside a home the eye is set instead (`Kerbside.HomeBias`, `HomeFloor`, `HomeWhite`).
+- The bounced light here only knows a model by its distance field, and the homes' walls have none: sky came through them. Each home's list
+  has plain boxes for its walls, floors and ceilings (`shades`), hidden, seen by the light alone, and only for the home one is in or beside.
+- Only the home one is in has lamps with shadows, six at most.
+- A piece that stands mirrored is a model of its own, mirrored in the export: a negative size turned its surface inside out for the light.
+- A wall model must be solid: one see-through pane made the engine draw the whole model from its thinned copy, and the stairs were torn. Glass
+  in the street door is frosted and solid, a shower's glass is a model of its own. The export and the import both refuse a wall model with glass.
+
 ## How all homes come into the map
 
 Measured on 2 January 2027 unless it says *reckoned*.
