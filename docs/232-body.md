@@ -52,7 +52,7 @@ heights, two paces, two slants, four run-ups.
   one thing lay under another is no longer black. The player's pieces are one garment a picture: there only the ground is filled (`--player`).
 - **Bare bellies.** The long-sleeved shirt is a short one: eleven people wore it, both officers and both paramedics among them. `hems.py` lets
   it down over the trousers.
-- **Teeth at the man's waistband.** The shirt lay at the very surface of the trousers. It is tucked half a centimetre inside, from just over
+- **Teeth at the waistband, man and woman.** The shirt lay at the very surface of the trousers. It is tucked half a centimetre inside, from just over
   the band (`player_tailor.inside`). Any deeper, and the hips come through it over the band: `player_fit.py holes` counts that, run it after
   every change here.
 

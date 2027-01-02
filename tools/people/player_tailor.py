@@ -392,7 +392,7 @@ def inside(skin: Skin, p: np.ndarray, over_: list[np.ndarray], band: np.ndarray,
     """What is tucked in lies half a centimetre inside the trousers it goes into, from just over their edge down (its points lie up to
     5 cm apart: a corner left where it was carried the cloth out over the band), and hardly under where the skin lies (the trousers hide it there).
     ``high``: how high the highest of them reaches; between the two it lies inside that one, and off the skin, the more so
-    the higher over the edge (a hip came through it there).
+    the higher over the edge at the hips (round as they are they came through it; in the hollow of the back it stood out over the band).
     (With a quarter of one, begun under the edge, a man's shirt came out between his belt loops in teeth: docs/232-body.md.)"""
     _, out, far = skin.hips(p)
     room = np.full(len(p), 1.0)
@@ -403,8 +403,10 @@ def inside(skin: Skin, p: np.ndarray, over_: list[np.ndarray], band: np.ndarray,
         along = np.einsum("vkc,vc->vk", to, out)
         beside = np.linalg.norm(to - along[:, :, None] * out[:, None], axis=2)
         room = np.minimum(room, np.where((beside < 0.034) & (np.abs(along) < 0.03), along, 1).min(1))
-    pull = np.minimum(np.maximum(TUCKED - room, 0), np.maximum(far + np.where(p[:, 1] < band, 0.0035, -0.001 - 0.004 * smooth((p[:, 1] - band - 0.008) / 0.014)), 0))
-    return p - out * (pull * smooth(((band if high is None else high) + 0.032 - p[:, 1]) / 0.014))[:, None]
+    pull = np.minimum(np.maximum(TUCKED - room, 0), np.maximum(far + np.where(p[:, 1] < band, 0.0035, -0.001 - 0.004 * smooth((p[:, 1] - band - 0.008) / 0.014) * smooth((np.abs(p[:, 0]) - 0.08) / 0.03)), 0))
+    # (Higher in the back, where a fold's corners lie far apart.)
+    tall = 0.032 + 0.028 * ((p[:, 2] < 0) & (np.abs(p[:, 0]) < 0.10))
+    return p - out * (pull * smooth(((band if high is None else high) + tall - p[:, 1]) / (tall - 0.018)))[:, None]
 
 
 def turned(p: np.ndarray, q: np.ndarray, n: np.ndarray, tri: np.ndarray, normals) -> np.ndarray:
