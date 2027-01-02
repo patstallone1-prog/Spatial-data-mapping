@@ -240,8 +240,12 @@ export class LiveRace {
   keepsOff(id, x, z, off) {
     if (!this.course || !["cut", "ready", "race"].includes(this.phase) || (off < EASE.unseen_m && !this.cut)) return false;
     const q = this.by(x, z); if (!q || q.d > 11) return false; if (this.cut && this.ahead(q.s) < 90) return true;
+    // (One car wide: nobody gets round anybody there.)
+    { const t = this.course.at(q.s); if (t.left + t.right < 2.6) return true; }
     let h = 7; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % 10 < EASE.off_in_10;
   }
+  //: Just before a block one car wide (and not in it): whoever goes in there now would have the race behind them all the way down.
+  narrowsAt(s) { const C = this.course, tight = (k) => { const t = C.at(s + k); return t.left + t.right < 2.6; }; return !tight(0) && (tight(14) || tight(28)); }
   //: (sim.mjs) How fast one may go just now: those on the course move over and go slowly, those about to come onto it wait.
   limit(id) { return this.slow?.get(id) ?? null; }
   ease(dt) {
@@ -250,7 +254,7 @@ export class LiveRace {
     for (const v of P.live.vehicles) {
       if (v.parked || v.hidden || v.wrecked) continue; const q = this.by(v.x, v.z), st = D.stateOf(v.id); if (!q || q.d > EASE.side_m || !st) { if (st && this.eased.has(v.id)) { st.over = Math.max(0, (st.over || 0) - dt); if (!st.over) this.eased.delete(v.id); } continue; }
       const a = this.ahead(q.s), t = C.at(q.s), along = -Math.sin(v.yaw || 0) * t.hx - Math.cos(v.yaw || 0) * t.hz, coming = a < EASE.before_m; let over = 0;
-      if (coming && q.d < 9 && Math.abs(along) > 0.6) { const side = (v.x - t.x) * -t.hz + (v.z - t.z) * t.hx, room = along > 0 ? t.right - side : t.left + side; over = Math.min(EASE.over_m, Math.max(0, room)); slow.set(v.id, EASE.pace); }
+      if (coming && q.d < 9 && Math.abs(along) > 0.6) { const side = (v.x - t.x) * -t.hz + (v.z - t.z) * t.hx, room = along > 0 ? t.right - side : t.left + side; over = Math.min(EASE.over_m, Math.max(0, room)); slow.set(v.id, along > 0 && this.narrowsAt(q.s) ? EASE.wait : EASE.pace); }
       else if (coming && q.d >= 7 && a < 75) { const to = (t.x - v.x) * -Math.sin(v.yaw || 0) + (t.z - v.z) * -Math.cos(v.yaw || 0); if (to > 0) slow.set(v.id, EASE.wait); }
       const was = st.over || 0; st.over = was + Math.max(-1.1 * dt, Math.min(1.1 * dt, over - was)); if (st.over > 0.01) this.eased.add(v.id); else { st.over = 0; this.eased.delete(v.id); }
     }
