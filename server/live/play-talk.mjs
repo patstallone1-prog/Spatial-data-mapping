@@ -14,7 +14,7 @@ import { at as spokenAt, createCrewWords, createPoliceWords } from "../../docs/c
 const MAIL_MS = 8000, LOOK_MS = 1000, TALK_M = 4.4, FACE_M = 7, WALK_MS = 1.5, WINDOW_M = 0.75, ARMED_M = 7, LEAVE_MS = 9000;
 //: How far a car may stand from his door for him to walk out to it.
 const COMES_M = 24;
-const ICONS = { car_buyer: "car", goods_buyer: "bag", boss: "work", lawyer: "law", driver: "cab", landlord: "home" };
+const ICONS = { car_buyer: "car", goods_buyer: "bag", boss: "work", lawyer: "law", driver: "cab", landlord: "home", club: "car" };
 //: The picture beside a conversation: one of a few, or the first letters of the name.
 export const iconOf = (t) => ICONS[t.kind] || String(t.name || "?").split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 

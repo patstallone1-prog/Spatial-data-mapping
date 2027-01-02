@@ -177,4 +177,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     try { const c = lay(live, roomOf((x, z) => live.city.kerbside.onRoad(x, z), box), plan); out.push(c); console.log(c.id, JSON.stringify(judge(c)), c.against.length ? `against one way: ${JSON.stringify(c.against)}` : "", c.streets.map((q) => `${q.name}@${q.s}`).join(", ")); } catch (error) { console.log(plan.id, "FAILED", error.stack.split("\n").slice(0, 4).join(" ")); }
   }
   if (!only || arg("--out")) writeFileSync(arg("--out") || resolve(ROOT, "docs/city/race-courses.json"), JSON.stringify({ about: "Made by tools/race/courses.mjs; the line of each race course in the page's metres, and the room left and right of it.", tours: TOURS, courses: out.map(({ against, ...c }) => c) }));
+  // (What the city's books need of them, without the lines.)
+  if (!only && !arg("--out")) {
+    const rows = [...PLAN.filter((q) => !q.tour).map((q) => ({ q, legs: [q.id] })), ...TOURS.map((q) => ({ q, legs: q.legs }))].map(({ q, legs }) => {
+      const first = out.find((c) => c.id === legs[0]), i = Math.round((first.start - 6) / first.step), [x, z] = first.pts[i], street = [...first.streets].reverse().find((w) => w.s <= first.start) || first.streets[0];
+      return { id: q.id, name: q.name, about: q.about, legs, x: Math.round(x), z: Math.round(z), street: street.name, length: legs.reduce((a, id) => a + out.find((c) => c.id === id).length, 0), sights: [...new Set(legs.flatMap((id) => out.find((c) => c.id === id).sights))], ...(q.duel ? { duel: true } : {}), ...(q.wins ? { wins: q.wins } : {}) };
+    });
+    writeFileSync(resolve(ROOT, "docs/city/race-places.mjs"), `// Where each race begins and how long it is (made by tools/race/courses.mjs from the courses; not to be changed by hand).\nexport const RACE_PLACES = [\n${rows.map((r) => `  ${JSON.stringify(r)},`).join("\n")}\n];\n`);
+  }
 }

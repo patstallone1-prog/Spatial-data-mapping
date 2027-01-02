@@ -1445,6 +1445,7 @@
       "lawyer": {"when": "you take one on; twice as the case goes; the day before; an hour before; the decision", "events": ["hello", "updates", "day_before", "hour_before"], "per_day": 4, "stale_h": 12},
       "boss": {"when": "your first day; an hour before a shift; you were late; you moved up", "events": ["welcome", "shift_soon", "late", "promoted", "stepped_up", "milestone"], "per_day": 4, "stale_h": 1.5},
       "landlord": {"when": "the rent is due within the day", "events": ["rent"], "per_day": 1, "stale_h": 20},
+      "club": {"when": "you are in the racing club: you ask for a race, and how it went", "events": ["welcome", "place", "result"], "now": true},
       "driver": {"when": "a cab you called: coming, here, about to go, gone", "events": ["coming", "here", "leaving", "left"], "now": true},
       "notices": {"when": "the court, the police, the city or your landlord: a fine, a bill, a late one, a summons, a decision, jury duty", "events": "all", "now": true},
       "hall": {"when": "a measure to vote on, and how the vote went", "events": "all", "now": true},
