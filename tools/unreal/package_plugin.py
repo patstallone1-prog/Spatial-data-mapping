@@ -106,7 +106,7 @@ DATA = """## The city's data
 def credits() -> str:
     """CREDITS.md: the data sources, then every model collection's own credits, as recorded."""
     parts = ["# Kerbside: credits\n", "Kerbside's code is MIT licensed (LICENSE in the Kerbside repository).\n", DATA]
-    for rel in ("docs/nature/trees/CREDITS.md", "docs/interior-assets/business-lowpoly/CREDITS.md", "docs/city/models/objects/CREDITS.md"):
+    for rel in ("docs/nature/trees/CREDITS.md", "docs/interior-assets/business-lowpoly/CREDITS.md", "docs/city/models/objects/CREDITS.md", "docs/interior-assets/HOMES-CREDITS.md"):
         path = ROOT / rel
         if path.exists():
             parts.append(f"\n## {rel.split('/')[-2].replace('-', ' ')}\n\n" + path.read_text().split("\n", 1)[-1])
