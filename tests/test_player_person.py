@@ -298,20 +298,25 @@ def test_the_close_views_hand_the_engine_numbers(tmp_path, monkeypatch):
     """Unreal's LinearColor takes no True or False: the first close views ended there, and only the other Mac could tell."""
     from unittest.mock import MagicMock
 
-    def colour(*of):
-        assert all(type(v) in (int, float) for v in of), of
-        return MagicMock(r=of[0], g=of[1], b=of[2])
+    class Colour:                       # (as the engine's: numbers only, and nothing to reckon with)
+        def __init__(self, *of):
+            assert all(type(v) in (int, float) for v in of), of
+            self.r, self.g, self.b = of[:3]
 
     engine = MagicMock()
-    engine.LinearColor = colour
+    engine.LinearColor = Colour
+    mesh = engine.get_editor_subsystem.return_value.spawn_actor_from_class.return_value.skeletal_mesh_component
+    mesh.get_material_slot_names.return_value = ["human_piece", "human_lash"]
     monkeypatch.setitem(sys.modules, "unreal", engine)
     monkeypatch.setitem(sys.modules, "player_setup", MagicMock(FOLDER="/Game/Player"))
     (tmp_path / "in").mkdir()
-    (tmp_path / "in" / "f.json").write_text(json.dumps({"sex": "female", "skin": "#c08060", "top": "LongSleeve", "bottom": "Skirt", "clip": "Walk", "close": {"waist": [0.6, 0, 40]}}))
+    (tmp_path / "in" / "f.json").write_text(json.dumps({"sex": "female", "skin": "#c08060", "top": "LongSleeve", "bottom": "Skirt", "clip": "Walk", "glasses": True, "hat": True, "beard": "Full", "close": {"waist": [0.6, 0, 40]}}))
     monkeypatch.setenv("KERBSIDE_PEOPLE", str(tmp_path / "in"))
     monkeypatch.setenv("KERBSIDE_PICTURES", str(tmp_path / "out"))
     runpy.run_path(str(ROOT / "tools" / "unreal" / "player_look.py"))
     engine.RenderingLibrary.export_render_target.assert_called_once()
+    given = [c.args[1] for c in mesh.create_dynamic_material_instance.return_value.set_vector_parameter_value.call_args_list]
+    assert given and all(isinstance(v, Colour) for v in given)
 
 
 def test_what_is_tucked_in_reaches_as_deep_where_the_band_dips():

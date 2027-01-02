@@ -5,6 +5,7 @@ A file may also name a move and a moment of it (``"clip": "Kneel", "moment": 1.5
 (``"close": {"waist": [at what share of the height, from where round (degrees, 0: in front), how many cm high, and, if
 not level, at what share of the height the eye is]}``).
 Does by hand what KerbsidePerson.cpp does in the game; only to look at.
+Run on the M5 on 1 January 2027 its pictures came out black, the test cube too, lit or not: use the game's own pictures (-KerbsideWhoShots) instead.
 
 Run:  UnrealEditor-Cmd Kerbside.uproject -run=pythonscript -script=player_look.py -AllowCommandletRendering
 """
@@ -28,6 +29,11 @@ LONG = ("LongSleeve", "Sweater", "Hoodie", "Jacket")
 def linear(h: str) -> unreal.LinearColor:
     v = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
     return unreal.LinearColor(*[c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in v], 1)
+
+
+def darker(c, by: float) -> unreal.LinearColor:
+    """(The engine's own colors cannot be multiplied from Python.)"""
+    return unreal.LinearColor(c.r * by, c.g * by, c.b * by, 1)
 
 
 def depth(c) -> float:
@@ -123,8 +129,8 @@ class Stage:
             c.override_animation_data(idle, False, False, moment, 1.0)
             for i, slot in enumerate(c.get_material_slot_names()):
                 m = c.create_dynamic_material_instance(i)
-                for k, v in {"Tone": tone, "HideA": hide_a, "HideB": hide_b, "EyeColour": linear(p.get("eyes", "#4a2f1c")), "BeardColour": brow, "Main": linear(colour) if colour else tone, "Worn": linear(p.get("topColour", "#d9d2c3")) * .8 if dress else linear(p.get("bottomColour", "#3b4a63")) * .8, "Under": unreal.LinearColor(.72, .70, .66, 1),
-                             "HairColour": brow if name == beard else brow * .7 if name.startswith("Brows") else hair * .25 if "lash" in str(slot) else hair}.items():
+                for k, v in {"Tone": tone, "HideA": hide_a, "HideB": hide_b, "EyeColour": linear(p.get("eyes", "#4a2f1c")), "BeardColour": brow, "Main": linear(colour) if colour else tone, "Worn": darker(linear(p.get("topColour", "#d9d2c3") if dress else p.get("bottomColour", "#3b4a63")), .8), "Under": unreal.LinearColor(.72, .70, .66, 1),
+                             "HairColour": brow if name == beard else darker(brow, .7) if name.startswith("Brows") else darker(hair, .25) if "lash" in str(slot) else hair}.items():
                     m.set_vector_parameter_value(k, v)
                 for k, v in {"Depth": depth(tone), "Age": age, "Freckles": p.get("freckles", 0), "Scalp": {"None": 0, "Shaved": .75}.get(p.get("hair"), .9), "Beard": .55 if beard == "Stubble" else .5 * beard.startswith("Beard"),
                              "Goatee": .5 * (beard == "Goatee"), "Moustache": .5 * (beard in ("Goatee", "Moustache")), "HatAt": hat}.items():
