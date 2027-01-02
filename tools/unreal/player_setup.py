@@ -89,8 +89,8 @@ PIECE_HLSL = r"""
 float3 Dye = Whose.r >= Whose.g ? Main : Under;
 float3 C = Base * 1.38;
 C = lerp(C, C * Dye, saturate(Life.b * 1.02));
-// (Its inside: the same cloth, in its own shade. Blue: a hood or a collar, turned over.)
-return Side < 0 && Whose.b < 0.5 ? C * 0.4 : C;
+// (Its inside: the same cloth, a little darker; the light does the rest. At less than half a fold under an arm read as a slit. Blue: a hood or a collar, turned over.)
+return Side < 0 && Whose.b < 0.5 ? C * 0.75 : C;
 """
 SHADE_HLSL = "return lerp(0.55, 1.0, saturate(Life.r));"
 HAIR_HLSL = r"""

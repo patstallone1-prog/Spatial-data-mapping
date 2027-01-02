@@ -482,7 +482,7 @@ def garment(sex: str, name: str, body: Body, order: tuple[str, ...]) -> list[dic
             p = tailor.ironed(p, tri, limbs, after, wide)
             if name in ("Tee", "Sweater", "Hoodie", "Jacket"):
                 under = [q["p"] for b in ("Jeans", "Shorts", "Skirt") for q in garment(sex, b, body, order)]
-                q = tailor.over(skin, p, limbs, under, p[:, 1].min(), band + 0.02, tailor.OVER * cm, 1.8 if name == "Sweater" else 0.7)
+                q = tailor.over(skin, p, limbs, under, p[:, 1].min(), band + 0.04, tailor.OVER * cm, 4.2 if name == "Sweater" else 1.0)
                 p = np.where(vest[:, None], p, q)
             if name == "LongSleeve" or vest.any():
                 q = tailor.inside(skin, p, [q["p"] for b in ("Jeans", "Shorts") for q in garment(sex, b, body, order)], band)
@@ -517,6 +517,11 @@ def garment(sex: str, name: str, body: Body, order: tuple[str, ...]) -> list[dic
             tri = tri.copy()
             wrong = tailor.splinters(p, tri, wrong)
             tri[wrong] = tri[wrong][:, ::-1]
+            wrong = tailor.sewn_on_wrong(p, tri)
+            tri[wrong] = tri[wrong][:, ::-1]
+            at = np.unique(tri[wrong])
+            n = n.copy()
+            n[at] *= np.where(np.einsum("vc,vc->v", n[at], out[at]) < 0, -1, 1)[:, None]
         made.append({"p": p, "n": n, "uv": uv, "tri": tri, "bones": bones, "under": body.round(p, ids, w0, theirs), "colour": c})
     return made
 

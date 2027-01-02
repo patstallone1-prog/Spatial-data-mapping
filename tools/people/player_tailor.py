@@ -123,6 +123,22 @@ def lining_out(p: np.ndarray, tri: np.ndarray, out: np.ndarray) -> np.ndarray:
     return mark / np.maximum(np.bincount(tri.ravel(), minlength=len(p)), 1)
 
 
+def sewn_on_wrong(p: np.ndarray, tri: np.ndarray, most: int = 1000) -> np.ndarray:
+    """The triangles of small closed parts that are inside out: the studded strap down each thigh was, and the game drew it black, like a slit."""
+    one, _ = welded(p, tri)
+    t = one[tri]
+    n = one.max() + 1
+    part = connected_components(coo_matrix((np.ones(2 * len(t)), (np.r_[t[:, 0], t[:, 1]], np.r_[t[:, 1], t[:, 2]])), (n, n)), directed=False)[1][t[:, 0]]
+    many = np.maximum(np.bincount(part, minlength=n), 1)
+    mid = np.stack([np.bincount(part, p[tri].mean(1)[:, k], minlength=n) for k in range(3)], 1) / many[:, None]
+    a, b, c = (p[tri[:, k]] - mid[part] for k in range(3))
+    way = np.cross(b - a, c - a) / 2
+    area = np.maximum(np.bincount(part, np.linalg.norm(way, axis=1), minlength=n), 1e-12)
+    whole = np.linalg.norm(np.stack([np.bincount(part, way[:, k], minlength=n) for k in range(3)], 1), axis=1) / area       # (nought: closed all round)
+    holds = np.bincount(part, np.einsum("tc,tc->t", a, way) / 3, minlength=n) / area                                       # (what it holds, less than nothing when inside out)
+    return ((whole < 0.15) & (holds < -0.00005) & (many < most))[part]
+
+
 def splinters(p: np.ndarray, tri: np.ndarray, which: np.ndarray, most: float = 0.12, wide: float = 0.0008) -> np.ndarray:
     """Of these triangles, those in patches no longer than ``most`` (m) nor larger than ``wide`` (m2): more is no fold, but the wide underarm of a sweater."""
     one, _ = welded(p, tri)

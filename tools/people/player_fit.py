@@ -321,7 +321,7 @@ class Wardrobe:
 
 
 def views(w: Wardrobe, clip, share, shapes, combos=None, eyes=EYES, frame=None, through=False):
-    """For every way of looking and everything worn: (eye, worn, what one sees: 0 nothing 1 cloth 2 its inside 3 skin 4 a hole 5 skin come through, which point of the skin it is or was)."""
+    """For every way of looking and everything worn: (eye, worn, what one sees: 0 nothing 1 cloth 2 its inside 3 skin 4 a hole 5 skin come through 7 cloth turned inside out, which point of the skin it is or was)."""
     p, cloth = w.stand(clip, share, shapes)
     lo, hi = p.min(0), p.max(0)
     mid, tall = frame or ((lo + hi) / 2, max(1.25, np.linalg.norm(hi - lo) * 1.04))
@@ -329,21 +329,29 @@ def views(w: Wardrobe, clip, share, shapes, combos=None, eyes=EYES, frame=None, 
     cuts = {c: w.cut(c) for c in combos}
     lies = {c: w.drawn_in(p, c) for c in combos}
     inside = {c: np.maximum(w.under(c, True), w.under(c, False)) > 0 for c in combos}       # (a hand that lies on a hip has not come through anything)
+    normal = smooth_normals(p, w.tri, np.unique(np.round(w.at / 1e-4).astype(int), axis=0, return_inverse=True)[1].ravel())
+    normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-12)
+    skin_ = cKDTree(p)
+    out_of = {n: normal[skin_.query(v)[1]] for n, (v, t) in cloth.items() if any(n in c for c in combos)}
     for eye in eyes:
+        a, e = np.radians(eye)
+        here = np.array([np.sin(a) * np.cos(e), np.sin(e), np.cos(a) * np.cos(e)])
         on = {n: w.laid(n, seen(v, mid, tall, eye), t) for n, (v, t) in cloth.items() if any(n in c for c in combos)}
         for c in combos:
             s = seen(lies[c], mid, tall, eye)
             whole, _, who = draw(s, w.tri, 1)
-            far, face = np.full((HIGH, WIDE), FAR, "f4"), np.zeros((HIGH, WIDE), "i1")
+            far, face, over = np.full((HIGH, WIDE), FAR, "f4"), np.zeros((HIGH, WIDE), "i1"), np.zeros((HIGH, WIDE), bool)
             for n in c:
                 k = on[n][0] < far
                 far[k], face[k] = on[n][0][k], on[n][1][k]
+                over[k] = (out_of[n] @ here)[on[n][2][k]] > 0.3
             kept, _, its = draw(s, w.tri, 1, cuts[c])
             out = np.where(far < FAR, np.where(face > 0, 1, 2), 0)
+            out[(out == 2) & over] = 7                      # (its inside, though one looks at the side away from the body)
             skin = kept < far
             out[skin] = 3
             out[skin & (face > 0) & (far - kept < 0.012) & inside[c][its]] = 5
-            gone = (whole < np.minimum(kept, far) - 1e-4) & ((out == 2) | (out == 0) | (out == 3) & (kept - whole > 0.02))
+            gone = (whole < np.minimum(kept, far) - 1e-4) & ((out == 2) | (out == 7) | (out == 0) | (out == 3) & (kept - whole > 0.02))
             beside = gone & (out == 0)
             if beside.any():                                # (the street beside a knee that would stick out of the trousers is no hole: only inside the outline)
                 worn = out > 0
@@ -355,12 +363,12 @@ def views(w: Wardrobe, clip, share, shapes, combos=None, eyes=EYES, frame=None, 
 
 
 def holes(sex: str, shapes: dict[str, float] = {}, moves=MOVES, combos=None) -> dict:  # noqa: B006
-    """{what is worn: {move: pixels that are a hole, skin through cloth, an inside}}"""
+    """{what is worn: {move: pixels that are a hole, skin through cloth, an inside, cloth turned inside out}}"""
     w, out = Wardrobe(sex), {}
     for clip, share in moves:
         for _, c, im, _ in views(w, clip, share, shapes, combos):
-            k = out.setdefault(c, {}).setdefault(f"{clip} {share}", np.zeros(3, int))
-            k += [(im == 4).sum(), (im == 5).sum(), (im == 2).sum()]
+            k = out.setdefault(c, {}).setdefault(f"{clip} {share}", np.zeros(4, int))
+            k += [(im == 4).sum(), (im == 5).sum(), (im == 2).sum(), (im == 7).sum()]
     return out
 
 
@@ -422,8 +430,8 @@ def picture(sex: str, worn: tuple[str, ...], stands, shapes: dict[str, float] = 
                 d, face, who = draw(seen(v, mid, tall, eye), tri, way, cut) if way == 1 else w.laid(way, seen(v, mid, tall, eye), tri)
                 k = d < far
                 a = np.radians(eye[0] + 40)
-                light = n[who[k]] @ (np.array([np.sin(a), 0.9, np.cos(a)]) / 1.345)
-                im[k] = np.array(dye) * np.where(face[k] > 0, 0.45 + 0.6 * np.clip(light, 0, 1), 0.22)[:, None]
+                light = np.where(face[k] > 0, 1, -1) * (n[who[k]] @ (np.array([np.sin(a), 0.9, np.cos(a)]) / 1.345))
+                im[k] = np.array(dye) * (np.where(face[k] > 0, 1, 0.75) * (0.45 + 0.6 * np.clip(light, 0, 1)))[:, None]
                 far[k] = d[k]
             if worn:
                 _, _, out, _ = next(views(w, clip, share, shapes, [worn], [eye], (mid, tall)))
@@ -452,5 +460,5 @@ if __name__ == "__main__":
             for c, by in h.items():
                 t = sum(by.values())
                 worst = sorted(by.items(), key=lambda k: -k[1][0])[:3]
-                print(sex, "+".join(c), "holes", t[0], "skin through", t[1], "insides", t[2], " worst", *(f"{k} {v[0]}" for k, v in worst if v[0]))
+                print(sex, "+".join(c), "holes", t[0], "skin through", t[1], "insides", t[2], "turned", t[3], " worst", *(f"{k} {v[0]}" for k, v in worst if v[0]))
             print(sex, "ALL", sum(sum(by.values()) for by in h.values()).tolist(), flush=True)

@@ -247,3 +247,22 @@ def test_the_build_lets_the_shoulders_down():
     p = np.array([[0.19, 1.52, 0], [-0.19, 1.52, 0], [0.04, 1.52, 0], [0.12, 1.30, 0]])
     d = tailor.capped(body, p, 0.70, 0.88)
     assert (d[:2, 1] < -0.015).all() and np.allclose(d[0] * [-1, 1, 1], d[1]) and np.abs(d[2:]).max() < 0.002
+
+
+def test_a_strap_sewn_on_inside_out_is_turned():
+    """The studded strap down each thigh was inside out, and the game drew it black, like a slit in the trousers."""
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("scipy")
+    import player_tailor as tailor
+
+    box = np.array([[x, y, z] for x in (0, 0.02) for y in (0, 0.3) for z in (0, 0.002)], float)
+    right = np.array([[0, 1, 3], [0, 3, 2], [4, 6, 7], [4, 7, 5], [0, 4, 5], [0, 5, 1], [2, 3, 7], [2, 7, 6], [0, 2, 6], [0, 6, 4], [1, 5, 7], [1, 7, 3]])
+    sheet = np.array([[1, 0, 0], [1, 1, 0], [1, 0, 1]], float)
+    p = np.concatenate([box, box + [0.1, 0, 0], sheet])
+    tri = np.concatenate([right, right[:, ::-1] + 8, [[16, 18, 17]]])
+    wrong = tailor.sewn_on_wrong(p, tri)
+    assert not wrong[:12].any() and wrong[12:24].all() and not wrong[24]
+
+
+def test_the_inside_of_cloth_is_no_black(setup):
+    assert float(re.search(r"C \* ([\d.]+) : C", setup.PIECE_HLSL)[1]) >= 0.7
