@@ -101,7 +101,7 @@ def storeys(home):
                 r["kind"] = "closet"
         for i, r in enumerate(rooms):
             r["id"] = f"{home['id']}:L{level}:{'hall' if r['cls'] == 'hall' and i == 0 else f'R{i}'}"
-        s = {"level": level, "elevation": sum(heights[:level]), "height": height, "rooms": rooms, "windows": plan["windows"][level], "frame": frame, "stair": stair, "name": plan["names"][level]}
+        s = {"level": level, "elevation": sum(heights[:level]), "height": height, "ceiling": ceiling_of(plan["windows"][level], height), "rooms": rooms, "windows": plan["windows"][level], "frame": frame, "stair": stair, "name": plan["names"][level]}
         ways(s, plan, home)
         while s["closed"] and join_closed(s):
             ways(s, plan, home)
@@ -109,6 +109,15 @@ def storeys(home):
         out.append(s)
     N.named(out, plan, plan["seed"])
     return out, plan
+
+
+def ceiling_of(windows, height, usual=2.75, over=0.22):
+    """How high a storey's ceiling hangs over its floor. The storeys are as far apart as the front's windows say, 3.5 m and more
+    in many an old house: rooms that high look empty whatever stands in them. Hung at a usual height, and over every window's head
+    with its curtain rod; the stair goes up through it."""
+    full = height - 0.15
+    want = max(usual, *(w["head"] + over for w in windows)) if windows else usual
+    return full if full - want < 0.2 else round(want, 3)
 
 
 def shut(s, whole=False):

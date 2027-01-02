@@ -26,8 +26,10 @@ const FINISH = {
   walnut: { door: "#7d573a", wood: "american_walnut_veneer", metal: "#b3925a", top: ["#e8e4dc", "#a2998a", 6], splash: ["#eae6dd", "#c6c0b4"] },
   cream: { door: "#ddd2ba", shaker: true, metal: "#4a4a48", top: ["#b98f5f", null, 0], splash: ["#dfe5dd", "#b9c2b8"] },
 };
-const list = {};
+//: ``--only kit_art_``: those pieces alone.
+const list = {}, ONLY = process.argv.includes("--only") ? arg("only") : "";
 async function piece(id, kind, finish, build, meta = {}) {
+  if (ONLY && !id.startsWith(ONLY)) return;
   const doc = new Document(), buf = doc.createBuffer(), scene = doc.createScene(), F = FINISH[finish] || FINISH.white, mats = {};
   const tex = (name, bytes) => doc.createTexture(name).setImage(bytes).setMimeType("image/jpeg");
   const mat = (k) => mats[k];
@@ -107,8 +109,8 @@ await piece("kit_letterboxes", "letterboxes", "white", ({ box, rod }) => { const
 // Numbers and letters of brass for the flats: one a piece, two side by side make 2B.
 for (const c of "0123456789ABCDEFGHIJKL") await piece(`kit_plate_${c}`, "door_number", "white", ({ box }) => { box("sign", 0.05, 0.075, 0.006, 0, 0, 0, { fit: true }); }, { sign: c });
 // Pictures by painters long dead (CC0, Art Institute of Chicago), behind a mount, in a frame.
-if (arg("art") && process.argv.includes("--art")) { const art = JSON.parse(fs.readFileSync(path.join(arg("art"), "art.json"))); const KEEP = [10926, 111436, 14620, 16487, 16549, 16568, 16571, 19018, 20684, 24645, 27992, 28560, 4368, 4371, 64818, 76395, 76571, 81551, 87008, 87088, 889, 68792, 6658];
-  for (const [i, id] of KEEP.entries()) { const r = art[id].ratio, long = [0.62, 0.84, 1.02][i % 3], w = r > 1 ? long : long * r, h = r > 1 ? long / r : long, m = i % 4 === 1 ? 0 : 0.05, f = 0.024, W = w + 2 * (m + f), Hh = h + 2 * (m + f), tone = ["dark", "top", "frame", "metal"][i % 4];
+if (arg("art") && process.argv.includes("--art")) { const art = JSON.parse(fs.readFileSync(path.join(arg("art"), "art.json"))); const KEEP = [10926, 111436, 14620, 16487, 16549, 16568, 16571, 19018, 20684, 24645, 27992, 28560, 4368, 4371, 64818, 76395, 76571, 81551, 87008, 87088, 889, 68792, 6658], SMALL = [4378, 4374, 11050, 11054, 874, 90048, 97933, 14598, 81537, 4796, 109938, 69780, 38666, 16794, 30928, 8991, 125577, 104328, 27943, 19339, 13506, 4783, 109926, 44017, 196328, 28849, 3015, 240488, 14561, 138, 16617, 64957, 21682, 895, 51719, 144340, 65011, 54071, 159063, 56905, 16146];
+  for (const [i, id] of [...KEEP, ...SMALL].entries()) { const r = art[id].ratio, long = (i < KEEP.length ? [0.62, 0.84, 1.02] : [0.44, 0.56, 0.56, 0.72])[i % (i < KEEP.length ? 3 : 4)], w = r > 1 ? long : long * r, h = r > 1 ? long / r : long, m = i % 4 === 1 ? 0 : 0.05, f = 0.024, W = w + 2 * (m + f), Hh = h + 2 * (m + f), tone = ["dark", "top", "frame", "metal"][i % 4];
     await piece(`kit_art_${id}`, "wall_art", "cream", ({ box }) => { for (const e of [-1, 1]) { box(tone, f, Hh, 0.03, e * (W / 2 - f / 2), 0, 0); } box(tone, W - 2 * f, f, 0.03, 0, 0, 0); box(tone, W - 2 * f, f, 0.03, 0, Hh - f, 0); if (m) box("mount", W - 2 * f, Hh - 2 * f, 0.008, 0, f, -0.004); box("art", w, h, 0.004, 0, f + m, 0.002, { fit: true }); }, { art: path.join(arg("art"), `${id}.jpg`), credit: `${art[id].title}, ${art[id].artist || "unknown"}, Art Institute of Chicago (CC0)`, page: art[id].source }); } }
 await piece("kit_hood", "range_hood", "white", ({ box }) => { box("steel", 0.62, 0.06, 0.46, 0, 0, 0); box("dark", 0.5, 0.004, 0.36, 0, -0.003, 0); box("steel", 0.3, 0.72, 0.26, 0, 0.06, -0.1); });
 await piece("kit_shower90", "shower", "white", ({ box, rod }) => {

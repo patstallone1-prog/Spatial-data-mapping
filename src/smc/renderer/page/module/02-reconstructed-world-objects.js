@@ -708,7 +708,7 @@ const FACADE_GLASS = Object.freeze({
   curtain_pane_m: [1.5, 3.6],   // a pane's width and a storey's height, for the shade per pane
   // The room seen through it face on (interior mapping: the floor behind each pane found from the
   // ray, no geometry): bay width, storey height, depth to the back wall; how much of it shows face
-  // on; its surfaces' tones; and the share of rooms with their blinds down.
+  // on; its surfaces' tones; and the share of rooms with their curtains drawn.
   curtain_room: { bay_m: 4.5, storey_m: 3.6, depth_m: 7.0, show: 0.62, ceiling: 0.72, floor: 0.2, back: 0.42, side: 0.36, lights: 0.55, blinds: 0.3 },
   curtain_frame: 0.55,   // its mullions: anodised, darker than the paint, less of the sky's mirror
   body_tint: [0.82, 0.96, 1.0],   // float and office glass lean blue-green
@@ -789,9 +789,9 @@ function facadeGlass(material, kind = null) {
     kbRoom = kbDv > 0.0 ? vec3(${f(FACADE_GLASS.curtain_room.ceiling)}) + vec3(${f(FACADE_GLASS.curtain_room.lights)}) * kbLamp : vec3(${f(FACADE_GLASS.curtain_room.floor)}) * vec3(0.95, 0.97, 1.0);
   } else kbRoom = vec3(${f(FACADE_GLASS.curtain_room.side)}) * (0.9 + 0.2 * kbRoomH);
   kbRoom *= 1.0 - 0.55 * smoothstep(0.0, 1.0, kbT / (${f(FACADE_GLASS.curtain_room.depth_m)} * 1.6));
-  // Blinds down in some: a pale slatted face just behind the glass.
+  // Curtains drawn in some: a pale cloth in its folds just behind the glass.
   float kbBlind = step(1.0 - ${f(FACADE_GLASS.curtain_room.blinds)}, kbRoomH);
-  kbRoom = mix(kbRoom, vec3(0.62, 0.62, 0.58) * (0.8 + 0.2 * step(0.5, fract(kbFW.y * 12.0))), kbBlind);
+  kbRoom = mix(kbRoom, vec3(0.62, 0.62, 0.58) * (0.8 + 0.2 * (0.5 + 0.5 * sin(dot(kbFW, kbTw) * 42.0))), kbBlind);
   kbRoom *= mix(1.0, 0.18, kbNight);
   // Face on the room shows through the tint; at a slant the glass is its own colour.
   float kbSee = ${f(FACADE_GLASS.curtain_room.show)} * kbCos * kbCos;
@@ -817,9 +817,8 @@ globalThis.__kerbsideFacadeGlass = facadeGlass;
 //: side wall -- lit as a room is by day (what comes in through the window, falling off toward
 //: the back and into the corners) and, at night, by its own lamp where the window is one of the
 //: lit ones (nightWindows' own pick). Over the room, just behind the glass, what hangs in about
-//: two windows in three: venetian blinds lowered some way (a third of them tilted open, the room
-//: in slits between the slats), a roller or a roman shade, curtains drawn back to the sides or
-//: across (some of them sheer), or a cafe curtain over the lower half. The glass is set back in
+//: every window: curtains of cloth, drawn, wide open or part of the way (docs/curtains.mjs; nothing that
+//: is let down from above: the owner, 2027-01-02). The glass is set back in
 //: its frame: a reveal's shadow under its head and down one side, a sash bead's groove round it,
 //: and a meeting rail across a tall sash's middle. The owner, 2026-12-20: "baked rooms behind
 //: windows way too many are currently just dark ... way more realistic blinds and curtains ...
@@ -835,13 +834,9 @@ const WINDOW_ROOM = Object.freeze({
   trims: ["#f2eee6", "#efe7d6", "#e8e1d2", "#ece3cc"],
   floors: ["#8a6142", "#a57b52", "#6e4b33", "#b89468"],
   fabric: ["#7b8794", "#6f7a5b", "#9a5b44", "#c9bba3", "#4d5a6e", "#8c7a68", "#a89a86", "#5c4f5e"],
-  curtains: ["#e8e0d0", "#cfc4b0", "#8a3b3b", "#3d4f6b", "#6b7a5a", "#d8cfc2", "#5a4a6b", "#b8a27a"],
-  blinds: ["#f1ede4", "#e4dccb", "#c7a77f", "#d9d7d0"],
-  //: Shares of what hangs in a window, in order: nothing, venetian, roller, roman, curtains, cafe.
-  dress: [0.3, 0.24, 0.1, 0.07, 0.24, 0.05],
-  //: Where a building's pick (dressWindows) ends blinds and begins curtains, and where it ends them.
-  near: [0.42, 0.82],
-  slat_m: 0.034, open_share: 0.35, sheer_share: 0.3,
+  //: The cloths as they read from across the street, and how far they stand open (docs/curtains.mjs CLOTH_COLOURS, OPENS).
+  cloths: ["#eeeae0", "#d6c8ae", "#a7aaa6", "#98a58f", "#b07f66", "#8b9091", "#d9ccb0", "#bda273", "#bccad3", "#a8b5be", "#d4c6b0", "#ded3bb", "#8b9c86", "#4b6352", "#3a4860"],
+  opens: [0, 0.2, 0.35, 0.5, 0.7, 1], hem_m: 0.045,
   //: The light in a room by day (steady: the front's own light is dithered, by its shadows, and a
   //: room lit from it sparkled), how much of it is left at night, and the lamp's.
   indoor: { day: [0.53, 0.51, 0.47], night: 0.06, lamp: 1.7 },
@@ -853,15 +848,14 @@ const WINDOW_ROOM = Object.freeze({
 function windowRoomGlsl() {
   const W = WINDOW_ROOM, c = (hex) => { const k = new THREE.Color(hex); return `vec3(${[k.r, k.g, k.b].map((v) => v.toFixed(4)).join(", ")})`; };
   const list = (name, arr) => `const vec3 ${name}[${arr.length}] = vec3[${arr.length}](${arr.map(c).join(", ")});`;
-  const cum = []; W.dress.reduce((s, v) => (cum.push(s + v), s + v), 0);
   return `#ifndef KB_WINDOW_ROOM
 #define KB_WINDOW_ROOM
 ${list("KB_RM_WALLS", W.walls)}
 ${list("KB_RM_TRIMS", W.trims)}
 ${list("KB_RM_FLOORS", W.floors)}
 ${list("KB_RM_FABRIC", W.fabric)}
-${list("KB_RM_CURTAINS", W.curtains)}
-${list("KB_RM_BLINDS", W.blinds)}
+${list("KB_RM_CLOTHS", W.cloths)}
+const float KB_RM_OPENS[${W.opens.length}] = float[${W.opens.length}](${W.opens.map((v) => v.toFixed(3)).join(", ")});
 float kbRmH(float x) { return fract(sin(x * 127.1 + 311.7) * 43758.5453); }
 // A ray against a box: the distance in, or a long way when it misses; the face it enters by.
 float kbRmBox(vec3 o, vec3 d, vec3 lo, vec3 hi, out vec3 n) {
@@ -893,7 +887,7 @@ vec3 kbRmRoom(vec3 o, vec3 d, float w, float h, vec4 hs, vec3 light, vec3 lamp) 
     vec2 ph = vec2(0.28 + 0.2 * hs.x, 0.2 + 0.12 * hs.w);
     vec2 q = abs(p.xy - pc);
     if (q.x < ph.x && q.y < ph.y) col = (q.x > ph.x - 0.035 || q.y > ph.y - 0.035) ? mix(vec3(0.12, 0.09, 0.06), vec3(0.62, 0.5, 0.3), step(0.6, hs.z))
-      : mix(KB_RM_CURTAINS[int(fract(hs.w * 5.1) * 7.99)], KB_RM_FABRIC[int(fract(hs.y * 3.7) * 7.99)], smoothstep(-0.1, 0.1, (p.x - pc.x) + (p.y - pc.y) * 0.7));
+      : mix(KB_RM_CLOTHS[int(fract(hs.w * 5.1) * 14.99)], KB_RM_FABRIC[int(fract(hs.y * 3.7) * 7.99)], smoothstep(-0.1, 0.1, (p.x - pc.x) + (p.y - pc.y) * 0.7));
   } else if (t == tb.x) {
     col = p.y < fy + 0.11 ? trim : paint; face = 0.74;
   } else if (sd.y < 0.0) {
@@ -944,46 +938,17 @@ vec3 kbRmRoom(vec3 o, vec3 d, float w, float h, vec4 hs, vec3 light, vec3 lamp) 
   return col * face * ao * (light * fall + lamp * (0.25 + 1.1 * near));
 }
 // What hangs behind the glass: its colour and how much of the room it hides. x from the pane's
-// left and y down from its top (m); w, h the pane's size; k the window's dressing hash, hs its others.
-vec4 kbRmDress(float x, float y, float w, float h, float k, vec4 hs) {
-  float lower = 0.18 + 0.72 * hs.w;                       // how far down a blind or a shade is
-  if (k < ${cum[0].toFixed(4)}) return vec4(0.0);
-  if (k < ${cum[1].toFixed(4)}) {
-    // Venetian blinds: slats, each lit along its curve; tilted open, the room in the gaps.
-    if (y > h * lower) return vec4(0.0);
-    vec3 c = KB_RM_BLINDS[int(fract(hs.x * 4.7) * 3.99)];
-    float s = fract(y / ${W.slat_m.toFixed(4)});
-    bool open = fract(hs.z * 6.1) < ${W.open_share.toFixed(3)};
-    float gap = open ? 0.42 : 0.07;
-    float rail = step(h * lower - 0.03, y);
-    if (s > 1.0 - gap && rail < 0.5) return vec4(c * 0.35, open ? 0.0 : 0.85);
-    return vec4(c * mix(0.72, 1.06, smoothstep(0.0, 0.7, s)) * (rail > 0.5 ? 0.8 : 1.0), 1.0);
-  }
-  if (k < ${cum[3].toFixed(4)}) {
-    // A roller shade, or a roman one folded every 16 cm; its hem a little darker.
-    if (y > h * lower) return vec4(0.0);
-    vec3 c = KB_RM_BLINDS[int(fract(hs.y * 4.3) * 3.99)] * (fract(hs.x * 3.1) < 0.3 ? vec3(0.93, 0.95, 1.0) : vec3(1.0));
-    float roman = k > ${cum[2].toFixed(4)} ? 1.0 : 0.0;
-    float f = fract((h * lower - y) / 0.16);
-    float shade = mix(1.0, 0.82 + 0.22 * smoothstep(0.0, 0.85, f), roman) * (y > h * lower - 0.03 ? 0.82 : 1.0);
-    return vec4(c * shade, 0.97);
-  }
-  if (k < ${cum[4].toFixed(4)}) {
-    // Curtains: a panel each side, gathered in folds; drawn back some way, or across with a slit.
-    vec3 c = KB_RM_CURTAINS[int(fract(hs.x * 7.7) * 7.99)];
-    bool across = fract(hs.z * 4.9) < 0.14;
-    float cw = across ? w * 0.5 - 0.015 : w * (0.1 + 0.26 * hs.w);
-    float fromEdge = min(x, w - x);
-    float sheer = fract(hs.y * 8.3) < ${W.sheer_share.toFixed(3)} ? 1.0 : 0.0;
-    float fold = 0.72 + 0.28 * cos(6.2831853 * (x / 0.085 + 0.3 * sin(y * 3.0)));
-    if (fromEdge < cw) return vec4(c * fold, 1.0);
-    if (sheer > 0.5) return vec4(vec3(0.94, 0.93, 0.9) * (0.88 + 0.12 * fold), 0.5);
-    return vec4(0.0);
-  }
-  // A cafe curtain over the lower half, on a rod.
-  if (y < h * 0.5) return vec4(0.0);
-  float fold = 0.78 + 0.22 * cos(6.2831853 * x / 0.06);
-  return vec4(KB_RM_CURTAINS[int(fract(hs.w * 3.3) * 7.99)] * fold * (y < h * 0.5 + 0.025 ? 0.5 : 1.0), 0.95);
+// left and y down from its top (m); w, h the pane's size; n the window's pick in 1024ths (module 07
+// dressWindows): the cloth, and sixteen times how far it is open.
+vec4 kbRmDress(float x, float y, float w, float h, float n) {
+  int cloth = int(mod(n, 16.0)), step_ = int(floor(n / 16.0));
+  if (cloth > ${W.cloths.length - 1} || step_ > ${W.opens.length - 1}) return vec4(0.0);
+  float open = KB_RM_OPENS[step_], cw = open > 0.99 ? 0.035 : w * (1.0 - open) * 0.5 + (open < 0.01 ? 0.01 : 0.0);
+  if (min(x, w - x) > cw || y > h - ${W.hem_m.toFixed(4)}) return vec4(0.0);
+  // Folds, closer together the further it is drawn aside; stripes and checks where the cloth has them.
+  float fold = 0.74 + 0.26 * cos(6.2831853 * (x / mix(0.14, 0.075, open) + 0.25 * sin(y * 2.3 + x * 9.0)));
+  float fine = (cloth == 9 || cloth == 10) ? 0.9 + 0.1 * step(0.5, fract(x / 0.07)) : cloth == 8 ? 0.94 + 0.06 * (step(0.5, fract(x / 0.05)) + step(0.5, fract(y / 0.05)) - 1.0) : 1.0;
+  return vec4(KB_RM_CLOTHS[cloth] * fold * fine, 1.0);
 }
 #endif`;
 }
@@ -1065,11 +1030,8 @@ function windowRoom(material, { frame = "pane" } = {}) {
     // a house's far windows carry it in their matrices). Glass marked in a wall's picture knows no
     // building: one design for nine metres of wall, up all its floors.
     float kbHg = floor((kbRmInst > 0.5 ? kbRmPick : fract(sin(floor((kbC.x + kbC.z) / 9.0) * 41.3) * 43758.5453)) * 1024.0 + 0.5) / 1024.0;
-    // (Blinds, curtains or nothing by the same shares as the house built near you: house-detail.mjs
-    // windowDressing.)
-    float kbK = kbHg < ${f(WINDOW_ROOM.near[0])} ? mix(${f(W.dress[0])}, ${f(W.dress[0] + W.dress[1] + W.dress[2] + W.dress[3])}, kbHg / ${f(WINDOW_ROOM.near[0])} * 0.999)
-      : kbHg < ${f(WINDOW_ROOM.near[1])} ? mix(${f(W.dress[0] + W.dress[1] + W.dress[2] + W.dress[3])}, ${f(1 - W.dress[5])}, (kbHg - ${f(WINDOW_ROOM.near[0])}) / ${f(WINDOW_ROOM.near[1] - WINDOW_ROOM.near[0])} * 0.999) : 0.0;
-    vec4 kbDs = vec4(fract(kbHg * 91.37 + 0.13), fract(kbHg * 517.3 + 0.71), fract(kbHg * 33.7 + 0.29), fract(kbHg * 7.13 + 0.57));
+    // (The same number the house built near you has: house-detail.mjs windowDressing. A wall's picture picks by chance.)
+    float kbPk = kbRmInst > 0.5 ? floor(kbRmPick * 1024.0 + 0.5) : floor(kbHg * 14.99) + 16.0 * (fract(kbHg * 7.3) < 0.3 ? 0.0 : 1.0 + floor(fract(kbHg * 33.7 + 0.29) * 4.99));
     float kbOn = kbNight * step(kbH0, kbLit);
     vec3 kbDay = vec3(${W.indoor.day.map(f).join(", ")}) * mix(1.0, ${f(W.indoor.night)}, kbNight);
     vec3 kbSky = kbDay * 1.15, kbSun = kbDay * 0.5;
@@ -1080,20 +1042,15 @@ function windowRoom(material, { frame = "pane" } = {}) {
     float kbG0 = 4.0 / 128.0, kbG1 = 124.0 / 128.0;
     float kbGx = clamp((kbU.x - kbG0) / (kbG1 - kbG0), 0.0, 1.0) * kbW, kbGy = clamp((kbG1 - kbU.y) / (kbG1 - kbG0), 0.0, 1.0) * kbHh;` : `
     // (In a wall's picture the pane's edges are found in it: whether the picture is still glass a
-    // blind's drop above, or a curtain's width to either side.)
+    // curtain's width to either side; drawn, they cover it all.)
     vec2 kbUv = vec2(1.0 / max(length(kbT), 1e-3), 1.0 / max(length(kbUp), 1e-3));   // the picture's u and v a metre
-    float kbDrop = 0.25 + 0.8 * kbDs.w, kbCw = 0.1 + 0.22 * kbDs.w;
-    float kbUpA = texture2D(map, kbU + vec2(0.0, kbDrop * kbUv.y)).a;
+    float kbOpen = KB_RM_OPENS[int(floor(kbPk / 16.0))], kbCw = 0.6 * (1.0 - kbOpen) + 0.03;
     float kbSideA = max(texture2D(map, kbU - vec2(kbCw * kbUv.x, 0.0)).a, texture2D(map, kbU + vec2(kbCw * kbUv.x, 0.0)).a);
-    // (As the pane's: a blind from the head down, curtains in from the sides; given as the
-    // pane's own measures, a pane the dressing just reaches.)
-    float kbBlind = step(0.9, kbUpA), kbCurt = step(0.9, kbSideA);
-    float kbGy = kbBlind > 0.5 ? mod(kbRmW.y, 0.5) : 9.0, kbGx = kbCurt > 0.5 ? 0.0 : 9.0;
-    kbW = 18.0; kbHh = kbBlind > 0.5 ? 1.0 / (0.18 + 0.72 * kbDs.w) : 0.0;
-    kbGx = kbCurt > 0.5 ? mod(dot(kbRmW, kbTn), 0.5) : 9.0;
-    kbW = kbCurt > 0.5 ? 1.0 / (0.1 + 0.26 * kbDs.w) + 1.0 : 18.0;
-    kbK = min(kbK, ${(W.dress.slice(0,5).reduce((a,b)=>a+b,0) - 0.001).toFixed(4)});   // (no cafe curtain: its half is not found here)`}
-    vec4 kbDr = kbRmDress(kbGx, kbGy, kbW, max(kbHh, 0.01), kbK, kbDs);
+    float kbCurt = kbOpen < 0.01 ? 1.0 : step(0.9, kbSideA);
+    float kbGy = 0.5, kbGx = kbCurt > 0.5 ? mod(dot(kbRmW, kbTn), 0.56) : 9.0e3;
+    kbW = 1.8e4; kbHh = 9.0;
+    kbPk = mod(kbPk, 16.0);   // (found already: as if drawn)`}
+    vec4 kbDr = kbRmDress(kbGx, kbGy, kbW, max(kbHh, 0.01), kbPk);
     vec3 kbDrLit = kbDr.rgb * (kbSky * 0.62 + kbSun * 0.32) + kbDr.rgb * kbLamp * 0.55;
     vec3 kbSee = mix(kbRoom, kbDrLit, kbDr.a);
     ${frame === "pane" ? `

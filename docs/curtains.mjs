@@ -16,15 +16,22 @@ export function habitOf(house) {
   const habit = h < 0.3 ? "drawn" : h < 0.52 ? "open" : "mixed";
   return { habit, cloths: habit === "drawn" || hash(`${id}:one`) < 0.55 || a === b ? [CLOTHS[a]] : [CLOTHS[a], CLOTHS[b]] };
 }
-//: One window's: {cloth, open}: ``open`` 0 drawn, 1 wide open, else one of STEPS. Windows of one shape in a house hang the same cloth.
+//: One window's: {cloth, open}: ``open`` 0 drawn, 1 wide open, else one of STEPS. Windows of one shape in a house hang the same
+//: cloth; in a house with two, the wide ones have the second.
+export const WIDE_M = 1.75;
 export function curtainOf(house, w, h, key) {
-  const { habit, cloths } = habitOf(house), shape = `${Math.round(w * 10)}x${Math.round(h * 10)}`, cloth = cloths[Math.floor(hash(`${house}:${shape}`.replace(/^osm-/, "")) * cloths.length)];
   if (w < 0.35 || h < 0.5) return null;
+  const { habit, cloths } = habitOf(house), cloth = cloths[w >= WIDE_M ? cloths.length - 1 : 0];
   if (habit === "drawn") return { cloth, open: 0 };
   if (habit === "open") return { cloth, open: 1 };
   const k = hash(`${String(house).replace(/^osm-/, "")}:${String(key).replace(/^osm-/, "")}`);
   return { cloth, open: k < 0.34 ? 1 : STEPS[Math.floor(((k - 0.34) / 0.66) * 3.999)] };
 }
+//: The same as one number from 0 to 1, in 1024ths, as the page's windows carry it (module 07 dressWindows, the far windows'
+//: shader in module 02): the cloth, and sixteen times how far it is open; NOTHING where nothing hangs.
+export const OPENS = [0, ...STEPS, 1], NOTHING = 1023 / 1024;
+export const pickOf = (c) => (c ? (CLOTHS.indexOf(c.cloth) + 16 * OPENS.indexOf(c.open)) / 1024 : NOTHING);
+export function ofPick(pick) { const n = Math.floor(pick * 1024 + 0.5), cloth = CLOTHS[n % 16], open = OPENS[Math.floor(n / 16)]; return cloth && open !== undefined ? { cloth, open } : null; }
 //: The two lengths over a window ``w`` wide, in its own u from its left side: [from, to] each.
 export function lengths(w, open) {
   const aside = Math.min(0.3, 0.1 + w * 0.13); // gathered up beside the glass
@@ -54,8 +61,9 @@ export function clothMaterial(THREE, name, base) {
 }
 //: The curtains of one window as a group: in its own u (right), y (up) and z (into the room), its foot at y = 0.
 //: ``shut``: before a room nobody can get to (the plan says so) they are always drawn.
-export function curtainGroup(THREE, { w, h, house, key, base, rod = true, shut = false }) {
-  const c = curtainOf(house, w, h, key); if (!c) return null; if (shut) c.open = 0;
+//: ``pick``: what hangs there is known already.
+export function curtainGroup(THREE, { w, h, house, key, base, rod = true, shut = false, pick = null }) {
+  const c = pick === null ? curtainOf(house, w, h, key) : ofPick(pick); if (!c) return null; if (shut) c.open = 0;
   const group = new THREE.Group(), high = h + ROD_UP_M - HEM_M, mat = clothMaterial(THREE, c.cloth, base), full = (w / 2 + 0.12) * 1.9;
   for (const [i, [a, b]] of lengths(w, c.open).entries()) {
     const f = foldedLength(a, b, high, full, i + w), g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(f.pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(f.shade.flatMap((v) => [v, v, v]), 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(f.uv, 2)); g.setIndex(f.idx); g.computeVertexNormals();

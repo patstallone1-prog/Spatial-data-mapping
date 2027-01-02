@@ -806,7 +806,7 @@ function updateShellGlass() {
 //
 // What a near house's shell adds on and in its measured walls: the reveal of each opening, the
 // glass set back in it, casings, sills, sashes and muntins, belt courses and a parapet cap on the
-// street front, its downspouts, meters, vents, number, mailbox and lamps, and blinds or curtains
+// street front, its downspouts, meters, vents, number, mailbox and lamps, and curtains
 // inside its windows. Nothing measured moves.
 // Until the module arrives the shells are built as before, and are built again once it has.
 let HOUSE_DETAIL = null;
@@ -814,6 +814,12 @@ if (typeof sharedAsset === "function") import(sharedAsset("house-detail.mjs")).t
   HOUSE_DETAIL = m;
   for (const e of homeShells) e.shellNeedsRebuild = true;
 }).catch((error) => console.warn("kerbside: no house detail", error));
+//: The curtains' cloths and folds (docs/curtains.mjs), the same the new homes' rooms have.
+let CURTAINS = null;
+if (typeof sharedAsset === "function") import(sharedAsset("curtains.mjs")).then((m) => {
+  CURTAINS = m;
+  for (const e of homeShells) e.shellNeedsRebuild = true;
+}).catch((error) => console.warn("kerbside: no curtains", error));
 //: The fixtures' own materials, shared by every house.
 const HOUSE_FIXTURE_MATERIALS = {
   metal: new THREE.MeshStandardMaterial({ color: 0x8e9396, roughness: 0.55, metalness: 0.6 }),
@@ -1325,18 +1331,18 @@ function buildHomeShell(entry) {
           casing.position.set(a[0] + ux * (o.u + o.w / 2) + nx * n, o.v + o.h / 2, a[1] + uz * (o.u + o.w / 2) + nz * n); casing.rotation.y = pane.rotation.y;
           group.add(casing);
         }
-        // Blinds or curtains inside, just behind the lining (seen from the street and the room).
-        const dress = D.windowDressing(o, o.pick ?? random(seed));
-        if (dress) {
-          const n = depth + 0.035;
-          if (dress.kind === "blinds") {
-            group.add(wallBox(a, ux, uz, nx, nz, { ...dress.head, n, d: 0.05 }, curtainMaterial(dress.colour)));
-            group.add(wallBox(a, ux, uz, nx, nz, { ...dress.slats, n: n + 0.005, d: 0.012 }, curtainMaterial(dress.colour)));
-          } else {
-            const cm = curtainMaterial(dress.colour);
-            group.add(wallBox(a, ux, uz, nx, nz, { ...dress.rod, n: n + 0.03, d: 0.025 }, HOUSE_FIXTURE_MATERIALS.rod));
-            for (const pnl of dress.panels) group.add(wallBox(a, ux, uz, nx, nz, { ...pnl, n: n + 0.05, d: 0.02 }, cm));
-          }
+        // Its curtains, just behind the lining (seen from the street and the room): the cloth in its folds, or
+        // two plain lengths until it has loaded.
+        const pick = o.pick ?? random(seed), hang = CURTAINS?.curtainGroup(THREE, { w: o.w, h: o.h, pick, base: sharedAsset("interior-assets/") }), dress = hang ? null : D.windowDressing(o, pick);
+        if (hang) {
+          // (Its own right is the wall's way or against it: whichever makes its front look into the room.)
+          const along = ux * nz - uz * nx < 0 ? -1 : 1, s = along > 0 ? o.u : o.u + o.w, n = depth + 0.085;
+          hang.position.set(a[0] + ux * s + nx * n, o.v, a[1] + uz * s + nz * n); hang.rotation.y = Math.atan2(-uz * along, ux * along);
+          hang.traverse((m) => { if (m.material) m.material.userData.kbIndoor = true; }); group.add(hang);
+        } else if (dress) {
+          const n = depth + 0.035, cm = curtainMaterial(dress.colour);
+          group.add(wallBox(a, ux, uz, nx, nz, { ...dress.rod, n: n + 0.03, d: 0.025 }, HOUSE_FIXTURE_MATERIALS.rod));
+          for (const pnl of dress.panels) group.add(wallBox(a, ux, uz, nx, nz, { ...pnl, n: n + 0.05, d: 0.02 }, cm));
         }
       } else {
         // (Until the house detail has loaded: the shallow frame the shell always had.)

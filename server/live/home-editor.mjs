@@ -19,7 +19,9 @@ const listOf = (name) => { try { return JSON.parse(readFileSync(new URL(`../../t
 //: The kit's pieces, and those the new homes are furnished with (docs/230-homes.md; ``own``: 2), in front: they are the better ones.
 export const CATALOGUE = (() => { const a = listOf("home-pieces"), b = listOf("home-pieces-2"); return { kinds: { ...a.kinds, ...b.kinds }, pieces: { ...b.pieces, ...a.pieces } }; })();
 //: A home that is drawn piece by piece as its plan says: nothing of it is joined into the map's models.
-export const isOwn = (house) => house?.engine === "kerbside-homes/2";
+export //: A storey's height as one sees it: a new home's ceiling may hang lower than its storeys are apart (docs/230).
+const highOf = (s) => (s.ceiling_m === undefined ? s.height_m : s.ceiling_m + 0.15);
+const isOwn = (house) => house?.engine === "kerbside-homes/2";
 //: What is read, or has a face, is not turned over left to right with its plan (tools/interiors/home_rooms.mjs placeOf).
 const READ = new Set(["wall_art", "door_number", "wall_clock", "alarm_clock", "tall_clock", "letterboxes"]);
 export const TEN = 10;
@@ -204,7 +206,7 @@ export class HomeEditor {
   ground(p) { return (p.base.storeys.find((s) => s.openings?.some((o) => o.entrance)) || p.base.storeys[0]).elevation_m || 0; }
   floors(p) {
     const g = this.ground(p);
-    return { ok: true, v: this.v, floors: p.house.storeys.map((s) => ({ level: s.level, from: this.side(s), walls: this.wallsOf(p, s), z: cm(s.elevation_m - g), h: cm(s.height_m), rooms: s.rooms.filter((r) => ringOf(r.polygon).length > 3).map((r) => ({ id: r.id, name: roomName(r.kind), can: r.kind !== "stair", from: this.side(s, r), ring: ringOf(r.polygon).slice(0, -1).map((q) => this.at(p, q)) })) })).sort((a, b) => a.z - b.z),
+    return { ok: true, v: this.v, floors: p.house.storeys.map((s) => ({ level: s.level, from: this.side(s), walls: this.wallsOf(p, s), z: cm(s.elevation_m - g), h: cm(highOf(s)), rooms: s.rooms.filter((r) => ringOf(r.polygon).length > 3).map((r) => ({ id: r.id, name: roomName(r.kind), can: r.kind !== "stair", from: this.side(s, r), ring: ringOf(r.polygon).slice(0, -1).map((q) => this.at(p, q)) })) })).sort((a, b) => a.z - b.z),
       kinds: Object.entries(CATALOGUE.kinds).filter(([id]) => OFFERED.has(id)).map(([id, name]) => ({ id, name })) };
   }
   //: A floor's walls in pieces, as the editor stands them up: [ax, ay, bx, by, half its thickness, 1 where it is a doorway] along the middle
@@ -314,7 +316,7 @@ export class HomeEditor {
       // What was on it stays on it where there is room for it, else it goes too.
       const d = dispatch(draft, { type: "remove-object", level: s.level, id: o.id, withItems: true }), on = s.objects.filter((q) => q.support?.id === o.id), q = { ...p, house: d.house }, room = this.inRoom(q, r.id), n = { ...this.make(body.piece, c, s, r), rotation_deg: o.rotation_deg };
       for (const t of [{ ...n, position_m: [...o.position_m], support: structuredClone(o.support) }, ...this.places(q, room.s, room.r, n, [o.position_m[0], o.position_m[2]], o.rotation_deg)]) {
-        t.footprint = footOf(t); if (t.support.kind === "ceiling") t.position_m[1] = s.elevation_m + s.height_m - t.size_m[1] - 0.03;
+        t.footprint = footOf(t); if (t.support.kind === "ceiling") t.position_m[1] = s.elevation_m + highOf(s) - t.size_m[1] - 0.03;
         let got = dispatch(d, { type: "add-object", level: s.level, object: t }); if (this.wrong(got, p.base, t.id, p.house)) continue;
         for (const k of on) { const m = structuredClone(k); m.position_m[1] = t.position_m[1] + t.size_m[1]; m.support = { kind: "object", id: t.id, surface_y_m: m.position_m[1] }; m.footprint = footOf(m); if (k.support.kind !== "object" || !TABLES.test(c.kind)) continue; const more = dispatch(got, { type: "add-object", level: s.level, object: m }); if (!this.wrong(more, p.base, m.id, p.house)) got = more; }
         return { house: got.house, id: t.id };
@@ -370,7 +372,7 @@ export class HomeEditor {
   //: Where a new piece could go in a room, best first: at most a few, each already clear.
   places(p, s, r, o, near = null, rot = null) {
     const ring = ringOf(r.polygon), mid = near || middleOf(ring), by = (q) => Math.hypot(q.x - mid[0], q.z - mid[1]), put = (x, z, turn = o.rotation_deg, y = s.elevation_m, support = o.support) => { const t = { ...structuredClone(o), position_m: [x, y, z], rotation_deg: turn, support: { ...support } }; t.footprint = footOf(t); return t; }, out = [], most = 5;
-    if (OVERHEAD.has(o.role)) { const y = s.elevation_m + s.height_m - o.size_m[1] - 0.03; return [put(mid[0], mid[1], 0, y, { kind: "ceiling", id: r.id, surface_y_m: y }), put(...middleOf(ring), 0, y, { kind: "ceiling", id: r.id, surface_y_m: y })].filter((t) => inRing(t.position_m[0], t.position_m[2], ring)); }
+    if (OVERHEAD.has(o.role)) { const y = s.elevation_m + highOf(s) - o.size_m[1] - 0.03; return [put(mid[0], mid[1], 0, y, { kind: "ceiling", id: r.id, surface_y_m: y }), put(...middleOf(ring), 0, y, { kind: "ceiling", id: r.id, surface_y_m: y })].filter((t) => inRing(t.position_m[0], t.position_m[2], ring)); }
     if (HUNG.has(o.role)) return this.hang(p, s, r, o, mid).slice(0, most);
     if (STOOD_ON.has(o.role)) {
       for (const t of s.objects.filter((q) => q.room_id === r.id && TABLES.test(q.role) && (q.support?.kind || "floor") === "floor" && q.size_m[1] < 1.35).map((q) => ({ x: q.position_m[0], z: q.position_m[2], q })).sort((a, b) => by(a) - by(b))) { const got = this.stand(s, o, t.q, near); if (got) out.push(got); if (out.length >= most) break; }
@@ -405,7 +407,7 @@ export class HomeEditor {
   }
   //: On a wall: clear of doors, windows and what hangs there, its middle at the eye (or where it hung).
   hang(p, s, r, o, near) {
-    const y = Math.min(s.elevation_m + (o.support?.kind === "wall" ? o.position_m[1] - s.elevation_m : 1.55 - o.size_m[1] / 2), s.elevation_m + s.height_m - o.size_m[1] - 0.15), out = [];
+    const y = Math.min(s.elevation_m + (o.support?.kind === "wall" ? o.position_m[1] - s.elevation_m : 1.55 - o.size_m[1] / 2), s.elevation_m + highOf(s) - o.size_m[1] - 0.15), out = [];
     const far = (x, z, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz); };
     const holes = (s.openings || []).filter((q) => q.segment?.coordinates?.length > 1).map((q) => [q.segment.coordinates[0], q.segment.coordinates.at(-1)]);
     for (const w of p.house.envelope?.windows || []) if (w.a && w.b && (w.v || 0) < y + o.size_m[1] && (w.v || 0) + (w.h || 0) > y) { const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) || 1, at = (u) => [w.a[0] + ((w.b[0] - w.a[0]) * u) / L, w.a[1] + ((w.b[1] - w.a[1]) * u) / L]; holes.push([at(w.u || 0), at((w.u || 0) + w.w)]); }

@@ -126,7 +126,7 @@ class Space:
             self.body = min(self.body, 0.26)
         self.room, self.storey, self.look, self.id = room, storey, look, f"{house_id}:{room['id']}"
         poly = room["poly"]
-        self.high = storey["height"] - 0.15
+        self.high = storey.get("ceiling", storey["height"] - 0.15)
         lines, self.ways = [], []
         for o in storey["openings"]:
             if any(r is room for r in o["rooms"]):

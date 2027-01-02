@@ -47,6 +47,10 @@ async function measure(file, frame = false) {
 }
 const out = arg("out"), list = {}; fs.mkdirSync(out, { recursive: true });
 const add = async (id, role, file, more) => { const m = await measure(file, role === "bed" || role === "single_bed"), name = `${id.replace(/[^a-zA-Z0-9_]/g, "_")}.glb`; fs.copyFileSync(file, path.join(out, name)); list[id] = { role, file: name, ...m, ...more }; };
+if (process.argv.includes("--add")) {  // (a few more, into the list there is: --add DIR --out DIR --list FILE)
+  const had = read(arg("list")); for (const [id, p] of Object.entries(read(path.join(arg("add"), "pieces.json")))) { if (had[id]) continue; await add(id, p.kind, path.join(arg("add"), `${id}.glb`), { finish: p.finish, source: "kit", ...(p.top ? { rim: p.top } : {}), ...(p.credit ? { credit: p.credit, page: p.page } : {}) }); had[id] = list[id]; }
+  fs.writeFileSync(arg("list"), `{\n${Object.entries(had).map(([k, v]) => `${JSON.stringify(k)}:${JSON.stringify(v)}`).join(",\n")}\n}\n`); console.log(Object.keys(list).length, "added"); process.exit(0);
+}
 const abo = read(path.join(arg("abo"), "pieces.json")), index = read(path.join(arg("abo"), "../abo/models.json"));
 //: Three wardrobes come all but black: stained as oak and walnut instead, their grain kept.
 const STAIN = { B07GFS1WDY: "#b3936c", B07GFWW3S8: "#9c7856", B07GFS1R5B: "#c3ad8c", B07DB9638P: "#7a5840" };
