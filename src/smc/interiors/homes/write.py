@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import math
 
-from shapely.geometry import LineString, Point, Polygon, mapping
+from shapely.geometry import LineString, Point, Polygon, mapping, shape
+from shapely.ops import unary_union
 
 from . import compose
 from . import looks as L
@@ -115,7 +116,8 @@ def house_of(home: dict, furnish=None) -> dict:
             colors = [paint[id(first)]["wall"], paint[id(second)]["wall"]]
             walls.append({"segment": line(w["a"], w["b"]), "thickness_m": WALL, "height_m": wall_high, "materials": colors, "side_materials": colors, "rooms": [first["id"], second["id"]], **INFERRED})
         holes = [x["footprint"] for x in stairs if x["to_level"] == level]
-        out.append({"level": level, "elevation_m": round(s["elevation"], 4), "height_m": h, "footprint": home["footprint"], "inside": mapping(plan["region"]), "slab_holes": holes, "rooms": rooms, "openings": openings, "walls": walls, "objects": [], **INFERRED})
+        slab = plan["region"].difference(unary_union([shape(x["slab_opening"]) for x in stairs if x["to_level"] == level])).buffer(0)
+        out.append({"level": level, "elevation_m": round(s["elevation"], 4), "height_m": h, "footprint": home["footprint"], "inside": mapping(plan["region"]), "slab": mapping(slab), "slab_holes": holes, "rooms": rooms, "openings": openings, "walls": walls, "objects": [], **INFERRED})
     house = {
         "schema": "kerbside.inferred_house/1", "engine": "kerbside-homes/2", "id": hid, "units": "metres",
         "coordinates": "local XY floor plane; object position is [x, elevation, y]", **INFERRED,

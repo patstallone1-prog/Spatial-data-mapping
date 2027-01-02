@@ -186,7 +186,10 @@ def sign_master(surface: str, cut: bool, pictured: bool, lit: float = 0.0) -> st
 #: laid again and again (the owner, 2026-12-31). docs/210.
 BOARDS = "M_KerbsideBoards"
 WOODS = {"kx_7ccaab0b2c8fb1e9": (0.14, 1.4, 1.1, 0.0), "kx_e78b126a04d78c9f": (0.12, 1.2, 1.0, 1.0),
-         "kx_0e23a19f904b5c0b": (0.11, 1.1, 1.0, 0.0), "kx_79a57b3e193de611": (0.16, 1.6, 1.2, 0.0)}
+         "kx_0e23a19f904b5c0b": (0.11, 1.1, 1.0, 0.0), "kx_79a57b3e193de611": (0.16, 1.6, 1.2, 0.0),
+         # (The new homes' own, docs/230: docs/floor-finish.mjs, named by home-shell.mjs.)
+         "homefloor_oak": (0.14, 1.4, 1.1, 0.0), "homefloor_walnut": (0.12, 1.2, 1.0, 1.0), "homefloor_mahogany": (0.11, 1.1, 1.0, 0.0), "homefloor_beamwood": (0.16, 1.6, 1.2, 0.0),
+         "homefloor_oakPale": (0.18, 1.9, 1.3, 0.0), "homefloor_oakHoney": (0.13, 1.5, 1.2, 0.0), "homefloor_oakGrey": (0.19, 2.0, 1.3, 0.0), "homefloor_walnutSoft": (0.12, 1.4, 1.2, 0.0)}
 #: P: where the point is (cm); Board: a row of WOODS. Boards lie along the streets' grid (GRID_DEG), so they run square to
 #: the walls. Each row is shifted and its joints are moved each by its own amount; each board reads its own piece of the
 #: picture, turned end for end or over, a little larger or smaller, in its own shade. A joint thinner than a pixel fades.
