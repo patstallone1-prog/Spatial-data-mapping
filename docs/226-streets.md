@@ -75,6 +75,9 @@ models in the map itself, read out of their own files (`map_pieces.py`):
 - **Openings** (`street_mends.py`). A tree's opening is a thin sheet over the sidewalk, which runs on under it;
   on the page depth offsets tell them apart, Unreal has none. Of 2,824 the sidewalk came through 661; in the middle
   case they were a millimetre or two apart. 2,320 go up until 8 mm lie between, with their earth, grate and pebbles.
+  The gap alone was not enough: in the picture a wedge of the sidewalk still lay over the sheet. So the sidewalk is cut away under
+  2,797 openings, 3 cm within their edge (`outline`, `KerbsideMends.CutWithin`); 27 of an odd shape stay as they are. One stands on the
+  sheet there: the step stops if a sheet is not solid.
 - **Poles** (`street_mends.py`). Of 3,776 poles 49 reached over the street. 44 go to the nearest place behind a curb, with
   what hangs on them and the ends of their wires; five with no sidewalk near (three posts, two trolley poles without a wire) are taken out. The lenses and lamps' lights go along; the collision is the model's own triangles and so goes too.
 - **Shelters.** One of the four that reach over a curb stands in the roadway, (-1309, 594): it goes 1.05 m in. Two stand on boarding platforms and one on the sidewalk, and stay.
@@ -82,6 +85,20 @@ models in the map itself, read out of their own files (`map_pieces.py`):
   tree, laid 30,800 times under 5,592 trees and along the gutters; drawn to 55 m, no shadow, no collision. None under
   palms and conifers, in houses, on stripes or in the middle of a street.
 
-Changed in the map: the files of the models `tree_pit*`, `pebbles*`, `furniture_tree_grate*` and some `furniture_*`; the
+Changed in the map: the files of the models `tree_pit*`, `pebbles*`, `furniture_tree_grate*`, `walk*` (not what is laid under it) and some `furniture_*`; the
 pads' looks; the living city's actor (signal lenses on moved poles); 144 new actors "Kerbside leaves x,z". The far
 copies need no building: a centimetre and a pole's half metre are not seen from there.
+
+### The order, once more, in another project
+
+After everything that brings in sidewalks, tree openings, street furniture, ground or stripes; before the far copies and the packing. Rooms and
+homes may come before or after.
+
+1. If sidewalks, openings, furniture or ground came in anew since 2 January 2027: copy the map's models out and plan again,
+   `street_mends.py <Tiles/City_r1223d> --out street-mends.json.gz` and `leaves_plan.py`; if stripes or sidewalks did, also
+   `stripes_as_drawn.py` and `block_walks.py` (the helper's files).
+2. Build the plugin: it must hold `KerbsideLeaves.cpp` with `CutWithin`.
+3. One start of the editor without a window, `mend_streets.py`, with `KERBSIDE_LEVEL`, `KERBSIDE_MENDS`, `KERBSIDE_LEAVES` and `KERBSIDE_BACKUP`
+   (an empty folder for the files as they were). It does, in this order: look (stops here, with nothing changed, if the map is not as
+   planned), move (openings up, poles and shelters in, their lenses and lights), cut, pads, leaves, save.
+4. Each mended model carries a tag, so a second run does not move or cut it twice.

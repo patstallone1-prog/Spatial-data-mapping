@@ -44,6 +44,10 @@ WHAT = {"openings": re.compile(r"^(tree_pit|pebbles|furniture[_:]tree_grate)"), 
 SEEN_CM = 5500
 LEAF_CUT = 0.42
 NEAR_CM = 0.15
+#: The sidewalk itself, not what is laid under it; and an opening's sheet, not its earth.
+SIDEWALK, PIT = re.compile(r"^walk(?!\w*(underlay|fill))"), re.compile(r"^tree_pit(?!_soil)")
+#: The tag of a sidewalk that is cut out under its openings.
+CUT = "KerbsideStreetsCut0102"
 #: The tag a mended model carries, so that no run raises it twice.
 DONE = "KerbsideStreets0102"
 #: A lens or a lamp's light this near one of the boxes that move hangs there (cm).
@@ -150,6 +154,57 @@ def mend(doc: dict, tiles: dict, change: bool) -> dict:
     return {"models": len(models), "found": sum(found.values()), "saved": saved, "mended_before": before, "short": short(planned, found)}
 
 
+def cut(doc: dict, only: set | None) -> dict:
+    """The sidewalk taken away under the trees' openings, so that nothing of it can show in them, near or far."""
+    lib, content = unreal.EditorAssetLibrary, Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()))
+    keep, cuts = Path(os.environ["KERBSIDE_BACKUP"]), {k: v for k, v in doc["cuts"].items() if only is None or k in only}
+    known = unreal.WorldPartitionBlueprintLibrary.get_actor_descs()
+    descs = known[1] if isinstance(known, tuple) else known
+    def piece(label):
+        m = PIECE.match(label)
+        return m and f"{m[1]}_{m[2]}" in cuts and (SIDEWALK.match(m[3]) or PIT.match(m[3]))
+    unreal.WorldPartitionBlueprintLibrary.load_actors([d.get_editor_property("guid") for d in descs if piece(str(d.get_editor_property("label")))])
+    models, soft = {}, []
+    for actor in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
+        label = str(actor.get_actor_label())
+        if not piece(label):
+            continue
+        m = PIECE.match(label)
+        for part in actor.get_components_by_class(unreal.StaticMeshComponent):
+            if PIT.match(m[3]):
+                if part.get_collision_enabled() == unreal.CollisionEnabled.NO_COLLISION:
+                    soft.append(label)
+            elif mesh := part.static_mesh:
+                models[mesh.get_path_name()] = (mesh, f"{m[1]}_{m[2]}")
+    if soft:                                                         # (one would fall through where the sidewalk is gone)
+        raise RuntimeError(f"{len(soft)} openings nobody can stand on: {soft[:3]}")
+    shapes = {}
+    for key, rows in cuts.items():
+        corners, counts, heights = unreal.Array(unreal.Vector2D), unreal.Array(int), unreal.Array(unreal.Vector2D)
+        for low, high, *round_ in rows:
+            corners.extend([unreal.Vector2D(x, y) for x, y in zip(round_[::2], round_[1::2], strict=True)])
+            counts.append(len(round_) // 2)
+            heights.append(unreal.Vector2D(low, high))
+        shapes[key] = (corners, counts, heights)
+    met = saved = before = 0
+    for path, (mesh, key) in sorted(models.items()):
+        if str(lib.get_metadata_tag(mesh, CUT)):
+            before += 1
+            continue
+        n = unreal.KerbsideMends.cut_within(mesh, *shapes[key], True)
+        if n < 0:
+            raise RuntimeError(f"{path} has no shape to change")
+        if not n:
+            continue
+        kept(content, keep, path.split(".")[0].removeprefix("/Game/"))
+        done = unreal.KerbsideMends.cut_within(mesh, *shapes[key], False)
+        lib.set_metadata_tag(mesh, CUT, "1")
+        if done != n or not lib.save_loaded_asset(mesh, only_if_is_dirty=False):
+            raise RuntimeError(f"{path} was not cut")
+        met, saved = met + n, saved + 1
+    return {"models": len(models), "cut": saved, "places": met, "planned": sum(map(len, cuts.values())), "cut_before": before}
+
+
 def lenses(doc: dict) -> int:
     moved = 0
     for actor in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
@@ -208,7 +263,17 @@ def pads() -> dict:
     done, plain = 0, []
     for look in looks.values():
         if "Gain" not in {str(n) for n in mel.get_vector_parameter_names(look)}:
-            plain.append(look.get_name())
+            # (The pads that are models of their own wear the same picture in another look, which has a tint and no gain: 2 January 2027.)
+            if "Tint" not in {str(n) for n in mel.get_vector_parameter_names(look)}:
+                plain.append(look.get_name())
+            elif not str(unreal.EditorAssetLibrary.get_metadata_tag(look, DONE)):
+                kept(content, keep, look.get_path_name().split(".")[0].removeprefix("/Game/"))
+                had = mel.get_material_instance_vector_parameter_value(look, "Tint")
+                mel.set_material_instance_vector_parameter_value(look, "Tint", unreal.LinearColor(*(a * b for a, b in zip((had.r, had.g, had.b), ground_setup.PAD_GAIN, strict=True)), had.a))
+                mel.update_material_instance(look)
+                unreal.EditorAssetLibrary.set_metadata_tag(look, DONE, "1")
+                unreal.EditorAssetLibrary.save_loaded_asset(look, only_if_is_dirty=False)
+                done += 1
             continue
         kept(content, keep, look.get_path_name().split(".")[0].removeprefix("/Game/"))
         mel.set_material_instance_vector_parameter_value(look, "Gain", unreal.LinearColor(*ground_setup.PAD_GAIN, 1))
@@ -330,7 +395,7 @@ def lay(doc: dict, tiles: set[str] | None) -> dict:
 
 def main() -> dict:
     read = lambda name: json.loads(gzip.decompress(Path(os.environ[name]).read_bytes()))  # noqa: E731
-    steps = os.environ.get("KERBSIDE_STREETS", "look,move,pads,leaves").split(",")
+    steps = os.environ.get("KERBSIDE_STREETS", "look,move,cut,pads,leaves").split(",")
     only = {t.replace(":", "_") for t in os.environ.get("KERBSIDE_TILES", "").split(";") if t} or None
     # (All that is needed is read before anything is changed: a file that was not sent left a map half mended, 2 January 2027.)
     import ground_setup
@@ -357,6 +422,8 @@ def main() -> dict:
             done["move"] = mend(doc, tiles, True)
             if done["move"]["saved"]:                                # (a second run would carry them on once more)
                 done["lenses"], done["lamps"] = lenses(doc), lamps(doc)
+    if "cut" in steps:
+        done["cut"] = cut(read("KERBSIDE_MENDS"), only)
     if "pads" in steps:
         done["pads"] = pads()
     if "leaves" in steps:
