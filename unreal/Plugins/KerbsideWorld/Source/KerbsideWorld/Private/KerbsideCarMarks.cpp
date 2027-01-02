@@ -114,7 +114,7 @@ int32 UKerbsideCarMarks::Blow(const FString& Id, const FKerbsideCarShell& Shell,
     // (The one before it still going in: all the way, and this one on top of it.)
     if (L->bGrows) L->Harm = FKerbsideCarCrush::Add(L->Harm, L->Landed, L->Shell);
     L->Next = 0;
-    L->Shell = Shell; L->Landed = Landed; L->BlowAt = GetWorld()->GetRealTimeSeconds(); L->Takes = FKerbsideCarCrush::Takes(Landed.Depth, ClosingMs);
+    L->Shell = Shell; L->Landed = Landed; L->BlowAt = GetWorld()->GetTimeSeconds(); L->Takes = FKerbsideCarCrush::Takes(Landed.Depth, ClosingMs);
     L->bGrows = L->bUnsure = true;
     if (!L->Has) L->Has = Own;
     // (Something of it in this very picture: what a sixtieth of a second does.)
@@ -124,7 +124,7 @@ int32 UKerbsideCarMarks::Blow(const FString& Id, const FKerbsideCarShell& Shell,
 
 void UKerbsideCarMarks::Grow()
 {
-    const double Now = GetWorld()->GetRealTimeSeconds();
+    const double Now = GetWorld()->GetTimeSeconds();   // (the game's own: paused, nothing goes in)
     for (int32 Row = 0; Row < Lines.Num(); ++Row)
     {
         FLine& L = Lines[Row];
@@ -142,7 +142,7 @@ bool UKerbsideCarMarks::IsFresh(const FString& Id) const
 {
     const FLine* L = Lines.FindByPredicate([&Id](const FLine& Q) { return Q.Id == Id; });
     // (And a second after it was: a picture of the city from before the blow may still come in.)
-    return L && GetWorld()->GetRealTimeSeconds() - L->BlowAt < (L->bUnsure ? Trust : 1.0);
+    return L && GetWorld()->GetTimeSeconds() - L->BlowAt < (L->bUnsure ? Trust : 1.0);
 }
 
 void UKerbsideCarMarks::Take(const FString& Id, int32 Dmg, const TSharedPtr<FJsonObject>& Told, int32 ForBlow)

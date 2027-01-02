@@ -57,6 +57,10 @@ public:
     /** What each does forward, in a bend and to a stand is its own. */
     FKerbsideCarDrive Drive;
     /** What it has been through (KerbsideCarMarks.h): how much of its speed is left, which way it pulls (-1 left .. 1 right), and its smoke. */
+#if !UE_BUILD_SHIPPING
+    /** Told of every blow to a car you drive, in its tick (the picture tour: KerbsideRam.cpp). */
+    static TFunction<void(AKerbsideCar*)> OnBlow;
+#endif
     void Ail(int32 InDmg, float Pace, float Pull, float Smoke, float InLoud = -1.f);
     /** Run into by another car: how that leaves it. */
     void Struck(const struct FKerbsideBody2D& After);

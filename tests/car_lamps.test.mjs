@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { LAMPS, LAMP_SHELL } from "../docs/city/vehicles.mjs";
-import { lampsIn, outermost, shell } from "../tools/unreal/car_lamps.mjs";
+import { lampsIn, outermost, SHELL, shell } from "../tools/unreal/car_lamps.mjs";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 //: A flat nose at z -2 and a flat tail at z 2, 2 m wide and high, and a wall inside each.
@@ -18,13 +18,19 @@ test("a lamp lies on the outside of the body, a hair off it, and faces out", () 
   assert.equal(outermost(CAR, 1.5, 1, 1), null);
   for (const end of [-1, 1]) for (const side of [-1, 1]) {
     const { points, index } = shell(CAR, [0.6, 0.9, 0.2, 0.2], side, end);
-    assert.equal(index.length / 3, LAMP_SHELL.across * LAMP_SHELL.up * 2);
-    assert.ok(points.every((p) => Math.abs(p[2] - end * (2 + LAMP_SHELL.lift_m)) < 1e-9 && p[0] * side > 0));
+    assert.equal(index.length / 3, SHELL.across * SHELL.up * 2);
+    assert.ok(points.every((p) => Math.abs(p[2] - end * (2 + SHELL.lift_m)) < 1e-9 && p[0] * side > 0));
     for (let k = 0; k < index.length; k += 3) {
       const [a, b, c] = [0, 1, 2].map((j) => points[index[k + j]]);
       assert.ok(((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) * end > 0, "wound to be seen from outside");
     }
   }
+});
+
+test("a fold of the body no wider than a finger does not come through the lamp on it", () => {
+  // (A ridge 8 mm wide and 2 cm high across the middle of the lamp.)
+  const ridge = [[[-1, 0.9, -2.02], [1, 0.9, -2.02], [1, 0.908, -2.02]], [[-1, 0.9, -2.02], [1, 0.908, -2.02], [-1, 0.908, -2.02]]], { points, index } = shell([...CAR, ...ridge], [0.6, 0.9, 0.2, 0.2], 1, -1), lamp = []; for (let k = 0; k < index.length; k += 3) lamp.push([0, 1, 2].map((j) => points[index[k + j]]));
+  for (let x = 0.53; x < 0.67; x += 0.007) for (let y = 0.84; y < 0.96; y += 0.003) assert.ok(outermost(lamp, x, y, -1) < outermost([...CAR, ...ridge], x, y, -1), `${x} ${y}`);
 });
 
 test("off the edge of the body there is no lamp, and none hangs across a gap", () => {

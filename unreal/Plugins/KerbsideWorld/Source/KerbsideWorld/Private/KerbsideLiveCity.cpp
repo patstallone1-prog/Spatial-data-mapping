@@ -244,6 +244,7 @@ bool AKerbsideLiveCity::ExampleOf(FName Model, const FLinearColor& Paint, FTaken
 {
     if (!MeshesOf.Contains(Model)) return false;
     FAgent A; A.Model = Model; A.Kind = TEXT("car"); A.Paint = Paint; A.bParked = true;
+    for (const auto& C : Cars) if (C.Key.EndsWith(TEXT(".") + Model.ToString())) { A.Car = C.Key; break; }   // (and drives, and bends, as the first of the table with that body)
     FillTaken(TEXT("example:") + Model.ToString(), A, Out);
     const float* Offset = YawOf.Find(Model); Out.Turn = (Offset ? *Offset : 90.f) + ImportYaw;
     return true;
