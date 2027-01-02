@@ -211,13 +211,21 @@ def in_corner(s, key, words="", avoid=()):
 def shelf(s, words="", low=False, front=0.55, near=None, most=1, books=True):
     """Bookshelves, side by side when there are several."""
     done = 0
-    keys = s.choose("bookshelf", s.look["wood"], lambda p: (p["size"][1] < 1.3) == low and (p["source"] == "store" or not books), 0.4, words)
-    keys = [k for k in keys if (k == "spawn_home_shelf_2") == (words in ("linen", "store"))] or keys  # linen in the laundry, books elsewhere
+    linen = words in ("linen", "store") or not books  # piles and boxes in the laundry, books elsewhere
+    had = [i for i in s.items if i.role == "bookshelf"]
+    if not linen:  # a wall or two of them, never one at every turn
+        most = min(most, max(1, round(s.floor.area / (3.6 if s.room["kind"] == "library" else 6.5))) - len(had))
+    full = {"store"} if linen else {"books", "mixed"}
+    keys = s.choose("bookshelf", s.look["wood"], lambda p: (p["size"][1] < 1.3) == low and p.get("filled") in full, 0.4, words)
+    if not low and not linen and (own := next((PIECES[i.key].get("of") for i in had), None)):  # one make of them in a room
+        keys = [k for k in keys if PIECES[k].get("of") == own] or keys
     if not keys:
         return 0
-    key = keys[0]
+    row = [k for k in keys if PIECES[k]["of"] == PIECES[keys[0]]["of"]]
     prev = None
-    for _ in range(most):
+    for n in range(most):
+        key = row[(len(had) + n) % len(row)]
+
         def score(wall, t, it, prev=prev):
             c = -0.5 * min(corner(wall, t, it.size[0]), 1.0) + s.rand(f"{words}{round(t, 1)}") * 0.1
             if prev is not None:
@@ -252,41 +260,53 @@ def wall_piece(s, role, words="", top=True, front=0.5, where=None, art=True, pre
     return None
 
 
-def pictures(s, most=2, words="", least=1.3):
-    """Pictures on walls that are still bare, each in the middle of its stretch."""
+def pictures(s, most=2, words="", least=1.15):
+    """Pictures on walls that are still bare: one in the middle of a short stretch, a row of one size along a long one. ``most``: no
+    fewer than that where there is room, and more in a larger room: a wall of three metres with nothing on it looks unfinished."""
     spans = []
     for wall in s.walls:
         for p, q in wall.free(1.95, 0.08, 1.1):
-            spans.append((q - p, wall, p, q))
+            if q - p >= least:
+                spans.append((q - p, wall, p, q))
+    bare = sum(x[0] for x in spans)
+    have = sum(1 for i in s.items if i.role == "wall_art")
+    most = max(1, max(most, min(5, round(bare / 2.6), math.ceil(s.floor.area / 6))) - have)
     done = 0
     used = {i.key for i in s.items if i.role == "wall_art"}
     keys = [k for k in s.choose("wall_art", s.look["fabric"], lambda p: p["size"][0] > 0.4, 0.4, words) if k not in used]
+    keys = [k for k in keys if not s.hung.get(k)] or keys[:3]  # (none twice in a home while there are others)
     for length, wall, p, q in sorted(spans, key=lambda t: -t[0]):
-        if done >= most or length < least or not keys:
-            break
-        key = next((k for k in keys if size(k)[0] < length * 0.62), None)
-        if key is None:
-            continue
-        near = [o for o in s.solid if o.size[1] > 1.1 and o.poly.distance(LineString([wall.at(p), wall.at(q)])) < 0.35]
-        if any(abs((o.at[0] - wall.a[0]) * wall.u[0] + (o.at[1] - wall.a[1]) * wall.u[1] - (p + q) / 2) < o.size[0] / 2 + size(key)[0] / 2 + 0.1 for o in near):
-            continue
-        if hang(s, wall, (p + q) / 2, key):
-            keys.remove(key)
-            done += 1
+        n = 1 if length < 2.6 else 2 if length < 4.2 else 3 if length < 6 else 4
+        first = None
+        for m in range(n):
+            if done >= most or not keys:
+                return
+            at, room = p + (q - p) * (m + 0.5) / n, (q - p) / n
+            fits = [k for k in keys if size(k)[0] < room * 0.66 and (n == 1 or size(k)[0] < 1.0)]
+            if first:  # (a row is of one size, as near as there is)
+                fits.sort(key=lambda k: abs(size(k)[0] - size(first)[0]) + abs(size(k)[1] - size(first)[1]))
+            near = [o for o in s.solid if o.size[1] > 1.1 and o.poly.distance(LineString([wall.at(p), wall.at(q)])) < 0.35]
+            for key in fits[:3]:
+                if any(abs((o.at[0] - wall.a[0]) * wall.u[0] + (o.at[1] - wall.a[1]) * wall.u[1] - at) < o.size[0] / 2 + size(key)[0] / 2 + 0.1 for o in near):
+                    continue
+                if hang(s, wall, at, key):
+                    keys.remove(key)
+                    first, done = first or key, done + 1
+                    break
 
 
 # ---- rooms --------------------------------------------------------------------------------------------------------
 
 
 def enrich(s):
-    """A room that still looks bare gets another piece or two along its walls, until about a fifth of its floor is furnished."""
+    """A room that still looks bare gets another piece or two along its walls, until three tenths of its floor are furnished."""
     if s.room["kind"] in ("hallway", "closet", "storage", "garage", "full_bathroom", "toilet", "utility", "kitchen", "dressing") or s.floor.area < 7:
         return
     share = lambda: sum(o.poly.area for o in s.solid) / s.floor.area  # noqa: E731
     sleeps = s.room["kind"] in ("bedroom", "primary_bedroom")
-    steps = ["chair", "shelf", "console", "bench", "low", "chair2"] if not sleeps else ["chair", "bench", "low", "console"]
+    steps = ["chair", "shelf", "console", "bench", "low", "chair2", "side", "plant", "shelf2"] if not sleeps else ["chair", "bench", "low", "console", "plant", "side"]
     for step in sorted(steps, key=lambda k: s.rand("more" + k)):
-        if share() > 0.2:
+        if share() > 0.3:
             return
         if step.startswith("chair"):
             key = s.choose("armchair", s.look["deep"], lambda p: p["size"][0] < 0.9, 0.3, "more")[0]
@@ -295,8 +315,12 @@ def enrich(s):
                 for k in s.choose("floor_lamp", None, lambda p: p["size"][0] < 0.45)[:2]:
                     if any(s.try_put(Item(k, "floor_lamp", it.world(e * (it.size[0] / 2 + size(k)[0] / 2 + 0.05), -0.15), it.rot)) for e in (1, -1)):
                         break
-        elif step == "shelf":
-            shelf(s, "more", most=2)
+        elif step.startswith("shelf"):
+            shelf(s, step + "more", most=2)
+        elif step == "plant":
+            plant(s, "more")
+        elif step == "side":
+            wall_piece(s, "sideboard", "more")
         elif step == "low":
             shelf(s, "morelow", low=True, most=1)
         elif step == "console":
@@ -1061,10 +1085,16 @@ def long_way(s, frame, length):
 
 
 def closet(s):
+    """Clothes on a rail, shoes under them and boxes on a shelf: one reaches in and need not walk about."""
+    near = lambda w, t, it: -corner(w, t, it.size[0])  # noqa: E731
     for _ in range(3):
-        if not best_place(s, "kit_rail100", lambda w, t, it: -corner(w, t, it.size[0]), 1.0, 0.45, 0.0):
+        if not best_place(s, "kit_rail100", near, 1.0, 0.45, 0.0, reach=False):
             break
-    best_place(s, "kiln:shoe_rack", lambda w, t, it: -corner(w, t, it.size[0]), None, 0.4)
+    for key in [k for k in s.choose("bookshelf", s.look["wood"], lambda p: p.get("filled") == "store" and p["size"][0] < 0.9 and p["size"][1] > 1.3)][:3]:
+        if best_place(s, key, near, None, 0.35, 0.0, reach=False):
+            break
+    for key in ("kiln:coat_rack", "kiln:shoe_rack"):
+        best_place(s, key, near, None, 0.3, 0.0, reach=False)
 
 
 def dressing(s):
@@ -1167,6 +1197,7 @@ ROOMS = {
 }  # fmt: skip
 
 CREDIT = {
+    "full": ("CC-BY-4.0 and CC0-1.0", "https://amazon-berkeley-objects.s3.amazonaws.com/index.html", "Amazon Berkeley Objects, with Poly Haven's books and vases in them"),
     "abo": ("CC-BY-4.0", "https://amazon-berkeley-objects.s3.amazonaws.com/index.html", "Amazon Berkeley Objects (c) Amazon.com, CC BY 4.0, made smaller"),
     "kit": ("CC0-1.0", "tools/interiors/kitchen_kit.mjs", "Kerbside; veneers by Poly Haven (CC0)"),
     "haven": ("CC0-1.0", "https://polyhaven.com/models", "Poly Haven (CC0), made smaller"),

@@ -704,7 +704,9 @@ export function buildInferredHouse(THREE, house, options = {}) {
     // to the next storey's floor, past the foot of that storey's sub-floor (14 cm), so the walls
     // run into it and it into the slab above: nothing open between them.
     // (The top storey's is thin: 15 cm thick, its upper face lay in the roof itself and came through it, docs/176.)
-    if(ceilings){const c=slab(fg,slabRing,house.engine==='kerbside-homes/2'?'#f6f4ee':ceilingShade(f.level),f.elevation_m+f.height_m-.15,f.level<house.storeys.length-1?.15:TOP_CEILING_M,
+    // (``ceiling_m``: a new home's hangs lower where its storeys are far apart, docs/230; the slab is that much thicker, so the stair's hole has sides.)
+    const under=f.ceiling_m??f.height_m-.15;
+    if(ceilings){const c=slab(fg,slabRing,house.engine==='kerbside-homes/2'?'#f6f4ee':ceilingShade(f.level),f.elevation_m+under,f.level<house.storeys.length-1?f.height_m-under:TOP_CEILING_M,
       f.level<house.storeys.length-1?[...house.stairs.filter(s=>s.from_level===f.level),...(house.ramps||[]).filter(s=>s.from_level===f.level)].map(s=>s.footprint):[]);c.userData={surface:'ceiling',grade:'inferred'};}
     const pieces=wallPieces(f.walls,f.openings,f.rooms);
     jointSegments=pieces.map(p=>[p.a,p.b]);
@@ -717,7 +719,7 @@ export function buildInferredHouse(THREE, house, options = {}) {
       const beside=pieces.find(p=>[p.a,p.b].some(e=>Math.min(Math.hypot(e[0]-a[0],e[1]-a[1]),Math.hypot(e[0]-b[0],e[1]-b[1]))<.03)&&Math.abs((p.b[0]-p.a[0])*(b[1]-a[1])-(p.b[1]-p.a[1])*(b[0]-a[0]))<.03*Math.hypot(p.b[0]-p.a[0],p.b[1]-p.a[1])*Math.hypot(b[0]-a[0],b[1]-a[1]));
       return {a,b,width:o.width_m??Math.hypot(b[0]-a[0],b[1]-a[1]),height:o.height_m,type:o.type,leaf:o.leaf_count||0,stair:(o.rooms||[]).some(r=>kindOf.get(r)==='stair'),thick:beside?.w.thickness_m||.10,beside,source:o};});
     storeyWays=ways.map(o=>[o.a,o.b]);
-    const wallsMeet=wallJoints(pieces),ceilingY=f.elevation_m+f.height_m-.15;
+    const wallsMeet=wallJoints(pieces),ceilingY=f.elevation_m+under;
     for(const {w,wallIndex,a:pa,b:pb} of pieces) {
       const firstChild=fg.children.length;const coords=[pa,pb];
       const rawPaint=w.side_materials||w.materials,originalPaint=Array.isArray(rawPaint)?rawPaint:[rawPaint,rawPaint];
@@ -736,7 +738,7 @@ export function buildInferredHouse(THREE, house, options = {}) {
     }
     // The woodwork, from the walls as they stand (room-trim.mjs), and the wall over each doorway:
     // the layout's walls stop at it, and it was open up to the ceiling.
-    const hw=Math.min(wallHeight,f.height_m-.15),cut=wallHeight<=1.5;
+    const hw=Math.min(wallHeight,under),cut=wallHeight<=1.5;
     const plan=trimPlan({outline:shell.outline,outlineTop:shell.outlineTop,gaps:shell.gaps,doors:shell.doors,openings:cut?[]:ways,ceiling:hw,cut,
       walls:pieces.map(({w,a,b})=>{const L=Math.hypot(b[0]-a[0],b[1]-a[1])||1,ux=(b[0]-a[0])/L,uz=(b[1]-a[1])/L,t=w.thickness_m||.10,h=(w.elevation_m??f.elevation_m)-f.elevation_m+w.height_m;
         return {a,b,thick:t,ea:endReach(a,-ux,-uz,t),eb:endReach(b,ux,uz,t),top:h<hw-.05?h:null};}),
@@ -836,7 +838,7 @@ export function buildInferredHouse(THREE, house, options = {}) {
     // (A room of the new homes with a lamp of its own on the ceiling has no second one.)
     const lamped=new Set(house.engine==='kerbside-homes/2'?f.objects.filter(o=>o.role==='ceiling_lamp').map(o=>o.room_id):[]);
     if(wallHeight>1.5)for(const room of f.rooms.filter(r=>!['stair','closet'].includes(r.kind)&&!lamped.has(r.id))){
-      const y=f.elevation_m+f.height_m-.18,tone=DOWNLIGHTS.task.includes(room.kind)?DOWNLIGHTS.cool:DOWNLIGHTS.warm;
+      const y=f.elevation_m+under-.03,tone=DOWNLIGHTS.task.includes(room.kind)?DOWNLIGHTS.cool:DOWNLIGHTS.warm;
       for(const [x,z] of downlightSpots(room.polygon)){
       // The fitting glows; it is not a light in the scene. A PointLight a room made the number of
       // lights change as houses came and went near you (1, then 16, then 29), and three.js

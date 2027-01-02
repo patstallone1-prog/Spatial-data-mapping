@@ -133,10 +133,11 @@ def house_of(home: dict, furnish=None) -> dict:
             a, b = w["rooms"]
             first, second = (a, b) if _side((w["a"], w["b"]), a["poly"]) == 0 else (b, a)
             colors = [paint[id(first)]["wall"], paint[id(second)]["wall"]]
-            walls.append({"segment": line(w["a"], w["b"]), "thickness_m": WALL, "height_m": wall_high, "materials": colors, "side_materials": colors, "rooms": [x["id"] for x in (first, second) if x["cls"] != "closed"], **INFERRED})
+            to = wall_high if "stair" in (a["cls"], b["cls"]) else min(wall_high, s["ceiling"] + 0.03)  # (the stair goes up past the ceiling)
+            walls.append({"segment": line(w["a"], w["b"]), "thickness_m": WALL, "height_m": round(to, 4), "materials": colors, "side_materials": colors, "rooms": [x["id"] for x in (first, second) if x["cls"] != "closed"], **INFERRED})
         holes = [x["footprint"] for x in stairs if x["to_level"] == level]
         slab = plan["region"].difference(unary_union([shape(x["slab_opening"]) for x in stairs if x["to_level"] == level])).buffer(0)
-        out.append({"level": level, "elevation_m": round(s["elevation"], 4), "height_m": h, "footprint": home["footprint"], "inside": mapping(plan["region"]), "slab": mapping(slab), "slab_holes": holes, "rooms": rooms, "openings": openings, "walls": walls, "objects": [], **INFERRED})
+        out.append({"level": level, "elevation_m": round(s["elevation"], 4), "height_m": h, "ceiling_m": round(s["ceiling"], 4), "footprint": home["footprint"], "inside": mapping(plan["region"]), "slab": mapping(slab), "slab_holes": holes, "rooms": rooms, "openings": openings, "walls": walls, "objects": [], **INFERRED})
     house = {
         "schema": "kerbside.inferred_house/1", "engine": "kerbside-homes/2", "id": hid, "units": "metres",
         "coordinates": "local XY floor plane; object position is [x, elevation, y]", **INFERRED,
