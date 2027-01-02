@@ -66,6 +66,8 @@ private:
     bool bWon = false;
     float CrossS = 3.f, LeadS = 1.f, GraceS = .12f, Last = 0.f;
     double StartedAt = 0.0;
+    /** How much of the white and of the black it takes (0..1). */
+    FVector2D Need = FVector2D(.75, .8);
     TArray<FVector2D> Stripes, Holds;
     TSet<FString> Opened;
 };

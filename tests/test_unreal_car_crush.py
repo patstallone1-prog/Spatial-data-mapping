@@ -3,6 +3,7 @@ The same 480 blows, three on top of each other on each car, go to both: every pl
 import json
 import shutil
 import subprocess
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -45,7 +46,7 @@ def test_it_goes_in_bit_by_bit_and_never_back(crush):
     deep = 0
     for line in run("grow"):
         *steps, depth = map(float, line.split())
-        assert all(b >= a - 1e-3 for a, b in zip(steps, steps[1:], strict=False)), steps
+        assert all(b >= a - 1e-3 for a, b in pairwise(steps)), steps
         if depth > 0.1:
             deep += 1
             assert steps[0] == 0 and 0.1 < steps[3] / steps[-1] < 0.75, steps

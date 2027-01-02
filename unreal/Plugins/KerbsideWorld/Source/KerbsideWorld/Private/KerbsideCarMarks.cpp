@@ -141,7 +141,8 @@ void UKerbsideCarMarks::Grow()
 bool UKerbsideCarMarks::IsFresh(const FString& Id) const
 {
     const FLine* L = Lines.FindByPredicate([&Id](const FLine& Q) { return Q.Id == Id; });
-    return L && L->bUnsure && GetWorld()->GetRealTimeSeconds() - L->BlowAt < Trust;
+    // (And a second after it was: a picture of the city from before the blow may still come in.)
+    return L && GetWorld()->GetRealTimeSeconds() - L->BlowAt < (L->bUnsure ? Trust : 1.0);
 }
 
 void UKerbsideCarMarks::Take(const FString& Id, int32 Dmg, const TSharedPtr<FJsonObject>& Told, int32 ForBlow)

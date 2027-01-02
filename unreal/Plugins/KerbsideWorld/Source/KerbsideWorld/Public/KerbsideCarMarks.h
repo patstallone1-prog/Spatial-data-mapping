@@ -51,6 +51,8 @@ public:
     void Grow();
     /** Struck so lately that the sidecar may not have said so yet: it is drawn by what was worked out here. */
     bool IsFresh(const FString& Id) const;
+    /** What is on it once all of it is in; null: nothing is known of it. */
+    const FKerbsideHarm* HarmOf(const FString& Id) const { const FLine* L = Lines.FindByPredicate([&Id](const FLine& Q) { return Q.Id == Id; }); return L ? &L->Harm : nullptr; }
     /** What the sidecar has on this car: its line, and the same in words (``harm``), which the next blow is added to. ``ForBlow``: the blow it answers;
      *  one that has been struck again since keeps what it has till that is answered too. */
     void Take(const FString& Id, int32 Dmg, const TSharedPtr<FJsonObject>& Told, int32 ForBlow = -1);

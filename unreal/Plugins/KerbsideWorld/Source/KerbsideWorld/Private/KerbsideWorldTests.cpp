@@ -843,6 +843,20 @@ bool FKerbsideCarBlows::RunTest(const FString& Parameters)
             }
             TestTrue(FString::Printf(TEXT("%s: never further in than bumpers touch (%.0f cm between their middles)"), bWall ? TEXT("A wall") : TEXT("A car"), Nearest), Nearest > Reach - FKerbsideContact::Let - 2.0 && Nearest < Reach + 60.0);
             if (!bWall) TestTrue(TEXT("It is pushed on ahead"), Other->GetActorLocation().X > 700.0);
+            // A blow is on it in the tick it is felt, goes in, stays when nobody has answered yet, and is not for ever this one's word.
+            if (UKerbsideCarMarks* Marks = bWall ? UKerbsideCarMarks::In(World) : nullptr)
+            {
+                FKerbsideCarShell Shell; Shell.Wide = 1.9;
+                FKerbsideMeeting M; M.At = FVector2D(2.4, 0.0); M.Way = FVector2D(-1.0, 0.0); M.Hard = 15.0;
+                FKerbsideLanded Mine2, Theirs;
+                TestTrue(TEXT("Fifteen meters a second into a wall leaves something"), FKerbsideCarCrush::Meet(M, Shell, nullptr, Mine2, Theirs) && Mine2.Zone == 0 && Mine2.Depth > .2);
+                TestTrue(TEXT("It is this car's first blow"), Marks->Blow(TEXT("t"), Shell, Mine2, M.Hard) == 1 && Marks->IsFresh(TEXT("t")));
+                TestTrue(TEXT("not all of it at once"), Marks->HarmOf(TEXT("t")) && !Marks->HarmOf(TEXT("t"))->Marks.Num());
+                World->RealTimeSeconds += .4; Marks->Grow();
+                TestTrue(TEXT("but before half a second is over"), Marks->HarmOf(TEXT("t"))->Marks.Num() > 0 && Marks->IsFresh(TEXT("t")));
+                World->RealTimeSeconds += 5.0;
+                TestFalse(TEXT("and never confirmed it is not kept"), Marks->IsFresh(TEXT("t")));
+            }
         }
         GEngine->DestroyWorldContext(World); World->DestroyWorld(false);
     }

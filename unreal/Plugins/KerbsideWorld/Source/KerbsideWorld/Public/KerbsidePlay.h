@@ -74,7 +74,7 @@ private:
     /** While metal gives, the car goes on that far into what it met, as it is drawn: its crushed end stays on it. Then it comes off it. */
     void Press(float Dt);
     UPROPERTY() TObjectPtr<USceneComponent> Pressed;
-    FVector PressBy = FVector::ZeroVector;
+    FVector PressBy = FVector::ZeroVector, PressFrom = FVector::ZeroVector;
     double PressFor = 0.0, PressTakes = 0.0;
     float Loud = .25f, Pace = 1.f, Pull = 0.f, Smoking = 0.f;
     int32 Dmg = 0, Shown = 0, Blows = 0;

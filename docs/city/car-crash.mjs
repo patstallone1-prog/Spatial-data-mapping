@@ -20,7 +20,7 @@ export function bodyFor(R, catalogue, v) {
 //: The same for Unreal, which works a blow out itself in the tick it feels it (KerbsideCarCrush.h FKerbsideCarShell): {dims, wheels [front hub, rear hub, tire, doors], front, rear, side, bumper, edge}.
 export function shellOf(R, catalogue, row) { const [model, body] = row.id.split("."), b = bodyFor(R, catalogue, { model, shade: shadeFor(row.id) }); return { dims: b.dims, wheels: wheelsOf(body, b.dims), front: b.how.front, rear: b.how.rear, side: b.how.side, bumper: b.how.bumper_m, edge: b.how.bonnet_edge_m }; }
 //: What is on a car, as far as it is drawn: {marks, glass, scrapes}.
-export const harmOf = (d, b) => ({ marks: d?.marks || (d ? marksFrom(d, b.dims, b.body) : []), glass: d?.glass || [0, 0, 0, 0], scrapes: d?.scrapes || [0, 0, 0, 0] });
+export const harmOf = (d, b) => ({ marks: d?.marks || (d ? marksFrom(d, b.dims, b.body) : []), glass: d?.glass || [0, 0, 0, 0], scrapes: d?.scrapes || Array(4).fill(d?.scratch || 0) });
 //: A place and a way in the world, as the car has them: across to its right, up, and to its rear.
 export const intoCar = (c, x, z) => { const dx = x - c.x, dz = z - c.z, s = Math.sin(c.yaw), k = Math.cos(c.yaw); return [dx * k - dz * s, dx * s + dz * k]; };
 export const wayInCar = (c, x, z) => intoCar({ x: 0, z: 0, yaw: c.yaw }, x, z);
