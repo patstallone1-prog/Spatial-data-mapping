@@ -93,6 +93,7 @@ were). Found on 2 January 2027, each on more than one car:
   two of them the body came through. They are now laid on with eight times the places, over the highest of what is under each, with a smooth outline; the Jeep's is made of its own picture (`car_lamps.mjs`).
 - **Ragged dark places** (the Jeep's windows, mirrors and grille). Its picture keeps how much is paint in the see-through channel, and the step from WebP to PNG multiplied every color by
   that. It goes through `sharp` now, untouched.
+- **Odd bits** (`car_bits.mjs`): two police marker lamps on the sports car's roof are off it, and the bar in the Sonata's left rear door is black, where it stood in the window as a pale triangle.
 - **Torn wheels** (the GLK, the Sonata). They came so thinned that the tires had gaps; the makers' files are not kept. They get a wheel of our sports car and our small car (`car_rims.mjs`).
 
 To look at a car's file without Unreal: `node tools/unreal/car_look.mjs --out cars.jpg --views fl,rr,l,r build/unreal-models/*-full.glb`; what Unreal would leave out is magenta. `tests/car_whole.test.mjs`
