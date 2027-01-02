@@ -291,6 +291,11 @@ bool FKerbsideCollisionAcceptance::RunTest(const FString& Parameters)
     TestFalse(TEXT("But not beside it"), Stops(110.0, -64.0, 90.0, ECC_Pawn));
     TestFalse(TEXT("Nor on the floor above"), Stops(0.0, 0.0, 400.0, ECC_Pawn));
     TestTrue(TEXT("Who stands against furniture is indoors, as on the floor"), UKerbsideDoorways::IsOfRooms(Rooms) && !UKerbsideDoorways::IsOfRooms(nullptr) && !UKerbsideDoorways::IsOfRooms(High->GetOwner()));
+    // Put down on the soil beside your own table, to the knee in the floor: up through it, past the table's top; with no floor there, not on to the table.
+    float Up = -1.f;
+    Rooms->AddBuilding({ 9000.f, 0.f, 82.f, 120.f, 80.f, 74.f, 12000.f, 500.f, 50.f, 120.f, 80.f, 74.f }, 0.f);
+    TestTrue(TEXT("In the floor under a table: up on to the floor"), AKerbsideWalker::FloorThrough(World, nullptr, FVector(House, 7.0), true, Up) && FMath::IsNearlyEqual(Up, 45.f, 1.f));
+    TestFalse(TEXT("A table alone is no floor"), AKerbsideWalker::FloorThrough(World, nullptr, FVector(12000.0, 500.0, -25.0), false, Up));
     TestFalse(TEXT("It is not seen or aimed at"), Stops(0.0, 0.0, 90.0, ECC_Visibility) || Stops(0.0, 0.0, 90.0, ECC_Camera));
     TestTrue(TEXT("The street at your chest is"), AKerbsideWalker::StreetOver(World, Feet, Z) && FMath::IsNearlyEqual(Z, 140.f, 1.f));
     // Off the end of a lawn onto the bare terrain under it: up again, as nowhere else. A wall of that height is a wall, and so is higher ground.

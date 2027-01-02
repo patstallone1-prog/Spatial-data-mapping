@@ -1,4 +1,5 @@
 #include "KerbsideWorldActors.h"
+#include "KerbsideRoomSolids.h"
 #include "KerbsideAble.h"
 #include "KerbsideBike.h"
 #include "KerbsideSmall.h"
@@ -869,7 +870,16 @@ bool AKerbsideWalker::FloorThrough(const UWorld* World, const AActor* Who, const
     FCollisionQueryParams Params(SCENE_QUERY_STAT(KerbsideFloorThrough), false, Who);
     FHitResult Hit;
     // (What stops a body cannot be inside it, unless it was put there round it: whatever is met here came later.)
-    if (!World->LineTraceSingleByChannel(Hit, Feet + FVector(0.0, 0.0, 120.0), Feet + FVector(0.0, 0.0, 8.0), ECC_Pawn, Params) || Hit.bStartPenetrating || Hit.ImpactNormal.Z < .8f) return false;
+    bool bMet = false;
+    for (int32 Past = 0; Past < 4; ++Past)
+    {
+        bMet = World->LineTraceSingleByChannel(Hit, Feet + FVector(0.0, 0.0, 120.0), Feet + FVector(0.0, 0.0, 8.0), ECC_Pawn, Params);
+        // (A table stands on the floor one is stuck in: past it. Its top was taken for the end of the matter, and one stayed in the floor
+        // to the knee beside one's own table, "outside", with the view over the ceiling. 1 January 2027.)
+        if (!bMet || !Hit.GetActor() || !Hit.GetActor()->IsA<AKerbsideRoomSolids>()) break;
+        Params.AddIgnoredActor(Hit.GetActor()); bMet = false;
+    }
+    if (!bMet || Hit.bStartPenetrating || Hit.ImpactNormal.Z < .8f) return false;
     const AActor* On = Hit.GetActor();
     if (!On || !(On->ActorHasTag(Room) || (!bRoomsOnly && AKerbsideLiveCity::IsGround(On)))) return false;
     OutZ = static_cast<float>(Hit.ImpactPoint.Z);
