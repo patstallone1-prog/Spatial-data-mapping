@@ -78,6 +78,8 @@ private:
     const UAnimSequence* ActAsked = nullptr;
     int32 ActNumber = 0;
     float ActTime = 0.f, ActFrom = 0.f, ActShown = 0.f, ActRate = 1.f, Mouth = 0.f;
+    /** Whether what they do is the arms' alone, and how much of the legs is the walk's under it. */
+    bool bActArms = false, bArmsAsked = false; float ActWalks = 0.f;
     bool bActOnce = false, bActHolds = false, bOnceAsked = false, bHoldsAsked = false;
     float Turning = 0.f, TurnShown = 0.f, TurnTime = 0.f;
     bool bTurnRight = false;
@@ -143,6 +145,8 @@ public:
     FKerbsideLimbs Limbs;
     /** Played through once and not round again; and of those, held at its end (a fall). */
     static bool PlaysOnce(FName Act, bool& bHolds);
+    /** Of those, what only the arms do: with a key held the legs walk on under it, and it takes no key from you. Pure. */
+    static bool LeavesLegs(FName Act);
     /** How far in a captured move is begun (s). Pure. */
     static float StartsAt(FName Act);
 

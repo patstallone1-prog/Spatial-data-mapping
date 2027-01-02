@@ -626,6 +626,12 @@ void AKerbsideLiveCity::Post(const FString& Body, const FString& Command)
     Request->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
     Request->SetContentAsString(Body);
     Request->SetTimeout(5.f);
+    // (What you did to somebody: how it went is asked for as soon as the city has it, not at the next tenth of a second.)
+    if (Command.IsEmpty() && Body.StartsWith(TEXT("{\"act\"")))
+    {
+        TWeakObjectPtr<AKerbsideLiveCity> Self(this);
+        Request->OnProcessRequestComplete().BindLambda([Self](FHttpRequestPtr, FHttpResponsePtr, bool) { if (Self.IsValid()) Self->LastPoll = -10.0; });
+    }
     if (!Command.IsEmpty())
     {
         TWeakObjectPtr<AKerbsideLiveCity> Self(this);

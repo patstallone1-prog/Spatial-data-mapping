@@ -702,6 +702,10 @@ void AKerbsideWalker::FollowView(float Dt)
     ViewBehind = Moved.SizeSquared() > FMath::Square(300.0) ? FVector::ZeroVector : Behind(ViewBehind, Moved, Dt, 10.f);
     FollowedAt = Here;
     Boom->TargetOffset = FVector(0.0, 0.0, SetDown) - ViewBehind;
+    // And through your own eyes: they hang on what the engine carries, which goes up a step in one frame, and the view jerked up a hand's
+    // breadth six times a second on a stair (2 January 2027).
+    Camera->ClearAdditiveOffset();
+    if (FMath::Abs(SetDown) > .01f) Camera->AddAdditiveOffset(FTransform((Controller && Camera->bUsePawnControlRotation ? Controller->GetControlRotation() : Camera->GetComponentRotation()).UnrotateVector(FVector(0.0, 0.0, SetDown))), 0.f);
 }
 
 void AKerbsideWalker::SetOnGround(float Dt)
@@ -826,6 +830,7 @@ bool AKerbsideWalker::IsBusy()
     const bool bMoves = FMath::Abs(ForwardHeld) > .1f || FMath::Abs(RightHeld) > .1f || Down(EKeys::W) || Down(EKeys::A) || Down(EKeys::S) || Down(EKeys::D);
     if (UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld()); Moves && Moves->HoldsKeys(this, bMoves)) return true;
     const UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(GetMesh()->GetAnimInstance());
+    if (bMoves && Gait && UKerbsideGaitAnim::LeavesLegs(Gait->DoingName)) return false;
     return Gait && Gait->Doing && GetWorld()->GetTimeSeconds() < Gait->OnceUntil - .18 && GetCharacterMovement()->IsMovingOnGround();
 }
 
