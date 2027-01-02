@@ -11,6 +11,7 @@
 // Acts: {act: "r"} (does the prompt), {act: "hands_up"}, {act: "shoot", pitch, yaw}, {act: "reload"},
 // {act: "wield", item} (into the hand, or null: away).
 import { hitChance, isWeapon } from "../../docs/city/arms.mjs";
+import { eightOn } from "../../docs/city/eight.mjs";
 import { carried } from "../../docs/city/inventory.mjs";
 import { hash32 } from "../../docs/city/people.mjs";
 import { answerOf, fenceAt } from "../../docs/city/robbery.mjs";
@@ -99,7 +100,7 @@ export class LiveRobbery {
     // Home with it, the police shaken off: yours from now on (robbery.mjs), the car too.
     const h = P.home?.(), mine = P.self(); if (h && mine && !S?.on && (Math.hypot(h.x - P.at.x, h.z - P.at.z) < HOME_M || (h.building !== undefined && String(P.room ?? "") === String(h.building)))) {
       const c = car && (mine.hotcars || []).find((q) => q.id === car && !q.home); if (c) return { id: "keep_car", word: "Keep the car", car: c.id };
-      const t = !car && this.hot()[0]; if (t) return { id: "keep", word: `Put the ${R.items[t.sku].name.toLowerCase()} away`, sku: t.sku };
+      const t = !car && !P.vault?.has() && this.hot()[0]; if (t) return { id: "keep", word: `Put the ${R.items[t.sku].name.toLowerCase()} away`, sku: t.sku };
     }
     if (P.car.active) return null;
     if (this.armed()) {
@@ -123,6 +124,7 @@ export class LiveRobbery {
       case "reload": { const r = await this.play.send("reload", {}); if (!r.ok) this.play.notify(r.error); await this.play.fresh?.(); return r; }
       //: The next weapon you have on you into your hand; after the last, none.
       case "draw": {
+        if (eightOn(this.R)) return this.play.vault.draw();
         const p = this.play.self(), have = this.R.crime.arms.weapons.filter((i) => p?.inventory?.[i] > 0); if (!have.length) { this.play.notify("You have no weapon on you."); return { ok: false, error: "no weapon" }; }
         // (What is carried in the hands is put down first: a brick, a bag. One that cannot be drawn all the same is passed over; empty hands always can be.)
         const more = have.slice(have.indexOf(this.hand()) + 1); if (more.length) for (const l of carried(this.R, p.inventory)) if (!more.includes(l.item)) await this.play.send("drop", { item: l.item, qty: l.qty });

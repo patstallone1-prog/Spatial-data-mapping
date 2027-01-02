@@ -4,6 +4,7 @@
 // rent_home, buy_vehicle.
 import { figures, forSale, topMph } from "../../docs/city/cars.mjs";
 import { itemTax, salesTax, storesAt, vehicleFees } from "../../docs/city/core.mjs";
+import { freeOf, isReal } from "../../docs/city/eight.mjs";
 import { mortgageTerms } from "../../docs/city/market.mjs";
 import { payPlan, purseOf } from "../../docs/city/wallet.mjs";
 import { address, addressOf, clip, far, link, money, opens, pic, placeLabel, plural, shopsNear, tenantLabel } from "./phone-parts.mjs";
@@ -73,7 +74,7 @@ export function shopPage(s, o) {
   const all = o.wares ?? waresOf(o.R), topic = TOPICS.find(([id]) => id === s.cat);
   if (topic) {
     const list = all.filter((q) => q.cat === topic[0]).sort((a, b) => a.price - b.price), most = PAGE * (Number(s.more) || 1), extra = extraOf(o);
-    return { title: topic[1], rows: [{ note: true, text: `Brought to you at once, for ${extra} the shop price. What you buy goes into your bag.` },
+    return { title: topic[1], rows: [{ note: true, text: `Brought to you at once, for ${extra} the shop price. What you buy is with you at once.` },
       ...list.slice(0, most).map((q) => ({ id: link("shop", { item: q.id }), ...pic(topic[3]), text: q.it.name, sub: useLine(q.it) || q.from[0] || "", value: money(o.R, q.price) })), ...(list.length > most ? [{ id: `more|${(Number(s.more) || 1) + 1}`, text: `Show ${Math.min(PAGE, list.length - most)} more`, more: true }] : [])] };
   }
   const count = (id) => all.filter((q) => q.cat === id).length, homes = o.listings?.() || [];
@@ -91,7 +92,7 @@ function itemPage(s, o) {
   if (useLine(x.it)) rows.push({ ...pic("health"), text: "Gives you", value: useLine(x.it) });
   if (x.it.wear) rows.push({ ...pic("clothes"), text: "To wear", sub: "Put it on in Home & things, once you have it" });
   if (x.it.kg) rows.push({ ...pic("bag"), text: "Weight", value: `${x.it.kg} kg` });
-  rows.push({ ...pic("bag"), text: "Goes into your bag at once", sub: have ? `You have ${have} already` : "Then find it in Home & things" }, payRow(o, plan));
+  rows.push({ ...pic("bag"), text: !isReal(R, x.id) ? "Goes into your pockets at once" : p && freeOf(R, p) < 1 && p.home ? "Goes into your vault: your inventory is full" : "Goes into your inventory at once", sub: have ? `You have ${have} already` : "Then find it in Home & things" }, payRow(o, plan));
   if (near) rows.push({ head: true, text: "Cheaper if you walk there" }, { id: `to|shop:${near.p.id}`, ...pic("place"), text: near.name, sub: `${far(near.d)} away. Show me the way`, value: money(R, x.it.price) });
   return { title: topic?.[1] || "Shop", card: { small: x.it.name, big: money(R, x.price), sub: tax ? `and ${money(R, tax)} sales tax` : "No tax on it", tint: pic(topic?.[3] || "shop").tint, icon: topic?.[3] }, rows, buttons: [{ id: `buy|${x.id}`, word: buyWord(o, plan), primary: true, off: !plan.enough }] };
 }

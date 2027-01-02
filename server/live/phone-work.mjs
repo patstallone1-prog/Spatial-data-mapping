@@ -45,7 +45,7 @@ export function tiredPage(s, o) {
   if (o.resting) rows.push({ id: "rest", ...pic("rest"), text: "Lie down", sub: "You are at home. Walk on to get up." });
   else if (o.home) rows.push({ id: "to|home", ...pic("home"), text: "Go home and rest", sub: "Lying down at home brings it back" });
   const food = Object.entries(p?.inventory || {}).filter(([id, n]) => n > 0 && (o.R.items[id]?.use?.stamina || 0) > 0).sort((a, b) => o.R.items[b[0]].use.stamina - o.R.items[a[0]].use.stamina).slice(0, 5);
-  if (food.length) rows.push({ head: true, text: "In your bag" }, ...food.map(([id, n]) => ({ id: `use|${id}`, ...pic("food"), text: `Have ${n > 1 ? "one of your " : "your "}${o.R.items[id].name.toLowerCase()}`, sub: `+${o.R.items[id].use.stamina} energy` })));
+  if (food.length) rows.push({ head: true, text: "In your pockets" }, ...food.map(([id, n]) => ({ id: `use|${id}`, ...pic("food"), text: `Have ${n > 1 ? "one of your " : "your "}${o.R.items[id].name.toLowerCase()}`, sub: `+${o.R.items[id].use.stamina} energy` })));
   rows.push({ head: true, text: "Get something" }, { id: link("shop", { cat: "food" }), ...pic("food"), text: "Food and drink", sub: "Brought to you from the Shop" }, { id: link("maps", { q: "café" }), ...pic("place"), text: "A café near you", sub: "Cheaper at the counter" });
   return { title: p?.vitals?.stamina < o.R.vitals.stamina.low ? "You are tired" : "Energy", card: { small: "Energy", big: `${v} of 100`, sub: v < o.R.vitals.stamina.low ? "Too low: you are slow and cannot sprint." : "Food, drink and sleep give it back.", tint: pic("rest").tint }, rows };
 }

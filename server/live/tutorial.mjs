@@ -80,8 +80,8 @@ export class Tutorial {
     const P = this.play, R = P.R, L = R.housing.lease, rent = P.self()?.lease?.rent, free = L.first_free_months;
     P.choices.ask({ id: "tutorial", title: "This is your house", lines: [
       rent ? `After the first ${free} months you owe rent of ${money(R, rent)} a month to keep it.` : null,
-      "Anything you leave here is safe. It is kept even if you are killed.",
-      "Bring stolen goods here once you have lost the police, and they are registered as yours."],
+      "Anything in the vault here is safe. It is kept even if you are killed.",
+      "Put stolen goods in the vault once you have lost the police, and they are registered as yours."],
     options: [{ id: "next", word: "All right", run: () => { this.to(this.edit ? "offer" : "done"); return { ok: true }; } }], leave: "Close", onLeave: () => this.to(this.edit ? "offer" : "done") });
   }
   offer() {

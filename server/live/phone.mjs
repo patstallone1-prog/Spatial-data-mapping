@@ -17,6 +17,7 @@
 // What is pressed comes back as its id (press): ``app|shop``, ``home``, ``back``, ``go|<app>|<key>|<value>...``
 // (phone-parts.mjs link), ``to|<spot>`` (phone-maps.mjs), ``buy|<item>``, ``pay|<bill>``, ``thread|<id>`` ... and a
 // message's own answers (``text|<thread>|<word>``, ``choice|<thread>|<message>|<choice>``: play.mjs pick).
+import { isReal, placesOf } from "../../docs/city/eight.mjs";
 import { MOST } from "../../docs/city/three.mjs";
 import { iconOf } from "./play-talk.mjs";
 import { askForJob, casesOf, endWords, jobsNear, lawAct, lawWords, myJob } from "./phone-others.mjs";
@@ -148,9 +149,14 @@ export function press(s, id, o) {
     case "kind": return stay({ kind: arg, more: undefined });
     case "more": return stay({ more: Math.max(1, Math.min(PAGES_MOST, Number(arg) || 1)) });
     case "sure": return sureOf(arg, o) ? stay({ sure: arg }) : no(s, "That is not on offer any more.");
-    case "buy": return { s, send: ["buy_online", { item: arg }], said: `${o.R.items[arg]?.name || arg}: bought. It is in your bag.` };
+    case "buy": return { s, send: ["buy_online", { item: arg }], said: (r) => `${o.R.items[arg]?.name || arg}: bought. It is in your ${r.home || r.vaulted ? "vault" : isReal(o.R, arg) ? "inventory" : "pockets"}.` };
     case "use": return { s: s.item && (o.player?.inventory?.[arg] || 0) <= 1 ? press(s, "back", o).s : s, send: ["use", { item: arg }], said: `You had the ${(o.R.items[arg]?.name || arg).toLowerCase()}.` };
-    case "wear": return { s, send: ["wear_own", { item: arg }], said: "Done." };
+    case "wear": return { s, send: ["wear_own", { item: arg }], said: "You have it on." };
+    case "off": return { s, send: ["take_off", { place: arg }], said: "You have taken it off." };
+    //: Your eight places, over the street; at home with no door for the vault, the vault by its name (vault.mjs).
+    case "inventory": return o.play?.vault ? { s: null, run: async (play) => ({ ...play.vault.openBag(), quiet: true, going: true }) } : no(s, "Not now.");
+    case "vault": return o.play?.vault ? { s: null, run: async (play) => ({ ...(await play.vault.openVault()), quiet: true, going: true }) } : no(s, "Not now.");
+    case "hold": return { s: null, run: async (play) => { const p = play.self(), at = placesOf(o.R, p).places.indexOf(arg), had = p.hands === arg, r = await play.vault.hold(at); return { ...r, said: had ? "Hands empty." : `In your hand: ${(o.R.items[arg]?.name || arg).toLowerCase()}.` }; } };
     case "book": return { s: to(s, "shop", { cat: "services" }).s, send: ["book_service", { item: rest[0], place: { id: rest[1] } }], said: `${o.R.items[rest[0]]?.name || "It"}: booked and paid. Go there to have it.` };
     case "have": return { s: { app: "home", zoom: s.zoom }, send: ["use_booking", { booking: arg }], said: "There you go." };
     case "pay": return { s, send: ["pay_bill", { bill: arg }], said: "Paid from your Kerbcard." };
