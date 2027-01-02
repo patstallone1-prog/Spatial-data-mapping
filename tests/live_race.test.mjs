@@ -7,7 +7,8 @@ import { RACE } from "../docs/city/racing.mjs";
 import { AFTER_CAR_MS, EASE, RaceTalk } from "../server/live/play-race.mjs";
 
 const C = await raceCity({ x: -1525, z: -338.5 }), P = C.play, L = P.race, { R } = P, money = () => C.rec.world.ledger.balance(C.rec.player.account);
-const crimes = [], words = () => P.choices.snapshot()?.options.map((o) => o.word), choose = (id) => P.act({ act: "choose", id });
+const crimes = []; P.police.crime = ((was) => (o, ...more) => { crimes.push(`${o.crime} ${L.phase}`); return was(o, ...more); })(P.police.crime.bind(P.police));
+const words = () => P.choices.snapshot()?.options.map((o) => o.word), choose = (id) => P.act({ act: "choose", id });
 
 test("nobody comes while you have no car, nor for three minutes after you bought one, nor while you stand or drive", async () => {
   C.you.speed = 1.4; await C.step(20); assert.equal(L.mayCome(), false); await withCar(C); L.quietSince = null; await C.step(3); const t = C.at.ms;
@@ -37,13 +38,15 @@ test("he asks whether you want to race; three, two, one; the first one is free; 
 
 test("again, against others, for five; the speed cameras do not look; a car you run into drives on", async () => {
   await C.until(() => P.choices.is("race_after"), 200); assert.deepEqual(words(), ["Race again here", "Somewhere else"]); const had = money(), before = L.last; await choose("again"); await C.until(() => L.phase === "race" && L.race.state === "race", 600); await P.fresh(); assert.equal(had - money(), R.money(RACE.fee)); assert.notDeepEqual(L.last, before);
+  // (Nobody steps into the street before you; behind you and off the course they cross as ever.)
+  { const k = L.course, at = (d) => { const q = k.at(L.race.me.s + d); return [q.x, q.z]; }; assert.equal(L.comesBy(...at(120)), true); assert.equal(L.comesBy(...at(700)), false); const q = k.at(L.race.me.s + 60); assert.equal(L.comesBy(q.x + q.hz * 30, q.z - q.hx * 30), false); }
   const fines = C.sent.filter((s) => /fine|ticket|camera/.test(s[0])).length; await C.step(120); const e = L.race.rivals[0], s = e.s; assert.equal(L.struck(e.id, { vx: 3, vz: 1, w: 0.8 }), true); await C.step(60); assert.ok(e.s > s + 20, "it drives on"); assert.equal(C.sent.filter((q) => /fine|ticket|camera/.test(q[0])).length, fines);
   // (As Unreal tells it: what you ran into is a rival. Your car keeps what it got; his is its own driver's.)
   const f = L.race.rivals[0], hx = -Math.sin(f.yaw), hz = -Math.cos(f.yaw), sway = [f.sx || 0, f.sz || 0]; C.at.ms += 2000; const hit = await P.act({ act: "crash", n: 1, what: "car", id: f.id, at: [f.x - hx * 2.3, f.z - hz * 2.3, 0.5], way: [-hx, -hz], v: 9, slip: [0, 0], me: [f.x - hx * 4.7, f.z - hz * 4.7, f.yaw], own: 20, lies: [f.x, f.z, f.yaw] });
   assert.ok(hit && hit.ok !== false, JSON.stringify(hit)); assert.ok(f.v > 0 && !P.wrecks.has(f.id)); await C.step(3); assert.equal(L.told().run.state, "race");
   // (A city car hit in a race brought a chase, which was still on at the next meeting place.)
-  assert.equal(L.passes({ crime: "hit_vehicle" }), true); assert.equal(L.passes({ crime: "hit_person" }), false, "somebody run over is another matter"); const v = C.live.vehicles.find((q) => !q.parked && !q.hidden && q.vehicle?.owner); P.police.crime = ((was) => (o, ...more) => { crimes.push(o.crime); return was(o, ...more); })(P.police.crime.bind(P.police));
-  if (v) { C.at.ms += 6000; await P.act({ act: "crash", n: 2, what: "car", id: v.id, at: [v.x, v.z, 0.5], way: [1, 0], v: 12, slip: [0, 0], me: [v.x + 4, v.z, 0], own: 20, lies: [v.x, v.z, v.yaw] }); assert.ok(!crimes.includes("hit_vehicle")); }
+  assert.equal(L.passes({ crime: "hit_vehicle" }), true); assert.equal(L.passes({ crime: "hit_person" }), false, "somebody run over is another matter"); const v = C.live.vehicles.find((q) => !q.parked && !q.hidden && q.vehicle?.owner);
+  if (v) { C.at.ms += 6000; await P.act({ act: "crash", n: 2, what: "car", id: v.id, at: [v.x, v.z, 0.5], way: [1, 0], v: 12, slip: [0, 0], me: [v.x + 4, v.z, 0], own: 20, lies: [v.x, v.z, v.yaw] }); assert.ok(!crimes.some((q) => q.startsWith("hit_vehicle")), crimes.join()); }
   assert.equal(L.struck("veh:somebody", { vx: 1, vz: 0, w: 0 }), false); assert.equal(L.hides({ id: "x", peer: true }), true, "another player's car is not to be seen now");
 });
 
@@ -55,7 +58,7 @@ test("off the course the way back is offered, and giving up; then the street is 
 
 test("the club is texted: it names a place, which is put into your map, and there you race", async () => {
   await P.send("race_next", {}); await P.fresh(); const next = C.rec.player.racing.next; assert.ok(next?.course); await C.step(3); assert.match(P.guide.goal?.name || "", /Hush Hush/);
-  const m = L.met && (await import("../docs/city/racing-world.mjs")).meetingFor(next.course, L.met); C.at.ms += 600_000; C.economy.setPosition(m.x, m.z); Object.assign(C.you, { x: m.x + 4, z: m.z, speed: 0, driving: true }); await C.until(() => P.choices.is("race"), 60); assert.deepEqual(words(), ["Race", "Somewhere else"], JSON.stringify({ crimes, course: next.course, near: L.near, n: next.n, phase: L.phase, car: P.car.active, v: P.car.speed, open: P.choices.up?.id, card: P.moment?.title, hold: P.hold, chase: P.police.chase?.on, notes: C.notes.slice(-3) }));
+  const m = L.met && (await import("../docs/city/racing-world.mjs")).meetingFor(next.course, L.met); C.at.ms += 600_000; C.economy.setPosition(m.x, m.z); Object.assign(C.you, { x: m.x + 4, z: m.z, speed: 0, driving: true }); await C.until(() => P.choices.is("race"), 60); assert.deepEqual(words(), ["Race", "Somewhere else"], JSON.stringify({ crimes, course: next.course, near: L.near, n: next.n, phase: L.phase, car: P.car.active, v: P.car.speed, open: P.choices.up?.id, card: P.moment?.title, hold: P.hold, chase: P.police.chase?.on, notes: C.notes }));
 });
 
 test("his words are the recorded ones, every one of them", () => {

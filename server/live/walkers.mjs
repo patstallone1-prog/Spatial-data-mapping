@@ -78,6 +78,7 @@ export class Walkers {
       let ends = this.ends.get(cr);
       if (!ends || ends.pave !== walk.pave || ends.s0 !== cr.s0 || ends.s1 !== cr.s1) this.ends.set(cr, ends = { pave: walk.pave, s0: cr.s0, s1: cr.s1, a: alongRoute(walk.pave, cr.s0), b: alongRoute(walk.pave, cr.s1) });
       const { a, b } = ends, len = Math.hypot(b.x - a.x, b.z - a.z) || 1, ux = (b.x - a.x) / len, uz = (b.z - a.z) / len, mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
+      if (H.racedAt?.(mx, mz)) return true;      // (a race is coming through: live/play-race.mjs)
       for (const v of this.traffic) {
         if (v.parked || Math.abs(v.x - mx) > 60 || Math.abs(v.z - mz) > 60) continue;
         const vl = (VEHICLE_DIMS[v.model] || VEHICLE_DIMS.sedan)[2], sp = v.speed || 0, near = distToSegment(v.x, v.z, a.x, a.z, b.x, b.z);
@@ -135,7 +136,9 @@ export class Walkers {
     this.stats.railed = 0; this.stats.off = 0; this.come = [];
     for (const { e, pos } of people) {
       const id = e.p.id, was = this.drawn.get(id), fresh = !was || now - was.t > 1500;
-      if (Math.abs(pos.x - focus.x) > NEAR_M || Math.abs(pos.z - focus.z) > NEAR_M || !(dt > 0)) {
+      // (In a race you are where they are in under four seconds: along the course ahead they wait at the curb from further off.)
+      const far = Math.abs(pos.x - focus.x) > NEAR_M || Math.abs(pos.z - focus.z) > NEAR_M;
+      if ((far && !this.host.racedAt?.(pos.x, pos.z, 25)) || !(dt > 0)) {
         out.push({ e, pos });
         this.keep(id, pos.x, pos.z, pos.yaw || 0, Boolean(pos.moving), pos.speed, pos, now, was);
         continue;
