@@ -53,7 +53,8 @@ heights, two paces, two slants, four run-ups.
 - **Bare bellies.** The long-sleeved shirt is a short one: eleven people wore it, both officers and both paramedics among them. `hems.py` lets
   it down over the trousers.
 - **Teeth at the man's waistband.** The shirt lay at the very surface of the trousers. It is tucked half a centimetre inside, from just over
-  the band (`player_tailor.inside`).
+  the band (`player_tailor.inside`). Any deeper, and the hips come through it over the band: `player_fit.py holes` counts that, run it after
+  every change here.
 
 In this order: `wear_human.py`, `hems.py`, `patches.py`, `people_setup.py`; and `player_wear.py`, `player_glb.py`, `patches.py --player`, `player_setup.py`.
-`tests/test_cloth_patches.py`, `tests/test_shirt_hems.py`.
+`tests/test_cloth_patches.py`, `tests/test_shirt_hems.py`, `tests/test_shirt_tucked.py`.
