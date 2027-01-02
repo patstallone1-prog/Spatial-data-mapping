@@ -82,7 +82,15 @@ struct FKerbsideRaceLook
         AKerbsideCar* Car = P->Driving.Get();
         const bool bClear = Race->Dark < .03f && !Race->bPutting;
         // (How long each may take at the most; then it is over, and the log says where.)
-        static const float Longest[] = { 60.f, 60.f, 45.f, 30.f, 45.f, 25.f, 20.f, 195.f, 20.f, 30.f, 20.f };
+        static const float Longest[] = { 60.f, 55.f, 45.f, 30.f, 45.f, 25.f, 20.f, 195.f, 20.f, 30.f, 20.f };
+        // (The meeting went wrong: said, and on to the line all the same, so that the race itself is seen.)
+        if ((Step == 1 || Step == 2) && For > Longest[Step])
+        {
+            Shot(TEXT("98-no-meeting")); UE_LOG(LogTemp, Error, TEXT("Kerbside race look: the meeting was not done in %.0f s, step %d (the city says \"%s\")"), For, Step, *Race->Phase);
+            P->City->Ask(TEXT("{\"act\":\"race_try\",\"skip\":true}"), [](const TSharedPtr<FJsonObject>&) {});
+            Step = 2; Next(T, TEXT("the meeting left out"));
+            return true;
+        }
         if (Step < UE_ARRAY_COUNT(Longest) && For > Longest[Step]) { Shot(TEXT("99-stopped-here")); UE_LOG(LogTemp, Error, TEXT("Kerbside race look: step %d was not done in %.0f s (the city says \"%s\", \"%s\")"), Step, For, *Race->Phase, *Race->State); Pedals(0.f, 0.f, true); Step = 100; StepAt = T; return true; }
         if (Step < 100 && T - Began > 290.0) { Shot(TEXT("99-too-long")); UE_LOG(LogTemp, Error, TEXT("Kerbside race look: five minutes are over, at step %d"), Step); Pedals(0.f, 0.f, true); Step = 100; StepAt = T; return true; }
         // (Turned to him as he comes and while he talks: he walks round what stands in his way.)
