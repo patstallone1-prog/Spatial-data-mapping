@@ -289,5 +289,5 @@ def test_a_shirt_is_tucked_in_along_the_edge_of_the_band():
     t = np.linspace(-np.pi, np.pi, 400)
     top = 1.04 - 0.03 * (np.cos(t) > 0.5)
     band = np.concatenate([np.c_[np.sin(t) * 0.14, top - d, np.cos(t) * 0.10] for d in (0, 0.02, 0.05)])
-    at = tailor.rim([band, band + [0, 0.02, 0]], np.array([[0, 1.0, 0.1], [0, 1.0, -0.1]]), 1.04)
+    at = tailor.rim([band, band + np.array([0, 0.02, 0])], np.array([[0, 1.0, 0.1], [0, 1.0, -0.1]]), 1.04)
     assert np.allclose(at, [1.01, 1.04], atol=0.002)
