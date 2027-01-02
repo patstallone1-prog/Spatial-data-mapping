@@ -143,6 +143,10 @@ MOVES = {
     "SitDownReach": {"src": f"{C}143_18.bvh", "t": (0.45, 2.1), "group": "sit", "hold": True, "what": "down on to a chair, a hand out behind for it"},
     "StandUp": {"src": f"{C}114_04.bvh", "t": (0.7, 2.7), "group": "sit", "what": "up from a chair, hands on the knees"},
     "StandUpSlow": {"src": f"{C}111_09.bvh", "t": (2.2, 4.1), "group": "sit", "what": "up from a chair, leaning well forward"},
+    # ---- on a flight of steps (docs/232-body.md): one stride each, two steps of it, from the stand of its first foot ----
+    "StairsUp": {"src": f"{C}13_35.bvh", "t": (1.95, 3.70), "loop": True, "root": "slope", "group": "stairs", "what": "walking up a flight of steps, a foot on each"},
+    "StairsDown": {"src": f"{C}13_35.bvh", "t": (7.50, 9.48), "first": "RightFoot", "loop": True, "root": "slope", "group": "stairs", "what": "walking down a flight of steps, a foot on each"},
+    "StairsLeap": {"src": f"{C}83_34.bvh", "t": (4.55, 6.27), "loop": True, "root": "slope", "group": "stairs", "what": "long strides up a flight of steps"},
     "SitStill": {"src": f"{C}114_05.bvh", "t": (0.1, 1.3), "loop": True, "root": "still", "group": "sit", "what": "sat on a chair, hands on the knees"},
     # (Each kind of seat its own, played by KerbsideSeat.cpp, which brings the hips to the height this seat really has.)
     **seat("Chair", "SeatChair~3", (1.9, 4.3), (4.5, 7.05), (7.5, 9.4), "an upright chair, hands on the thighs"),

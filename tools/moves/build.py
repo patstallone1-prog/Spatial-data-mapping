@@ -237,6 +237,35 @@ def planted(c: dict, body: Body, slow=0.4, least=0.17) -> dict:
     return {**c, "R": R}
 
 
+def climbing(c: dict, face: float, body: Body, first: str) -> dict:
+    """One stride up or down captured steps, made to go round on a slope that is not there: the way ahead and the way up are taken
+    out evenly, so that a foot on its step goes back and down along the slope as it would on a moving stair. Whoever wears it is
+    on a line through the middles of the real treads, and the game sets each foot on its own (KerbsideStairs.h)."""
+    Q = turn_y(-face)
+    R = np.einsum("ab,tjbc->tjac", Q, c["R"])
+    hips = (c["hips"] - c["hips"][0] * [1, 0, 1]) @ Q.T
+    n = len(hips)
+    k = np.linspace(0, 1, n)
+    P = body.stand(hips, R)
+    foot = I[first]
+    goes = P[-1, foot] - P[0, foot]                     # (it stands at the start and, a stride on, at the end)
+    hips = hips - np.outer(k, goes) / body.leg * 0.86
+    # Closed: what is left between the last picture and the first, given back over the last third.
+    share = np.clip((k - 0.66) / 0.34, 0, 1)
+    share = share * share * (3 - 2 * share)
+    gap = hips[0] - hips[-1]
+    hips = hips + np.outer(share, gap)
+    for j in range(R.shape[1]):
+        v = (Rot.from_matrix(R[0, j]) * Rot.from_matrix(R[-1, j]).inv()).as_rotvec()
+        R[:, j] = (Rot.from_rotvec(np.outer(share, v)) * Rot.from_matrix(R[:, j])).as_matrix()
+    # The line at its feet: a sole half way through its stand is on it.
+    P = body.stand(hips, R)
+    at = [P[np.argmin(np.abs(P[:, I[f]] - P[:, 0])[:, 2] + 9 * (P[:, I[f], 1] > np.median(P[:, I[f], 1]))), I[f], 1] for f in ("LeftFoot", "RightFoot")]
+    hips[:, 1] -= (np.mean(at) - body.ankle) / body.leg * 0.86
+    hips[:, [0, 2]] -= hips[:, [0, 2]].mean(0)
+    return {**c, "hips": hips, "R": R, "goes": goes}
+
+
 def rounded(v, n=3):
     return [round(float(x), n) for x in np.ravel(v)]
 
@@ -326,6 +355,14 @@ def one(name: str, m: dict, src: Path, body: Body) -> tuple[dict, dict | None]:
         face0 = float(C.heading(c["R"][0, 0]))
     if m.get("sway"):
         c = {**c, "hips": np.concatenate([c["hips"], c["hips"][-2:0:-1]]), "R": np.concatenate([c["R"], c["R"][-2:0:-1]])}
+    elif m.get("root") == "slope":
+        P = body.stand(c["hips"], c["R"])
+        first = m.get("first", "LeftFoot")
+        g = P[-1, I[first]] - P[0, I[first]]
+        c = climbing(c, float(np.arctan2(g[0], g[2])), body, first)
+        said["stride"] = {"rise": round(float(c["goes"][1]), 3), "ahead": round(float(c["goes"][2]), 3)}
+        r = {"fps": FPS, "hips": c["hips"], "R": c["R"], "root": np.zeros((len(c["hips"]), 4)), "name": c["name"]}
+        return said | {"seconds": round((len(c["hips"]) - 1) / FPS, 3), "frames": len(c["hips"]), "packed": True, "loop": True, "goes": [0.0, 0.0, 0.0, 0.0]}, r
     elif m.get("loop"):
         c = round_of(c, body, m.get("best", 1.0))
     if m["group"] == "blow":
@@ -506,7 +543,7 @@ def index_md(said: list[dict], pairs: list[dict]) -> str:
          "`Walker->PlayAct(TEXT(\"ClimbUp\"))`, once, or `HoldAct` for one that goes round; for two people, `UKerbsideMoves`. Metres are for a body 1.75 m tall; `goes` is how far it takes the body: "
          "to its left, up, ahead, and its turn in degrees (left is positive).", "",
          "\"In Unreal\": in the pack `moves.bin`, which `tools/unreal/moves_setup.py` brings in once for every body; `file only`: not in the pack (the basketball court plays its own copies: tools/basketball/clips.py).", ""]
-    names = {"blow": "Blows", "guard": "Guard and small steps", "block": "Blocks", "dodge": "Dodges", "hit": "Being hit", "fall": "Going down", "up": "Getting up", "climb": "Climbing, over and down", "seat": "On to every kind of seat, on it, and up (KerbsideSeat)", "eat": "Eating and drinking", "jump": "A jump, from standing and out of a run (KerbsideJump)", "sit": "Sitting, standing, speaking", "ball": "Basketball",
+    names = {"stairs": "On stairs", "blow": "Blows", "guard": "Guard and small steps", "block": "Blocks", "dodge": "Dodges", "hit": "Being hit", "fall": "Going down", "up": "Getting up", "climb": "Climbing, over and down", "seat": "On to every kind of seat, on it, and up (KerbsideSeat)", "eat": "Eating and drinking", "jump": "A jump, from standing and out of a run (KerbsideJump)", "sit": "Sitting, standing, speaking", "ball": "Basketball",
              "cook": "At a kitchen's worktop", "police": "Police", "grab": "Two: grabbing and pulling", "takedown": "Two: held and brought under", "help": "Two: helping", "bump": "Two: bumping into", "stepin": "Two: stepping between", "quarrel": "Two: quarrelling", "meet": "Two: meeting"}
     for g, title in names.items():
         rows = [m for m in said if m["group"] == g and not m["id"].endswith(".B")]
