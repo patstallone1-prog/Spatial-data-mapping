@@ -79,17 +79,19 @@ export class CarCrashes {
     // One you took and left: the city keeps what is on it, as on any other of its cars.
     const left = q && !q.vehicle && !theirs && P.had?.has(q.id);
     if (left) await P.send("collision", { kind: "hit_object", blow: `${Math.round(P.t0)}:${n}:left`, speed: lost.other, drove: { id: q.id, plate: q.plate, model: q.model, shade: q.shade ?? 0 }, where: { mine: where.other } });
-    if (q && !left && (theirs || !city)) { const r = theirs ? theirs.attrs : this.units.get(q.id) || { condition: 100 }; r.damage = damaged(r.damage, where.other, { model: q.model, shade: q.shade ?? 0, speed: hard }); r.condition = Math.max(1, (r.condition ?? 100) - Math.round(lost.other * 4)); if (!theirs) this.units.set(q.id, r); }
+    if (q && !left && !theirs && !city) { const r = this.units.get(q.id) || { condition: 100 }; r.damage = damaged(r.damage, where.other, { model: q.model, shade: q.shade ?? 0, speed: hard }); r.condition = Math.max(1, (r.condition ?? 100) - Math.round(lost.other * 4)); this.units.set(q.id, r); }
     const owner = q?.vehicle?.owner || null, who = owner && P.live.roster.people.get(owner), blow = `${Math.round(P.t0)}:${n}`, drove = mine.own ? null : { id: mine.id, plate: mine.plate, model: mine.model, shade: mine.shade };
     const r = await P.send("collision", q && city && !theirs
       ? { kind: "hit_vehicle", blow, speed: hard, wear: lost, own: Math.abs(own), other: Math.abs(other.v), car: mine.id, drove, where, vehicle: { id: q.id, plate: q.plate, model: q.model || null, shade: q.shade ?? 0, x: q.x, z: q.z, yaw: q.yaw || 0, parked: Boolean(q.parked), driver: q.parked ? null : owner, driverName: who?.name } }
-      : { kind: "hit_object", blow, speed: lost.mine, wear: lost, car: mine.id, drove, where: { mine: where.mine } });
+      : { kind: "hit_object", blow, speed: lost.mine, wear: lost, car: mine.id, drove, where, ...(theirs ? { second: { id: q.id } } : {}) });
     await P.fresh?.(); if (!r.ok) { P.notify(r.error); return { ok: false, error: r.error }; }
     if (owner && q && !q.parked && hard >= 1.2) P.bumped = { id: q.id, owner, t: P.now(), speed: hard, x: q.x, z: q.z, yaw: q.yaw || 0 };
     if (r.offence) P.police.crime(r.offence, { x: met.x, z: met.z }, { victim: owner ? { id: owner, name: who?.name } : null, unseenVictim: Boolean(owner), plate: mine.plate });
     P.look = 0;
-    if (!r.died && q && hard >= 3) P.notify(`Crash at ${Math.round(hard * MPH)} mph into ${q.plate || "a car"}: ${r.vehicle ? `it is ${r.vehicle.state}` : "it is damaged"}.${r.hurt ? ` -${r.hurt} health.` : ""}`);
-    else if (!r.died && r.hurt) P.notify(`Crash at ${Math.round(hard * MPH)} mph. -${r.hurt} health.`);
+    // (Foot down, you catch up with it two or three times more: that is one crash to you.)
+    const told = q && this.said?.id === q.id && P.now() - this.said.t < 5000 && hard <= this.said.hard; if (q && hard >= 3 && !told) this.said = { id: q.id, t: P.now(), hard };
+    if (!r.died && q && hard >= 3 && !told) P.notify(`Crash at ${Math.round(hard * MPH)} mph into ${q.plate || "a car"}: ${r.vehicle || r.second ? `it is ${(r.vehicle || r.second).state}` : "it is damaged"}.${r.hurt ? ` -${r.hurt} health.` : ""}`);
+    else if (!r.died && r.hurt && !told) P.notify(`Crash at ${Math.round(hard * MPH)} mph. -${r.hurt} health.`);
     if (mine.own && !this.told && damageLevel(this.record(mine.id)?.damage) === "crumpled") { this.told = true; P.notify("Your car is badly damaged. A repair shop can make it like new."); }
     return { ok: true, dmg: this.dmg(mine.id), row: this.row(mine.id, mine) };
   }
@@ -98,7 +100,8 @@ export class CarCrashes {
     const P = this.play, one = { ...a, v: own, m: A.kg, dims: A.dims }, two = { ...o, v, m: B.kg, dims: B.dims }, hit = blowOf(one, two, { x: met.x, z: met.z, nx: -w.x, nz: -w.z }), stop = (x, z) => Boolean(P.live.city?.footprintAt?.(x, z));
     const path = slideOf(two, hit.b, B.dims, {}, stop), now = P.now();
     const drives = !q.parked && q.vehicle && !q.siren && P.live.vehicles.includes(q);
-    if (hard >= WRECK_MS && q.vehicle && !P.wrecks.has(q.id)) { P.wrecks.set(q.id, { x: q.x, z: q.z, yaw: q.yaw || 0, slide: { path, t: now } }); return; }
+    // (Yours is no wreck of the city's: nobody tows it, and it stands where you pushed it.)
+    if (hard >= WRECK_MS && q.vehicle && !P.wrecks.has(q.id) && !P.cars.has(q.id)) { P.wrecks.set(q.id, { x: q.x, z: q.z, yaw: q.yaw || 0, slide: { path, t: now } }); return; }
     if (P.wrecks.has(q.id)) { Object.assign(P.wrecks.get(q.id), { slide: { path, t: now } }); return; }
     if (drives) P.live.drivers.stop(q.id, { who: "me", speed: hard, x: q.x, z: q.z, yaw: q.yaw, until: Date.now() / 1000 + STOP_MS / 1000 });
     // (Struck again: where the city has it, not where the first blow already had it drawn, or it jumped back there and you were in it.)

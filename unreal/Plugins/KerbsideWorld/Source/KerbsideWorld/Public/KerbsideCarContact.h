@@ -60,6 +60,7 @@ struct KERBSIDEWORLD_API FKerbsideContact
     static bool Give(const FKerbsideBody2D& Me, FKerbsideBody2D& Other);
     /** A pushed car on its tires, ``Dt`` later: slower. Where it goes is Go's. */
     static void Slow(FKerbsideBody2D& Body, double Dt);
-    /** Whether a pushed car is still Unreal's to place: it slides, or the helper has it elsewhere (which it is told of till it has). */
-    static bool Keeps(const FKerbsideLoose& Loose, const FVector2D& Theirs, const FVector2D& TheirAhead, double Now);
+    /** Whether a pushed car is still Unreal's to place: it slides, or the helper has it elsewhere (which it is told of till it has). One that is
+     *  driven off is the helper's again after three seconds; one that stands never leaps back to where it was. */
+    static bool Keeps(const FKerbsideLoose& Loose, const FVector2D& Theirs, const FVector2D& TheirAhead, bool bDrivenOff, double Now);
 };

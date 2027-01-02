@@ -91,7 +91,7 @@ int main(int argc, char** argv)
                     It.Sent.push_back({ Now, P }); B2 S = P; for (const auto& Q : It.Sent) if (Q.first <= Now - Late) S = Q.second; while (It.Sent.size() > 200) It.Sent.pop_front();
                     if (bNow)
                     {
-                        if (It.Loose.bOn && !C::Keeps(It.Loose, S.At, S.Ahead, Now)) It.Loose.bOn = false;
+                        if (It.Loose.bOn && !C::Keeps(It.Loose, S.At, S.Ahead, S.Velocity.Size() > 60.0, Now)) It.Loose.bOn = false;
                         if (It.Loose.bOn)
                         {
                             B2& L = It.Loose.Body;

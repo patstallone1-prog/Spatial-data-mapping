@@ -1570,7 +1570,7 @@ export class CityWorld {
   //: (your car hit someone), "hit_vehicle" (your car and one of the city's). ``speed``: the
   //: impact in m/s; ``own`` and ``other``: the speeds of your car and the other, for who was at fault
   //: (two cars meeting head on close at both speeds: by the impact alone it was always you).
-  cmd_collision(pid, { kind, speed = 0, own = null, npc = null, vehicle = null, other = 0, at = {}, where = null, drove = null, wear = null }) {
+  cmd_collision(pid, { kind, speed = 0, own = null, npc = null, vehicle = null, other = 0, at = {}, where = null, drove = null, wear = null, second = null }) {
     const p = this.player(pid);
     speed = Math.max(0, Math.min(45, Number(speed) || 0));
     const place = { x: npc?.x ?? vehicle?.x ?? p.x, z: npc?.z ?? vehicle?.z ?? p.z, yaw: vehicle?.yaw ?? npc?.yaw ?? 0 };
@@ -1596,6 +1596,12 @@ export class CityWorld {
       a.damage = damaged(a.damage, zoneOf(where?.mine), { model: a.model, shade: a.shade, speed: v });
       return { ...d, damage: a.damage };
     };
+    // (What you ran into is a car of yours as well: it keeps what that did to it, as the one you drive does.)
+    const both = second?.id && second.id !== mine?.id ? this.registry.get(String(second.id)) : null;
+    if (both?.kind === "vehicle" && both.holder === p.account) {
+      const a = both.attrs, d = vehicleDamage(this.R, a.condition ?? 100, Number.isFinite(wear?.other) ? wear.other * WEAR : speed);
+      a.condition = d.condition; a.state = d.state; a.damage = damaged(a.damage, zoneOf(where?.other), { model: a.model, shade: a.shade, speed }); out.second = { state: a.state, condition: a.condition };
+    }
     const known = (h) => { if (vehicle?.model) { h.model = vehicle.model; h.shade = vehicle.shade ?? h.shade; } return h; };
     if (kind === "hit_by_car") {
       const injury = injuryFor(this.R, { speed, seed: `${pid}:${this.now}` });

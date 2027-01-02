@@ -297,7 +297,7 @@ void AKerbsideLiveCity::Slide(const FString& Id, FAgent& A, FSeen& S, double Now
         FKerbsideContact::Slow(B, Dt);
     }
     // (The sidecar is told as it goes, and till it has it there.)
-    if (Now - A.Loose.ToldAt > .2)
+    if (Now - A.Loose.ToldAt > (Now - A.Loose.MovedAt < 2.0 ? .2 : 2.0))
     {
         A.Loose.ToldAt = Now;
         Tell(FString::Printf(TEXT("{\"act\":\"shoved\",\"id\":%s,\"lies\":[%.3f,%.3f,%.4f]}"), *Quoted(Id), B.At.X / 100.0, B.At.Y / 100.0, FMath::Atan2(-B.Ahead.X, -B.Ahead.Y)));
@@ -1198,7 +1198,7 @@ void AKerbsideLiveCity::Draw(double Now)
         if (A.Slot == INDEX_NONE || !CarSlots.IsValidIndex(A.Slot) || !CarSlots[A.Slot].Root) continue;
         FSeen S = Between(A, T);
         // (Pushed by you: Unreal has it, till the sidecar has it there as well.)
-        if (A.Loose.bOn && !FKerbsideContact::Keeps(A.Loose, FVector2D(S.At), FVector2D(FMath::Cos(FMath::DegreesToRadians(static_cast<double>(S.Yaw))), FMath::Sin(FMath::DegreesToRadians(static_cast<double>(S.Yaw)))), Now)) A.Loose.bOn = false;
+        if (A.Loose.bOn && !FKerbsideContact::Keeps(A.Loose, FVector2D(S.At), FVector2D(FMath::Cos(FMath::DegreesToRadians(static_cast<double>(S.Yaw))), FMath::Sin(FMath::DegreesToRadians(static_cast<double>(S.Yaw)))), S.bMoving && S.Speed > 60.f, Now)) A.Loose.bOn = false;
         if (A.Loose.bOn) Slide(P.Key, A, S, Now, Dt);
         // (One you left standing is not driven into either: held before it, as it is before you.)
         else if (A.bDrawn && !Stood.IsEmpty())

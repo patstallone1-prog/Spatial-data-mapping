@@ -137,9 +137,9 @@ void FKerbsideContact::Slow(FKerbsideBody2D& Body, double Dt)
     Body.Spin = FMath::Sign(Body.Spin) * FMath::Max(0.0, FMath::Abs(Body.Spin) - Turns * Dt);
 }
 
-bool FKerbsideContact::Keeps(const FKerbsideLoose& Loose, const FVector2D& Theirs, const FVector2D& TheirAhead, double Now)
+bool FKerbsideContact::Keeps(const FKerbsideLoose& Loose, const FVector2D& Theirs, const FVector2D& TheirAhead, bool bDrivenOff, double Now)
 {
     if (!Loose.bOn) return false;
     if (Loose.Body.Velocity.Size() > 1.0 || FMath::Abs(Loose.Body.Spin) > .02) return true;
-    return Now - Loose.MovedAt < 3.0 && ((Theirs - Loose.Body.At).Size() > 8.0 || FVector2D::DotProduct(TheirAhead, Loose.Body.Ahead) < .9994);
+    return (!bDrivenOff || Now - Loose.MovedAt < 3.0) && ((Theirs - Loose.Body.At).Size() > 8.0 || FVector2D::DotProduct(TheirAhead, Loose.Body.Ahead) < .9994);
 }

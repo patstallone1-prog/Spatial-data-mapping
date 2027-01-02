@@ -65,7 +65,9 @@ shoved), but one that drove into you, or met you head on, was driven through.
 Now one law keeps cars apart, and nothing else does: `KerbsideCarContact.h/.cpp`, pure, boxes seen from above. Your car goes on a hand's breadth at a
 time; each car it meets is struck by its weight, and it stands clear of it. Leant on, a car stays where its tires hold it; pushed harder it slides, and
 a heavy car shoves a light one further. The engine's sweeps are left for walls, poles and the street. A pushed car is Unreal's to place (`FKerbsideLoose`):
-it slides against walls and into other cars, the helper is told as it goes (`shoved`), and has it back once both have it in the same place.
+it slides against walls and into other cars, the helper is told as it goes (`shoved`), and has it back once both have it in the same place. One that stands never
+leaps back. A second car of yours is run into like any other: it keeps its dents in the books (`collision`, `second`) and stands where it was pushed until
+the game is closed; after that it is at its parking place again. Caught up with again in the same crash, you are told once.
 
 `tests/test_unreal_car_contact.py` builds that very file without the engine and drives it tick by tick: parked, standing, driving and left cars; from
 the front, behind, the side and over a corner, and one that runs into you; 15, 30, 60 mph; 20, 30, 60 frames a second; three weights either way; foot down for
