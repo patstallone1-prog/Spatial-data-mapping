@@ -84,6 +84,15 @@ test("two of the city's cars taken one after another and both run into the same 
   }
   assert.deepEqual(seen.map((b) => b.hurt), [0, 1, 2]); assert.deepEqual(seen.map((b) => b.crashes), [0, 1, 2]);
 });
+test("foot down after the blow you touch it again: one crash, one offence; a minute later it is another", async () => {
+  // (2 January 2027, seen on the M5: 21 mph into a parked car and 10 mph into it again a moment later were two offences.)
+  const c = await city(), P = c.play, id = await own(c); await P.act({ act: "cars", crash: 1 }); assert.ok((await P.takeCar({ id })).ok); await c.step(2);
+  const v = P.shownVehicles.find((q) => q.parked && q.vehicle && q.model !== "bike"), yaw = v.yaw || 0, f = [-Math.sin(yaw), -Math.cos(yaw)], booked = new Set(), bent = () => c.rec.world.registry.get(id).attrs.damage.front;
+  const into = async (speed) => { const q = P.shownVehicles.find((k) => k.id === v.id), me = [q.x - f[0] * 4.6, q.z - f[1] * 4.6, yaw]; const r = await P.act({ act: "crash", n: 1, what: "car", id: v.id, at: [q.x - f[0] * 2.3, q.z - f[1] * 2.3, 0.55], way: [-f[0], -f[1]], v: speed, slip: [0, 0], me, own: speed }); assert.ok(r.ok, r.error); await P.fresh(); for (const o of c.rec.player.offences || []) if (/a crash into/.test(o.memo)) booked.add(o.id); return booked.size; };
+  c.to(v.x - f[0] * 5, v.z - f[1] * 5); at(c, v.x - f[0] * 5, v.z - f[1] * 5, yaw, 9); await c.step(1);
+  assert.equal(await into(9.4), 1); const first = bent(); c.at.ms += 300; assert.equal(await into(4.5), 1, "the same crash"); assert.ok(bent() > first, "though it bends the car further");
+  c.at.ms += 60_000; assert.equal(await into(4.5), 2, "another crash");
+});
 test("a car struck twice goes on from where the first blow left it, never back into yours", async () => {
   const c = await city(), P = c.play, id = await own(c); await P.act({ act: "cars", crash: 1 }); assert.ok((await P.takeCar({ id })).ok); await c.step(2);
   const v = P.shownVehicles.find((q) => q.parked && q.vehicle && q.model !== "bike"), see = () => P.shownVehicles.find((q) => q.id === v.id), yaw = v.yaw || 0, f = [-Math.sin(yaw), -Math.cos(yaw)], on = (q) => (q.x - v.x) * f[0] + (q.z - v.z) * f[1];
