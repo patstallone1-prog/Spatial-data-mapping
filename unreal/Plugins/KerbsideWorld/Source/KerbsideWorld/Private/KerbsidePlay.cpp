@@ -37,6 +37,7 @@
 #include "KerbsideWork.h"
 #include "KerbsideHomeEditor.h"
 #include "KerbsideTutorial.h"
+#include "KerbsideRace.h"
 #include "KerbsideWorldActors.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
@@ -328,6 +329,7 @@ void AKerbsideCar::Tick(float DeltaSeconds)
 #if !UE_BUILD_SHIPPING
         if (FString Gas, Wheel; HeldPedals.GetValueOnGameThread().TrimStartAndEnd().Split(TEXT(" "), &Gas, &Wheel)) { Throttle = FMath::Max(0.f, FCString::Atof(*Gas)); Brake = FMath::Max(0.f, -FCString::Atof(*Gas)); Steer = FCString::Atof(*Wheel); }
 #endif
+        if (UKerbsideRace::Holds(GetWorld())) Do.bHold = true;   // (at the line, before "Go")
         // Short of the end of the map it brakes by itself, whatever the pedal says (AKerbsideWorldEdge).
         if (const TActorIterator<AKerbsideWorldEdge> Edge(GetWorld()); Edge && Edge->Tiles.Num())
         {
@@ -551,6 +553,7 @@ void AKerbsidePlay::Read(const TSharedPtr<FJsonObject>& Play)
     if (UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld())) Choices->Read(Obj(Play, TEXT("choice")), Obj(Play, TEXT("asks")));
     if (UKerbsideMenu* Menu = UKerbsideMenu::In(GetWorld())) Menu->Read(Obj(Play, TEXT("menu")));
     if (UKerbsideTutorial* First = UKerbsideTutorial::In(GetWorld())) First->Read(Obj(Play, TEXT("tutorial")));
+    if (UKerbsideRace* Race = UKerbsideRace::In(GetWorld())) Race->Read(Obj(Play, TEXT("race")));
     if (UKerbsideHomeEditor* Home = UKerbsideHomeEditor::In(GetWorld())) Home->Read(Obj(Play, TEXT("rooms")));
     ReadPhone(Obj(Play, TEXT("phone")), false, Obj(Play, TEXT("choice")).IsValid());
     ReadWay(Obj(Play, TEXT("way")));
@@ -1199,6 +1202,7 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
     if (const UKerbsideArms* Arms = GetWorld()->GetSubsystem<UKerbsideArms>(); Arms && MomentKind.IsEmpty() && !bPhone) Arms->DrawOn(Hud, Canvas);
     if (const UKerbsideWork* Work = GetWorld()->GetSubsystem<UKerbsideWork>(); Work && MomentKind.IsEmpty() && !bPhone) Work->DrawOn(Hud, Canvas);
     if (City && City->Hoops && MomentKind.IsEmpty()) City->Hoops->DrawOn(Hud, Canvas);
+    if (UKerbsideRace* Race = UKerbsideRace::In(GetWorld()); Race && MomentKind.IsEmpty() && !bPhone) Race->DrawOn(Hud, Canvas);
     const auto Boxed = [&](const FString& Text, float Y, float Scale, const FLinearColor& Colour, float Dark)
     {
         float Wide = 0.f, High = 0.f;

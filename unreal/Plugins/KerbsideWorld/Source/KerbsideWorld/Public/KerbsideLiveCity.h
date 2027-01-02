@@ -239,6 +239,8 @@ public:
     /** It stands there now: your car had no room to stand clear of it. */
     void Put(const FString& Id, const FVector2D& At);
     static constexpr double NearCarsCm = 1400.0;
+    /** A car by its number: the one that stands there, or else one of this model, ``Row`` of the city's table, paint and plate. False: no such model. */
+    bool CarOf(const FString& Id, FName Model, FName Row, const FLinearColor& Paint, const FString& Plate, FTaken& Out) const;
 #if !UE_BUILD_SHIPPING
     /** A car of this model and paint, as one taken from the street would be (pictures only: Kerbside.Hurt). */
     bool ExampleOf(FName Model, const FLinearColor& Paint, FTaken& Out) const;

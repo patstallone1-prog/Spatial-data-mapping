@@ -42,6 +42,8 @@ public:
 
     void Wear(const AKerbsideLiveCity::FTaken& Of, UMaterialInterface* LetterMaterial);
     virtual void Tick(float DeltaSeconds) override;
+    /** Stood still on a place, facing ``Yaw`` (KerbsideRace.cpp: at the line of a race). */
+    void PutAt(const FVector& Feet, float Yaw);
     /** How fast it goes. It has no movement component, which is where a pawn's own answer comes from
      *  (always nothing here): the city took the driven car for a standing one. */
     virtual FVector GetVelocity() const override;
@@ -104,6 +106,7 @@ UCLASS(NotPlaceable, Transient)
 class KERBSIDEWORLD_API AKerbsidePlay : public AActor
 {
     GENERATED_BODY()
+    friend class UKerbsideRace;   // (puts you in your car at the line: KerbsideRace.cpp)
 public:
     AKerbsidePlay();
     static AKerbsidePlay* In(const UWorld* World);
