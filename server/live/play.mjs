@@ -716,6 +716,8 @@ export class LivePlay {
     this.listen();
     this.boxes = boxesOf(this.group);
   }
+  //: The street as it is, when the step above could not be finished: nobody stands still for it (parts.mjs).
+  plainly(people, vehicles) { this.shownPeople = people.map(({ e, pos }) => ({ ...pos, id: e.p.id, person: e.p, e })); this.shownVehicles = vehicles.filter((v) => !v.hidden); }
   //: Someone as they are just now: a caller, one hit, one talking with you, one waiting for you.
   behave(q, dt) {
     // (Where they are now, not where their day has them: one who ran is away from you, and calls from there.)

@@ -27,6 +27,7 @@
 import { filmInUnreal } from "./work-films.mjs";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { loadCity } from "../city/load.mjs";
@@ -43,6 +44,7 @@ import { HomePlans } from "./seats.mjs";
 import { LiveVault } from "./vault.mjs";
 import { Tutorial } from "./tutorial.mjs";
 import { LiveHoops } from "./hoops.mjs";
+import { Faults, plain } from "./parts.mjs";
 import { LivePlay } from "./play.mjs";
 import { LiveCity } from "./sim.mjs";
 
@@ -148,8 +150,10 @@ export function playerFrom(body) {
 export class LiveSidecar {
   //: ``area``: null (City mode's whole area, as the page plays it) "built" (the squares in Unreal's map: squares.mjs) or "marina" (the Marina's box only:
   //: about half the memory). ``planMs``: a step's allowance for new routes (sim.mjs).
-  constructor({ cachePath = DEFAULT_CACHE, state = DEFAULT_STATE, economy = true, area = null, planMs = PLAN_MS, now = () => Date.now(), log = console.log } = {}) {
+  constructor({ cachePath = DEFAULT_CACHE, state = DEFAULT_STATE, economy = true, area = null, planMs = PLAN_MS, now = () => Date.now(), log = console.log, log_file = null } = {}) {
     Object.assign(this, { cachePath, state, wantEconomy: economy, area, planMs, now, log });
+    //: What went wrong, and what was put out for it (parts.mjs); ``log_file``: the helper's own words, for its output goes nowhere when Unreal started it.
+    this.faults = new Faults({ file: log_file, log, play: () => this.city?.play });
     this.ready = false; this.error = null; this.city = null; this.economy = null; this.snap = null; this.text = null; this.ueText = null;
     //: The player's own record as the books have it.
     this.record = null;
@@ -190,8 +194,8 @@ export class LiveSidecar {
       play.tutorial = new Tutorial(play, { save, home, edit: play.homeEdit, door: (b) => this.homeDoor(b), plan: (b) => play.homeEdit.plan(b), free: (x, z) => !city.footprintAt(x, z) && !(road && road.call(city.kerbside, x, z) === true) }); }
     //: The world's own record of a place, which its rules go by (a job's trade: play-work.mjs).
     this.city.play.record = (id) => canon.place(id);
-    this.ready = true;
-    this.log(`kerbside live city ready in ${((this.now() - this.started) / 1000).toFixed(1)} s`);
+    this.ready = true; this.readyAt = this.faults.now(); this.city.faults = this.faults;
+    this.faults.write(`live city ready in ${((this.now() - this.started) / 1000).toFixed(1)} s`);
     return this;
   }
   step() {
@@ -199,17 +203,19 @@ export class LiveSidecar {
     const t0 = performance.now(); this.steppedAt = this.now();
     const snap = this.city.step(this.steppedAt);
     // (While its plan is being read nobody is told where to stand: they would be put at the wrong side of the house.)
-    snap.home = this.homeSpot(); if (snap.home) snap.home = this.doors?.get(String(snap.home.building))?.wait > this.now() ? null : this.city.play.tutorial?.spot(snap.home) ?? snap.home; this.hoops?.keepOff(snap.people); this.city.play.tutorial?.keepOff(snap.people);
-    if (this.hoops && this.now() - (this.hoopsAt ?? -Infinity) > 1000) { this.hoopsAt = this.now(); this.hoops.tell(this.hoopsClock(), this.city.play.weather?.rain ? 0.65 : 0, this.city.play.able.ball()); }
+    this.faults.stage("home", () => { snap.home = this.homeSpot(); if (snap.home) snap.home = this.doors?.get(String(snap.home.building))?.wait > this.now() ? null : this.city.play.tutorial?.spot(snap.home) ?? snap.home; this.hoops?.keepOff(snap.people); this.city.play.tutorial?.keepOff(snap.people); });
+    this.faults.stage("basketball", () => { if (this.hoops && this.now() - (this.hoopsAt ?? -Infinity) > 1000) { this.hoopsAt = this.now(); this.hoops.tell(this.hoopsClock(), this.city.play.weather?.rain ? 0.65 : 0, this.city.play.able.ball()); } });
     snap.economy = { sign: this.city.play.R.currency.symbol, wallet: this.wallet, shops: this.shops };
     snap.sidecar = { step_ms: Math.round(this.stepMs * 10) / 10, rss_mb: Math.round(process.memoryUsage().rss / 1e6), district: this.district };
-    this.snap = snap; this.text = null; this.ueText = null;
+    this.snap = snap; this.text = null; this.ueText = null; this.faults.over();
     const ms = performance.now() - t0;
     this.stepMs = this.stepMs ? this.stepMs * 0.9 + ms * 0.1 : ms; this.worstStepMs = Math.max(this.worstStepMs, ms);
     if (this.economy && this.now() - this.walletAt > WALLET_MS) { this.walletAt = this.now(); this.refreshWallet(); }
     return snap;
   }
-  stepNow(act) { if (!ASKS_ONLY.test(act) && this.now() - (this.steppedAt ?? -Infinity) >= STEP_LEAST_MS) try { this.step(); } catch (error) { this.log(`kerbside live city skipped a step: ${error.message}`); } }
+  stepNow(act) { if (!ASKS_ONLY.test(act) && this.now() - (this.steppedAt ?? -Infinity) >= STEP_LEAST_MS) try { this.step(); } catch (error) { this.skipped(error); } }
+  //: A step that could not be finished at all (the city's own fault): the next is tried all the same.
+  skipped(error) { this.faults.note(error, "the step", true); this.faults.failed = true; this.faults.over(); }
   //: The game's hour and day as the courts keep them (view.mjs createHoops clock).
   hoopsClock() {
     const t = this.city.fleetAt(this.now()), day = new Date(t.gameMs).getUTCDay(), crowd = process.env.KERBSIDE_HOOPS_CROWD;
@@ -255,8 +261,16 @@ export class LiveSidecar {
   //: The snapshot as JSON, written once a step whoever asks.
   liveText(frame = "page") {
     if (!this.snap) return null;
-    if (frame === "ue") return (this.ueText ??= JSON.stringify(inUnreal(this.snap)));
+    if (frame === "ue") return (this.ueText ??= JSON.stringify(this.inUnrealOr()));
     return (this.text ??= JSON.stringify(this.snap));
+  }
+  //: In Unreal's measure; a part of what you are told that cannot be put into it is left out, not the whole city with it.
+  inUnrealOr() {
+    try { return inUnreal(this.snap); } catch (error) {
+      this.faults.note(error, "told to Unreal", true);
+      for (const k of ["race", "asks", "work", "crime", "map", "way", "court", "phone"]) if (this.snap.play?.[k]) try { return inUnreal({ ...this.snap, play: { ...this.snap.play, [k]: null } }); } catch { /* not that one alone */ }
+      return inUnreal({ ...this.snap, play: null });
+    }
   }
   async command(body) {
     if (!body || typeof body !== "object") return { status: 400, body: { ok: false, error: "send JSON" } };
@@ -269,7 +283,7 @@ export class LiveSidecar {
     }
     if (body.act === "race_try" && process.env.KERBSIDE_TRY === "1") return { status: 200, body: await (await import("./race-try.mjs")).raceTry(this, { skip: body.skip === true }) };   // (a tour's save only)
     if (typeof body.act === "string") {
-      try { const out = await this.city.play.act(actFrom(body)); this.stepNow(body.act); return { status: 200, body: out?.phone ? { ...out, phone: phoneInUnreal(out.phone) } : out?.map ? { ...out, map: mapInUnreal(out.map) } : out }; } catch (error) { return { status: 500, body: { ok: false, error: error.message } }; }
+      try { const out = await this.city.play.act(actFrom(body)); this.stepNow(body.act); return { status: 200, body: out?.phone ? { ...out, phone: phoneInUnreal(out.phone) } : out?.map ? { ...out, map: mapInUnreal(out.map) } : out }; } catch (error) { this.faults.note(error, `the act ${body.act.slice(0, 40)}`); return { status: 500, body: { ok: false, error: error.message } }; }
     }
     if (!this.economy) return { status: 404, body: { ok: false, error: "the economy is off (KERBSIDE_LIVE_ECONOMY=off)" } };
     if (body.op === "who") { const out = await this.economy.setName(body.name); this.walletAt = -Infinity; return { status: out.ok ? 200 : 400, body: out }; }
@@ -280,7 +294,7 @@ export class LiveSidecar {
       const out = await this.economy.command(body.command, body.args || {});
       this.walletAt = -Infinity;
       return { status: 200, body: out };
-    } catch (error) { return { status: 500, body: { ok: false, error: error.message } }; }
+    } catch (error) { this.faults.note(error, `the act ${String(body.act || body.op || body.command).slice(0, 40)}`); return { status: 500, body: { ok: false, error: error.message } }; }
   }
   //: A recorded line the city is saying (its number in the snapshot's ``say``): eight-bit mu-law,
   //: 24,000 a second, cut from its voice's pack on this machine (voices.mjs), else in the store. Kept a while.
@@ -309,7 +323,9 @@ export class LiveSidecar {
     return sound;
   }
   health() {
-    return { ok: !this.error, ready: this.ready, error: this.error, district: this.district || null, step_ms: Math.round(this.stepMs * 10) / 10, worst_step_ms: Math.round(this.worstStepMs),
+    // (``ok`` was true while the city stood still: whoever asks wants to know whether it goes, 2 January 2027.)
+    const F = this.faults, still = this.ready && F.stands(this.readyAt), good = F.good ?? this.readyAt;
+    return { ok: !this.error && !still, ready: this.ready, error: this.error, ...(this.ready ? { step_ago_s: Math.round((F.now() - good) / 100) / 10 } : {}), ...F.told(), district: this.district || null, step_ms: Math.round(this.stepMs * 10) / 10, worst_step_ms: Math.round(this.worstStepMs),
       rss_mb: Math.round(process.memoryUsage().rss / 1e6), heap_mb: Math.round(process.memoryUsage().heapUsed / 1e6), up_s: Math.round((this.now() - this.started) / 1000) };
   }
 }
@@ -358,12 +374,12 @@ export function start({ port = DEFAULT_PORT, host = "127.0.0.1", ...opts } = {})
     server.listen(port, host, () => {
       sidecar.log(`kerbside live city on http://${host}:${server.address().port}/live (loading)`);
       setImmediate(() => {
-        try { sidecar.load(); } catch (error) { sidecar.error = error.message; sidecar.log(`kerbside live city could not load: ${error.stack || error}`); }
+        try { sidecar.load(); } catch (error) { sidecar.error = error.message; sidecar.faults.note(error, "loading"); }
         let busy = false;
         sidecar.timer = setInterval(() => {
           if (busy || !sidecar.ready) return;
           busy = true;
-          try { sidecar.step(); } catch (error) { sidecar.log(`kerbside live city skipped a step: ${error.message}${String(error.stack).split("\n")[1]?.replace(/file:.*\/(?=\w)/, "") || ""}`); } finally { busy = false; }
+          try { sidecar.step(); } catch (error) { sidecar.skipped(error); } finally { busy = false; }
         }, STEP_MS);
       });
       done({ server, sidecar, port: server.address().port, close: () => { clearInterval(sidecar.timer); sidecar.hoops?.stop(); server.close(); } });
@@ -400,12 +416,15 @@ export async function main() {
     process.exit(0);
   }
   followParent(Number(asked("--parent")));
+  // (A promise nobody waited for ended the helper, and with it the city, with no word said. Noted now, and the city goes on.)
+  let side = null; process.on("unhandledRejection", (error) => side?.faults.note(error, "later", true)); process.on("uncaughtExceptionMonitor", (error) => side?.faults.write(`ENDED by ${plain(error).text}`));
   // (For pictures: the city so many minutes on, its people, lamps and lights with it. Never for playing: the
   // day is everybody's.)
   const ahead = Number(env.KERBSIDE_LIVE_AHEAD_MIN) || 0;
-  return start({ ...(ahead ? { now: () => Date.now() + ahead * 60000 } : {}), port: Number(process.argv[2] || env.KERBSIDE_LIVE_PORT || DEFAULT_PORT), host: env.KERBSIDE_LIVE_HOST || "127.0.0.1",
+  const begun = await start({ log_file: join(env.KERBSIDE_LIVE_STATE || DEFAULT_STATE, "helper.log"), ...(ahead ? { now: () => Date.now() + ahead * 60000 } : {}), port: Number(process.argv[2] || env.KERBSIDE_LIVE_PORT || DEFAULT_PORT), host: env.KERBSIDE_LIVE_HOST || "127.0.0.1",
     state: env.KERBSIDE_LIVE_STATE || DEFAULT_STATE, cachePath: env.KERBSIDE_LIVE_CACHE || DEFAULT_CACHE, economy: env.KERBSIDE_LIVE_ECONOMY !== "off",
     area });
+  side = begun.sidecar; return begun;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) await main();
