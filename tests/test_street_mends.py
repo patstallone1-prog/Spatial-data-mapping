@@ -204,3 +204,13 @@ def test_the_pads_are_another_yellow_than_the_stripes():
         seen = (lin(pad) * ground_setup.PAD_GAIN) ** (1 / 2.2) * 255
         assert np.linalg.norm(seen - paint ** (1 / 2.2) * 255) > 45
         assert seen[1] / seen[0] < 0.78 < (paint[1] / paint[0]) ** (1 / 2.2), "nearer to orange"
+
+
+def test_what_is_kept_is_the_file_before_the_first_change(tmp_path):
+    from tools.unreal.mend_streets import kept
+    (tmp_path / "Content/Tiles").mkdir(parents=True)
+    file = tmp_path / "Content/Tiles/tree_pit_-9.5_x.uasset"
+    file.write_bytes(b"as it was")
+    copy = kept(tmp_path / "Content", tmp_path / "keep", "Tiles/tree_pit_-9.5_x")
+    file.write_bytes(b"mended")
+    assert kept(tmp_path / "Content", tmp_path / "keep", "Tiles/tree_pit_-9.5_x") == copy and copy.read_bytes() == b"as it was"

@@ -27,6 +27,19 @@ Everybody at the crossings made two old faults plain. A car that stands over a c
 in place of vanishing when their day has them indoors (`stillWalking`, at most 8 minutes of the city's time).
 
 `node tools/unreal/crossings_count.mjs --hours 8,12.5,17.5` counts it.
+Four places, three hours of the day, five real minutes each (an hour is two to three):
+
+| | before | after |
+|---|---|---|
+| crossings of a street | 1,671 | 1,090 |
+| without stripes | 1,011 | 14 |
+| of those, more than 1 m in from the curb | not measured | 3 |
+| stood still over 75 s | 81 | 2 |
+| reached the end of their walk | 391 | 449 |
+| people seen on foot | 2,396 | 2,191 |
+
+The three: a service lane 3 m wide at (-721, 554), twice, and 3.3 m of street at (-1473, -352). Who steps aside for
+another is no longer carried off the sidewalk where the curb comes in (`walk-rails.mjs`).
 
 ## The map's mends
 
