@@ -107,10 +107,7 @@ def house_of(home: dict, furnish=None) -> dict:
         if level == 0 and plan["gate"]:
             g = next((r for r in s["rooms"] if r["kind"] == "garage"), None)
             if g:
-                gate = plan["gate"]
-                across = (-gate["way"][1], gate["way"][0])
-                at = (gate["at"][0] - gate["way"][0] * 0.145, gate["at"][1] - gate["way"][1] * 0.145)
-                openings.append(street_opening(hid, g, {"outline": at, "along": across}, "garage_door", min(gate["w"], 4.8), 2.2, 1))
+                openings.append(street_opening(hid, g, plan["gate"], "garage_door", min(plan["gate"]["w"], 4.8), 2.2, 1))
         walls = []
         for w in s["walls"]:
             a, b = w["rooms"]
@@ -130,7 +127,7 @@ def house_of(home: dict, furnish=None) -> dict:
     }  # fmt: skip
     home.pop("_door", None)
     if furnish:
-        furnish(house, look)
+        furnish(house, look, storeys, plan)
     return house
 
 

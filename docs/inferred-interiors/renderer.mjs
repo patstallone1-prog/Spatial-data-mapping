@@ -5,6 +5,7 @@ import {wallRoom,wallRoomCuts,wallTileColour,wallCapColour} from './finishes.mjs
 import {fruitBowlGeometry,mergeSimple,mugGeometry,placeSetting} from '../city/tableware.mjs';
 import {groundStorey} from './grounding.mjs';
 import {landingGuards,railingOf,RAILING} from './stair-guards.mjs';
+import {stairMeshes} from './stairs-build.mjs';
 import {layFloor,nearestSet} from '../floor-finish.mjs';
 import {rugMesh,textileMaterial} from '../textiles.mjs';
 import {FILE as PLANTS,housePlant,plantGroup} from './house-plants.mjs';
@@ -537,6 +538,15 @@ export function buildInferredHouse(THREE, house, options = {}) {
     if(!holders.has(parent))holders.set(parent,new Map());holders.get(parent).set(o.id,holder);
     // (Not shown until it has something under it: groundPieces.)
     if(ground&&['object','seat'].includes(o.support?.kind))holder.visible=false;
+    // A piece of the new homes stands as it is made: its own size, its front as the plan says, nothing in its place until it is in (docs/230).
+    if(o.asset.as_is){
+      holder.visible=true;if(!loadAsset||!assetBase)return;
+      pending.push(Promise.resolve(loadAsset(new URL(o.asset.model,assetBase).href)).then(scene=>{
+        if(!scene)return;const model=scene.clone(true);
+        model.traverse(n=>{if(n.isMesh){n.castShadow=n.receiveShadow=true;n.userData.sharedInteriorAsset=true;}});holder.add(model);
+      }).catch(error=>assetErrors.push({id:o.asset.id,message:String(error)})));
+      return;
+    }
     const placeholder=new THREE.Group();fixture(placeholder,o);holder.add(placeholder);
     if(o.asset.procedural||!loadAsset||!assetBase)return;
     const job=Promise.resolve(loadAsset(new URL(o.asset.model,assetBase).href)).then((scene)=>{
@@ -684,7 +694,8 @@ export function buildInferredHouse(THREE, house, options = {}) {
     // through between the rooms.
     const shell=shellOf(f),kindOf=new Map(f.rooms.map(r=>[r.id,r.kind]));
     storeyRings=shell.outline;
-    const ways=f.openings.filter(o=>!o.entrance).map(o=>{const [a,b]=[o.segment.coordinates[0],o.segment.coordinates.at(-1)];
+    // (``bare``: two open rooms that are one space, no wall and no casing between them, docs/230.)
+    const ways=f.openings.filter(o=>!o.entrance&&!o.bare).map(o=>{const [a,b]=[o.segment.coordinates[0],o.segment.coordinates.at(-1)];
       const beside=pieces.find(p=>[p.a,p.b].some(e=>Math.min(Math.hypot(e[0]-a[0],e[1]-a[1]),Math.hypot(e[0]-b[0],e[1]-b[1]))<.03)&&Math.abs((p.b[0]-p.a[0])*(b[1]-a[1])-(p.b[1]-p.a[1])*(b[0]-a[0]))<.03*Math.hypot(p.b[0]-p.a[0],p.b[1]-p.a[1])*Math.hypot(b[0]-a[0],b[1]-a[1]));
       return {a,b,width:o.width_m??Math.hypot(b[0]-a[0],b[1]-a[1]),height:o.height_m,type:o.type,leaf:o.leaf_count||0,stair:(o.rooms||[]).some(r=>kindOf.get(r)==='stair'),thick:beside?.w.thickness_m||.10,beside,source:o};});
     storeyWays=ways.map(o=>[o.a,o.b]);
@@ -808,7 +819,7 @@ export function buildInferredHouse(THREE, house, options = {}) {
       }
     }
 
-    for(const s of house.stairs.filter(s=>s.from_level===f.level&&s.guard_segment)) {
+    for(const s of house.stairs.filter(s=>s.from_level===f.level&&s.guard_segment&&!s.flights)) {
       const [a,b]=s.guard_segment.coordinates,dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
       const half=s.rise_m*Math.ceil(s.riser_count/2),height=house.storeys[f.level].height_m;
       const points=[[],[]];
@@ -833,7 +844,8 @@ export function buildInferredHouse(THREE, house, options = {}) {
       rail.position.set((from[0]+to[0])/2,y+high_m,(from[1]+to[1])/2);
       rail.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3((to[0]-from[0])/L,0,(to[1]-from[1])/L));fg.add(rail);
     }
-    for(const s of [...house.stairs.filter(s=>s.from_level===f.level),...(f.level_changes||[])])for(const step of s.steps) {
+    for(const s of house.stairs.filter(s=>s.from_level===f.level&&s.flights))fg.add(stairMeshes(THREE,house,s,{wood:timber(house.style.wood),paint:material('#f3f0e8',{roughness:.5}),iron:material(house.style.metal,{roughness:.5,metalness:.3}),runner:colour=>material(colour,{roughness:.97})}));
+    for(const s of [...house.stairs.filter(s=>s.from_level===f.level&&!s.flights),...(f.level_changes||[])])for(const step of s.steps) {
       const outline=shapeOf(step.footprint),height=step.top_m-(s.base_y_m??f.elevation_m);
       const mesh=new THREE.Mesh(new THREE.ExtrudeGeometry(outline,{depth:height,bevelEnabled:false}),wood);
       mesh.rotation.x=-Math.PI/2;mesh.position.y=s.base_y_m??f.elevation_m;mesh.castShadow=mesh.receiveShadow=true;mesh.userData.editorTarget={type:'stairs',level:f.level};fg.add(mesh);
@@ -870,6 +882,6 @@ export function buildInferredHouse(THREE, house, options = {}) {
     }
     return grounded;
   }
-  const ready=Promise.all(pending).then(async done=>{if(ground)await groundPieces();return done;});
+  const ready=Promise.all(pending).then(async done=>{if(ground&&house.engine!=='kerbside-homes/2')await groundPieces();return done;});
   return {group,floorGroups,doors,segments,pending,assetErrors,ready,grounded,trims,trimLook:roomTrim};
 }

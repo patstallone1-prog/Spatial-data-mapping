@@ -26,7 +26,7 @@ const centroid=r=>{const p=r.polygon.coordinates[0].slice(0,-1);let a=0,x=0,z=0;
 window.look={
  async load(h,{rules=true,swap=true}={}){
   if(built){scene.remove(built.group);built.group.traverse(n=>{if(n.isMesh&&!n.userData.sharedInteriorAsset)n.geometry.dispose();});}
-  house=rules?applyLayoutRules(h):h;if(swap)house=withSpawnFurniture(house);
+  const made=h.engine==='kerbside-homes/2';house=rules&&!made?applyLayoutRules(h):h;if(swap&&!made)house=withSpawnFurniture(house);
   built=buildInferredHouse(THREE,house,{loadAsset,assetBase:new URL('../interior-assets/',location.href),wallHeight:7,ceilings:true});
   scene.add(built.group);await built.ready;world=new TourWorld(house,[]);
   const c=house.storeys[0].footprint.coordinates[0];sun.target.position.set(c[0][0],0,c[0][1]);
