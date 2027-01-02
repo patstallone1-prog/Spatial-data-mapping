@@ -198,6 +198,8 @@ export class LiveSidecar {
     this.faults.write(`live city ready in ${((this.now() - this.started) / 1000).toFixed(1)} s`);
     return this;
   }
+  //: What keeps a process alive is let go: its timer and the basketball's worker. A test that made one ends with this.
+  stop() { clearInterval(this.timer); this.timer = null; this.hoops?.stop(); this.hoops = null; }
   step() {
     if (!this.ready) return null;
     const t0 = performance.now(); this.steppedAt = this.now();
@@ -382,7 +384,7 @@ export function start({ port = DEFAULT_PORT, host = "127.0.0.1", ...opts } = {})
           try { sidecar.step(); } catch (error) { sidecar.skipped(error); } finally { busy = false; }
         }, STEP_MS);
       });
-      done({ server, sidecar, port: server.address().port, close: () => { clearInterval(sidecar.timer); sidecar.hoops?.stop(); server.close(); } });
+      done({ server, sidecar, port: server.address().port, close: () => { sidecar.stop(); server.close(); } });
     });
   });
 }

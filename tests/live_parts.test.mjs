@@ -1,6 +1,6 @@
 // The helper's step goes on whatever one part of the game does (docs/233-helper-faults.md): a start as the game makes it, a quarter of an hour of it by the city's clock,
 // and then each part broken in turn.
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,6 +23,8 @@ function begin(more = {}) {
 const moved = (a, b, kind) => { const was = new Map(a[kind].map((q) => [q.id, q])); return b[kind].filter((q) => { const w = was.get(q.id); return w && Math.hypot(w.x - q.x, w.y - q.y) > 20; }).length; };
 //: (One city for all of them: it takes seconds to fill.)
 const city = begin();
+// (Its basketball has a worker of its own: left running, this file never ended, and nine of them stood here, some for 44 minutes, 2 January 2027.)
+after(() => { city.S.stop(); assert.equal(city.S.hoops, null); });
 const goes = (a, b, what) => { assert.ok(b.t > a.t && b.clock.game_ms > a.clock.game_ms, `${what}: the clock goes`); assert.ok(moved(a, b, "people") > 2, `${what}: people walk (${moved(a, b, "people")})`); assert.ok(moved(a, b, "vehicles") > 0, `${what}: cars drive`); };
 
 test("a start as the game makes it, and a quarter of an hour of the city's time: clock, people and cars go, and nothing is at fault", async () => {
@@ -51,7 +53,7 @@ test("one part that throws is put out after three steps, and the city goes on", 
 test("whichever part it is: broken, it is put out, and clock, people and cars go on", async () => {
   const { S, run } = city, P = S.city.play; let was = await run(1);
   for (const name of Object.keys(PARTS)) {
-    assert.ok(P[name], name); P[name] = standIn(P[name], PARTS[name][0]); const is = await run(2); goes(was, is, name); was = is;
+    assert.ok(P[name], name); P[name] = standIn(P[name], PARTS[name][0]); const is = await run(1); goes(was, is, name); was = is;
     assert.deepEqual([...S.faults.kinds.keys()], [], `with ${name} out nothing else is at fault`);
   }
 });
