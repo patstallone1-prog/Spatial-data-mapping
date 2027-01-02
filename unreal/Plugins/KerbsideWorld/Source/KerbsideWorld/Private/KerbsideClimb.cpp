@@ -634,8 +634,10 @@ void UKerbsideClimb::Seek(AKerbsideWalker* By, float Dt)
     WantFor -= Dt;
     if (!By || By->IsCarried() || By->IsHeldFast() || By->IsSat() || By->IsFlying()) { WantFor = 0.f; return; }
     const bool bOff = By->GetCharacterMovement()->IsFalling(); const float Speed = By->GetVelocity().Size2D();
+    // (Going at it, or pushing against it: whoever comes down right before a knee-high wall is stopped by it in the same frame.)
+    const bool bAtIt = Speed > 60.f || !By->KeysHeld().IsNearlyZero() || !By->GetCharacterMovement()->GetCurrentAcceleration().IsNearlyZero();
     FKerbsideLedge Found;
-    if ((Speed > 60.f || !By->KeysHeld().IsNearlyZero()) && Look(By, bOff ? 52.f + Speed * .04f : 78.f + Speed * .22f, Found, bOff))
+    if (bAtIt && Look(By, bOff ? 52.f + Speed * .04f : 78.f + Speed * .22f, Found, bOff))
         if (const EKerbsideClimb What = Decide(Found, UKerbsideAble::Of(GetWorld()).ReachCm); What != EKerbsideClimb::None) Begin(By, Found, What);
 }
 
