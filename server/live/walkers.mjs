@@ -19,6 +19,8 @@ export const NEAR_M = 82;
 //: view.mjs waitsAtKerb: the gap wanted in the traffic (s), the pace over a crossing (m/s), the time in
 //: hand past a car's line (s), how long a driver or a walker is patient (s), how far back they stand (m).
 const CROSS_GAP_S = 4, WALK_OVER_MS = 1.35, CROSS_MARGIN_S = 2, CAR_TURN_S = 6, WALKER_PATIENCE_S = 18, KERB_BACK_M = [1.2, 0.5, 5], KERB_CLEAR_M = 0.8;
+//: A car over a crossing is walked round once it has stood so long, by who has waited so long: at a driveway's mouth, at a street (s).
+const ROUND_CAR_S = [4, 5, 20];
 //: Those who wait to cross stand this far from one another (m), and look for it from so far before the kerb.
 const ROOM_M = 0.76, QUEUE_M = 14;
 //: Whoever is not on rails turns no quicker than this, and from this rate their legs step (rad/s).
@@ -81,6 +83,9 @@ export class Walkers {
       for (const v of this.traffic) {
         if (v.parked || Math.abs(v.x - mx) > 60 || Math.abs(v.z - mz) > 60) continue;
         const vl = (VEHICLE_DIMS[v.model] || VEHICLE_DIMS.sedan)[2], sp = v.speed || 0, near = distToSegment(v.x, v.z, a.x, a.z, b.x, b.z);
+        // (One that stands over the crossing and does not go: round it, as the rails go round whatever stands. Waiting for it, forty
+        // people stood at one driveway behind a car that waited for them, 2027-01-02.)
+        if (sp < 0.3 && v.held > ROUND_CAR_S[0] && waited > (cr.lane ? ROUND_CAR_S[1] : ROUND_CAR_S[2])) continue;
         if (near < (sp < 0.3 ? vl / 2 - 0.6 : vl / 2 + 1.2)) return true;
         const gone = hesitated >= RAILS.hesitate_s && !cr.signal;
         if (!gone && sp < 0.3 && v.held > CAR_TURN_S && waited < WALKER_PATIENCE_S && near < vl / 2 + 8) return true;

@@ -46,3 +46,17 @@ test("those who are there at once, as the player comes round the corner, are not
   assert.ok(near[0].stood === 0 || near[0].least >= 0.5, `${near[0].least}`);
   assert.ok(near.at(-1).least >= 0.5, `${near.at(-1).least.toFixed(2)} m`);
 });
+
+test("a car that stands over the crossing and waits for them is walked round, not waited for till night (2027-01-02)", () => {
+  const over = (lane, waited, held, speed = 0) => {
+    const pave = { ...PAVE, crossings: [{ s0: 40, s1: 52, ...(lane ? { lane: true } : { node: 1, bearing: 0, signal: true }) }] };
+    const W = new Walkers({ walkEnds: at, holdWalk() {}, lagOf: () => waited, wallAt: () => false, roadAt: () => false, signalAt: () => "red" });
+    W.setCars([{ id: "v", model: "sedan", x: 0.4, z: -46, yaw: Math.PI / 2, speed, held }]);
+    return W.waitsAtKerb({ key: "k", pave, d: 39.5, dir: 1 }, 10, at(null, 39.5));
+  };
+  assert.equal(over(true, 1, 30), true, "it may go yet");
+  assert.equal(over(true, 6, 30), false, "a driveway: after five seconds round it");
+  assert.equal(over(false, 6, 30), true); assert.equal(over(false, 21, 30), false, "a street: after twenty");
+  assert.equal(over(false, 60, 1), true, "one that has only just stopped");
+  assert.equal(over(true, 60, 0, 4), true, "never in front of one that drives");
+});
