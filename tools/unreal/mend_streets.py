@@ -331,6 +331,15 @@ def main() -> dict:
     read = lambda name: json.loads(gzip.decompress(Path(os.environ[name]).read_bytes()))  # noqa: E731
     steps = os.environ.get("KERBSIDE_STREETS", "look,move,pads,leaves").split(",")
     only = {t.replace(":", "_") for t in os.environ.get("KERBSIDE_TILES", "").split(";") if t} or None
+    # (All that is needed is read before anything is changed: a file that was not sent left a map half mended, 2 January 2027.)
+    import ground_setup
+    import streaming_setup
+    for name in ("leaves.glb", "leaves_color.png", "leaves_normal.jpg"):
+        if "leaves" in steps and not (Path(__file__).resolve().parents[2] / "unreal/assets/leaves" / name).exists():
+            raise RuntimeError(f"{name} is not here")
+    if "leaves" in steps:
+        read("KERBSIDE_LEAVES")
+    assert ground_setup.PAD_GAIN and streaming_setup.Streaming
     levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
     if not levels.load_level(os.environ["KERBSIDE_LEVEL"]):
         raise RuntimeError("the map did not open")
