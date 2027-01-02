@@ -80,12 +80,79 @@ void UKerbsideCarMarks::Put(int32 Row, const TArray<FFloat16>& Halves)
         [](uint8* Data, const FUpdateTextureRegion2D* Region) { FMemory::Free(Data); delete Region; });
 }
 
-void UKerbsideCarMarks::Take(const FString& Id, int32 Dmg, const FString& Row)
+FKerbsideHarm UKerbsideCarMarks::ReadHarm(const TSharedPtr<FJsonObject>& Told)
+{
+    FKerbsideHarm Out;
+    const TSharedPtr<FJsonObject> Harm = Obj(Told, TEXT("harm"));
+    for (const TSharedPtr<FJsonValue>& V : *Arr(Harm, TEXT("marks")))
+    {
+        const TArray<TSharedPtr<FJsonValue>>* M = nullptr;
+        if (!V.IsValid() || !V->TryGetArray(M) || M->Num() < 7 || !(*M)[0].IsValid()) continue;
+        const FString Kind = (*M)[0]->AsString();
+        FKerbsideMark Mark; Mark.Kind = Kind == TEXT("d") ? 'd' : Kind == TEXT("s") ? 's' : 'h';
+        for (int32 I = 1; I < M->Num() && I <= 10; ++I) Mark.V[I - 1] = (*M)[I].IsValid() ? (*M)[I]->AsNumber() : 0.0;
+        Out.Marks.Add(Mark);
+    }
+    const auto Four = [&Harm](const TCHAR* Key, double* Into) { const TArray<TSharedPtr<FJsonValue>>& A = *Arr(Harm, Key); for (int32 I = 0; I < 4 && I < A.Num(); ++I) if (A[I].IsValid()) Into[I] = A[I]->AsNumber(); };
+    Four(TEXT("glass"), Out.Glass); Four(TEXT("scrapes"), Out.Scrapes);
+    return Out;
+}
+
+void UKerbsideCarMarks::PutHarm(int32 Row, const FKerbsideHarm& Harm, const FKerbsideCarShell& Shell)
+{
+    FKerbsideCarCrush::Row(Harm, Shell, Work);
+    WorkHalves.SetNumUninitialized(Work.Num());
+    for (int32 I = 0; I < Work.Num(); ++I) WorkHalves[I] = FFloat16(Work[I]);
+    Put(Row, WorkHalves);
+}
+
+int32 UKerbsideCarMarks::Blow(const FString& Id, const FKerbsideCarShell& Shell, const FKerbsideLanded& Landed, double ClosingMs)
+{
+    int32 Row = INDEX_NONE;
+    FLine* L = Shell.IsSet() ? LineOf(Id, true, Row) : nullptr;
+    if (!L) return 0;
+    // (The one before it still going in: all the way, and this one on top of it.)
+    if (L->bGrows) L->Harm = FKerbsideCarCrush::Add(L->Harm, L->Landed, L->Shell);
+    L->Next = 0;
+    L->Shell = Shell; L->Landed = Landed; L->BlowAt = GetWorld()->GetRealTimeSeconds(); L->Takes = FKerbsideCarCrush::Takes(Landed.Depth, ClosingMs);
+    L->bGrows = L->bUnsure = true;
+    if (!L->Has) L->Has = Own;
+    // (Something of it in this very picture: what a sixtieth of a second does.)
+    PutHarm(Row, FKerbsideCarCrush::Add(L->Harm, Landed, Shell, FKerbsideCarCrush::Share(1.0 / 60.0, L->Takes)), Shell);
+    return ++L->Blows;
+}
+
+void UKerbsideCarMarks::Grow()
+{
+    const double Now = GetWorld()->GetRealTimeSeconds();
+    for (int32 Row = 0; Row < Lines.Num(); ++Row)
+    {
+        FLine& L = Lines[Row];
+        if (!L.bGrows) continue;
+        const double Share = FKerbsideCarCrush::Share(Now - L.BlowAt + 1.0 / 60.0, L.Takes);
+        const FKerbsideHarm Harm = FKerbsideCarCrush::Add(L.Harm, L.Landed, L.Shell, Share);
+        if (Share < 1.0) { PutHarm(Row, Harm, L.Shell); continue; }
+        L.Harm = Harm; L.bGrows = false;
+        if (L.Next) { L.Harm = L.NextHarm; L.Has = L.Next; L.Next = 0; L.bUnsure = false; Put(Row, L.NextRow); }
+        else PutHarm(Row, Harm, L.Shell);
+    }
+}
+
+bool UKerbsideCarMarks::IsFresh(const FString& Id) const
+{
+    const FLine* L = Lines.FindByPredicate([&Id](const FLine& Q) { return Q.Id == Id; });
+    return L && L->bUnsure && GetWorld()->GetRealTimeSeconds() - L->BlowAt < Trust;
+}
+
+void UKerbsideCarMarks::Take(const FString& Id, int32 Dmg, const TSharedPtr<FJsonObject>& Told, int32 ForBlow)
 {
     TArray<FFloat16> Halves;
     int32 At = INDEX_NONE;
-    if (Dmg <= 0 || !ReadRow(Row, Halves)) return;
-    if (FLine* L = LineOf(Id, true, At)) { Put(At, Halves); L->Has = Dmg; }
+    if (Dmg <= 0 || !ReadRow(Str(Told, TEXT("row")), Halves)) return;
+    FLine* L = LineOf(Id, true, At);
+    if (!L || (ForBlow >= 0 && ForBlow < L->Blows)) return;
+    if (L->bGrows) { L->Next = Dmg; L->NextRow = MoveTemp(Halves); L->NextHarm = ReadHarm(Told); return; }
+    Put(At, Halves); L->Has = Dmg; L->Harm = ReadHarm(Told); L->bUnsure = false;
 }
 
 FString UKerbsideCarMarks::TwinPath(const UMaterialInterface* Material)
@@ -177,24 +244,27 @@ void UKerbsideCarMarks::Undress(TArrayView<const TObjectPtr<UStaticMeshComponent
 
 void UKerbsideCarMarks::Show(AKerbsideLiveCity* City, const FString& Id, int32 Dmg, TArrayView<const TObjectPtr<UStaticMeshComponent>> Parts, TFunctionRef<bool(int32)> IsWheel, int32& Shown)
 {
-    if (Dmg <= 0)
+    const bool bOurs = IsFresh(Id);
+    if (Dmg <= 0 && !bOurs)
     {
         // (Put right: bent again later it must not wear for a moment what it had before.)
         int32 Had = INDEX_NONE;
-        if (Shown) if (FLine* L = LineOf(Id, false, Had)) { L->Has = 0; L->Asked = 0; }
+        if (Shown) if (FLine* L = LineOf(Id, false, Had)) *L = FLine{ Id };
         Undress(Parts, Shown); return;
     }
     const double Now = GetWorld()->GetRealTimeSeconds();
     int32 Row = INDEX_NONE;
     FLine* L = LineOf(Id, true, Row);
     if (!L) { Undress(Parts, Shown); return; }
-    if (L->Has != Dmg && City && (L->Asked != Dmg || Now - L->AskedAt > AskAgain))
+    // (Worked out here, and the sidecar never said the same: what it says counts.)
+    if (L->bUnsure && !bOurs) { L->bUnsure = false; L->Has = 0; L->Asked = 0; }
+    if (Dmg > 0 && L->Has != Dmg && City && (L->Asked != Dmg || Now - L->AskedAt > AskAgain))
     {
         L->Asked = Dmg; L->AskedAt = Now;
         TWeakObjectPtr<UKerbsideCarMarks> Self(this);
-        City->Ask(FString::Printf(TEXT("{\"act\":\"car_damage\",\"id\":%s}"), *Quoted(Id)), [Self, Id](const TSharedPtr<FJsonObject>& Told)
+        City->Ask(FString::Printf(TEXT("{\"act\":\"car_damage\",\"id\":%s}"), *Quoted(Id)), [Self, Id, Blows = L->Blows](const TSharedPtr<FJsonObject>& Told)
         {
-            if (Self.IsValid() && Told.IsValid()) Self->Take(Id, static_cast<int32>(Num(Told, TEXT("dmg"))), Str(Told, TEXT("row")));
+            if (Self.IsValid() && Told.IsValid()) Self->Take(Id, static_cast<int32>(Num(Told, TEXT("dmg"))), Told, Blows);
         });
     }
     if (!L->Has || Shown == Row + 1) return;

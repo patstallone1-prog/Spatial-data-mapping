@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "KerbsideCarCrush.h"
 
 /** What one car of the city's table does (docs/city/rules.json vehicles.cars, docs/city/cars.mjs drivenBy, docs/220-cars.md), in cm, s
  *  and kg. As it stands here it is everybody's: a family car's, for a car the helper has no row for. */
@@ -18,4 +19,6 @@ struct FKerbsideCarDrive
     float Back = 0.f, Nose = .58f, HighCm = 54.f;
     float Kg = 1500.f;
     int32 Mph = 45;
+    /** Its body, as a crash has it. */
+    FKerbsideCarShell Shell;
 };

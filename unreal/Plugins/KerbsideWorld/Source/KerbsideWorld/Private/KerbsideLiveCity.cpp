@@ -250,6 +250,23 @@ bool AKerbsideLiveCity::ExampleOf(FName Model, const FLinearColor& Paint, FTaken
 }
 #endif
 
+const FKerbsideCarShell* AKerbsideLiveCity::ShellOf(const FString& Id) const
+{
+    const FAgent* A = Vehicles.Find(Id);
+    const FKerbsideCarDrive* Does = A ? Cars.Find(A->Car) : nullptr;
+    return Does && Does->Shell.IsSet() ? &Does->Shell : nullptr;
+}
+
+void AKerbsideLiveCity::DressNow(const FString& Id)
+{
+    FAgent* A = Vehicles.Find(Id);
+    UKerbsideCarMarks* Marks = UKerbsideCarMarks::In(GetWorld());
+    if (!A || A->Slot == INDEX_NONE || !Marks) return;
+    FCarSlot& Slot = CarSlots[A->Slot];
+    const TArray<FKerbsideWheel>* Wheels = WheelsOf.Find(A->Model);
+    Marks->Show(this, Id, A->Dmg, Slot.Parts, [Wheels](int32 I) { return Wheels && Wheels->IsValidIndex(I) && (*Wheels)[I].Radius > 0.f; }, Slot.Hurt);
+}
+
 void AKerbsideLiveCity::Shove(const FString& Id, const FKerbsideBody2D& After)
 {
     FAgent* A = Vehicles.Find(Id);
@@ -505,6 +522,7 @@ void AKerbsideLiveCity::Tick(float DeltaSeconds)
     Poll(Now);
     SendPlayer(Now);
     Draw(Now);
+    if (UKerbsideCarMarks* Marks = UKerbsideCarMarks::In(GetWorld())) Marks->Grow();
     // (Once somebody looks: what a damaged car is drawn with.)
     if (!bMarksReady)
         if (const APlayerController* PC = GetWorld()->GetFirstPlayerController(); PC && PC->PlayerCameraManager && PC->GetPawn())
@@ -985,6 +1003,13 @@ void AKerbsideLiveCity::AskCars(double Now)
             D.BrakeCm = Float(O, TEXT("brake"), D.BrakeCm / 100.f) * 100.f; D.GripCm = Float(O, TEXT("grip"), D.GripCm / 100.f) * 100.f;
             D.Lock = Float(O, TEXT("lock"), D.Lock); D.Wheel = Float(O, TEXT("wheel"), D.Wheel); D.Kg = Float(O, TEXT("kg"), D.Kg);
             D.Back = Float(O, TEXT("back"), D.Back); D.Nose = Float(O, TEXT("nose"), D.Nose); D.HighCm = Float(O, TEXT("high"), D.HighCm / 100.f) * 100.f;
+            if (const TSharedPtr<FJsonObject> Body = Obj(O, TEXT("shell")); Body.IsValid())
+            {
+                const auto Read = [&Body](const TCHAR* Key, std::initializer_list<double*> Into) { const TArray<TSharedPtr<FJsonValue>>& A = *Arr(Body, Key); int32 I = 0; for (double* To : Into) { if (A.IsValidIndex(I) && A[I].IsValid()) *To = A[I]->AsNumber(); ++I; } };
+                FKerbsideCarShell& Is = D.Shell; Is.Kg = D.Kg; Is.Bumper = Num(Body, TEXT("bumper"), Is.Bumper); Is.Edge = Num(Body, TEXT("edge"), Is.Edge);
+                Read(TEXT("dims"), { &Is.Wide, &Is.High, &Is.Long }); Read(TEXT("wheels"), { &Is.ZFront, &Is.ZRear, &Is.Tire, &Is.Skin });
+                Read(TEXT("front"), { &Is.Front[0], &Is.Front[1] }); Read(TEXT("rear"), { &Is.Rear[0], &Is.Rear[1] }); Read(TEXT("side"), { &Is.Side[0], &Is.Side[1] });
+            }
             Self->Cars.Add(Str(O, TEXT("id")), D);
         }
     });
@@ -1067,7 +1092,7 @@ void AKerbsideLiveCity::Apply(const TSharedPtr<FJsonObject>& Root, double Now)
         A->Kind = FName(*Str(O, TEXT("kind"))); A->bParked = Flag(O, TEXT("parked")); A->Paint = bPainted ? Colour : FLinearColor(.3f, .3f, .32f);
         A->Plate = Str(O, TEXT("plate")); A->Car = Str(O, TEXT("car"));
         A->bSiren = Flag(Lights, TEXT("siren")); A->Dmg = static_cast<int32>(Num(O, TEXT("dmg"))); A->Smoke = Float(O, TEXT("smoke"));
-        if (UKerbsideCarMarks* Marks = UKerbsideCarMarks::In(GetWorld()); Marks && (A->Dmg || CarSlots[A->Slot].Hurt || CarSlots[A->Slot].Puffs.Num()))
+        if (UKerbsideCarMarks* Marks = UKerbsideCarMarks::In(GetWorld()); Marks && (A->Dmg || Marks->IsFresh(Str(O, TEXT("id"))) || CarSlots[A->Slot].Hurt || CarSlots[A->Slot].Puffs.Num()))
         {
             FCarSlot& Slot = CarSlots[A->Slot];
             const TArray<FKerbsideWheel>* Wheels = WheelsOf.Find(Model);

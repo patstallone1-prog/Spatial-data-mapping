@@ -38,7 +38,7 @@ import { witnessOf, seesIt } from "../../docs/city/enforcement.mjs";
 import { DRIVE_LANE, SPEED_MS, alongRoute, hash32 } from "../../docs/city/people.mjs";
 import { createChase } from "../../docs/city/chase.mjs";
 import { createPolice } from "../../docs/city/police.mjs";
-import { choose, gainOf, levelAt, notchesOf } from "../../docs/city/sound-levels.mjs";
+import { FULL_DB, choose, gainOf, levelAt, notchesOf } from "../../docs/city/sound-levels.mjs";
 import { COMMAND_SOUND, Soundscape } from "../../docs/city/soundscape.mjs";
 import { clipFor } from "../../docs/city/clips.mjs";
 import { createTalkBar } from "../../docs/city/talk-bar.mjs";
@@ -249,6 +249,10 @@ export class LivePlay {
     const y = P.y ?? 0.9, t = this.now(), was = this.fell; this.fell = { y, t, v: 0 }; if (!was || P.driving || t === was.t) { if (was) this.fell = { ...was, y }; return; }
     this.fell.v = (y - was.y) / Math.max(0.03, (t - was.t) / 1000); if (was.v < -7 && this.fell.v > -0.8) this.bar?.did("fall", this.at); if (was.v < -2.2 && this.fell.v > -0.8) this.noise("land", this.at, this.R.law.senses.noise.land * Math.min(2, -was.v / 4));
   }
+  //: Heard already, in the tick it happened: the city is told of it, and it is not played again.
+  heard(kind, at) { if (this.R.law.senses.noise.sounds[kind]) this.noise(kind, at); this.toldOf(kind, at); }
+  //: The gain of something loud and near, at the volume you have chosen.
+  loud() { return Math.round(gainOf(notchesOf(FULL_DB, this.volume)) * 1000) / 1000; }
   noise(kind, at, reach = null) { this.noises.push({ kind, x: at.x, z: at.z, n: `n${(this.noised = (this.noised || 0) + 1)}`, ...(reach ? { reach } : {}) }); if (this.noises.length > 20) this.noises.shift(); }
   //: Everything in the street with wheels but the police and the crews, and who is on foot in the road: what they
   //: drive through (way-through.mjs). Made once a step.
@@ -459,7 +463,7 @@ export class LivePlay {
       case "scene": return this.fight.scene(body);
       case "car": return this.takeCar(body);
       // (What each car of the table does, once: Unreal drives by it. docs/220-cars.md.)
-      case "cars": this.crashes.speaks = Boolean(body.crash); return { ok: true, cars: drivenBy(this.R) };
+      case "cars": this.crashes.speaks = Boolean(body.crash); return { ok: true, cars: drivenBy(this.R).map((c) => ({ ...c, shell: this.crashes.shell(c) })) };
       case "crash": case "car_damage": case "shoved": return this.crashes.act(body);
       case "out": { const was = this.car.vehicle; this.car.vehicle = null; this.car.plate = null; if (was) await this.cars.leave(was); return { ok: true }; }
       case "ride": return this.ride(body);

@@ -57,7 +57,7 @@ public:
     /** What each does forward, in a bend and to a stand is its own. */
     FKerbsideCarDrive Drive;
     /** What it has been through (KerbsideCarMarks.h): how much of its speed is left, which way it pulls (-1 left .. 1 right), and its smoke. */
-    void Ail(int32 InDmg, float Pace, float Pull, float Smoke);
+    void Ail(int32 InDmg, float Pace, float Pull, float Smoke, float InLoud = -1.f);
     /** Run into by another car: how that leaves it. */
     void Struck(const struct FKerbsideBody2D& After);
     struct FKerbsideBody2D Lies() const;
@@ -69,7 +69,14 @@ private:
     /** The city is told of a blow, where it is a new one. ``Which``: the car it was; empty: something that stands. */
     void Say(const TCHAR* What, const FString& Which, const AKerbsideCar* Other, const FVector2D& Where, float High, const FVector2D& Into, double Closing, const FVector2D& Slip, const FVector2D& Came);
     void Dress();
-    float Pace = 1.f, Pull = 0.f, Smoking = 0.f;
+    /** What that does to both bodies, in the tick of it (KerbsideCarCrush.h). True: and its sound is played. ``OutBlow``: which blow to this car it is. */
+    bool Bend(bool bPost, const FString& Which, const AKerbsideCar* Other, const FVector2D& Where, double Up, const FVector2D& Into, double Closing, const FVector2D& Slip, int32& OutBlow);
+    /** While metal gives, the car goes on that far into what it met, as it is drawn: its crushed end stays on it. Then it comes off it. */
+    void Press(float Dt);
+    UPROPERTY() TObjectPtr<USceneComponent> Pressed;
+    FVector PressBy = FVector::ZeroVector;
+    double PressFor = 0.0, PressTakes = 0.0;
+    float Loud = .25f, Pace = 1.f, Pull = 0.f, Smoking = 0.f;
     int32 Dmg = 0, Shown = 0, Blows = 0;
     UPROPERTY() TArray<TObjectPtr<USceneComponent>> Puffs;
     FTransform Bonnet;

@@ -4,13 +4,13 @@
 // struck (docs/city/impact-motion.mjs). What is on a car is told as a number, ``dmg``: Unreal asks for the rest once (car_damage).
 //
 //   act crash {n, what: "wall" | "post" | "car", id, at: [x, z, up], way: [x, z] (the way you were pushed, a unit), v (m/s together),
-//              slip: [x, z] (you along it, m/s), me: [x, z, yaw], own (m/s), them: [x, z, yaw] (a car you left), lies: the same of the city's}   {ok, dmg, row?}
+//              slip: [x, z] (you along it, m/s), me: [x, z, yaw], own (m/s), them: [x, z, yaw] (a car you left), lies: the same of the city's, heard: the sound has been played}   {ok, dmg, row?, harm?}
 //   act shoved {id, lies: [x, z, yaw]}   one you pushed, as it slides and where it ends: Unreal keeps the cars out of each other (KerbsideCarContact.h)
 //   act car_damage {id}   {ok, dmg, row: base64 of 288 x 9 x 4 halves (car-dents.mjs rowOf)}
-//   drive()               {dmg, pace, pull, smoke} of the one you are in, for the snapshot; stood() the same with its id of each you left
+//   drive()               {dmg, pace, pull, smoke, loud: the gain of what Unreal plays by itself (a crash, the tires)} of the one you are in, for the snapshot; stood() the same with its id of each you left
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { ailsOf, blowOn, bodyFor, crushOf, CRUSH, damaged, lineInto, marksFrom, metBy, repairOf, shotAt, THINGS, wayInCar, zoneOfWay } from "../../docs/city/car-crash.mjs";
+import { ailsOf, blowOn, bodyFor, crushOf, CRUSH, damaged, harmOf, lineInto, marksFrom, metBy, repairOf, shellOf, shotAt, THINGS, wayInCar, zoneOfWay } from "../../docs/city/car-crash.mjs";
 import { carName } from "../../docs/city/cars.mjs";
 import { damageLevel } from "../../docs/city/crash.mjs";
 import { halfOf, rowOf } from "../../docs/city/car-dents.mjs";
@@ -27,6 +27,7 @@ export class CarCrashes {
   constructor(play) { Object.assign(this, { play, R: play.R, speaks: false, units: new Map(), shoves: new Map(), revs: new WeakMap(), rev: 0, cat: null, told: false, last: 0 }); }
   get catalogue() { return (this.cat ||= JSON.parse(readFileSync(CATALOGUE, "utf8"))); }
   body(v) { return bodyFor(this.R, this.catalogue, v); }
+  shell(row) { return shellOf(this.R, this.catalogue, row); }
 
   // ---- what is on a car ----------------------------------------------------------------------------
   //: Its record: yours in the register, the city's with its harm, one without either (a patrol car) kept here.
@@ -38,25 +39,27 @@ export class CarCrashes {
     const r = this.record(id), b = this.body({ model: v?.model || r?.model || "sedan", shade: v?.shade ?? r?.shade ?? 0 }), d = r?.damage; if (!d) return null;
     const half = halfOf(rowOf(d.marks ? d : { ...d, marks: marksFrom(d, b.dims, b.body) }, b.dims, b.body)); return Buffer.from(half.buffer).toString("base64");
   }
+  //: The same in so many words, which the next blow is added to in Unreal (KerbsideCarCrush.h).
+  harm(id, v) { const r = this.record(id); return r?.damage ? harmOf(r.damage, this.body({ model: v?.model || r.model || "sedan", shade: v?.shade ?? r.shade ?? 0 })) : null; }
   //: A vehicle as it is drawn now, whoever's it is.
   find(id) { const P = this.play; return P.shownVehicles?.find((v) => v.id === id) || P.live.vehicles.find((v) => v.id === id) || P.live.buses?.find((b) => b.id === id && ((b.model = "bus"), true)) || null; }
   //: The one you ran into: a car you left is where Unreal has it (``them``: [x, z, yaw]), which alone has moved it.
   met(id, them, lies = null) { const q = this.find(id) || (this.play.had?.get(id) ? { id, ...this.play.had.get(id), parked: true } : null); if (q && Array.isArray(lies) && finite(...lies) && Math.hypot(lies[0] - q.x, lies[1] - q.z) < ASTRAY_M) return { ...q, x: lies[0], z: lies[1], yaw: lies[2], was: q };
     return q && Array.isArray(them) && finite(...them) ? { ...q, x: them[0], z: them[1], yaw: them[2], speed: 0, parked: true } : q && finite(q.x, q.z) ? q : null; }
   you() { const c = this.play.car, had = this.play.had?.get(c.vehicle), own = this.play.world()?.registry?.assets?.get(c.vehicle)?.attrs; return { id: c.vehicle, model: own?.model || had?.model || c.model, shade: own?.shade ?? had?.shade ?? 0, plate: c.plate, own: Boolean(own) }; }
-  drive() { const c = this.play.car; if (!c.active || !c.vehicle) return null; const r = this.record(c.vehicle), a = ailsOf(r?.damage, r?.condition ?? 100); return { dmg: this.dmg(c.vehicle), ...a }; }
+  drive() { const c = this.play.car; if (!c.active || !c.vehicle) return null; const r = this.record(c.vehicle), a = ailsOf(r?.damage, r?.condition ?? 100); return { dmg: this.dmg(c.vehicle), ...a, loud: this.play.loud() }; }
 
   //: The same of those you got out of, which Unreal keeps where you left them: one put right at the shop is as new when you come out to it.
   stood() { const P = this.play; return [...P.taken || []].filter((id) => !P.car.active || id !== P.car.vehicle).slice(-LEFT).map((id) => { const r = this.record(id); return { id, dmg: this.dmg(id), ...ailsOf(r?.damage, r?.condition ?? 100) }; }); }
 
   async act(body) {
-    if (body.act === "car_damage") { const v = this.find(String(body.id)) || (String(body.id) === this.play.car.vehicle ? this.you() : null), dmg = this.dmg(String(body.id)); return { ok: true, dmg, ...(dmg ? { row: this.row(String(body.id), v || this.play.had?.get(String(body.id))) } : {}) }; }
+    if (body.act === "car_damage") { const v = this.find(String(body.id)) || (String(body.id) === this.play.car.vehicle ? this.you() : null), dmg = this.dmg(String(body.id)); return { ok: true, dmg, ...(dmg ? { row: this.row(String(body.id), v || this.play.had?.get(String(body.id))), harm: this.harm(String(body.id), v || this.play.had?.get(String(body.id))) } : {}) }; }
     if (body.act === "shoved") return this.shoved(body);
     return this.crash(body);
   }
 
   // ---- a blow ----------------------------------------------------------------------------------------
-  async crash({ n = 0, what = "wall", id = null, at = [], way = [], v = 0, slip = [0, 0], me = [], own = 0, them = null, lies = null }) {
+  async crash({ n = 0, what = "wall", id = null, at = [], way = [], v = 0, slip = [0, 0], me = [], own = 0, them = null, lies = null, heard = false }) {
     const P = this.play, c = P.car; if (!c.active || !finite(...at, ...way, ...me, v)) return { ok: false, error: "not driving" };
     const hard = Math.max(0, Math.min(45, v)), L = Math.hypot(way[0], way[1]) || 1, w = { x: way[0] / L, z: way[1] / L }, mine = this.you(), A = this.body(mine), a = { x: me[0], z: me[1], yaw: me[2] }, met = { x: at[0], z: at[1], y: at[2] ?? 0.55 }, s = { x: Number(slip[0]) || 0, z: Number(slip[1]) || 0 };
     const [nx, nz] = wayInCar(a, w.x, w.z), za = zoneOfWay(nx, nz), q = what === "car" ? this.met(String(id), them, lies) : null, rub = Math.hypot(s.x, s.z);
@@ -72,7 +75,8 @@ export class CarCrashes {
       const thing = THINGS[what] || THINGS.wall, wide = what === "post" ? 0.55 : 2 * metBy(A, za).half; deep = crushOf(A, za, null, "front", 0.5 * A.kg * hard * hard * (1 - CRUSH.e ** 2), wide);
       where = { mine: blowOn(a, A, { at: met, way: w, crush: deep[0], by: thing, slip: { x: -s.x, z: -s.z }, hard }) };
     }
-    P.sounds.hear(hard > 6 ? "crash" : "crash_small", met); this.last = P.now();
+    // (Unreal plays it in the tick of the blow.)
+    { const kind = hard > 6 ? "crash" : "crash_small"; if (heard) P.heard(kind, met); else P.sounds.hear(kind, met); } this.last = P.now();
     if (q) this.shove(q, a, A, other, B, met, w, hard, own);
     // A patrol car, an ambulance: no book is kept of them, and the blow is on them all the same.
     const city = q && (q.vehicle || q.id && P.world()?.registry?.assets?.get(q.id)) , theirs = q && P.world()?.registry?.assets?.get(q.id);
@@ -93,7 +97,7 @@ export class CarCrashes {
     if (!r.died && q && hard >= 3 && !told) P.notify(`Crash at ${Math.round(hard * MPH)} mph into ${q.plate || "a car"}: ${r.vehicle || r.second ? `it is ${(r.vehicle || r.second).state === "fine" ? "dented" : (r.vehicle || r.second).state}` : "it is damaged"}.${r.hurt ? ` -${r.hurt} health.` : ""}`);
     else if (!r.died && r.hurt && !told) P.notify(`Crash at ${Math.round(hard * MPH)} mph. -${r.hurt} health.`);
     if (mine.own && !this.told && damageLevel(this.record(mine.id)?.damage) === "crumpled") { this.told = true; P.notify("Your car is badly damaged. A repair shop can make it like new."); }
-    return { ok: true, dmg: this.dmg(mine.id), row: this.row(mine.id, mine) };
+    return { ok: true, dmg: this.dmg(mine.id), row: this.row(mine.id, mine), harm: this.harm(mine.id, mine) };
   }
   //: Shoved off the way it was struck, and turned by where it was struck; a hard blow leaves it there, its driver out of it.
   shove(q, a, A, { o, v }, B, met, w, hard, own) {
