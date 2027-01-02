@@ -69,8 +69,10 @@ heights, two paces, two slants, four run-ups.
   every change here.
 - **Black slivers** (the seat of the jeans, under straps and flaps). Where cloth cut down to few triangles folds sharply, a corner kept its old
   direction and looked into its own face, which was black from every side. `facing.py` bends such directions back; no point moves.
+- **Flecks of skin on a shirt ten metres off.** The coarser cuts miss the true surface by more than the few millimetres between skin and cloth.
+  `under.py` lets covered skin lie 2.2 cm deeper, less towards collar, cuff and hem. The player's own does it in the material.
 
-In this order: `wear_human.py`, `hems.py`, `patches.py`, `facing.py`, `people_setup.py`; and `player_wear.py`, `player_glb.py`, `patches.py --player`,
+In this order: `wear_human.py`, `hems.py`, `patches.py`, `facing.py`, `under.py`, `people_setup.py`; and `player_wear.py`, `player_glb.py`, `patches.py --player`,
 `facing.py`, `player_setup.py`. Bodies that changed: `KERBSIDE_HUMANS=<bodies> python3 people_setup.py <project's Content>` before the editor runs it.
 The new mesh comes in on the bones that are there, or every captured move would have to be imported again.
-`tests/test_cloth_patches.py`, `tests/test_shirt_hems.py`, `tests/test_shirt_tucked.py`, `tests/test_cloth_facing.py`, `tests/test_people_bones.py`.
+`tests/test_cloth_patches.py`, `tests/test_shirt_hems.py`, `tests/test_shirt_tucked.py`, `tests/test_cloth_facing.py`, `tests/test_skin_under.py`, `tests/test_people_bones.py`.
