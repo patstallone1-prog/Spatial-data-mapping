@@ -361,6 +361,16 @@ def one(name: str, m: dict, src: Path, body: Body) -> tuple[dict, dict | None]:
         g = P[-1, I[first]] - P[0, I[first]]
         c = climbing(c, float(np.arctan2(g[0], g[2])), body, first)
         said["stride"] = {"rise": round(float(c["goes"][1]), 3), "ahead": round(float(c["goes"][2]), 3)}
+        # When each foot is on its step, in shares of the stride: still on the slope going by under it.
+        Q, n = body.stand(c["hips"], c["R"]), len(c["hips"]) - 1
+        said["stands"] = {}
+        for foot in ("LeftFoot", "RightFoot"):
+            w = np.concatenate([Q[:-1, I[foot]] + np.outer(np.arange(n) / n + k, c["goes"]) for k in range(3)])
+            on = (np.linalg.norm(np.gradient(w, axis=0), axis=1) * FPS < 0.55)[n:2 * n]
+            on = on | (np.roll(on, 1) & np.roll(on, -1)) | (np.roll(on, 2) & np.roll(on, -2))
+            a = max(range(n), key=lambda i: next((k for k in range(n) if not on[(i + k) % n]), n))
+            long = next((k for k in range(n) if not on[(a + k) % n]), n)
+            said["stands"][foot] = [round(a / n, 2), round((a + long) % n / n, 2)]
         r = {"fps": FPS, "hips": c["hips"], "R": c["R"], "root": np.zeros((len(c["hips"]), 4)), "name": c["name"]}
         return said | {"seconds": round((len(c["hips"]) - 1) / FPS, 3), "frames": len(c["hips"]), "packed": True, "loop": True, "goes": [0.0, 0.0, 0.0, 0.0]}, r
     elif m.get("loop"):
