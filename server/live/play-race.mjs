@@ -28,7 +28,7 @@ const COMES = { near: [7, 34], pace: 2.1, gives_up_ms: 40_000, lost_m: 48, stops
 const QUIET_MS = 6000, DARK_MS = 1400, READY_MS = 30_000, MEET_M = 26, RESULT_MS = 12_000;
 //: Traffic about a race: seen no nearer than this it is kept off the course (m), so many in ten of it; cars by the course give way from
 //: so far before a racer to so far behind it, at this speed (m/s), and move over so far (m).
-export const EASE = { unseen_m: 100, off_in_10: 9, before_m: 110, behind_m: 14, pace: 4.5, over_m: 1.1, side_m: 42, wait: 0.5, stood_m: 2.5, stands_m: 60 };
+export const EASE = { unseen_m: 100, off_in_10: 9, before_m: 110, behind_m: 14, pace: 4.5, over_m: 1.1, side_m: 42, wait: 0.5, stood_m: 2.5, stands_m: 60, walk_m: 190 };
 
 const isOutside = (play, at) => !play.room && !play.live.city?.footprintAt?.(at.x, at.z);
 
@@ -249,6 +249,8 @@ export class LiveRace {
   }
   //: Just before a block one car wide (and not in it): whoever goes in there now would have the race behind them all the way down.
   narrowsAt(s) { const C = this.course, tight = (k) => { const t = C.at(s + k); return t.left + t.right < 2.6; }; return !tight(0) && (tight(14) || tight(28)); }
+  //: (walkers.mjs) Whether racers come by here in the next moments: nobody steps into the street before them. (Who is in it already has the time to get over.)
+  comesBy(x, z, side = 12) { if (!this.race || this.phase !== "race" || this.race.state === "done") return false; const q = this.by(x, z); return Boolean(q && q.d < side && this.ahead(q.s) < EASE.walk_m); }
   //: (sim.mjs) How fast one may go just now: those on the course move over and go slowly, those about to come onto it wait.
   limit(id) { return this.slow?.get(id) ?? null; }
   ease(dt) {

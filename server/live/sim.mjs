@@ -177,7 +177,7 @@ export class LiveCity {
     }
     this.walkers = new Walkers({
       walkEnds: (...a) => city.walkEnds(...a), holdWalk: (...a) => city.holdWalk(...a), lagOf: (key) => city.walkLags.get(key)?.lag || 0,
-      wallAt: (x, z) => Boolean(city.footprintAt(x, z)), roadAt: (x, z) => Boolean(city.kerbside?.onRoad?.(x, z)), signalAt: (node, bearing, t) => signalAt(streets, node, bearing, t),
+      wallAt: (x, z) => Boolean(city.footprintAt(x, z)), roadAt: (x, z) => Boolean(city.kerbside?.onRoad?.(x, z)), racedAt: (x, z, side) => Boolean(this.play?.race?.comesBy(x, z, side)), signalAt: (node, bearing, t) => signalAt(streets, node, bearing, t),
     });
     this.solid = new SolidStreet(this); this.wreckOf = new Map(); this.setAlong = new Map(); this.parkedNow = []; this.ease = (route, d, p, steered) => this.easeToSpots(route, d, p, { steered });
     this.busLag = new Map(); this.busMem = new Map(); this.knots = new Knots(this.drivers); this.signalNodes = null;
