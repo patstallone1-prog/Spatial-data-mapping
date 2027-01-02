@@ -126,7 +126,7 @@ def lost(before: dict, after: dict, taken: int) -> list[str]:
     for name, (n, area) in before["materials"].items():
         m, now = after["materials"].get(name, (0, 0.0))
         gone += n - m
-        if m > n or now > area + max(1.0, area * 1e-5) or (m == n and abs(now - area) > max(1.0, area * 1e-5)):
+        if m > n or now > area + max(1.0, area * 1e-5) or (m == n and not (speck and n == 1) and abs(now - area) > max(1.0, area * 1e-5)):
             wrong.append(f"{name}: {n} triangles, {area:.0f} cm2 -> {m}, {now:.0f}")
     if speck and (gone != taken - 1 or sum(area for _, area in after["materials"].values()) > 0.01):
         wrong.append(f"all {taken} were taken, and more than a speck is left")
