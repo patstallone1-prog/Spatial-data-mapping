@@ -8,12 +8,13 @@ KERBSIDE_STREETS, any of, all by default and in this order:
     move     openings and poles: the models' corners moved (street_mends.py), each model copied to KERBSIDE_BACKUP first;
              the signals' lenses go along with their poles
     leaves   the drifts, their pictures and material (unreal/assets/leaves), and an AKerbsideLeaves a 125 m block
+    pads     the corners' bumpy pads in their own, deeper yellow (ground_setup.PAD_GAIN): looks only
 
-KERBSIDE_TILES ("-6:-2;-6:-3") keeps it to some squares. Run again, it changes nothing twice: a corner that has gone up is
-no longer where the plan looks for it, and a block's leaves are taken up before they are laid.
+KERBSIDE_TILES ("-6:-2;-6:-3") keeps it to some squares. Run again, it changes nothing twice: a mended model
+carries a tag (DONE), and a block's leaves are taken up before they are laid.
 
 What changes in the map: models named tree_pit*, pebbles*, furniture_tree_grate* and furniture_* in the squares' own folders (the
-files only, no actor); the living city's actor (its lenses); new actors "Kerbside leaves x,z". No far copy (HLOD) needs building.
+files only, no actor); the looks of the bumpy pads; the living city's actor (its lenses); new actors "Kerbside leaves x,z". No far copy (HLOD) needs building.
 """
 from __future__ import annotations
 
@@ -43,6 +44,8 @@ WHAT = {"openings": re.compile(r"^(tree_pit|pebbles|furniture[_:]tree_grate)"), 
 SEEN_CM = 5500
 LEAF_CUT = 0.42
 NEAR_CM = 0.15
+#: The tag a mended model carries, so that no run raises it twice.
+DONE = "KerbsideStreets0102"
 #: A lens this near a moved pole's middle hangs on it (cm).
 LENS_CM = 90
 
@@ -95,27 +98,46 @@ def _load_squares(tiles: dict):
 def mend(doc: dict, tiles: dict, change: bool) -> dict:
     lib, content = unreal.EditorAssetLibrary, Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()))
     keep = Path(os.environ["KERBSIDE_BACKUP"]) if change else None
-    places = {(k, kind): tuple([unreal.Vector(*p) for p in points(m[part])] for part in ("at", "by")) for k, v in tiles.items() for kind, m in v.items()}
+    def row(text):                                                  # (made once: a square has twenty models and thirty thousand corners)
+        out = unreal.Array(unreal.Vector)
+        out.extend([unreal.Vector(*p) for p in points(text)])
+        return out
+
+    def boxes(rows):
+        at, up = unreal.Array(unreal.Vector4), unreal.Array(float)
+        at.extend([unreal.Vector4(*r[:4]) for r in rows])
+        up.extend([r[4] for r in rows])
+        return at, up
+
+    places = {(k, kind): boxes(m["boxes"]) if kind == "openings" else (row(m["at"]), row(m["by"])) for k, v in tiles.items() for kind, m in v.items()}
+    change_by = lambda mesh, kind, at, by, look: (unreal.KerbsideMends.raise_within(mesh, at, by, look) if kind == "openings"  # noqa: E731
+                                                  else unreal.KerbsideMends.move_corners(mesh, at, by, NEAR_CM, look))
     planned = {f"{k} {kind}": v[kind]["n"] for k, v in tiles.items() for kind in v}
     found: dict[str, int] = {}
     models = _load_squares(tiles)
-    saved = 0
+    saved = before = 0
     for path, (mesh, key, kind) in sorted(models.items()):
         at, by = places[(key, kind)]
-        n = unreal.KerbsideMends.move_corners(mesh, at, by, NEAR_CM, True)
+        if str(lib.get_metadata_tag(mesh, DONE)):                    # (mended by an earlier run)
+            before += 1
+            continue
+        n = change_by(mesh, kind, at, by, True)
         if n < 0:
             raise RuntimeError(f"{path} has no shape to change")
-        found[f"{key} {kind}"] = found.get(f"{key} {kind}", 0) + n
+        if kind == "poles" or re.match(r"tree_pit(?!_soil)", mesh.get_name()):      # (an opening is its sheet; the earth and the grate lie in it)
+            found[f"{key} {kind}"] = found.get(f"{key} {kind}", 0) + n
         if not n or not change:
             continue
         package = path.split(".")[0].removeprefix("/Game/")
         if not (copy := (keep / package).with_suffix(".uasset")).exists():
             copy.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(content / f"{package}.uasset", copy)
-        if unreal.KerbsideMends.move_corners(mesh, at, by, NEAR_CM, False) != n or not lib.save_loaded_asset(mesh, only_if_is_dirty=False):
+        done = change_by(mesh, kind, at, by, False)
+        lib.set_metadata_tag(mesh, DONE, "1")
+        if done != n or not lib.save_loaded_asset(mesh, only_if_is_dirty=False):
             raise RuntimeError(f"{path} was not changed")
         saved += 1
-    return {"models": len(models), "corners": sum(found.values()), "saved": saved, "short": short(planned, found)}
+    return {"models": len(models), "found": sum(found.values()), "saved": saved, "mended_before": before, "short": short(planned, found)}
 
 
 def lenses(doc: dict) -> int:
@@ -135,6 +157,33 @@ def lenses(doc: dict) -> int:
             actor.set_editor_property("signal_lenses", rows)
         moved += here
     return moved
+
+
+def pads() -> dict:
+    """The looks every bumpy pad wears, given the pads' gain."""
+    import ground_setup
+    lib = unreal.WorldPartitionBlueprintLibrary
+    known = lib.get_actor_descs()
+    descs = known[1] if isinstance(known, tuple) else known
+    mine = lambda label: bool((m := PIECE.match(label)) and m[3].startswith("tactile"))  # noqa: E731
+    lib.load_actors([d.get_editor_property("guid") for d in descs if mine(str(d.get_editor_property("label")))])
+    mel, looks, actors = unreal.MaterialEditingLibrary, {}, 0
+    for actor in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
+        if mine(str(actor.get_actor_label())):
+            actors += 1
+            for part in actor.get_components_by_class(unreal.StaticMeshComponent):
+                looks.update({m.get_path_name(): m for m in part.get_materials() if isinstance(m, unreal.MaterialInstanceConstant)})
+    done = 0
+    for look in looks.values():
+        if "Gain" not in {str(n) for n in mel.get_vector_parameter_names(look)}:
+            continue
+        mel.set_material_instance_vector_parameter_value(look, "Gain", unreal.LinearColor(*ground_setup.PAD_GAIN, 1))
+        mel.update_material_instance(look)
+        unreal.EditorAssetLibrary.save_loaded_asset(look, only_if_is_dirty=False)
+        done += 1
+    if actors and not done:
+        raise RuntimeError(f"{actors} pads and none of their {len(looks)} looks can be tinted")
+    return {"pads": actors, "looks": done, "of": len(looks)}
 
 
 def _task(file: Path, folder: str, name: str | None = None):
@@ -247,7 +296,7 @@ def lay(doc: dict, tiles: set[str] | None) -> dict:
 
 def main() -> dict:
     read = lambda name: json.loads(gzip.decompress(Path(os.environ[name]).read_bytes()))  # noqa: E731
-    steps = os.environ.get("KERBSIDE_STREETS", "look,move,leaves").split(",")
+    steps = os.environ.get("KERBSIDE_STREETS", "look,move,pads,leaves").split(",")
     only = {t.replace(":", "_") for t in os.environ.get("KERBSIDE_TILES", "").split(";") if t} or None
     levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
     if not levels.load_level(os.environ["KERBSIDE_LEVEL"]):
@@ -262,6 +311,8 @@ def main() -> dict:
         if "move" in steps:
             done["move"] = mend(doc, tiles, True)
             done["lenses"] = lenses(doc)
+    if "pads" in steps:
+        done["pads"] = pads()
     if "leaves" in steps:
         done["leaves"] = lay(read("KERBSIDE_LEAVES"), only)
     if not levels.save_current_level():

@@ -42,4 +42,11 @@ public:
      */
     UFUNCTION(BlueprintCallable, Category = "Kerbside|Mends")
     static int32 MoveCorners(UStaticMesh* Mesh, const TArray<FVector>& At, const TArray<FVector>& By, float NearCm = .1f, bool bLook = false);
+
+    /**
+     * All of a model that stands within one of the boxes (X0, Y0, X1, Y1 in cm) raised by what belongs to that box; in how
+     * many of the boxes it has a corner. -1: no such model. bLook: only counted. The model is not saved here.
+     */
+    UFUNCTION(BlueprintCallable, Category = "Kerbside|Mends")
+    static int32 RaiseWithin(UStaticMesh* Mesh, const TArray<FVector4>& Boxes, const TArray<float>& UpCm, bool bLook = false);
 };

@@ -29,7 +29,7 @@ CELL_M, BLOCK_M = 0.1, 125
 #: A drift's middle is at most so far from the curb, on the street's side.
 GUTTER_M = 0.45
 #: How uneven the ground under a drift may be (m), and how far round its middle it is looked at.
-FLAT_M, ROUND_M = 0.018, 0.5
+FLAT_M, ROUND_M = 0.03, 0.5
 SOFT = re.compile(r"^(terrain|inferred:grass|court|plaza)([:_]geometry)?$")
 #: What lies higher in Unreal than in the files (ground_setup.LIFTS_CM).
 LIFT_M = 0.015

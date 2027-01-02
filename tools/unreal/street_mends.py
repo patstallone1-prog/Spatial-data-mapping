@@ -38,6 +38,8 @@ CLEAR_M = 0.03
 FAR_M, WIRE_FAR_M = 6.5, 13.0
 #: A sidewalk is so much higher than the street under it; a ramp is not.
 RAISED_M = 0.06
+#: A pole's foot goes up or down by less than this.
+STEP_M = 0.25
 #: A wire this near a tall pole's middle, and no higher than its top, is tied to it.
 TIED_M = 0.45
 #: Taken out: as far down as no street is.
@@ -132,7 +134,7 @@ def lack(sheet: np.ndarray, walk: np.ndarray, cell: float) -> float:
 
 
 def openings(sheets: list[np.ndarray], overs: list[np.ndarray], walk: Ground | None, cell: float = 0.04) -> list[dict]:
-    """Every opening of a tile: where, how big, what it lacks, and the corners that go up with it.
+    """Every opening of a tile: where, how big, what it lacks, and whether it goes up, with all that lies in it.
     ``sheets`` and ``overs``: pieces as triangles (n, 3, 3)."""
     out, boxes = [], [(p[:, :, [0, 2]].min((0, 1)), p[:, :, [0, 2]].max((0, 1))) for p in overs]
     for p in sheets:
@@ -145,15 +147,16 @@ def openings(sheets: list[np.ndarray], overs: list[np.ndarray], walk: Ground | N
         top = np.maximum.reduce([sheet, *(heights(o, lo[0], lo[1], n, cell) for o in mine if len(o) < 400)])
         need = lack(sheet, under, cell)
         out.append({"at": ((lo + hi) / 2).tolist(), "size": (hi - lo).tolist(), "up": need, "shows": float(((under > top - 0.001) & np.isfinite(sheet)).sum() * cell ** 2),
-                    "corners": [q.reshape(-1, 3) for q in (p, *mine)] if need > 0.0005 else []})
+                    "goes": need > 0.0005})
     return out
 
 
-def place_for(foot: tuple[float, float], r: float, firm: np.ndarray, street: np.ndarray, others: np.ndarray, x0: float, z0: float, cell: float) -> tuple[float, float, float] | None:
+def place_for(foot: tuple[float, float], r: float, firm: np.ndarray, street: np.ndarray, others: np.ndarray, x0: float, z0: float, cell: float, base: float) -> tuple[float, float, float] | None:
     """The nearest place where a round foot is wholly on firm ground, clear of other feet and tree openings: (x, z, its height)."""
     from scipy import ndimage
     n = len(firm)
     good = np.isfinite(firm) & (firm >= street + RAISED_M)           # (never down a ramp: a pole stands behind a curb)
+    good &= np.abs(firm - base) < STEP_M                            # (nor up on a garden wall)
     away = ndimage.distance_transform_edt(good) * cell
     z, x = np.mgrid[:n, :n]
     x, z = x0 + (x + 0.5) * cell, z0 + (z + 0.5) * cell
@@ -179,6 +182,19 @@ def hangs_on(pole: int, parts: list[dict]) -> list[int]:
     return sorted(taken)
 
 
+def tied(wire: dict, pole: dict, hung: list[dict]) -> np.ndarray:
+    """Which corners of a wire are fast to a pole: at its own upper end, or at an arm or an insulator of it."""
+    c, (x, z) = wire["corners"], pole["foot"]
+    none = np.zeros(len(c), bool)
+    if pole["hi"][1] - pole["lo"][1] < 4 or wire["lo"][0] > x + 3 or wire["hi"][0] < x - 3 or wire["lo"][2] > z + 3 or wire["hi"][2] < z - 3:
+        return none
+    near = (np.hypot(c[:, 0] - x, c[:, 2] - z) < TIED_M) & (c[:, 1] < pole["hi"][1] + 0.3) & (c[:, 1] > pole["lo"][1] + 3)
+    for q in hung:
+        if q is not pole and q["lo"][1] > pole["lo"][1] + 3:
+            near |= ((c > q["lo"] - 0.12) & (c < q["hi"] + 0.12)).all(1)
+    return near
+
+
 def plan_poles(parts: list[dict], firm: Ground, street: Ground, pits: list[dict]) -> list[dict]:
     """The poles whose foot is over the street, where each goes, and the corners that go along: {tile: (from, by)}."""
     out = []
@@ -196,14 +212,12 @@ def plan_poles(parts: list[dict], firm: Ground, street: Ground, pits: list[dict]
         here = max(f[n // 2, n // 2], s[n // 2, n // 2])
         if share <= 0.01 or not np.isfinite(here) or p["lo"][1] > here + 0.6:
             continue
-        top = p["hi"][1] + 0.3
-        tied = lambda c: (np.hypot(c[:, 0] - x, c[:, 2] - z) < TIED_M) & (c[:, 1] < top) & (c[:, 1] > p["lo"][1] + 3)  # noqa: B023, E731
-        wires = [q for q in parts if WIRE.match(q["surface"]) and top - p["lo"][1] > 4 and q["lo"][0] < x + TIED_M and q["hi"][0] > x - TIED_M
-                 and q["lo"][2] < z + TIED_M and q["hi"][2] > z - TIED_M and tied(q["corners"]).any()]
+        mine = hangs_on(number, parts)
+        wires = [(q, end) for q in parts if WIRE.match(q["surface"]) and (end := tied(q, p, [parts[k] for k in mine])).any()]
         to, near = None, feet[(np.hypot(feet[:, 0] - x, feet[:, 1] - z) < 16) & (np.hypot(feet[:, 0] - x, feet[:, 1] - z) > 1e-3)]
         for reach, c in ((1.5, 0.02), (4.0, 0.04), (14.0, 0.1)):
             m = int(2 * reach / c)
-            to = place_for((x, z), r, firm.heights(x - reach, z - reach, m, c), street.heights(x - reach, z - reach, m, c), near, x - reach, z - reach, c)
+            to = place_for((x, z), r, firm.heights(x - reach, z - reach, m, c), street.heights(x - reach, z - reach, m, c), near, x - reach, z - reach, c, p["lo"][1])
             if to and math.hypot(to[0] - x, to[1] - z) < reach - r - CLEAR_M:
                 break
             to = None
@@ -211,15 +225,15 @@ def plan_poles(parts: list[dict], firm: Ground, street: Ground, pits: list[dict]
         lift = 0.0 if gone else to[2] - p["lo"][1]
         by = np.array([0.0, DOWN_M, 0.0] if gone else [to[0] - x, lift if abs(lift) > 0.03 else 0.0, to[1] - z], np.float32)
         move: dict[str, list] = {}
-        for k in hangs_on(number, parts):
+        for k in mine:
             move.setdefault(parts[k]["tile"], []).append((parts[k]["corners"], np.repeat(by[None], len(parts[k]["corners"]), 0)))
         if not gone:
-            for q in wires:
-                end = q["corners"][tied(q["corners"])]
+            for q, ends in wires:
+                end = q["corners"][ends]
                 move.setdefault(q["tile"], []).append((end, np.repeat(np.array([[by[0], 0, by[2]]], np.float32), len(end), 0)))
             feet = np.vstack([feet, [to[0], to[1], r]])
         out.append({"surface": p["surface"], "at": [x, z], "over_street": round(share, 2), "by": by.tolist(), "gone": bool(gone), "wires": len(wires),
-                    "pieces": len(hangs_on(number, parts)), "move": move})
+                    "pieces": len(mine), "move": move})
     return out
 
 
@@ -235,6 +249,12 @@ def parts_of(tile: str, name: str, at: np.ndarray, idx: np.ndarray) -> list[dict
     return out
 
 
+def boxed(opening: dict) -> list[float]:
+    """An opening as Unreal is told of it: its box (X0, Y0, X1, Y1) and how far up, in cm."""
+    (x, z), (w, d), rim = opening["at"], opening["size"], 0.03
+    return [round(100 * v, 1) for v in (x - w / 2 - rim, z - d / 2 - rim, x + w / 2 + rim, z + d / 2 + rim)] + [round(100 * opening["up"], 2)]
+
+
 def packed(moves: list[tuple[np.ndarray, np.ndarray]]) -> dict:
     """Corners and how each moves, one of each, in centimetres and Unreal's axes."""
     at, by = (np.concatenate([m[k] for m in moves]).astype(float)[:, [0, 2, 1]] * 100 for k in (0, 1))
@@ -248,7 +268,8 @@ def main() -> None:
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--walks", type=Path)
     a = p.parse_args()
-    parts, firm, street, pits, moves = [], [], [], [], {}
+    parts, firm, street, pits, raised = [], [], [], [], {}
+    moves: dict[str, list] = {}
     for path in a.tiles:
         key = re.search(r"tile_(-?\d+_-?\d+)\.glb$", path.name)[1]
         later = sorted(a.walks.glob(f"{key}.*.gz")) if a.walks else []
@@ -268,16 +289,15 @@ def main() -> None:
         firm.append(walk)
         mine = openings(sheets, overs, Ground(walk) if len(walk) else None)
         pits.extend(mine)
-        for o in mine:
-            for c in o["corners"]:
-                moves.setdefault(key, {}).setdefault("openings", []).append((c, np.repeat(np.array([[0, o["up"], 0]], np.float32), len(c), 0)))
-        print(f"{key}: {len(mine)} openings, {sum(o['shows'] > 0.02 for o in mine)} with the sidewalk through them, {sum(bool(o['corners']) for o in mine)} go up", flush=True)
+        if boxes := [boxed(o) for o in mine if o["goes"]]:
+            raised[key] = boxes
+        print(f"{key}: {len(mine)} openings, {sum(o['shows'] > 0.02 for o in mine)} with the sidewalk through them, {sum(o['goes'] for o in mine)} go up", flush=True)
     poles = plan_poles(parts, Ground(np.concatenate(firm)), Ground(np.concatenate(street)), pits)
     for q in poles:
         for key, m in q.pop("move").items():
-            moves.setdefault(key, {}).setdefault("poles", []).extend(m)
-    doc = {"schema": "kerbside.street_mends/1", "gap_m": GAP_M, "openings": {"all": len(pits), "shown": int(sum(o["shows"] > 0.02 for o in pits)), "up": int(sum(bool(o["corners"]) for o in pits))},
-           "stand": int(sum(q["stands"] for q in parts)), "poles": poles, "tiles": {k: {kind: packed(m) for kind, m in v.items()} for k, v in sorted(moves.items())}}
+            moves.setdefault(key, []).extend(m)
+    doc = {"schema": "kerbside.street_mends/1", "gap_m": GAP_M, "openings": {"all": len(pits), "shown": int(sum(o["shows"] > 0.02 for o in pits)), "up": int(sum(o["goes"] for o in pits))},
+           "stand": int(sum(q["stands"] for q in parts)), "poles": poles, "tiles": {k: {**({"openings": {"n": len(raised[k]), "boxes": raised[k]}} if k in raised else {}), **({"poles": packed(moves[k])} if k in moves else {})} for k in sorted({*raised, *moves})}}
     a.out.write_bytes(gzip.compress(json.dumps(doc, separators=(",", ":")).encode(), 9, mtime=0))
     print(json.dumps({k: doc[k] for k in ("openings", "stand")}), f"{len(poles)} poles over the street, {sum(q['gone'] for q in poles)} taken out")
     for q in sorted(poles, key=lambda q: math.hypot(q["by"][0], q["by"][2])):

@@ -49,6 +49,48 @@ int32 AKerbsideLeaves::Lay(UStaticMesh* Drift, const TArray<FTransform>& At, con
     return Lying->GetInstanceCount();
 }
 
+#if WITH_EDITOR
+namespace
+{
+    void Settle(UStaticMesh* Mesh)
+    {
+        Mesh->Modify();
+        Mesh->CommitMeshDescription(0);
+        Mesh->PostEditChange();
+        TArray<UStaticMesh*> Pending = {Mesh};
+        FStaticMeshCompilingManager::Get().FinishCompilation(Pending);
+        Mesh->MarkPackageDirty();
+    }
+}
+#endif
+
+int32 UKerbsideMends::RaiseWithin(UStaticMesh* Mesh, const TArray<FVector4>& Boxes, const TArray<float>& UpCm, bool bLook)
+{
+#if WITH_EDITOR
+    FMeshDescription* Shape = Mesh ? Mesh->GetMeshDescription(0) : nullptr;
+    if (!Shape || Boxes.Num() != UpCm.Num()) return -1;
+    FStaticMeshAttributes Attributes(*Shape);
+    TVertexAttributesRef<FVector3f> Places = Attributes.GetVertexPositions();
+    TSet<int32> Met;
+    for (const FVertexID Vertex : Shape->Vertices().GetElementIDs())
+    {
+        FVector3f& Place = Places[Vertex];
+        for (int32 i = 0; i < Boxes.Num(); ++i)
+        {
+            const FVector4& In = Boxes[i];
+            if (Place.X < In.X || Place.Y < In.Y || Place.X > In.Z || Place.Y > In.W) continue;
+            Met.Add(i);
+            if (!bLook) Place.Z += UpCm[i];
+            break;
+        }
+    }
+    if (!bLook && Met.Num()) Settle(Mesh);
+    return Met.Num();
+#else
+    return -1;
+#endif
+}
+
 int32 UKerbsideMends::MoveCorners(UStaticMesh* Mesh, const TArray<FVector>& At, const TArray<FVector>& By, float NearCm, bool bLook)
 {
 #if WITH_EDITOR
@@ -81,12 +123,7 @@ int32 UKerbsideMends::MoveCorners(UStaticMesh* Mesh, const TArray<FVector>& At, 
         if (!bLook) Places[Vertex] = FVector3f(Place + By[Best]);
     }
     if (bLook || !Moved) return Moved;
-    Mesh->Modify();
-    Mesh->CommitMeshDescription(0);
-    Mesh->PostEditChange();
-    TArray<UStaticMesh*> Pending = {Mesh};
-    FStaticMeshCompilingManager::Get().FinishCompilation(Pending);
-    Mesh->MarkPackageDirty();
+    Settle(Mesh);
     return Moved;
 #else
     return -1;

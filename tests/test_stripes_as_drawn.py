@@ -94,7 +94,7 @@ def ground(crossings, painted, houses=(), ways=()):
 
 def test_sidewalks_are_tied_only_where_stripes_are_painted():
     g = ground([60, 180], [180])
-    rings, ties, joined, steps, refused, loose = B.network(g)
+    rings, ties, _, _, refused, _ = B.network(g)
     assert len(rings) == 2 and len(ties) == 1 and len(refused) == 1
     assert refused[0][0] == 60
     (a, b) = ties[0]["ends"]
