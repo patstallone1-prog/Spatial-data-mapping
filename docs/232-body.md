@@ -76,3 +76,10 @@ In this order: `wear_human.py`, `hems.py`, `patches.py`, `facing.py`, `under.py`
 `facing.py`, `player_setup.py`. Bodies that changed: `KERBSIDE_HUMANS=<bodies> python3 people_setup.py <project's Content>` before the editor runs it.
 The new mesh comes in on the bones that are there, or every captured move would have to be imported again.
 `tests/test_cloth_patches.py`, `tests/test_shirt_hems.py`, `tests/test_shirt_tucked.py`, `tests/test_cloth_facing.py`, `tests/test_skin_under.py`, `tests/test_people_bones.py`.
+
+## Answers nobody heard (2 January, third look)
+
+Asked about the weekend, a woman answered by a caption and no sound. Each subject of the script is recorded in two or three voices, and the choice
+"Talk about ..." did not ask whose: 176 of 855 answers were silent. Now only what this person can say aloud is offered (`npc-script.mjs`
+`subjectFor`), and who has no subject has "Small talk"; 4 of 863 are left, all to an insult (`tests/talk_aloud.test.mjs`). The 18 words a talk is
+closed with (`leave.done`, "That's all I've got.") are recorded in no voice: captions until there is a batch for them.
