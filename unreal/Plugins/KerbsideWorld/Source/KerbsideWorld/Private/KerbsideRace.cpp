@@ -22,7 +22,14 @@ namespace
 {
     constexpr float Mph = .0223694f;                    // (of a cm/s)
     constexpr float FadeS = .45f, CardS = 11.f, GoS = 1.f;
-    //: The screen's colours: the strip's blue, the winner's gold, and the white all else is in.
+    //: The street under a place, no further over or under ``Near`` than told: not the bare ground that is there alone till the street is in
+    //: (41 cm lower), nor what stands on the street.
+    bool StreetBy(const UWorld* World, const FVector2D& At, double Near, double Over, double Under, float& OutZ)
+    {
+        bool bBare = false;
+        return AKerbsideLiveCity::FindGround(World, FVector(At, Near + Over), static_cast<float>(Over + Under), OutZ, &bBare) && !(bBare && AKerbsideWalker::IsComing(World, FVector(At, OutZ)));
+    }
+    //: The screen's colours: the strip's blue, and the white all else is in.
     const FLinearColor Blue(.012f, .16f, 1.f), Ink(1.f, 1.f, 1.f, 1.f);
 }
 
@@ -206,7 +213,7 @@ void UKerbsideRace::LayStrip()
         if (Looked >= 40) { bMore = true; break; }
         ++Looked;
         float Found = 0.f;
-        if (!AKerbsideLiveCity::FindGround(GetWorld(), FVector(Line[At(I)], Near + 220.0), 520.f, Found)) { bMore = true; break; }   // (not in yet: from there on a moment later)
+        if (!StreetBy(GetWorld(), Line[At(I)], Near, 220.0, 300.0, Found)) { bMore = true; break; }   // (not in yet: from there on a moment later)
         Z = Found; Near = Found; bNew = true;
     }
     if (!bNew && LaidFrom == From) return;
@@ -240,7 +247,7 @@ void UKerbsideRace::LayFinish()
     const FVector2D Mid = Line[FinishAt], Way = (Line[bRing ? (FinishAt + 1) % N : FMath::Min(FinishAt + 1, N - 1)] - Line[bRing ? (FinishAt + N - 1) % N : FinishAt - 1]).GetSafeNormal(), Side(-Way.Y, Way.X);
     constexpr double Square = 62.0;
     float Z = 0.f;
-    if (!AKerbsideLiveCity::FindGround(GetWorld(), FVector(Mid, Car->GetActorLocation().Z + 2500.0), 5000.f, Z)) return;
+    if (!StreetBy(GetWorld(), Mid, Car->GetActorLocation().Z, 2500.0, 2500.0, Z)) return;
     TArray<FTransform> Of2[2];
     for (const int32 Turn : { -1, 1 })
     {
