@@ -105,7 +105,7 @@ over a new home whole, which also hides shops in them: right for the test, not f
 | Seats and beds | the house file (`server/live/seats.mjs`), by role | the new house file, same form; `seat-shapes.json` needs the new models' seats |
 | Doors, floors underfoot, bullets | actors with the tag `kerbside.rooms` | the homes' actor has the tag |
 | Vault | `server/live/vault-spot.mjs` | the `vault` place in every plan |
-| Home editor | the house file, and hides what was changed in the old room models | pieces are single already: the one that is moved leaves its list. To be written |
+| Home editor | the house file, and hides what was changed in the old room models | pieces are single already: the one that is moved leaves its list. Any home with `Kerbside.EditHome`, or the phone's line "Edit this home" in or before it |
 | Lamps at night | the square's list of lights | the list each home brings; not yet lit |
 | People at home | the house file | the same; walk test with a body of 48 cm over every plan |
 
