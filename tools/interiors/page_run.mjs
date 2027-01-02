@@ -21,6 +21,7 @@ export async function openPage(address) {
   const server = http.createServer(async (q, a) => {
     try {
       const p = decodeURIComponent(new URL(q.url, "http://x").pathname), type = TYPES[path.extname(p)] || "application/octet-stream";
+      const own = p.startsWith("/store/homes/") && pieces ? path.join(pieces, path.basename(p)) : ""; if (own && fs.existsSync(own)) { a.writeHead(200, { "content-type": type }).end(fs.readFileSync(own)); return; }
       if (p.startsWith("/store/")) { const b = await fromStore(p.slice(7)); a.writeHead(200, { "content-type": type }).end(b); return; }
       const f = p.startsWith("/pieces/") ? path.join(pieces, path.basename(p)) : path.join(DOCS, p);
       if (!fs.existsSync(f)) { a.writeHead(404).end(); return; } a.writeHead(200, { "content-type": type }).end(fs.readFileSync(f));

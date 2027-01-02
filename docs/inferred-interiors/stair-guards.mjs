@@ -43,13 +43,15 @@ export function landingGuards(house) {
       return [[p[0] - dz / l * h, p[1] + dx / l * h], [p[0] + dz / l * h, p[1] - dx / l * h]];
     });
     const floorAt = (x, z) => inRing(x, z, ringOf(f.inside || f.footprint)) && !wells.some((w) => inRing(x, z, ringOf(w.footprint)));
+    // (A straight flight standing over the one below closes its own side: stairs-build.mjs.)
+    const closed = (house.stairs || []).filter((s) => s.from_level === f.level && s.shape === "straight" && s.guard_segment).map((s) => s.guard_segment.coordinates);
     for (const well of wells) {
       const ring = ringOf(well.footprint);
       for (let i = 0; i + 1 < ring.length; i += 1) {
         const a = ring[i], b = ring[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < LEAST_M) continue;
         const u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
         let n = [-u[1], u[0]]; if (inRing((a[0] + b[0]) / 2 + n[0] * 0.05, (a[1] + b[1]) / 2 + n[1] * 0.05, ring)) n = [-n[0], -n[1]];
-        const taken = [...walls.map((w) => over(a, u, L, w, WALL_NEAR_M)), ...steps.map((s) => over(a, u, L, s, STEP_NEAR_M)), ...ends.map((s) => over(a, u, L, s, STEP_NEAR_M * 2))].filter(Boolean).sort((p, q) => p[0] - q[0]);
+        const taken = [...closed.map((w) => over(a, u, L, w, WALL_NEAR_M)), ...walls.map((w) => over(a, u, L, w, WALL_NEAR_M)), ...steps.map((s) => over(a, u, L, s, STEP_NEAR_M)), ...ends.map((s) => over(a, u, L, s, STEP_NEAR_M * 2))].filter(Boolean).sort((p, q) => p[0] - q[0]);
         let from = 0;
         for (const [p, q] of [...taken, [L, L]]) {
           if (p - from >= LEAST_M) {

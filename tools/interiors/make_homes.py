@@ -14,6 +14,7 @@ import traceback
 from multiprocessing import Pool
 from pathlib import Path
 
+from smc.interiors.homes.furnish import furnish
 from smc.interiors.homes.write import house_of
 
 HOMES: dict = {}
@@ -32,13 +33,7 @@ def rounded(v):
 
 def one(key):
     try:
-        from smc.interiors.homes import furnish
-
-        fill = furnish.furnish
-    except ImportError:
-        fill = None
-    try:
-        house = house_of(HOMES[key], fill)
+        house = house_of(HOMES[key], furnish)
     except Exception:
         return key, traceback.format_exc()[-700:]
     raw = json.dumps(rounded(house), separators=(",", ":")).encode()
