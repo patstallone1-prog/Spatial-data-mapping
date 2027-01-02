@@ -53,8 +53,9 @@ export function clothMaterial(THREE, name, base) {
   loaded.set(key, m); return m;
 }
 //: The curtains of one window as a group: in its own u (right), y (up) and z (into the room), its foot at y = 0.
-export function curtainGroup(THREE, { w, h, house, key, base, rod = true }) {
-  const c = curtainOf(house, w, h, key); if (!c) return null;
+//: ``shut``: before a room nobody can get to (the plan says so) they are always drawn.
+export function curtainGroup(THREE, { w, h, house, key, base, rod = true, shut = false }) {
+  const c = curtainOf(house, w, h, key); if (!c) return null; if (shut) c.open = 0;
   const group = new THREE.Group(), high = h + ROD_UP_M - HEM_M, mat = clothMaterial(THREE, c.cloth, base), full = (w / 2 + 0.12) * 1.9;
   for (const [i, [a, b]] of lengths(w, c.open).entries()) {
     const f = foldedLength(a, b, high, full, i + w), g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(f.pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(f.shade.flatMap((v) => [v, v, v]), 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(f.uv, 2)); g.setIndex(f.idx); g.computeVertexNormals();

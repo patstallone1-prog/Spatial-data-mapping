@@ -21,6 +21,8 @@
 #include "ImageUtils.h"
 #include "KerbsideDoors.h"
 #include "KerbsideJson.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "KerbsideHomes.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsidePen.h"
 #include "KerbsidePlay.h"
@@ -67,6 +69,12 @@ namespace
         TEXT("Kerbside.HomeEditor"),
         TEXT("Kerbside.HomeEditor [room <n>] | [floor <n>] | [pick <n>] | [offer <words>] | [add <n>] | [light <lux>] | [back] | [close]: your home from above, and any part of it."),
         FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World) { if (UKerbsideHomeEditor* Home = UKerbsideHomeEditor::In(World)) Home->Command(Args); }));
+
+    //: The owner's code (2 January 2027): any home, not one's own alone. In the phone it is a line under Home & things.
+    FAutoConsoleCommandWithWorld AnyHome(
+        TEXT("Kerbside.EditHome"),
+        TEXT("Changes the home you stand in, or at whose door you stand, whoever lives there. What you change is kept."),
+        FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World) { if (UKerbsideHomeEditor* Home = UKerbsideHomeEditor::In(World)) Home->Any(); }));
 
     TArray<double> Numbers(const TSharedPtr<FJsonValue>& V, int32 From = 0)
     {
@@ -254,16 +262,32 @@ void UKerbsideHomeEditor::Read(const TSharedPtr<FJsonObject>& Told)
     {
         if (bUp) Close();
         PutBack();
-        Building = Now; bFloorKnown = bDoorTold = false; Drawn = 0; Floors.Reset(); Foot.Reset();
+        Building = Now; bFloorKnown = bDoorTold = bWholeHome = false; DoorIn = FVector2D::ZeroVector; WantFor = 0.f; Drawn = 0; Floors.Reset(); Foot.Reset();
     }
     if (Now.IsEmpty()) return;
     Version = static_cast<int32>(Num(Told, TEXT("v")));
     if (const TArray<double> D = Numbers(Of(Told, TEXT("door"), EJson::Array)); D.Num() == 4) { DoorAt = FVector(D[0], D[1], DoorAt.Z); DoorIn = FVector2D(D[2], D[3]); }
     const int32 N = static_cast<int32>(Num(Told, TEXT("asked")));
     const bool bOpen = Flag(Told, TEXT("open"));
-    if (N != Asked) { const bool bFirst = Asked < 0; Asked = N; if (bOpen && !bUp && !bFirst) Open(); }
+    if (N != Asked) { const bool bFirst = Asked < 0; Asked = N; if (bOpen && !bUp && !bFirst) { if (!bFloorKnown) FindFloor(); if (bFloorKnown) Open(); else WantFor = 4.f; } }
     // (Something bigger has come up, an arrest or a blow: the city has put it away.)
     if (bUp && !bOpen && UpFor > 2.f) Close();
+}
+
+void UKerbsideHomeEditor::Any()
+{
+    if (bUp) { Close(); return; }
+    FString Fields;
+    const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+    if (const UKerbsideHomes* Homes = UKerbsideHomes::In(GetWorld()); Homes && PC && PC->GetPawn())
+        if (const FString In = Homes->NameOf(Homes->HomeAt(PC->GetPawn()->GetActorLocation())); !In.IsEmpty()) Fields = FString::Printf(TEXT("\"building\":%s"), *Quoted(In));
+    // (It opens as the city's next word comes: Read.)
+    Ask(TEXT("any"), Fields, [this](const TSharedPtr<FJsonObject>& Told)
+    {
+        if (Flag(Told, TEXT("ok"))) return;
+        const FString Why = Str(Told, TEXT("error"));
+        if (AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld())) Play->Note(Why.IsEmpty() ? TEXT("Not just now.") : *Why);
+    });
 }
 
 // ---- opened and shut -----------------------------------------------------------------------------
@@ -769,9 +793,11 @@ void UKerbsideHomeEditor::Fetch()
     });
 }
 
+FString UKerbsideHomeEditor::PackageOf(const FString& Name) { return FString(Name.StartsWith(TEXT("piece_")) ? TEXT("/Game/KerbsideRuntime/Homes/Pieces/") : HomeFolder) + TEXT("SM_") + Name; }
+
 UStaticMesh* UKerbsideHomeEditor::ModelOf(const FString& Name)
 {
-    const FString Package = FString(HomeFolder) + TEXT("SM_") + Name;
+    const FString Package = PackageOf(Name);
     return FPackageName::DoesPackageExist(Package) ? LoadObject<UStaticMesh>(nullptr, *(Package + TEXT(".SM_") + Name)) : nullptr;
 }
 
@@ -781,12 +807,13 @@ void UKerbsideHomeEditor::Build(const TSharedPtr<FJsonObject>& Told)
     Foot = RingOf(Told, TEXT("foot"));
     // (A piece as it was built whose model is not in the game is left to the map.)
     TSet<FString> Left;
-    if (!FPackageName::DoesPackageExist(FString(HomeFolder) + CutMasters[0].Value)) { UE_LOG(LogTemp, Warning, TEXT("Kerbside home: its pieces are not in the game (tools/unreal/home_pieces_setup.py), the map's are kept")); return; }
+    bWholeHome = Flag(Told, TEXT("own"));
+    if (!bWholeHome && !FPackageName::DoesPackageExist(FString(HomeFolder) + CutMasters[0].Value)) { UE_LOG(LogTemp, Warning, TEXT("Kerbside home: its pieces are not in the game (tools/unreal/home_pieces_setup.py), the map's are kept")); return; }
     for (const TSharedPtr<FJsonValue>& V : *Arr(Told, TEXT("pieces")))
         if (const TArray<double> N = Numbers(V, 2); N.Num() == 11)
         {
             const FString Id = V->AsArray()[0]->AsString(), Mesh = V->AsArray()[1]->AsString();
-            if (N[7] > .5 && !FPackageName::DoesPackageExist(FString(HomeFolder) + TEXT("SM_") + Mesh)) { Left.Add(Id); continue; }
+            if (N[7] > .5 && !FPackageName::DoesPackageExist(PackageOf(Mesh))) { Left.Add(Id); continue; }
             Pieces.Add({ Id, Mesh, FVector(N[0], N[1], FloorZ + N[2]), static_cast<float>(N[3]), FVector(N[4], N[5], N[6]), V->AsArray()[10]->AsString(), V->AsArray()[11]->AsString(), N[10] });
         }
     for (const TSharedPtr<FJsonValue>& V : *Arr(Told, TEXT("cuts"))) if (const TArray<double> N = Numbers(V, 1); N.Num() == 7 && !Left.Contains(V->AsArray()[0]->AsString())) for (const double One : N) Cuts.Add(static_cast<float>(One));
@@ -800,7 +827,7 @@ void UKerbsideHomeEditor::Build(const TSharedPtr<FJsonObject>& Told)
         }
     // All of it at once when the last model is here: until then the rooms stay as they are.
     TArray<FSoftObjectPath> Want;
-    for (const FPiece& P : Pieces) if (const FString Package = FString(HomeFolder) + TEXT("SM_") + P.Mesh; FPackageName::DoesPackageExist(Package)) Want.AddUnique(FSoftObjectPath(Package + TEXT(".SM_") + P.Mesh));
+    for (const FPiece& P : Pieces) if (const FString Package = PackageOf(P.Mesh); FPackageName::DoesPackageExist(Package)) Want.AddUnique(FSoftObjectPath(Package + TEXT(".SM_") + P.Mesh));
     if (!Want.Num()) { Show(); return; }
     Coming = UAssetManager::GetStreamableManager().RequestAsyncLoad(Want, FStreamableDelegate::CreateWeakLambda(this, [this] { Show(); }));
 }
@@ -828,6 +855,9 @@ bool UKerbsideHomeEditor::Blocks(TArray<UStaticMeshComponent*>& Out, bool bWalls
         if (const bool bRooms = It->ActorHasTag(TEXT("kerbside.rooms")); bRooms || bWalls)
             It->ForEachComponent<UStaticMeshComponent>(false, [&](UStaticMeshComponent* C)
             {
+                // (A new home's walls are one model, its floors with them, and what holds you up another; its furniture is every home's.)
+                if (C->IsA<UInstancedStaticMeshComponent>()) return;
+                if (const int32 Own = UKerbsideHomes::WallsOf(C)) { const FBox B = C->Bounds.GetBox(); if (Own == 1 && bWalls && Home.IsInside(FVector2D(B.GetCenter()))) Out.Add(C); return; }
                 // (The inner faces of the outer walls are the house's own, with its shell.)
                 if (!bRooms && !(C->GetStaticMesh() && C->GetStaticMesh()->GetName().StartsWith(TEXT("house_shell")))) return;
                 // (Floors and walls hold you up and stop you: nothing that was changed is left out of those. What stands in the rooms does not.)
@@ -844,7 +874,9 @@ void UKerbsideHomeEditor::Show()
     if (!A) return;
     for (const TObjectPtr<UPrimitiveComponent>& P : Parts) if (P) P->DestroyComponent();
     Parts.Reset();
-    const float ImportYaw = Play && Play->City ? Play->City->ImportYaw : 0.f;
+    float ImportYaw = Play && Play->City ? Play->City->ImportYaw : 0.f;
+    UKerbsideHomes* Homes = UKerbsideHomes::In(GetWorld());
+    if (bWholeHome && Homes) Homes->Has(Building, &ImportYaw);
     UStaticMesh* Cube = nullptr;
     int32 Without = 0;
     for (const FPiece& P : Pieces)
@@ -861,7 +893,9 @@ void UKerbsideHomeEditor::Show()
         }
         UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(A);
         C->SetMobility(EComponentMobility::Movable); C->SetupAttachment(A->GetRootComponent());
-        C->SetStaticMesh(Mesh); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCastShadow(false); C->SetCullDistance(6000.f);
+        C->SetStaticMesh(Mesh); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCastShadow(bWholeHome && Mesh->GetBounds().SphereRadius > 22.0);
+        // (A home one looks into from over the street: as far as the other homes' things are drawn.)
+        C->SetCullDistance(bWholeHome ? FMath::Clamp(static_cast<float>(Mesh->GetBounds().SphereRadius) * 210.f, 2500.f, 13000.f) : 6000.f);
         C->RegisterComponent(); C->SetWorldTransform(To);
         Parts.Add(C);
     }
@@ -873,6 +907,7 @@ void UKerbsideHomeEditor::Show()
         C->SetupAttachment(A->GetRootComponent()); C->RegisterComponent();
         Parts.Add(C);
     }
+    if (Homes) Homes->SetBare(bWholeHome ? Building : FString());      // (in the same frame: nothing is missing and nothing stands twice)
     // The boxes that are left out of the map's rooms, two pixels each: its middle and its turn, its half size and its heights.
     Boxes = nullptr;
     const int32 N = Cuts.Num() / 7;
@@ -1148,6 +1183,7 @@ void UKerbsideHomeEditor::PutBack()
     Masked.Reset(); Were.Reset(); Cuts.Reset(); Pieces.Reset(); Solids.Reset(); Boxes = nullptr;
     for (const TObjectPtr<UPrimitiveComponent>& P : Parts) if (P) P->DestroyComponent();
     Parts.Reset();
+    if (UKerbsideHomes* Homes = UKerbsideHomes::In(GetWorld()); Homes && bWholeHome) Homes->SetBare(FString());
     if (SolidsOff.IsValid()) SolidsOff->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
     SolidsOff.Reset();
 }
@@ -1173,6 +1209,14 @@ void UKerbsideHomeEditor::Tick(float Dt)
     const APlayerController* PC = GetWorld()->GetFirstPlayerController();
     const APawn* Me = PC ? PC->GetPawn() : nullptr;
     if (!Me) return;
+    if (WantFor > 0.f && !bUp && !bOpening)
+    {
+        // (Asked for before its door was known.)
+        WantFor -= Dt;
+        FindFloor();
+        if (bFloorKnown) { WantFor = 0.f; Open(); }
+        else if (WantFor <= 0.f) { if (AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld())) Play->Note(TEXT("Stand in the home, or at its door.")); Ask(TEXT("close"), FString(), [](const TSharedPtr<FJsonObject>&) {}); }
+    }
     if ((SinceLook += Dt) > 1.f)
     {
         SinceLook = 0.f;

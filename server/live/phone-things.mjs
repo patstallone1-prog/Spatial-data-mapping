@@ -29,6 +29,8 @@ function editRow(o) {
   if (E.without === String(o.home.building)) return { ...pic("home"), text: "Edit your home", sub: "This home cannot be changed" };
   return E.near() ? { id: "furnish", ...pic("home"), text: "Edit your home", sub: "Move the furniture, take it out, choose other pieces" } : { id: "to|home", ...pic("home"), text: "Edit your home", sub: "Go home first. Press for the way", value: far(away(o, o.home)) };
 }
+//: The code for any home (the owner, 2 January 2027): there only while you are in one that is not yours, or at its door.
+function anyRow(o) { const E = o.play?.homeEdit, h = E?.other?.(); return h ? { id: "furnish|any", ...pic("home"), text: "Edit this home", sub: "Cheat: it is not yours, but you can change it" } : null; }
 export const homesOf = (o) => { try { return o.player && o.world?.registry ? yourHomes(o.R, o.world, o.player, o.now) : []; } catch { return []; } };
 
 export function thingsPage(s, o) {
@@ -36,7 +38,7 @@ export function thingsPage(s, o) {
   if (s.home) return homePage(s, o);
   if (s.car) return carPage(s, o);
   if (s.item) return itemPage(s, o);
-  const { R } = o, homes = homesOf(o), cars = carsOf(o), book = bookOf(o), bag = bagOf(o), edit = editRow(o), rows = [inventoryRow(o), ...(edit ? [edit] : [])];
+  const { R } = o, homes = homesOf(o), cars = carsOf(o), book = bookOf(o), bag = bagOf(o), edit = editRow(o), any = anyRow(o), rows = [inventoryRow(o), ...(edit ? [edit] : []), ...(any ? [any] : [])];
   rows.push({ head: true, text: "Your home" });
   for (const h of homes) rows.push({ id: link("things", { home: h.id }), ...pic("home"), text: h.title, sub: h.sub.split(" · ").slice(0, 2).join(". "), ...(h.warn ? { tone: "bad" } : {}), value: h.here && o.home ? far(away(o, o.home)) : "" });
   if (!homes.length) rows.push({ id: link("shop", { cat: "homes" }), ...pic("home"), text: "You have no home", sub: "Find one to rent or buy" });

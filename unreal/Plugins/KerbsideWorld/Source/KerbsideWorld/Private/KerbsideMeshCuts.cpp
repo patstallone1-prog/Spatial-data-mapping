@@ -53,20 +53,26 @@ void UKerbsideMeshCuts::Solids(UStaticMesh* Mesh, float Least, float Most, TArra
 
 int32 UKerbsideMeshCuts::TakeOut(UStaticMesh* Mesh, const TArray<FVector>& Middles, const TArray<FVector>& Halves, const TArray<float>& Turns, bool bCount)
 {
+    if (Middles.Num() != Halves.Num() || Middles.Num() != Turns.Num()) return 0;
+    return TakeWhere(Mesh, [&](const FVector& P, const FVector& Q, const FVector& R)
+    {
+        for (int32 B = 0; B < Middles.Num(); ++B)
+            if (Holds(Middles[B], Halves[B], Turns[B], P) && Holds(Middles[B], Halves[B], Turns[B], Q) && Holds(Middles[B], Halves[B], Turns[B], R)) return true;
+        return false;
+    }, bCount);
+}
+
+int32 UKerbsideMeshCuts::TakeWhere(UStaticMesh* Mesh, TFunctionRef<bool(const FVector&, const FVector&, const FVector&)> Goes, bool bCount)
+{
 #if WITH_EDITOR
     FMeshDescription* Of = Mesh ? Mesh->GetMeshDescription(0) : nullptr;
-    if (!Of || Middles.Num() != Halves.Num() || Middles.Num() != Turns.Num()) return 0;
+    if (!Of) return 0;
     const TVertexAttributesRef<FVector3f> Points = FStaticMeshAttributes(*Of).GetVertexPositions();
     TArray<FTriangleID> Out;
     for (const FTriangleID T : Of->Triangles().GetElementIDs())
     {
         const TArrayView<const FVertexID> Corners = Of->GetTriangleVertices(T);
-        for (int32 B = 0; B < Middles.Num(); ++B)
-            if (Holds(Middles[B], Halves[B], Turns[B], FVector(Points[Corners[0]])) && Holds(Middles[B], Halves[B], Turns[B], FVector(Points[Corners[1]])) && Holds(Middles[B], Halves[B], Turns[B], FVector(Points[Corners[2]])))
-            {
-                Out.Add(T);
-                break;
-            }
+        if (Goes(FVector(Points[Corners[0]]), FVector(Points[Corners[1]]), FVector(Points[Corners[2]]))) Out.Add(T);
     }
     const int32 Gone = Out.Num();
     if (bCount || !Gone) return Gone;

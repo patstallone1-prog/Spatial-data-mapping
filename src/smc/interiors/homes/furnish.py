@@ -1184,6 +1184,14 @@ LIKE = {"single_bed": "bed", "bunk_bed": "bed", "sectional": "sofa", "daybed": "
 SAME = {"ceiling_lamp", "wall_lamp", "towel", "toilet", "bath_sink", "bathtub", "shower", "door_number", "cabinet", "counter"}
 
 
+def sides_of(s, bed):
+    """The long sides of a bed one can sit down on: where one's feet come to stand is free floor."""
+    def free(e):
+        feet = Point(bed.world(e * (bed.size[0] / 2 + 0.28), bed.size[2] * 0.12)).buffer(0.12)
+        return s.floor.contains(feet) and not any(i is not bed and not i.soft and i.on is None and i.elev < 0.5 and i.poly.intersects(feet) for i in s.items)
+    return [e for e in (1, -1) if free(e)]
+
+
 def record(s, it, n, elevation):
     p = PIECES[it.key]
     license_, source, credit = CREDIT[p["source"]]
@@ -1197,7 +1205,7 @@ def record(s, it, n, elevation):
     front = it.world(0, it.size[2] / 2 + 0.4)
     return {
         "id": it.tags["id"], "role": role, "position_m": [it.at[0], elevation + it.elev + (0.014 if it.soft else 0), it.at[1]], "size_m": list(it.size), "rotation_deg": it.rot % 360, "footprint": mapping(it.poly), "room_id": s.room["id"],
-        "required": it.need, "support": {"kind": kind, "id": under, "surface_y_m": elevation + it.elev}, **({"soft": True} if it.soft else {}),
+        "required": it.need, "support": {"kind": kind, "id": under, "surface_y_m": elevation + it.elev}, **({"soft": True} if it.soft else {}), **({"sides": sides_of(s, it)} if role == "bed" else {}),
         "asset": {"id": it.key, "model": f"/store/homes/2/{p['file']}", "as_is": True, "license": license_, "source": source, "attribution": credit, "dimensions_m": p["size"], "role": role, "procedural": False},
         "interaction_point_m": list(front), "grade": "inferred",
     }  # fmt: skip

@@ -5,7 +5,11 @@
 // Each model is looked down on, on a net of 2 cm: its seat is the height most of its middle has between a third and two
 // thirds of a man's leg, its back what stands a hand over that behind it. In shares of the model's own box, since a room
 // stretches a model to the box its plan gives it (docs/inferred-interiors/renderer.mjs).
-//   {id: {h, back, front, tall?}}   h of the height; back and front of the depth, from -.5 (behind) to .5
+// The new homes' own pieces (docs/230-homes.md), put with the others that are in the file already:
+//
+//   node tools/unreal/seat_shapes.mjs --pieces <pieces.json> <folder of their .glb> [out.json]
+//
+//   {id: {h, back, front, tall?} or {none: true}: one cannot sit on it}   h of the height; back and front of the depth, from -.5 (behind) to .5
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { NodeIO } from "@gltf-transform/core";
@@ -13,19 +17,27 @@ import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { MeshoptDecoder } from "meshoptimizer";
 import { DINING_PIECES } from "../../docs/city/dining-kit.mjs";
 
-const [docs, out = "server/live/seat-shapes.json"] = process.argv.slice(2), A = resolve(docs, "interior-assets");
+const own = process.argv[2] === "--pieces", args = process.argv.slice(own ? 4 : 2);
+const [docs, out = "server/live/seat-shapes.json"] = args, A = own ? resolve(docs) : resolve(docs, "interior-assets");
 await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.decoder": MeshoptDecoder });
-const { HOME_KIT } = await import(resolve(A, "spawn/home-kit.mjs"));
-const SIT = new Set(["dining_chair", "chair", "desk_chair", "office_chair", "armchair", "recliner", "sofa", "loveseat", "sectional", "bench", "stool", "bar_stool", "ottoman", "bed"]);
-//: Every model a room may sit you on: [id, file, the box it is drawn in (w, h, d), what it is, drawn at its own height].
-const list = HOME_KIT.filter((p) => SIT.has(p.role)).map((p) => [p.id, p.model, p.dimensions_m, p.role]);
-const manifest = JSON.parse(readFileSync(resolve(A, "manifest.json"), "utf8")), box = { dining_chair: [0.43, 0.85, 0.43], office_chair: [0.48, 0.9, 0.48], armchair: [0.75, 0.9, 0.8], sofa: [2.2, 0.85, 0.85], bed: [1.5, 0.85, 2], bar_stool: [0.42, 0.8, 0.42] };
-const all = [...(manifest.assets || []), ...Object.values(manifest).flatMap((v) => (v && !Array.isArray(v) && Array.isArray(v.assets) ? v.assets : []))];
-for (const a of all) { const role = [a.role, ...(a.roles || [])].find((r) => box[r]); if (role && a.model && !list.some((q) => q[0] === a.id)) list.push([a.id, a.model, box[role], role]); }
-for (const [id, p] of Object.entries(DINING_PIECES)) if (/^chair/.test(id)) list.push([id, p.file.replace(/^interior-assets\//, ""), p.size, "dining_chair"]);
-for (const [id, size] of [["clinic-chair-0", null], ["clinic-chair-1", null], ["bank-lounge-0", null], ["bank-lounge-1", null], ["bank-lounge-2", null]]) list.push([id, `spawn/trades/${id}.glb`, size, "chair"]);
-list.push(["bar-stool", "bar_chair_round_01/bar_chair_round_01.gltf", [0.48, 0.75, 0.49], "bar_stool"]);
+const SIT = new Set(["dining_chair", "chair", "desk_chair", "office_chair", "armchair", "recliner", "sofa", "loveseat", "sectional", "bench", "stool", "bar_stool", "ottoman", "bed", "single_bed"]);
+const list = [];
+if (own) {
+  const all = JSON.parse(readFileSync(process.argv[3], "utf8"));
+  // (A bed's mattress is known, for what lies on it; from above its rails are as large. One sits on none that is breast high.)
+  for (const [id, p] of Object.entries(all)) if (SIT.has(p.role)) list.push([id, p.file, p.size, { single_bed: "bed", sectional: "sofa" }[p.role] || p.role, /bed$/.test(p.role) ? p.foot ?? p.top?.[0] : null]);
+} else {
+  const { HOME_KIT } = await import(resolve(A, "spawn/home-kit.mjs"));
+  //: Every model a room may sit you on: [id, file, the box it is drawn in (w, h, d), what it is, drawn at its own height].
+  list.push(...HOME_KIT.filter((p) => SIT.has(p.role)).map((p) => [p.id, p.model, p.dimensions_m, p.role]));
+  const manifest = JSON.parse(readFileSync(resolve(A, "manifest.json"), "utf8")), box = { dining_chair: [0.43, 0.85, 0.43], office_chair: [0.48, 0.9, 0.48], armchair: [0.75, 0.9, 0.8], sofa: [2.2, 0.85, 0.85], bed: [1.5, 0.85, 2], bar_stool: [0.42, 0.8, 0.42] };
+  const all = [...(manifest.assets || []), ...Object.values(manifest).flatMap((v) => (v && !Array.isArray(v) && Array.isArray(v.assets) ? v.assets : []))];
+  for (const a of all) { const role = [a.role, ...(a.roles || [])].find((r) => box[r]); if (role && a.model && !list.some((q) => q[0] === a.id)) list.push([a.id, a.model, box[role], role]); }
+  for (const [id, p] of Object.entries(DINING_PIECES)) if (/^chair/.test(id)) list.push([id, p.file.replace(/^interior-assets\//, ""), p.size, "dining_chair"]);
+  for (const [id, size] of [["clinic-chair-0", null], ["clinic-chair-1", null], ["bank-lounge-0", null], ["bank-lounge-1", null], ["bank-lounge-2", null]]) list.push([id, `spawn/trades/${id}.glb`, size, "chair"]);
+  list.push(["bar-stool", "bar_chair_round_01/bar_chair_round_01.gltf", [0.48, 0.75, 0.49], "bar_stool"]);
+}
 
 async function triangles(file) {
   const doc = await io.read(file), tris = [];
@@ -79,14 +91,17 @@ export function shapeOf(tris, size, role) {
   return { h: r2(h / size[1]), ...(bed ? {} : { front: r2(front / size[2] - 0.5), ...(back === null ? {} : { back: r2(back / size[2] - 0.5) }) }), cm: Math.round(h * 100) };
 }
 
-const said = {};
-for (const [id, model, size, role] of list) {
+const said = own && existsSync(out) ? JSON.parse(readFileSync(out, "utf8")) : {};
+for (const [id, model, size, role, lie] of list) {
+  if (lie) { said[id] = lie > 0.85 ? { none: true } : { h: Math.round(lie / size[1] * 1000) / 1000, cm: Math.round(lie * 100) }; console.log(id.padEnd(30), role.padEnd(13), JSON.stringify(said[id])); continue; }
   if (process.env.SEAT_ROWS && id !== process.env.SEAT_ROWS) continue;
   const file = resolve(A, model.replace(/^interior-assets\//, "")); if (!existsSync(file)) { console.log("no file", id, model); continue; }
   try { const s = shapeOf(await triangles(file), size, role); if (s) { said[id] = s; console.log(id.padEnd(30), role.padEnd(13), JSON.stringify(s)); } else console.log("no seat", id); } catch (e) { console.log(id, e.message); }
 }
-// (A bare frame: the room lays bedding on it, renderer.mjs.)
-if (said.old_bed_frame) said.old_bed_frame = { h: 0.655, cm: 56 };
-// What the engine draws itself (renderer.mjs fixture), in metres, whatever its box.
-Object.assign(said, { "procedural:bed": { at: 0.56 }, "procedural:sofa": { at: 0.56, back_m: 0.17 }, "procedural:booth": { at: 0.54, back_m: 0.14 }, "procedural:banquette": { at: 0.46, back_m: 0.17 }, "procedural:laminate": { at: 0.455, back_m: 0.06 }, "procedural:chair": { at: 0.49, back_m: 0.02 }, "procedural:bar_stool": { at: 0.75 } });
+if (!own) {
+  // (A bare frame: the room lays bedding on it, renderer.mjs.)
+  if (said.old_bed_frame) said.old_bed_frame = { h: 0.655, cm: 56 };
+  // What the engine draws itself (renderer.mjs fixture), in metres, whatever its box.
+  Object.assign(said, { "procedural:bed": { at: 0.56 }, "procedural:sofa": { at: 0.56, back_m: 0.17 }, "procedural:booth": { at: 0.54, back_m: 0.14 }, "procedural:banquette": { at: 0.46, back_m: 0.17 }, "procedural:laminate": { at: 0.455, back_m: 0.06 }, "procedural:chair": { at: 0.49, back_m: 0.02 }, "procedural:bar_stool": { at: 0.75 } });
+}
 writeFileSync(out, `{\n${Object.keys(said).map((k) => `  ${JSON.stringify(k)}: ${JSON.stringify(said[k])}`).join(",\n")}\n}\n`);

@@ -105,9 +105,19 @@ def storeys(home):
         ways(s, plan, home)
         while s["closed"] and join_closed(s):
             ways(s, plan, home)
+        shut(s, len(heights) > 1 and stair is None and level > 0)
         out.append(s)
     N.named(out, plan, plan["seed"])
     return out, plan
+
+
+def shut(s, whole=False):
+    """What nobody can get to (behind a neighbour's shut flat, past a corner, or a storey no stair goes to) is no room of the
+    home: walls stand about it and its curtains are drawn."""
+    for r in s["rooms"] if whole else s["closed"]:
+        r["cls"], r["kind"] = "closed", "closed"
+    if whole:
+        s["openings"] = [o for o in s["openings"] if all(q["cls"] != "closed" for q in o["rooms"])]
 
 
 def settle(rooms, least=0.7):
