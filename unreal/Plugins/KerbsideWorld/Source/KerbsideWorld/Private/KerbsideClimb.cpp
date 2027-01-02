@@ -624,7 +624,8 @@ void UKerbsideClimb::Tick(float Dt)
     // After a jump at it: whatever that brings you to is taken hold of, for as long as you are going at it. As the knees bend, in the
     // air, and where you have come down short of it and run on. (It was forgotten as you landed, and you stood against the fence.)
     const APlayerController* PC = GetWorld()->GetFirstPlayerController();
-    Seek(PC ? Cast<AKerbsideWalker>(PC->GetPawn()) : nullptr, Dt);
+    // (Nobody playing here: nobody's wish is dropped for it, KerbsideClimbTests.cpp goes at its fences without a player.)
+    if (PC) Seek(Cast<AKerbsideWalker>(PC->GetPawn()), Dt);
 }
 
 void UKerbsideClimb::Seek(AKerbsideWalker* By, float Dt)

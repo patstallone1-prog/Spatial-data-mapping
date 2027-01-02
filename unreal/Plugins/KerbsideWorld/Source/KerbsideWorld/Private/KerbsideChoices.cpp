@@ -16,6 +16,7 @@
 #include "KerbsideClimb.h"
 #include "KerbsideCrime.h"
 #include "KerbsideDoors.h"
+#include "KerbsideGapLog.h"
 #include "KerbsideGlass.h"
 #include "KerbsideHoops.h"
 #include "KerbsideJson.h"
@@ -285,6 +286,7 @@ void UKerbsideChoices::Choose(const FString& Id)
     if (!A->Off.IsEmpty()) return;   // (it says why under it)
     // Lit at once; the panel goes when the city has done it.
     Lit = Id; ChosenAt = Now;
+    FKerbsideGapLog::Key(TEXT("a choice"));
     Play->Act(TEXT("choose"), FString::Printf(TEXT("\"n\":%d,\"id\":%s"), Number, *Quoted(Id)));
 }
 

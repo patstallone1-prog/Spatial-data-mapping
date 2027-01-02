@@ -43,7 +43,7 @@ float FKerbsideStairWalk::Step(AKerbsideWalker* Who, float Foot, float SetDown, 
     const FVector2D Here(Who->GetActorLocation());
     const FVector2D Went = Here - Was; Was = Here;
     // (Whoever else has the body now has it: a blow, a climb, a seat.)
-    if (!Gait || Gait->bLed || !bMay || Went.Size() > 120.0 || (Gait->Move && !IsOurs(Gait->Move) && Gait->MoveShare > .05f)) { if (IsOn() || bShown) Let(Gait); return SetDown; }
+    if (!Gait || Gait->bLed || !bMay || Went.Size() > 120.0 || (Gait->Move && !IsOurs(Gait->Move) && Gait->MoveShare > .05f)) { if (IsOn() || bShown) Let(Gait); bEases = false; DrawnZ = Foot + SetDown; return SetDown; }
     const float Speed = static_cast<float>(Who->GetVelocity().Size2D());
     if (Speed > 20.f) Way = FVector2D(Who->GetVelocity()).GetSafeNormal();
     const UWorld* World = Who->GetWorld();
@@ -55,19 +55,33 @@ float FKerbsideStairWalk::Step(AKerbsideWalker* Who, float Foot, float SetDown, 
         const auto Steps = [&] { const float Z = Ground(0.f); return FMath::IsWithin(FMath::Abs(Ground(26.f) - Z), 7.f, 60.f) || FMath::IsWithin(FMath::Abs(Ground(-26.f) - Z), 7.f, 60.f); };
         bFlight = (Legs.bOn || Steps()) && FKerbsideStairs::Read(Ground, Legs.bOn, Flight);
     }
+    if (bFlight && Flight.Num > 0) Slope = FMath::Clamp(static_cast<float>(FMath::Abs(Flight.Z[Flight.Num] - Flight.Z[0])) / Flight.Num / FMath::Max(10.f, Flight.Tread), .2f, 1.2f);
     if (bFlight) Legs.Step(Flight, static_cast<float>(FMath::Max(0.0, FVector2D::DotProduct(Went, Way))), bRuns && Speed > 95.f);
     Share = FMath::FInterpConstantTo(Share, bFlight ? 1.f : 0.f, Dt, 6.f);
     const FKerbsideMoves* Book = FKerbsideMoves::Get();
     static const FName Up(TEXT("StairsUp")), Down(TEXT("StairsDown")), Leap(TEXT("StairsLeap"));
     const FKerbsideMove* Move = Book && Gait->CanWear() ? Book->Find(!Legs.bWentUp ? Down : Legs.bTwos ? Leap : Up) : nullptr;
-    if (Share <= 0.f) { Let(Gait); return SetDown; }
+    if (Share <= 0.f) { Let(Gait); return Evenly(Foot, SetDown, static_cast<float>(Went.Size()), Dt); }
     if (Move)
     {
         if (Gait->Move != Move) { Gait->SetMove(Move, 0.f, Gait->Move ? Gait->MoveShare : 0.f); Gait->MixFor = .2f; }
         Gait->bStairs = bShown = true;
         Gait->SetMove(Move, Legs.Phase * Move->Seconds, Share);
     }
-    return FMath::Lerp(SetDown, FMath::Clamp(Legs.BodyZ - Foot, -30.f, 30.f), FMath::SmoothStep(0.f, 1.f, Share));
+    bEases = true;
+    return Evenly(Foot, FMath::Lerp(SetDown, FMath::Clamp(Legs.BodyZ - Foot, -30.f, 30.f), FMath::SmoothStep(0.f, 1.f, Share)), static_cast<float>(Went.Size()), Dt);
+}
+
+float FKerbsideStairWalk::Evenly(float Foot, float SetDown, float Went, float Dt)
+{
+    // (Measured in the engine, 2 January: on the first step what was left of its height and the slope came in one frame, twice what the
+    // slope asks. The body, and the view that hangs on it, never rise or sink faster than the flight itself; what is left is made up softly.)
+    const float To = Foot + SetDown, Left = To - DrawnZ;
+    if (!bEases || FMath::Abs(Left) > 35.f) { bEases = false; DrawnZ = To; return SetDown; }
+    const float Most = 1.2f * Slope * Went + .2f + FMath::Abs(Left) * 3.f * Dt;
+    DrawnZ += FMath::Clamp(Left, -Most, Most);
+    if (Share <= 0.f && FMath::Abs(To - DrawnZ) < .05f) bEases = false;
+    return DrawnZ - Foot;
 }
 
 void FKerbsideStairWalk::Hold(AKerbsideWalker* Who) const

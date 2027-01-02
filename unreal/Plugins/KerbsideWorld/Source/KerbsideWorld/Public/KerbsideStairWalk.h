@@ -28,6 +28,9 @@ struct KERBSIDEWORLD_API FKerbsideStairWalk
     float Share = 0.f;
 private:
     FVector2D Was = FVector2D::ZeroVector, Way = FVector2D(1.0, 0.0);
-    bool bShown = false;
+    bool bShown = false, bEases = false;
+    /** How high the body was last drawn, and how steep the flight is. */
+    float DrawnZ = 0.f, Slope = .6f;
+    float Evenly(float Foot, float SetDown, float Went, float Dt);
     void Let(UKerbsideGaitAnim* Gait);
 };
