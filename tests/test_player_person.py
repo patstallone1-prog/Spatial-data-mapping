@@ -4,6 +4,7 @@ A name that is on one side only is a slider that moves nothing, or a piece that 
 
 import json
 import re
+import runpy
 import sys
 import types
 from pathlib import Path
@@ -291,3 +292,51 @@ def test_a_shirt_is_tucked_in_along_the_edge_of_the_band():
     band = np.concatenate([np.c_[np.sin(t) * 0.14, top - d, np.cos(t) * 0.10] for d in (0, 0.02, 0.05)])
     at = tailor.rim([band, band + np.array([0, 0.02, 0])], np.array([[0, 1.0, 0.1], [0, 1.0, -0.1]]), 1.04)
     assert np.allclose(at, [1.01, 1.04], atol=0.002)
+
+
+def test_the_close_views_hand_the_engine_numbers(tmp_path, monkeypatch):
+    """Unreal's LinearColor takes no True or False: the first close views ended there, and only the other Mac could tell."""
+    from unittest.mock import MagicMock
+
+    def colour(*of):
+        assert all(type(v) in (int, float) for v in of), of
+        return MagicMock(r=of[0], g=of[1], b=of[2])
+
+    engine = MagicMock()
+    engine.LinearColor = colour
+    monkeypatch.setitem(sys.modules, "unreal", engine)
+    monkeypatch.setitem(sys.modules, "player_setup", MagicMock(FOLDER="/Game/Player"))
+    (tmp_path / "in").mkdir()
+    (tmp_path / "in" / "f.json").write_text(json.dumps({"sex": "female", "skin": "#c08060", "top": "LongSleeve", "bottom": "Skirt", "clip": "Walk", "close": {"waist": [0.6, 0, 40]}}))
+    monkeypatch.setenv("KERBSIDE_PEOPLE", str(tmp_path / "in"))
+    monkeypatch.setenv("KERBSIDE_PICTURES", str(tmp_path / "out"))
+    runpy.run_path(str(ROOT / "tools" / "unreal" / "player_look.py"))
+    engine.RenderingLibrary.export_render_target.assert_called_once()
+
+
+def test_what_is_tucked_in_reaches_as_deep_where_the_band_dips():
+    """Cut 5 cm under the band's highest point, the shirt ended at the edge in front, where the band dips by as much: bare belly."""
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("scipy")
+    import player_tailor as tailor
+
+    high = np.arange(1.10, 0.90, -0.01)
+    p = np.array([[x, y, z] for z in (0.1, -0.1) for y in high for x in (0.0, 0.01)])
+    n = len(high) * 2
+    tri = np.array([[k + s, k + s + 1, k + s + 2] for s in (0, n) for k in range(n - 2)])
+    rim = np.where(p[:, 2] > 0, 0.97, 1.02)
+    left = tailor.trimmed(p, tri, rim, np.ones(len(p), bool), 0.05)
+    for front, edge in ((True, 0.97), (False, 1.02)):
+        low = p[left][(p[left][:, :, 2] > 0).all(1) == front][:, :, 1].min()
+        assert 0.045 < edge - low < 0.075
+
+
+def test_cloth_gets_its_room_at_its_spot_only():
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("scipy")
+    import player_tailor as tailor
+
+    at, more, _ = tailor.CHEST
+    p = np.array([at, [-at[0], *at[1:]], [0, 1.25, 0.10], [at[0], 1.0, at[2]]])
+    assert np.allclose(tailor.room(p, "female Tee"), [more, more, 0, 0], atol=0.01)
+    assert not tailor.room(p, "male Tee").any()
