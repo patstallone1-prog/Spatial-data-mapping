@@ -29,6 +29,12 @@ What is new in it:
 | landing | at least 95 cm deep |
 | headroom | the well is open over the whole flight: a full storey, never under 2.0 m |
 
+| thickness | 30 cm at most, closed below by a sloped soffit; nothing under it down to the floor, so a flight over another leaves the lower one its headroom (until now every step was a solid column down to its floor, `renderer.mjs`) |
+| cupboard under a flight | allowed where no other flight stands below |
+
+A test walks every new plan: a body 48 cm wide and 175 cm high, steps up of at most 20 cm, from the
+street door to every floor and back, with the walls, the railings and the furniture in place.
+
 Two shapes: one straight flight beside the hall (storeys up to 3.4 m), or two flights with a landing
 half way, turning back (higher storeys, and wide houses). `stairs[].steps[]` are the solid treads
 (`footprint`, `top_m` above the storey's floor), as before; `stairs[].kind` is `straight` or `return`.
