@@ -8,12 +8,13 @@ KERBSIDE_STREETS, any of, all by default and in this order:
     move     openings and poles: the models' corners moved (street_mends.py), each model copied to KERBSIDE_BACKUP first;
              the signals' lenses go along with their poles
     leaves   the drifts, their pictures and material (unreal/assets/leaves), and an AKerbsideLeaves a 125 m block
+    pads     the corners' bumpy pads in their own, deeper yellow (ground_setup.PAD_GAIN): looks only
 
 KERBSIDE_TILES ("-6:-2;-6:-3") keeps it to some squares. Run again, it changes nothing twice: a corner that has gone up is
 no longer where the plan looks for it, and a block's leaves are taken up before they are laid.
 
 What changes in the map: models named tree_pit*, pebbles*, furniture_tree_grate* and furniture_* in the squares' own folders (the
-files only, no actor); the living city's actor (its lenses); new actors "Kerbside leaves x,z". No far copy (HLOD) needs building.
+files only, no actor); the looks of the bumpy pads; the living city's actor (its lenses); new actors "Kerbside leaves x,z". No far copy (HLOD) needs building.
 """
 from __future__ import annotations
 
@@ -137,6 +138,33 @@ def lenses(doc: dict) -> int:
     return moved
 
 
+def pads() -> dict:
+    """The looks every bumpy pad wears, given the pads' gain."""
+    import ground_setup
+    lib = unreal.WorldPartitionBlueprintLibrary
+    known = lib.get_actor_descs()
+    descs = known[1] if isinstance(known, tuple) else known
+    mine = lambda label: bool((m := PIECE.match(label)) and m[3].startswith("tactile"))  # noqa: E731
+    lib.load_actors([d.get_editor_property("guid") for d in descs if mine(str(d.get_editor_property("label")))])
+    mel, looks, actors = unreal.MaterialEditingLibrary, {}, 0
+    for actor in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
+        if mine(str(actor.get_actor_label())):
+            actors += 1
+            for part in actor.get_components_by_class(unreal.StaticMeshComponent):
+                looks.update({m.get_path_name(): m for m in part.get_materials() if isinstance(m, unreal.MaterialInstanceConstant)})
+    done = 0
+    for look in looks.values():
+        if "Gain" not in {str(n) for n in mel.get_vector_parameter_names(look)}:
+            continue
+        mel.set_material_instance_vector_parameter_value(look, "Gain", unreal.LinearColor(*ground_setup.PAD_GAIN, 1))
+        mel.update_material_instance(look)
+        unreal.EditorAssetLibrary.save_loaded_asset(look, only_if_is_dirty=False)
+        done += 1
+    if actors and not done:
+        raise RuntimeError(f"{actors} pads and none of their {len(looks)} looks can be tinted")
+    return {"pads": actors, "looks": done, "of": len(looks)}
+
+
 def _task(file: Path, folder: str, name: str | None = None):
     task = unreal.AssetImportTask()
     for key, value in (("filename", str(file)), ("destination_path", folder), ("automated", True), ("replace_existing", True), ("save", False), *((("destination_name", name),) if name else ())):
@@ -247,7 +275,7 @@ def lay(doc: dict, tiles: set[str] | None) -> dict:
 
 def main() -> dict:
     read = lambda name: json.loads(gzip.decompress(Path(os.environ[name]).read_bytes()))  # noqa: E731
-    steps = os.environ.get("KERBSIDE_STREETS", "look,move,leaves").split(",")
+    steps = os.environ.get("KERBSIDE_STREETS", "look,move,pads,leaves").split(",")
     only = {t.replace(":", "_") for t in os.environ.get("KERBSIDE_TILES", "").split(";") if t} or None
     levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
     if not levels.load_level(os.environ["KERBSIDE_LEVEL"]):
@@ -262,6 +290,8 @@ def main() -> dict:
         if "move" in steps:
             done["move"] = mend(doc, tiles, True)
             done["lenses"] = lenses(doc)
+    if "pads" in steps:
+        done["pads"] = pads()
     if "leaves" in steps:
         done["leaves"] = lay(read("KERBSIDE_LEAVES"), only)
     if not levels.save_current_level():

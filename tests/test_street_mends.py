@@ -1,0 +1,193 @@
+"""Tree openings over the sidewalk, poles out of the street, fallen leaves (docs/222): the plans, and what the editor's script makes of them."""
+
+from __future__ import annotations
+
+import gzip
+import json
+import math
+from itertools import pairwise
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+pytest.importorskip("scipy.ndimage")
+pytest.importorskip("cv2")
+from tools.unreal import ground_setup, leaves_model, mend_streets, streaming_setup
+from tools.unreal import leaves_plan as L
+from tools.unreal import street_mends as M
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def flat(x0, z0, x1, z1, y, cells=1):
+    """A level quad as triangles, in so many steps a side."""
+    xs, zs = np.linspace(x0, x1, cells + 1), np.linspace(z0, z1, cells + 1)
+    return np.array([t for a, b in pairwise(xs) for c, d in pairwise(zs)
+                     for t in ([(a, y, c), (a, y, d), (b, y, c)], [(b, y, c), (a, y, d), (b, y, d)])], np.float32)
+
+
+# A street along x at z 0..10, its sidewalks 15 cm over it to either side.
+STREET = flat(-30, -3, 30, 13, 0.0, 6)
+WALKS = np.concatenate([flat(-30, -4, 30, 0, 0.15, 6), flat(-30, 10, 30, 14, 0.15, 6)])
+
+
+def test_an_opening_the_sidewalk_comes_through_goes_up_with_all_in_it_and_no_further():
+    sheet, soil = flat(0, -2, 1, -1, 0.149), flat(0.1, -1.9, 0.9, -1.1, 0.17)
+    (got,) = M.openings([sheet], [soil], M.Ground(WALKS))
+    assert got["up"] == pytest.approx(0.009, abs=1e-4)
+    assert got["shows"] == pytest.approx(0.39, abs=0.06), "the rim round the soil"
+    assert len(got["corners"]) == 2
+    (fine,) = M.openings([flat(0, -2, 1, -1, 0.15 + M.GAP_M + 0.002)], [], M.Ground(WALKS))
+    assert fine["corners"] == [] and fine["shows"] == 0
+
+
+def test_an_opening_left_at_the_streets_height_comes_up_to_the_sidewalk():
+    (got,) = M.openings([flat(0, -2, 1, -1, 0.0)], [], M.Ground(WALKS))
+    assert got["up"] == pytest.approx(0.15 + M.GAP_M, abs=1e-4)
+
+
+def pole(x, z, tall=8.0, wide=0.12, surface="furniture:utility_pole", y=0.15):
+    at = np.array([(x + sx * wide, y + h, z + sz * wide) for h in (0, tall) for sx, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))], np.float32)
+    idx = np.array([k for i in range(4) for k in (i, (i + 1) % 4, i + 4, (i + 1) % 4, (i + 1) % 4 + 4, i + 4)])
+    return M.parts_of("0_0", surface, at, idx)
+
+
+def line(surface, *pts):
+    at = np.array([p for q in pts for p in (q, (q[0], q[1] + 0.02, q[2]))], np.float32)
+    return M.parts_of("0_0", surface, at, np.array([k for i in range(0, len(at) - 2, 2) for k in (i, i + 1, i + 2, i + 1, i + 3, i + 2)]))
+
+
+def plan(parts, pits=()):
+    return M.plan_poles(parts, M.Ground(WALKS), M.Ground(STREET), list(pits))
+
+
+def test_a_pole_partly_in_the_street_goes_the_few_inches_and_takes_its_arm_and_its_wires_ends():
+    arm = line("furniture:street_light", (0, 7.0, 0.1), (0, 7.0, 2.0))
+    wire = line("furniture:overhead_wire", (0, 8.1, 0.05), (20, 7.8, 0.05))
+    below = line("furniture:trolley_wire", (0.1, 2.0, 0.1), (20, 2.0, 0.1))
+    (got,) = plan(pole(0, 0.05) + arm + wire + below)
+    assert not got["gone"] and got["by"][0] == pytest.approx(0, abs=0.05)
+    assert -0.3 < got["by"][2] < -0.17, "its whole foot behind the curb, and no further"
+    moved = got["move"]["0_0"]
+    at, by = np.concatenate([m[0] for m in moved]), np.concatenate([m[1] for m in moved])
+    assert len(at) == 8 + 4 + 2, "the pole, the arm, and one end of the one wire tied to it"
+    assert (np.abs(at[-2:, 0]) < 0.01).all() and (by[-2:, 1] == 0).all()
+
+
+def test_a_pole_on_the_sidewalk_stays_and_one_without_a_wire_far_from_any_is_taken_out():
+    assert plan(pole(5, -0.5)) == []
+    near, far = plan(pole(0, 3.0, 3.0, 0.03, "furniture:post", 0.0))[0], None
+    assert not near["gone"] and near["by"][2] < -3
+    wide = M.plan_poles(pole(0, 5, 3.0, 0.03, "furniture:post", 0.0), M.Ground(flat(-30, 14, 30, 16, 0.15, 6)), M.Ground(flat(-30, -3, 30, 15, 0.0, 6)), [])
+    far = wide[0]
+    assert far["gone"] and far["by"] == [0, M.DOWN_M, 0]
+
+
+def test_two_poles_do_not_go_to_one_place_and_none_into_a_trees_opening():
+    a, b = plan(pole(0, 0.2, 3, 0.05, "furniture:post") + pole(0.02, 0.35, 3, 0.05, "furniture:post"), [{"at": [0, -0.5], "size": [1, 1]}])
+    to = [(q["at"][0] + q["by"][0], q["at"][1] + q["by"][2]) for q in (a, b)]
+    assert math.dist(*to) > 0.15
+    assert all(math.hypot(x, z + 0.5) > 0.5 for x, z in to)
+
+
+def test_corners_are_written_once_in_unreals_centimetres():
+    c = np.array([[1, 2, 3], [1, 2, 3], [4, 5, 6]], np.float32)
+    got = M.packed([(c, np.repeat([[0.1, 0.2, 0.3]], 3, 0))])
+    assert got["n"] == 2
+    assert [tuple(round(v, 3) for v in p) for p in mend_streets.points(got["at"])] == [(100, 300, 200), (400, 600, 500)]
+    assert mend_streets.points(got["by"])[0] == pytest.approx((10, 30, 20), abs=1e-3)
+
+
+# ---- leaves --------------------------------------------------------------------------------
+
+
+def ground():
+    return {"firm": M.Ground(WALKS), "soft": M.Ground(flat(-30, -14, 30, -4, 0.15, 6)), "street": M.Ground(STREET), "stripes": M.Ground(flat(4, 0, 7, 10, 0.06))}
+
+
+def drifts(tree, houses=()):
+    n, x0, z0 = 200, tree[0] - 10, tree[2] - 10
+    return L.under(tree, *L.look(ground(), list(houses), x0, z0, n), x0, z0)
+
+
+PLANE = [0, 0.15, -1.5, 0, 9, 3, "model:round", {"species": "Platanus x hispanica :: Sycamore"}]
+
+
+def test_leaves_lie_on_the_sidewalk_and_along_the_gutter_and_never_in_the_middle_of_the_street():
+    got = drifts(PLANE)
+    assert len(got) > 12 and {g[0] for g in got} == {"lobed"}
+    flat_ones, gutter = [g for g in got if g[1] != "gutter"], [g for g in got if g[1] == "gutter"]
+    assert len(gutter) >= 2
+    for _, _, x, high, z, turn, *_ in gutter:
+        assert 0.1 < z < L.GUTTER_M and high < 0.02 and min(turn % 180, 180 - turn % 180) < 12, "in the gutter, along the curb"
+        assert not 3.3 < x < 7.7, "not on the stripes"
+    for _, _, _, high, z, *_ in flat_ones:
+        assert z < -0.4 and high == pytest.approx(0.15, abs=0.02)
+    assert drifts(PLANE) == got, "the same leaves every time"
+
+
+def test_none_in_a_house_and_none_under_a_palm_or_a_cypress():
+    house = np.array([(-30, -30), (30, -30), (30, -2), (-30, -2)], float)
+    assert all(g[4] > -2 for g in drifts(PLANE, [house]))
+    for species in ("Cupressus macrocarpa", "Phoenix canariensis"):
+        assert drifts([*PLANE[:7], {"species": species}]) == []
+    assert drifts([*PLANE[:6], "palm", None]) == []
+
+
+def test_a_bare_plane_lies_in_more_leaves_than_an_evergreen():
+    fig = [*PLANE[:7], {"species": "Ficus microcarpa nitida 'Green Gem'"}]
+    assert L.kind_of(fig)[0] == "oval" and len(drifts(fig)) < len(drifts(PLANE))
+    assert L.kind_of([*PLANE[:7], None])[0] in leaves_model.KINDS
+
+
+def test_the_drifts_in_the_repository_are_real_leaves_on_bent_cards():
+    raw = (ROOT / "unreal/assets/leaves/leaves.glb").read_bytes()
+    doc = json.loads(raw[20 : 20 + int.from_bytes(raw[12:16], "little")])
+    names = {m["name"] for m in doc["meshes"]}
+    assert names == {f"SM_Leaves_{k}_{s}" for k in leaves_model.KINDS for s in leaves_model.DRIFTS}
+    assert set(L.TINT) == set(leaves_model.KINDS)
+    for m in doc["meshes"]:
+        at = doc["accessors"][m["primitives"][0]["attributes"]["POSITION"]]
+        assert at["min"][1] > 0 and at["max"][1] < 0.09, "over the ground, and no heap to trip on"
+        assert doc["accessors"][m["primitives"][0]["indices"]]["count"] / 3 < 400
+    licence = json.loads((ROOT / "unreal/assets/leaves/LICENCES.json").read_text())
+    assert "CC0" in json.dumps(licence) and "ambientCG" in json.dumps(licence)
+
+
+# ---- the editor's script, as far as it runs without one --------------------------------------
+
+
+def test_only_the_models_something_is_planned_for_are_touched():
+    tiles = {"-5_-2": {"openings": {}, "poles": {}}, "-5_-3": {"openings": {}}}
+    w = lambda label: mend_streets.wanted(label, tiles)  # noqa: E731
+    assert w("Kerbside -5,-2 — tree_pit_soil_-10_-4") == ("-5_-2", "openings")
+    assert w("Kerbside -5,-2 — furniture_tree_grate_-9_-3") == ("-5_-2", "openings")
+    assert w("Kerbside -5,-2 — furniture_utility_pole_6dc9") == ("-5_-2", "poles")
+    assert w("Kerbside -5,-3 — furniture_post") is None and w("Kerbside -5,-2 — walk_-9_-3") is None and w("Kerbside -6,-2 — tree_pit") is None
+    assert w("Kerbside trees -5,-2 at 1,2") is None
+
+
+def test_a_signals_lens_goes_with_its_pole():
+    poles = [{"at": [-10.0, 4.0], "by": [0.1, 0.05, -0.2]}]
+    assert mend_streets.moved_lens((-1020.0, 430.0), poles) == pytest.approx((10, -20, 5))
+    assert mend_streets.moved_lens((-1200.0, 400.0), poles) is None
+
+
+def test_what_is_not_found_in_the_map_is_named():
+    assert mend_streets.short({"a": 5, "b": 3}, {"a": 9}) == {"b": [0, 3]}
+
+
+def test_leaves_stream_with_their_place():
+    assert streaming_setup.streamed("Kerbside leaves -5,-2") and mend_streets.LEAVES.match("Kerbside leaves -5,-2")
+
+
+def test_the_pads_are_another_yellow_than_the_stripes():
+    stripes = json.loads(gzip.decompress((ROOT / "server/live/stripes.json.gz").read_bytes()))["colors"]
+    lin = lambda h: np.array([int(h[i : i + 2], 16) / 255 for i in (1, 3, 5)]) ** 2.2  # noqa: E731
+    yellow = next(c for c, name in stripes["stripes"].items() if name == "yellow")
+    paint = lin(yellow) * ground_setup.ALBEDO["road-paint"][0]
+    for pad in stripes["pads"]:
+        seen = (lin(pad) * ground_setup.PAD_GAIN) ** (1 / 2.2) * 255
+        assert np.linalg.norm(seen - paint ** (1 / 2.2) * 255) > 45
+        assert seen[1] / seen[0] < 0.78 < (paint[1] / paint[0]) ** (1 / 2.2), "nearer to orange"
