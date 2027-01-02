@@ -14,6 +14,7 @@
 #include "KerbsideLiveCity.h"
 #include "KerbsidePen.h"
 #include "KerbsidePlay.h"
+#include "KerbsideShopFloor.h"
 #include "KerbsideWorldActors.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/Base64.h"
@@ -421,6 +422,7 @@ void UKerbsideVault::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
     if (!IsOpen() || !Hud || !Canvas) return;
     using namespace KerbsidePen;
     AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
+    UKerbsideShopFloor* Shop = UKerbsideShopFloor::In(GetWorld());
     const TCHAR* Act = TEXT("things");
     const int32 RowsOn = FMath::Max(1, FMath::DivideAndRoundUp(Pockets.Num(), Across));
     const float WideU = PadU * 2.f + SideU + (bVault ? StoredU + PadU * 1.5f : 0.f), HighU = bVault ? 690.f : TopU + HeadU * 2.f + (TileH + GapU) * (2 + FMath::Min(RowsOn, 2)) + 18.f + FootU;
@@ -441,10 +443,13 @@ void UKerbsideVault::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
         P.Round(X, Y, TileW, TileH, 10.f, !T.IsThere() ? (bOver && !Grabbed.IsEmpty() ? Over : Bare) : bOver ? Over : Row);
         if (bHere) Zone(Box, Id);
         if (!T.IsThere() || Id == Grabbed) return;
-        const TObjectPtr<UTexture2D>* Card = Cards.Find(T.Id);
-        if (Card && *Card && (*Card)->GetResource())
+        // (Clothes have theirs in the game, a little wider than the rest: the sides are cut.)
+        const TObjectPtr<UTexture2D>* Had = Cards.Find(T.Id);
+        UTexture2D* Card = Had ? Had->Get() : Shop && T.Icon == TEXT("clothes") ? Shop->Picture(T.Id) : nullptr;
+        if (Card && Card->GetResource())
         {
-            FCanvasTileItem Item(P.At + FVector2D(X + (TileW - PicW) * .5f, Y + 6.f) * U, (*Card)->GetResource(), FVector2D(PicW, PicH) * U, FLinearColor::White);
+            const double Cut = FMath::Max(0.0, (1.0 - 1.2 * Card->GetSizeY() / FMath::Max(1.0, static_cast<double>(Card->GetSizeX()))) * .5);
+            FCanvasTileItem Item(P.At + FVector2D(X + (TileW - PicW) * .5f, Y + 6.f) * U, Card->GetResource(), FVector2D(PicW, PicH) * U, FVector2D(Cut, 0.0), FVector2D(1.0 - Cut, 1.0), FLinearColor::White);
             Item.BlendMode = SE_BLEND_Opaque; Canvas->DrawItem(Item);
         }
         else P.Tile(T.Icon, X + TileW * .5f - 26.f, Y + 18.f, 52.f, T.Tint);

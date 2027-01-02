@@ -6,7 +6,8 @@
 // On in the game in Unreal (server/live/economy.mjs turnOn); the page has its own thirty-two slots (inventory.mjs).
 //
 //   p.places   [item | null] x 8, kept with the player. What is worn is on you and in none of them.
-//   place_move {from, to}    vault_open {}    vault_put {at | item, qty}    vault_take {item, at, qty}
+//   place_move {from, to}    vault_open {}    vault_put {place | item, qty}    vault_take {item, place, qty}
+//   (``at`` is where you stand, in every command of the city.)
 export const PLACES = 8;
 export const EIGHT_COMMANDS = ["place_move", "vault_open", "vault_put", "vault_take"];
 
@@ -72,18 +73,18 @@ export function installEight(CityWorld, CityError) {
   };
   //: The door of the vault: what lies about in your home is in it too.
   W.cmd_vault_open = function (pid) { on(this); const p = this.player(pid); if (!this.atHome(p)) fail("You have to be at home for that"); p.stored ||= {}; this.gatherHome(p); return { stored: p.stored }; };
-  W.cmd_vault_put = function (pid, { at = null, item = null, qty = 1 }) {
+  W.cmd_vault_put = function (pid, { place: at = null, item = null, qty = 1 }) {
     on(this); const p = this.player(pid), q = placesOf(this.R, p).places; if (at !== null) { if (!slot(at) || !q[at]) fail("nothing there"); item = q[at]; qty = 1; q[at] = null; }
     const out = this.cmd_home_store(pid, { item, qty }); if (at !== null) p.places = q; return out;
   };
-  //: Out of the vault into place ``at`` (else the first free one); what is there goes into the vault for it. What takes no place, into your pockets.
-  W.cmd_vault_take = function (pid, { item, at = null, qty = 1 }) {
+  //: Out of the vault into that place (else the first free one); what is there goes into the vault for it. What takes no place, into your pockets.
+  W.cmd_vault_take = function (pid, { item, place: at = null, qty = 1 }) {
     on(this); const p = this.player(pid), it = this.R.items[item]; if (!it || !(p.stored?.[item] > 0)) fail("That is not in your vault");
     if (!isReal(this.R, item)) return this.cmd_home_take(pid, { item, qty });
     const q = placesOf(this.R, p).places; if (at === null) at = q.indexOf(null); if (!slot(at)) fail(`All ${PLACES} places are taken. Drag it onto one to change them over`);
     const out = q[at], c = this.carry(p); if (!this.atHome(p)) fail("You have to be at home for that");
     if (c.kg + (it.kg || 0) - (out ? this.R.items[out].kg || 0 : 0) > c.capacity) fail(`Too heavy with what you have: ${c.kg} of ${c.capacity} kg`);
     if (out) { q[at] = null; p.places = q; this.cmd_home_store(pid, { item: out }); }
-    this.cmd_home_take(pid, { item }); q[at] = item; p.places = q; return { item, at, ...(out ? { put: out } : {}) };
+    this.cmd_home_take(pid, { item }); q[at] = item; p.places = q; return { item, place: at, ...(out ? { put: out } : {}) };
   };
 }

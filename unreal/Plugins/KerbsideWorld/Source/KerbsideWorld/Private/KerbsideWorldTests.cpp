@@ -14,6 +14,7 @@
 #include "KerbsideTrim.h"
 #include "KerbsideFar.h"
 #include "KerbsideWorldActors.h"
+#include "KerbsideVault.h"
 #include "KerbsideMenu.h"
 #include "KerbsidePerson.h"
 #include "KerbsideWho.h"
@@ -1695,6 +1696,43 @@ bool FKerbsideMenuTest::RunTest(const FString&)
     const TArray<float> Y = UKerbsideMenu::Rows({ 0, 0, 1 }, true, 50.f, 40.f, Long);
     TestTrue(TEXT("A heading over the first of each section"), Y.Num() == 3 && Y[0] == 40.f && Y[1] == 90.f && Y[2] == 180.f && Long == 230.f);
     TestTrue(TEXT("None where there are no sections"), UKerbsideMenu::Rows({ 0, 0 }, false, 50.f, 40.f, Long)[1] == 50.f && Long == 100.f);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideVaultTest, "Kerbside.Vault", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FKerbsideVaultTest::RunTest(const FString&)
+{
+    const auto Thing = [](const TCHAR* Id, int32 N, bool bReal) { FKerbsideThing T; T.Id = Id; T.N = N; T.bReal = bReal; return T; };
+    const TArray<FKerbsideThing> Eight = { Thing(TEXT("hammer"), 1, true), FKerbsideThing() }, Else = { Thing(TEXT("nails"), 3, false) }, Kept = { Thing(TEXT("saw"), 2, true), Thing(TEXT("lamp"), 1, false) };
+    FString F;
+    const auto For = [&](const TCHAR* From, const TCHAR* To, bool bVault) { return UKerbsideVault::AskFor(From, To, bVault, Eight, Else, Kept, F); };
+    TestTrue(TEXT("Dragged to another place, it is there"), For(TEXT("p0"), TEXT("p1"), false) == TEXT("things_move") && F == TEXT("\"from\":0,\"to\":1"));
+    TestTrue(TEXT("Clicked in the street, it is taken in the hand"), For(TEXT("p0"), TEXT("p0"), false) == TEXT("things_hold") && F == TEXT("\"at\":0"));
+    TestTrue(TEXT("Clicked at the vault, it is put away"), For(TEXT("p0"), TEXT("p0"), true) == TEXT("things_put"));
+    TestTrue(TEXT("An empty place is nothing to take"), For(TEXT("p1"), TEXT("p0"), true).IsEmpty());
+    TestTrue(TEXT("Dragged onto a place, it goes in that one"), For(TEXT("s0"), TEXT("p1"), true) == TEXT("things_take") && F.Contains(TEXT("\"at\":1")));
+    TestTrue(TEXT("What is no real thing goes in no place"), For(TEXT("s1"), TEXT("p1"), true) == TEXT("things_take") && !F.Contains(TEXT("\"at\"")));
+    TestTrue(TEXT("A stack is put away whole"), For(TEXT("k0"), TEXT("S"), true) == TEXT("things_put") && F.Contains(TEXT("\"n\":3")));
+    TestTrue(TEXT("Nothing of the vault from the street"), For(TEXT("s0"), TEXT("p1"), false).IsEmpty() && For(TEXT("p0"), TEXT("S"), false).IsEmpty());
+    TestTrue(TEXT("Let go beside the window, it stays where it was"), For(TEXT("s0"), TEXT(""), true).IsEmpty());
+
+    double Face = 0.0;
+    TestTrue(TEXT("A flat wall where it should be"), UKerbsideVault::IsWall({ 74.0, 75.0, 76.0 }, 75.0, Face) && Face == 74.0);
+    TestFalse(TEXT("No wall with a hole in it"), UKerbsideVault::IsWall({ 74.0, -1.0, 76.0 }, 75.0, Face));
+    TestFalse(TEXT("Nor with a cupboard before it"), UKerbsideVault::IsWall({ 74.0, 30.0, 76.0 }, 75.0, Face));
+
+    // A front door to the east, hinged at its north end, its leaf running south; hung on a wall one looks at from the south.
+    for (const float Yaw : { 90.f, -90.f })
+    {
+        FKerbsideDoorLeaf Front; Front.Yaw = Yaw; Front.WidthCm = 100.f;
+        const FVector2D Into(1.0, 0.0), Out(0.0, 1.0);
+        const FKerbsideDoorLeaf L = UKerbsideVault::LeafOn(Front, Into, FVector(500.0, 300.0, 10.0), Out, 86.f);
+        const double Was = FMath::DegreesToRadians(Front.Yaw), Is = FMath::DegreesToRadians(L.Yaw);
+        const FVector2D A(FMath::Cos(Was), FMath::Sin(Was)), B(FMath::Cos(Is), FMath::Sin(Is));
+        TestTrue(TEXT("It runs along the wall"), FMath::Abs(B | Out) < .01);
+        TestTrue(TEXT("Its middle is the spot's"), (FVector2D(L.Hinge) + B * 43.0).Equals(FVector2D(500.0, 300.0), .1));
+        TestTrue(TEXT("Its outer face is the one seen"), FMath::IsNearlyEqual(FVector2D::CrossProduct(A, Into), FVector2D::CrossProduct(B, -Out), .01));
+    }
     return true;
 }
 
