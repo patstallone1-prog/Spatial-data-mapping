@@ -120,3 +120,11 @@ test("a sidewalk takes so many: a walk that would begin in a full piece is not b
   C.count(here(CROWD.most - 1, 98), 9000);
   assert.equal(C.full(way([101, 98], [110, 98]), 0), false); assert.equal(C.full(way([101, 98], [110, 98]), 0), true, "the last place was taken by the one before");
 });
+
+test("a door in a court behind the house: gone in at the front, and out of it there, not seen walking through the rooms", () => {
+  const W = walks([TIE]), P = way([0, 98], [60, 98], [60, 80]);
+  assert.deepEqual(W.outside(P), { from: 0, to: P.length });
+  W.inWall = (x, z) => x > 50 && z < 94 && z > 82;
+  const q = W.outside(P); assert.ok(q.from === 0 && Math.abs(q.to - 64) < 1, JSON.stringify(q));
+  const back = W.outside(way([60, 80], [60, 98], [0, 98])); assert.ok(Math.abs(back.from - 14) < 1 && back.to === 78);
+});

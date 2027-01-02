@@ -2534,6 +2534,8 @@ export class City {
     else this._streetStill?.delete(p.id);
     return pos;
   }
+  //: What ``p`` is at now by their plan, or the walk they are late on still.
+  segNow(p, t, plan) { const on = segAt(plan.segs, t.minute); return this.stillWalking(p, t, on) || on; }
   //: The walk ``p`` is late on when the stay after it has begun (``seg``): held at a light or behind others, or sent round by a
   //: crossing with stripes (paveFor), they are still out, and come in when they get there. They were gone from the middle of the
   //: sidewalk at the minute their day had them inside (docs/226). Null when they are not late, and never into what comes after the stay.
@@ -2960,6 +2962,7 @@ export class City {
           activity: seg.visitor || seg.fromCar || seg.toCar ? (seg.toXZ ? "back to the car" : "from the car") : `to ${this.nextKind(p, t, seg)}` };
       }
       const key = `${p.id}:${seg.was ?? seg.t0}`, lag = this.walkLags.get(key)?.lag || 0, d = Math.max(0, f * L - lag * pace);
+      if (pave.out && (d < pave.out.from || d > pave.out.to)) return null;       // (in the house their door is behind)
       const off = (a, q) => (a && q ? Math.hypot(a.x - q[0], a.z - q[1]) : 0);
       // (Drawn in from the pavement to a door or a pole over a little more than its distance off.)
       const reach = Math.max(2, 1.6 * Math.max(off(a0, pave.pts[0]), off(pave.blocked ? null : a1, pave.pts[pave.pts.length - 1])));
@@ -3161,7 +3164,7 @@ export class City {
     };
     let pave = this.legalize(pavementRoute(this.streets, route, { ...ends, side: hash32(p.id) % 2 ? 1 : -1, offset }));
     // (Over a street only where stripes are painted under it: server/live/block-walks.mjs, docs/226. The page has none given it.)
-    if (this.striped && pave) { const was = pave; pave = this.striped.mend(pave, { k: (k - LANE_SPREAD[0]) / (LANE_SPREAD[1] - LANE_SPREAD[0]), from: ends.from, to: ends.to, who: p.id }); if (pave !== was) pave = City.prototype.joinDivided.call(this, pave); }
+    if (this.striped && pave) { const was = pave; pave = this.striped.mend(pave, { k: (k - LANE_SPREAD[0]) / (LANE_SPREAD[1] - LANE_SPREAD[0]), from: ends.from, to: ends.to, who: p.id }); if (pave !== was) pave = City.prototype.joinDivided.call(this, pave); if (!pave.nowhere) pave.out = this.striped.outside(pave); }
     if (pave) pave.narrowShare = all > 0 ? narrow / all : 0;
     return pave;
   }
@@ -3351,6 +3354,7 @@ export class City {
     // turn, not in one step.
     // (A walker keeps to the same pavement: the offset is to the right of the way, not of travel.)
     const turn = Math.min(1, Math.min(along, far - along) / 10), k = drive ? (forward ? 1 : -1) * turn : 1;
+    if (!drive && route.out && along < route.out.from) return null;
     const home = drive ? null : r0.home || this.anchor(seg.place, null, { door: false });
     const pos = drive ? alongRoute(route, along, (half, cls, park, i) => k * KERB(half, cls, park, i, k > 0 ? route : null)) : this.walkEnds(route, along, 0, home, null, 3);
     if (!forward) pos.yaw += Math.PI;
@@ -3448,7 +3452,7 @@ export class City {
     for (; S.i < S.P.length && n < budget && !over(); S.i += 1, n += 1) {
       const p = S.P[S.i], t = own ? own(p.id, t0) : t0;
       planned = this.plans.size;
-      const plan = this.planOf(p, t), on = segAt(plan.segs, t.minute), seg = this.stillWalking(p, t, on) || on;
+      const plan = this.planOf(p, t), seg = this.segNow(p, t, plan);
       const h = this.harm(p.id, t.ms);
       if (h?.down) { if (near(h.at.x, h.at.z)) people.push({ p, seg: null }); continue; }
       if (!seg || h?.out) continue;

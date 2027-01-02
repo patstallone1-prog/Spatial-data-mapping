@@ -31,7 +31,8 @@ export function readWalks(path, opts) {
 
 export class BlockWalks {
   //: ``stripes``: stripes.mjs; ``onRoad(x, z)``: true, false, or null where nobody has drawn the ground; ``streets``: people.mjs Streets, for the lights.
-  constructor(doc, { stripes, onRoad, streets = null }) {
+  constructor(doc, { stripes, onRoad, streets = null, inWall = null }) {
+    this.inWall = inWall;
     this.stripes = stripes; this.onRoad = onRoad; this.streets = streets;
     this.stats = { looked: 0, kept: 0, changed: 0, nowhere: 0, longer_m: 0 };
     this.lanes = new Map(Object.entries(doc.lanes || {}).map(([k, text]) => [k, Buffer.from(text, "base64")])); this.r = doc.r || 0.5;
@@ -109,7 +110,7 @@ export class BlockWalks {
     }
     // (Out of a car by the curb one is in the street already: the sidewalk beside it.)
     const most = this.street(p[0], p[1]) === true ? LOOK.bare_m : 1;
-    for (const q of [...found.values()].sort((a, b) => a.m - b.m)) if (this.stripes.bare([p, q.at], (x, z) => this.street(x, z)) < most) return q;
+    for (const q of [...found.values()].sort((a, b) => a.m - b.m)) if (this.stripes.bare([p, q.at], (x, z) => this.street(x, z)) < most && this.through([p, q.at]) <= 2) return q;
     return null;
   }
 
@@ -180,6 +181,26 @@ export class BlockWalks {
     return { node: tie.node ?? undefined, bearing: Math.atan2(-(b[1] - a[1]), b[0] - a[0]), signal: Boolean(tie.signal) };
   }
 
+  //: How much of a way lies in houses (m): from a door a step or two, never round a corner through the building.
+  through(pts) {
+    if (!this.inWall) return 0;
+    let m = 0;
+    for (let i = 1; i < pts.length; i += 1) { const L = dist(pts[i - 1], pts[i]), n = Math.ceil(L / 0.5); for (let j = 0; j < n; j += 1) { const q = lerp(pts[i - 1], pts[i], (j + 0.5) / n); if (this.inWall(q[0], q[1])) m += L / n; } }
+    return m;
+  }
+  //: Where along a way somebody is out of their own building, and where in at the other end: {from, to} (m). A door that lies in a court
+  //: behind the house is gone to through the house: in at the front, and not seen walking through the rooms.
+  outside(pave) {
+    const P = pave.pts, S = pave.s, L = pave.length, out = { from: 0, to: L }, END = 30, LEAST = 5;
+    if (!this.inWall || P.length < 2) return out;
+    const at = (d) => { let i = 0; while (i + 2 < P.length && S[i + 1] < d) i += 1; return lerp(P[i], P[i + 1], Math.max(0, Math.min(1, (d - S[i]) / (S[i + 1] - S[i] || 1)))); };
+    for (const back of [false, true]) {
+      let m = 0, deep = 0;
+      for (let d = 0; d <= Math.min(END, L / 2); d += 0.5) { const q = at(back ? L - d : d); if (this.inWall(q[0], q[1])) { m += 0.5; deep = d; } }
+      if (m >= LEAST) { if (back) out.to = L - deep; else out.from = deep; }
+    }
+    return out;
+  }
   //: The longest piece of street (not driveway) a way goes over without stripes (m).
   bare(pts) { return this.stripes.bare(pts, (x, z) => this.street(x, z)); }
 
@@ -225,12 +246,13 @@ export class BlockWalks {
     // kerb before the first street they may not cross so, and to the one after the last.
     const head = P.length > 2 && S[1] < bad[0].a ? S[1] : 0, tail = P.length > 2 && S[P.length - 2] > bad[bad.length - 1].b ? S[P.length - 2] : pave.length;
     const ends = [[[head, WALK.on_m]], [[tail, WALK.on_m]]], [first, final] = free ? ends : [[...ends[0], [Math.max(0, bad[0].a - 1), WALK.kerb_m]], [...ends[1], [Math.min(pave.length, bad[bad.length - 1].b + 1), WALK.kerb_m]]];
+    let walls = null;
     for (const [d0, r0] of first) {
       const a = this.on(at(d0), r0);
       if (!a) continue;
       for (const [d1, r1] of final) {
         const b = this.on(at(d1), r1), legs = b && this.legs(a, b, who);
-        if (legs) { const out = this.joined(pave, d0, d1, legs, k, at); if (this.bare(out.pts) <= LOOK.bare_m && !(free && out.length > pave.length * (1 + WALK.taste))) { this.stats.changed += 1; this.stats.longer_m += out.length - pave.length; return out; } }
+        if (legs) { const out = this.joined(pave, d0, d1, legs, k, at); if (this.bare(out.pts) <= LOOK.bare_m && this.through(out.pts) <= (walls ??= this.through(P)) + 1 && !(free && out.length > pave.length * (1 + WALK.taste))) { this.stats.changed += 1; this.stats.longer_m += out.length - pave.length; return out; } }
       }
     }
     if (own <= LOOK.bare_m) { this.stats.kept += 1; return pave; }

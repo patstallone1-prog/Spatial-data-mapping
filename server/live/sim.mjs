@@ -157,7 +157,7 @@ export class LiveCity {
     this.city = city;
     // Nobody goes over a street where no stripes are painted (docs/226): the paint as it is in Unreal's map, and the ways by it.
     const stripes = ground ? readStripes() : null;
-    city.striped = stripes && readWalks(undefined, { stripes, onRoad: ground.onRoad, streets });
+    city.striped = stripes && readWalks(undefined, { stripes, onRoad: ground.onRoad, streets, inWall: (x, z) => Boolean(city.footprintAt(x, z)) });
     // (Unreal's sitting is on a seat; there is none on a lawn: events.mjs.)
     city.lawnSeats = false;
     // (A sidewalk takes so many: crowd.mjs. Whoever is in sight already stays.)
