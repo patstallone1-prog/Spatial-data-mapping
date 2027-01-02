@@ -20,8 +20,9 @@ BUILD = {"female": {"Weight": -0.20, "Muscle": 0.0, "arm": ((0.15, 1.0), (0.4, 1
 LIES = {"Tee": (0.6, 1.4), "LongSleeve": (0.5, 0.75), "Sweater": (0.8, 1.8), "Hoodie": (0.8, 2.0), "Jacket": (1.3, 2.4), "Vest": (0.45, 0.8), "Jeans": (0.6, 3.0), "Shorts": (0.6, 3.2)}
 #: How much of its own folds a close garment keeps: a long sleeve had a ridge round the upper arm, like a short one over it.
 FOLDS = {"Tee": 0.7, "LongSleeve": 0.2, "Sweater": 0.8}
-#: A waistband, what goes over it, or into it, and how far down in it that ends (cm).
-BAND, OVER, INTO, DEEP = (0.75, 1.0), 0.35, 0.35, 5.0
+#: A waistband, what goes over it, or into it, and how far down in it that ends (cm). (What is tucked in lies where the skin was before it was
+#: taken half a centimeter deeper under clothes: anywhere else it came out through the trousers at every step.)
+BAND, OVER, INTO, DEEP = (0.75, 1.0), 0.35, (-0.30, -0.15), 5.0
 
 
 def smooth(t):
@@ -336,8 +337,18 @@ def over(skin: Skin, p: np.ndarray, limbs: np.ndarray, under: list[np.ndarray], 
     return p + together(out * push[:, None], 2)
 
 
-def inside(skin: Skin, p: np.ndarray, over_: list[np.ndarray], band: float) -> np.ndarray:
-    """What is tucked in lies a good millimetre inside the trousers it goes into, and never under the skin."""
+def rim(cloths: list[np.ndarray], p: np.ndarray, band: float) -> np.ndarray:
+    """How high the lowest of these waistbands reaches on the side each point is on: they dip in front, and a shirt tucked in at one height left the belly bare."""
+    turn, way = np.linspace(-np.pi, np.pi, 49), lambda q: np.arctan2(q[:, 0], q[:, 2])
+    high = np.full(49, np.inf)
+    for q in cloths:
+        q = q[(q[:, 1] > band - 0.12) & (np.abs(q[:, 0]) < 0.25)]
+        high = np.minimum(high, [q[np.abs((way(q) - t + np.pi) % (2 * np.pi) - np.pi) < 0.12, 1].max(initial=band - 0.12) for t in turn])
+    return np.interp(way(p), turn, high)
+
+
+def inside(skin: Skin, p: np.ndarray, over_: list[np.ndarray], band: np.ndarray) -> np.ndarray:
+    """What is tucked in lies a good millimetre inside the trousers it goes into, and no deeper than the skin lies there."""
     _, out, far = skin.hips(p)
     room = np.full(len(p), 1.0)
     for cloth in over_:
@@ -347,7 +358,7 @@ def inside(skin: Skin, p: np.ndarray, over_: list[np.ndarray], band: float) -> n
         along = np.einsum("vkc,vc->vk", to, out)
         beside = np.linalg.norm(to - along[:, :, None] * out[:, None], axis=2)
         room = np.minimum(room, np.where((beside < 0.02) & (np.abs(along) < 0.03), along, 1).min(1))
-    pull = np.minimum(np.maximum(0.0025 - room, 0), np.maximum(far - 0.001, 0))
+    pull = np.minimum(np.maximum(0.0025 - room, 0), np.maximum(far + 0.0035, 0))
     return p - out * (pull * smooth((band - 0.008 - p[:, 1]) / 0.012))[:, None]
 
 

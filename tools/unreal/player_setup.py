@@ -268,6 +268,8 @@ def master(kind: str, sample: dict):
         constant(0.28, prop.MP_ROUGHNESS)
         constant(0.4, prop.MP_SPECULAR)
     material_flags.mark(mat, ("skeletal_mesh", "morph_targets"))
+    # (While its nodes are joined the engine compiles it half made and says it failed: only what it says after this line counts.)
+    unreal.log_warning(f"KERBSIDE LOOK {kind}: joined")
     mel.recompile_material(mat)
     _lib().set_metadata_tag(mat, SOURCE_TAG, mark)
     _lib().save_loaded_asset(mat, only_if_is_dirty=False)
