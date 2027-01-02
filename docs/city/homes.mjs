@@ -84,7 +84,7 @@ export function yourHomes(R, w, p, now) {
   const about = (x) => (x?.attrs.sqft ? `${x.attrs.beds ? `${x.attrs.beds} bed` : "Studio"}, ${x.attrs.sqft.toLocaleString("en-US")} sq ft · ${homeTraits(R, { id: x.id.slice(5), type: x.attrs.type }).words.join(", ")}` : "");
   if (l) {
     const x = w.registry.assets.get(l.home), bill = l.bill ? w.billing.bills.get(l.bill) : null, owed = bill?.status === "open" ? bill.owed : 0;
-    const state = !owed ? `Next rent in ${days(l.next)}${l.starter && !w.billing.bills.size ? `, your first ${L(w).first_free_months} months are free` : ""}`
+    const state = !owed ? `Next rent in ${days(l.next)}${l.starter && !w.billing.bills.size ? `, your first ${R.housing.lease.first_free_months} months are free` : ""}`
       : l.warned ? `Rent is late: ${R.fmt(owed)}. Evicted in ${days(l.evict_at)}` : `Rent is due: ${R.fmt(owed)}, ${days(l.deadline)} left`;
     out.push({ id: l.home, title: name(x), sub: [`Rented at ${R.fmt(l.rent)} a month`, state, about(x)].filter(Boolean).join(" · "), warn: Boolean(l.warned), here: p.home?.room === l.home,
       acts: [...(owed ? [{ label: `Pay ${R.fmt(owed)}`, cmd: "pay_bill", args: { bill: bill.id }, done: "Rent paid.", primary: true }] : []),

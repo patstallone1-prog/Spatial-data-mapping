@@ -11,6 +11,7 @@
 //
 // Acts: {act: "glass", do: "unseen"|"turn"|"clear"|"through", id, ...}, {act: "pick_up", id},
 // {act: "throw", charge 0..1, yaw, aim [x, y, z] (what is looked at, Unreal's cm) or pitch (radians up)}, {act: "hold", item}.
+import { inHand } from "./vault.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { blowOnPane, due, fits, implementFor, kindOf } from "../../docs/city/glass.mjs";
@@ -102,6 +103,8 @@ export class LiveGlass {
     await P.fresh?.();
     return r;
   }
+  //: What is drawn in your hand: the thing, and the model of it where that is another's name (vault.mjs inHand).
+  held() { const id = this.crime.work?.busyHands() ? null : this.hand(), m = inHand(this.R, id); return { hand: id, ...(m && m.model !== id ? { hand_model: m.model, hand_scale: m.scale } : {}) }; }
   hand() { const p = this.play.self(); return this.holding !== undefined ? this.holding : p?.hands || null; }
 
   // ---- thrown --------------------------------------------------------------------------------------
@@ -175,6 +178,6 @@ export class LiveGlass {
     this.throws = this.throws.filter((t) => now - t.t < KEEP_MS + t.s * 1000);
     // The low panes about you, whole or not: nobody walks through glass (Unreal's tiles let you).
     const low = P.car.active ? [] : this.panes.near(at.x, at.z, LOW_M).filter((q) => q.sill !== null && q.sill < 1.3 && q.h > 0.6 && (q.gap === null || q.gap > 0.5) && Math.abs(q.y - q.h / 2 - at.y) < 3).slice(0, 24);
-    return { glass: out.slice(0, 40), low: low.map(({ id, x, y, z, w, h, nx, nz }) => ({ id, x, y, z, w, h, nx, nz })), loose: P.car.active ? [] : this.loose().slice(0, 24), hand: this.crime.work?.busyHands() ? null : this.hand(), throws: this.throws.map(({ t, ...q }) => q) };
+    return { glass: out.slice(0, 40), low: low.map(({ id, x, y, z, w, h, nx, nz }) => ({ id, x, y, z, w, h, nx, nz })), loose: P.car.active ? [] : this.loose().slice(0, 24), ...this.held(), throws: this.throws.map(({ t, ...q }) => q) };
   }
 }

@@ -115,7 +115,7 @@ test("typing: suggestions as you type, the name or the number and street, and no
 test("bought in the city: food into the bag, a car to the kerb, seen on the map and driven", async () => {
   const { s, play, on } = await city(), act = (id, n) => play.act({ act: "press", id, n });
   await play.act({ act: "phone", open: true, n: 1 }); await act("go|shop|item|donut", 2);
-  const r = await act("buy|donut", 3); assert.ok(r.ok, r.error); assert.match(r.said, /in your bag/); assert.equal(r.phone.n, 3); assert.equal(play.self().inventory.donut, 1);
+  const r = await act("buy|donut", 3); assert.ok(r.ok, r.error); assert.match(r.said, /in your pockets/); assert.equal(r.phone.n, 3); assert.equal(play.self().inventory.donut, 1);
   // Not enough: refused in words, and the page stays.
   await act("go|shop|car|economy", 4); const no = await act("do|car|economy|0", 5); assert.equal(no.ok, false); assert.ok(no.error.length > 5); assert.equal(no.phone.page, "shop");
   // (Money of the city's own making, written into the books: enough for a car.)

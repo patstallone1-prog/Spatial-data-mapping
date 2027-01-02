@@ -203,7 +203,7 @@ export class LiveAsks {
   person(id = null, auto = false) {
     const P = this.play, near = whoIsNear(P); if (id === null && !near) return { ok: false, error: "nobody is near" };
     const e = id === null ? near.e : P.whoCalled(id); id ??= near.id;
-    if (auto && (P.counter.is(id) || P.bar.talkingTo || P.menus.open || (P.choices.open && !P.choices.is("person")))) return { ok: false };
+    if (auto && (P.counter.is(id) || P.bar.talkingTo || P.menus.open || P.vault?.open || (P.choices.open && !P.choices.is("person")))) return { ok: false };
     if (P.counter.is(id) && !P.bar.talkingTo) { const r = this.counter(); if (r.ok) return r; }
     // (Already talking: the answers are up. Too far, busy or gone: speakTo says which.)
     if (P.bar.talkingTo === id) return { ok: true };
@@ -295,7 +295,7 @@ export class LiveAsks {
     const P = this.play, now = P.now(), due = (this.due || []).filter((q) => q.t <= now); if (due.length) { this.due = this.due.filter((q) => q.t > now); for (const q of due) q.run(); }
     if (this.seat && (P.hold || P.car.active || P.moment || (now - this.seat.t > 3000 && Math.hypot(P.at.x - this.seat.x, P.at.z - this.seat.z) > 2.5))) this.stand();
     this.list = this.uses();
-    const busy = P.choices.open || P.menus.open || P.kitchen?.open || P.screen || P.shopping.now?.card || P.bar.talkingTo || P.crime.bar || P.crime.busyWith() || P.crime.robbery.busy || P.crime.robbery.armed() || P.police.chase?.on || P.crime.work.busyHands() || P.car.active || P.hold || P.moment; if (busy) return;
+    const busy = P.choices.open || P.menus.open || P.vault?.open || P.kitchen?.open || P.screen || P.shopping.now?.card || P.bar.talkingTo || P.crime.bar || P.crime.busyWith() || P.crime.robbery.busy || P.crime.robbery.armed() || P.police.chase?.on || P.crime.work.busyHands() || P.car.active || P.hold || P.moment; if (busy) return;
     const m = this.meal(); if (m && !m.told) { this.eats.served(m); return; }
     if (this.seat) return;
     // Come up to whoever serves, and stood there: asked once a visit, and again each time you come back with something to pay for.

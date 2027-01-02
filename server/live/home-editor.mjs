@@ -125,7 +125,7 @@ export class HomeEditor {
   plan(building) {
     const key = String(building);
     if (!this.had.has(key)) this.had.set(key, (async () => {
-      const F = this.play.live.F, place = this.play.live.roster?.places.get(building) || this.play.live.roster?.places.get(key), at = place || this.homeAt(), [lon, lat] = F.toLonLat(at.x, at.z), got = await this.plans.of(key, lon, lat); if (!got) return null;
+      const F = this.play.live.F, place = this.play.live.roster?.places.get(building) || this.play.live.roster?.places.get(key), at = place || this.homeAt(), [lon, lat] = F.toLonLat(at.x, at.z), got = await this.plans.of(key, lon, lat); if (!got) { this.without = key; return null; }
       const base = this.rehung(withPictures(asDrawn(got.house))), [x, z] = F.fromLonLat(...got.origin); return { base, house: changed(base, this.save.all.homes[key]), origin: { x, z } };
     })().catch((e) => { this.log(`kerbside home: ${e.message}`); this.had.delete(key); return null; }));
     return this.had.get(key);
