@@ -7,6 +7,7 @@
 #include "HAL/PlatformProcess.h"
 #include "Interfaces/IHttpRequest.h"
 #include "Interfaces/IHttpResponse.h"
+#include "KerbsideCarContact.h"
 #include "KerbsideCarDrive.h"
 #include "KerbsideGaitAnim.h"
 #include "KerbsideLiveCity.generated.h"
@@ -231,11 +232,13 @@ public:
     /** Left standing in the street: the city's to draw again. */
     void GiveBack(const FString& Id) { Taken.Remove(Id); }
     bool WhereIs(const FString& Id, FVector& At, FRotator& Facing, float& SpeedCm) const;
-    /** The vehicle a part belongs to, as a body to run into: its id (empty: none). */
-    FString VehicleOf(const UPrimitiveComponent* Part, struct FKerbsideBody2D& Out) const;
-    /** You ran into it: it goes off so, there and then. */
-    void Shove(const FString& Id, const struct FKerbsideBody2D& After);
-    static constexpr double ShovedS = .9;
+    /** The city's vehicles within ``Cm`` of a place and on its level, as bodies to run into (KerbsideCarContact.h), but for ``Not``. */
+    void VehiclesNear(const FVector& At, double Cm, TArray<FString>& Ids, TArray<FKerbsideBody2D>& Bodies, const FString& Not = FString()) const;
+    /** It was pushed: it goes off so, and is Unreal's to place till the sidecar, which is told, has it there too. */
+    void Shove(const FString& Id, const FKerbsideBody2D& After);
+    /** It stands there now: your car had no room to stand clear of it. */
+    void Put(const FString& Id, const FVector2D& At);
+    static constexpr double NearCarsCm = 1400.0;
 #if !UE_BUILD_SHIPPING
     /** A car of this model and paint, as one taken from the street would be (pictures only: Kerbside.Hurt). */
     bool ExampleOf(FName Model, const FLinearColor& Paint, FTaken& Out) const;
@@ -373,10 +376,8 @@ private:
         /** What a crash or a shot has left on it, by the sidecar's number (KerbsideCarMarks.h), and how much it smokes. */
         int32 Dmg = 0;
         float Smoke = 0.f;
-        /** Just struck by you: gone from ``HitFrom`` at so many cm/s, turning so many degrees/s, till the sidecar's own word of it comes. */
-        double HitAt = -1e9;
-        FVector HitFrom = FVector::ZeroVector, HitVelocity = FVector::ZeroVector;
-        float HitYaw = 0.f, HitSpin = 0.f;
+        /** Pushed by you: where it is by Unreal's count. */
+        FKerbsideLoose Loose;
     };
     struct FCarSlot
     {
@@ -482,4 +483,7 @@ private:
     int32 TakeNpc(const TSharedPtr<FJsonObject>& Look, const FString& Role);
     void FreeNpc(int32 Slot);
     void Draw(double Now);
+    FKerbsideBody2D AsBody(const FAgent& Agent) const;
+    /** A pushed car a moment on, through no wall and no other car; where it is goes into ``S``. */
+    void Slide(const FString& Id, FAgent& Agent, FSeen& S, double Now, double Dt);
 };

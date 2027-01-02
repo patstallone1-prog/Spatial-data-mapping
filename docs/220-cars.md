@@ -55,6 +55,22 @@ is that of **Open Road** by Daran Jacquet, <https://github.com/daranjacquet/open
 written anew after it; its licence is in the app's `licences/SOURCES.txt` (`tools/unreal/bundle_helper.mjs`). The damage projects for
 Unreal that were found are paid plugins, or a school project for Unreal 4.20 made mostly of assets; none was used.
 
+## Cars are solid
+
+On 1 January 2027 a car driven into a parked one with the foot down went through it. Two faults together: the helper counted a second shove from
+where the first had already drawn the car, so it jumped back (onto yours); and a car that already stood in something was let go of by the sweep,
+for which the engine only says "begun inside" when you go further in. 1.3.0 had the second one: cars that stand were solid (they were never
+shoved), but one that drove into you, or met you head on, was driven through.
+
+Now one law keeps cars apart, and nothing else does: `KerbsideCarContact.h/.cpp`, pure, boxes seen from above. Your car goes on a hand's breadth at a
+time; each car it meets is struck by its weight, and it stands clear of it. Leant on, a car stays where its tires hold it; pushed harder it slides, and
+a heavy car shoves a light one further. The engine's sweeps are left for walls, poles and the street. A pushed car is Unreal's to place (`FKerbsideLoose`):
+it slides against walls and into other cars, the helper is told as it goes (`shoved`), and has it back once both have it in the same place.
+
+`tests/test_unreal_car_contact.py` builds that very file without the engine and drives it tick by tick: parked, standing, driving and left cars; from
+the front, behind, the side and over a corner, and one that runs into you; 15, 30, 60 mph; 20, 30, 60 frames a second; three weights either way; foot down for
+six seconds. At the end of no tick are two cars more than 3 cm in each other. The laws before it, put through the same, fail.
+
 ## Ready before the first crash
 
 The first damaged car used to stop the picture for up to 0.8 s at a time: the twins were read from disk in that frame, and the

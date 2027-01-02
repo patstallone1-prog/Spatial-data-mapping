@@ -4,7 +4,8 @@
 // struck (docs/city/impact-motion.mjs). What is on a car is told as a number, ``dmg``: Unreal asks for the rest once (car_damage).
 //
 //   act crash {n, what: "wall" | "post" | "car", id, at: [x, z, up], way: [x, z] (the way you were pushed, a unit), v (m/s together),
-//              slip: [x, z] (you along it, m/s), me: [x, z, yaw], own (m/s), them: [x, z, yaw] (a car you left)}   {ok, dmg, row?}
+//              slip: [x, z] (you along it, m/s), me: [x, z, yaw], own (m/s), them: [x, z, yaw] (a car you left), lies: the same of the city's}   {ok, dmg, row?}
+//   act shoved {id, lies: [x, z, yaw]}   one you pushed, as it slides and where it ends: Unreal keeps the cars out of each other (KerbsideCarContact.h)
 //   act car_damage {id}   {ok, dmg, row: base64 of 288 x 9 x 4 halves (car-dents.mjs rowOf)}
 //   drive()               {dmg, pace, pull, smoke} of the one you are in, for the snapshot; stood() the same with its id of each you left
 import { readFileSync } from "node:fs";
@@ -19,7 +20,7 @@ import { isWorkshop } from "../../docs/city/workshop.mjs";
 
 const CATALOGUE = fileURLToPath(new URL("../../docs/object-catalogue.json", import.meta.url)), MPH = 2.2369;
 //: A wreck from this speed (play.mjs contacts); under it the driver stops, looks, and goes on. How long a shove takes to be driven off.
-const WRECK_MS = 7, STOP_MS = 8000, OFF_MS = 2500, NEAR_SHOP_M = 70, LEFT = 8;
+const WRECK_MS = 7, STOP_MS = 8000, OFF_MS = 2500, NEAR_SHOP_M = 70, ASTRAY_M = 25, LEFT = 8;
 const finite = (...v) => v.every((q) => Number.isFinite(q));
 
 export class CarCrashes {
@@ -40,7 +41,8 @@ export class CarCrashes {
   //: A vehicle as it is drawn now, whoever's it is.
   find(id) { const P = this.play; return P.shownVehicles?.find((v) => v.id === id) || P.live.vehicles.find((v) => v.id === id) || P.live.buses?.find((b) => b.id === id && ((b.model = "bus"), true)) || null; }
   //: The one you ran into: a car you left is where Unreal has it (``them``: [x, z, yaw]), which alone has moved it.
-  met(id, them) { const q = this.find(id) || (this.play.had?.get(id) ? { id, ...this.play.had.get(id), parked: true } : null); return q && Array.isArray(them) && finite(...them) ? { ...q, x: them[0], z: them[1], yaw: them[2], speed: 0, parked: true } : q && finite(q.x, q.z) ? q : null; }
+  met(id, them, lies = null) { const q = this.find(id) || (this.play.had?.get(id) ? { id, ...this.play.had.get(id), parked: true } : null); if (q && Array.isArray(lies) && finite(...lies) && Math.hypot(lies[0] - q.x, lies[1] - q.z) < ASTRAY_M) return { ...q, x: lies[0], z: lies[1], yaw: lies[2], was: q };
+    return q && Array.isArray(them) && finite(...them) ? { ...q, x: them[0], z: them[1], yaw: them[2], speed: 0, parked: true } : q && finite(q.x, q.z) ? q : null; }
   you() { const c = this.play.car, had = this.play.had?.get(c.vehicle), own = this.play.world()?.registry?.assets?.get(c.vehicle)?.attrs; return { id: c.vehicle, model: own?.model || had?.model || c.model, shade: own?.shade ?? had?.shade ?? 0, plate: c.plate, own: Boolean(own) }; }
   drive() { const c = this.play.car; if (!c.active || !c.vehicle) return null; const r = this.record(c.vehicle), a = ailsOf(r?.damage, r?.condition ?? 100); return { dmg: this.dmg(c.vehicle), ...a }; }
 
@@ -49,14 +51,15 @@ export class CarCrashes {
 
   async act(body) {
     if (body.act === "car_damage") { const v = this.find(String(body.id)) || (String(body.id) === this.play.car.vehicle ? this.you() : null), dmg = this.dmg(String(body.id)); return { ok: true, dmg, ...(dmg ? { row: this.row(String(body.id), v || this.play.had?.get(String(body.id))) } : {}) }; }
+    if (body.act === "shoved") return this.shoved(body);
     return this.crash(body);
   }
 
   // ---- a blow ----------------------------------------------------------------------------------------
-  async crash({ n = 0, what = "wall", id = null, at = [], way = [], v = 0, slip = [0, 0], me = [], own = 0, them = null }) {
+  async crash({ n = 0, what = "wall", id = null, at = [], way = [], v = 0, slip = [0, 0], me = [], own = 0, them = null, lies = null }) {
     const P = this.play, c = P.car; if (!c.active || !finite(...at, ...way, ...me, v)) return { ok: false, error: "not driving" };
     const hard = Math.max(0, Math.min(45, v)), L = Math.hypot(way[0], way[1]) || 1, w = { x: way[0] / L, z: way[1] / L }, mine = this.you(), A = this.body(mine), a = { x: me[0], z: me[1], yaw: me[2] }, met = { x: at[0], z: at[1], y: at[2] ?? 0.55 }, s = { x: Number(slip[0]) || 0, z: Number(slip[1]) || 0 };
-    const [nx, nz] = wayInCar(a, w.x, w.z), za = zoneOfWay(nx, nz), q = what === "car" ? this.met(String(id), them) : null, rub = Math.hypot(s.x, s.z);
+    const [nx, nz] = wayInCar(a, w.x, w.z), za = zoneOfWay(nx, nz), q = what === "car" ? this.met(String(id), them, lies) : null, rub = Math.hypot(s.x, s.z);
     if (hard < CRUSH.touch_ms && rub < 1.5) return { ok: true, dmg: this.dmg(mine.id) };
     const lost = { mine: hard, other: 0 }; let where, other = null, B = null, zb = null, deep = [0, 0];
     if (q) {
@@ -99,8 +102,17 @@ export class CarCrashes {
     if (P.wrecks.has(q.id)) { Object.assign(P.wrecks.get(q.id), { slide: { path, t: now } }); return; }
     if (drives) P.live.drivers.stop(q.id, { who: "me", speed: hard, x: q.x, z: q.z, yaw: q.yaw, until: Date.now() / 1000 + STOP_MS / 1000 });
     // (Struck again: where the city has it, not where the first blow already had it drawn, or it jumped back there and you were in it.)
-    const g = this.shoves.get(q.id)?.gap || { x: 0, z: 0, yaw: 0 };
-    this.shoves.set(q.id, { path, t: now, from: { x: o.x - g.x, z: o.z - g.z, yaw: o.yaw - g.yaw }, gap: g, off: null });
+    this.shoves.set(q.id, { path, t: now, from: this.raw(q.was || q), gap: this.shoves.get(q.id)?.gap, off: null });
+  }
+  //: Where the city has one that is drawn elsewhere for having been shoved.
+  raw(q) { const g = this.shoves.get(q.id)?.gap || { x: 0, z: 0, yaw: 0 }; return { x: q.x - g.x, z: q.z - g.z, yaw: (q.yaw || 0) - g.yaw }; }
+  //: Where one you pushed is, by Unreal's word, which alone keeps it out of yours: it stands there till it is driven off.
+  shoved({ id, lies }) {
+    const P = this.play, q = this.find(String(id)), [x, z, yaw] = Array.isArray(lies) ? lies : []; if (!q || !finite(x, z, yaw) || Math.hypot(x - q.x, z - q.z) > ASTRAY_M) return { ok: false };
+    const at = { x, z, yaw }, w = P.wrecks.get(q.id), now = P.now(); if (w) { Object.assign(w, at); delete w.slide; return { ok: true }; }
+    // (Only nudged, its driver had not been told.)
+    if (!q.parked && q.vehicle && !q.siren && !this.shoves.has(q.id) && P.live.vehicles.some((v) => v.id === q.id)) P.live.drivers.stop(q.id, { who: "me", speed: 1, ...at, until: Date.now() / 1000 + 4 });
+    this.shoves.set(q.id, { path: { t: 0, at: () => at }, t: now, from: this.raw(q), gap: this.shoves.get(q.id)?.gap, off: null }); return { ok: true };
   }
   //: Where every shoved car and wreck has got to, each frame.
   step() {

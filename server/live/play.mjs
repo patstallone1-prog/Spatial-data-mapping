@@ -460,7 +460,7 @@ export class LivePlay {
       case "car": return this.takeCar(body);
       // (What each car of the table does, once: Unreal drives by it. docs/220-cars.md.)
       case "cars": this.crashes.speaks = Boolean(body.crash); return { ok: true, cars: drivenBy(this.R) };
-      case "crash": case "car_damage": return this.crashes.act(body);
+      case "crash": case "car_damage": case "shoved": return this.crashes.act(body);
       case "out": { const was = this.car.vehicle; this.car.vehicle = null; this.car.plate = null; if (was) await this.cars.leave(was); return { ok: true }; }
       case "ride": return this.ride(body);
       case "hear": { const at = Number.isFinite(body.x) ? { x: body.x, z: body.z } : null; return { ok: this.sounds.hear(String(body.kind), at) }; }

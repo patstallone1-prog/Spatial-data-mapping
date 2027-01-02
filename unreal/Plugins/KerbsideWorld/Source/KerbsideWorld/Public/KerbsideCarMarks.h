@@ -13,15 +13,6 @@ class UStaticMeshComponent;
 struct FStreamableHandle;
 class UTexture2D;
 
-/** One blow between a car and whatever it met, from above (cm, cm/s, rad/s, kg): docs/city/impact-motion.mjs blowOf, the same law. */
-struct FKerbsideBody2D
-{
-    FVector2D At = FVector2D::ZeroVector, Ahead = FVector2D(1.0, 0.0), Velocity = FVector2D::ZeroVector;
-    double Spin = 0.0, Kg = 1500.0, HalfLong = 230.0, HalfWide = 92.0;
-    /** A wall, a pole: it does not give. */
-    bool bFixed = false;
-};
-
 /**
  * What crashes and shots have left on the cars, as they are drawn (docs/220-cars.md). The sidecar keeps it and works out how each
  * body is bent (docs/city/car-dents.mjs): Unreal is told a number with each vehicle, and asks for the rest when that is another.
@@ -57,9 +48,6 @@ public:
     /** Smoke from under a bonnet: ``Amount`` 0 (none) to 1. Made when it is first needed. */
     void Smoke(USceneComponent* Root, const FTransform& At, float Amount, TArray<TObjectPtr<USceneComponent>>& Puffs);
 
-    /** The velocities and spins of both the moment after, from one push at ``Where``, ``Into``: the way A is pushed (a unit). False: they are
-     *  parting already. ``OutClosing``: how fast they came together along that way. Pure. */
-    static bool Blow(FKerbsideBody2D& A, FKerbsideBody2D& B, const FVector2D& Where, const FVector2D& Into, double& OutClosing);
     /** The line of a car's marks as the sidecar sends it: base64 of 288 x 9 x 4 halves. Pure. */
     static bool ReadRow(const FString& Text, TArray<FFloat16>& Out);
 

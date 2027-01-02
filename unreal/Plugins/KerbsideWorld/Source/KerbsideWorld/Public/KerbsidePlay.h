@@ -72,6 +72,10 @@ public:
 private:
     /** It met something: both go off as their weights have it, and the city is told (server/live/car-crashes.mjs). */
     void Met(const FHitResult& Hit, const FVector2D& Going);
+    /** The cars round it are driven into by their weights and never through (KerbsideCarContact.h): on to ``At``, facing ``Ahead``, as far as they let it. */
+    void AmongCars(FVector2D& At, FVector2D& Ahead, float Dt);
+    /** The city is told of a blow, where it is a new one. ``Which``: the car it was; empty: something that stands. */
+    void Say(const TCHAR* What, const FString& Which, const AKerbsideCar* Other, const FVector2D& Where, float High, const FVector2D& Into, double Closing, const FVector2D& Slip, const FVector2D& Going);
     void Dress();
     float Pace = 1.f, Pull = 0.f, Smoking = 0.f;
     int32 Dmg = 0, Shown = 0, Blows = 0;
@@ -81,6 +85,7 @@ private:
     FVector2D Knocked = FVector2D::ZeroVector;
     double Spinning = 0.0, MetAt = -1e9, ToldAt = -1e9;
     TWeakObjectPtr<const UPrimitiveComponent> MetWhat;
+    FString MetCar;
     UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Parts;
     UPROPERTY() TArray<TObjectPtr<USceneComponent>> Letters;
     UPROPERTY() TArray<FKerbsideWheel> Wheels;
@@ -89,7 +94,7 @@ private:
     FKerbsidePedals Foot;
     float Rolled = 0.f;
     float HalfLong = 220.f, HalfWide = 90.f, Pitch = 0.f, Roll = 0.f, SinceLook = 0.f;
-    bool bStood = false;
+    bool bStood = false, bAfterCity = false;
 };
 
 /**

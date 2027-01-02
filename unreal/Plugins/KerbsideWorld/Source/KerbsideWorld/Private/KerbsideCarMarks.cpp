@@ -19,35 +19,12 @@ using namespace KerbsideJson;
 
 namespace
 {
-    //: Of two car bodies: how much comes back of a blow (crumpling takes nearly all of it), and how they drag on each other.
-    constexpr double Gives = .12, Drags = .35;
     //: A line nobody has looked at for so long is another car's to have (s), and how long to wait before asking for it again.
     constexpr double Idle = 2.0, AskAgain = 3.0;
     const TCHAR* SmokePath = TEXT("/Game/KerbsideRuntime/Live/Materials/M_KerbsideCarSmoke.M_KerbsideCarSmoke");
 }
 
 UKerbsideCarMarks* UKerbsideCarMarks::In(const UWorld* World) { return World ? World->GetSubsystem<UKerbsideCarMarks>() : nullptr; }
-
-bool UKerbsideCarMarks::Blow(FKerbsideBody2D& A, FKerbsideBody2D& B, const FVector2D& Where, const FVector2D& Into, double& OutClosing)
-{
-    const auto Cross = [](const FVector2D& P, const FVector2D& Q) { return P.X * Q.Y - P.Y * Q.X; };
-    const auto At = [](const FKerbsideBody2D& Q, const FVector2D& R) { return Q.Velocity + FVector2D(-R.Y, R.X) * Q.Spin; };
-    const auto Inertia = [](const FKerbsideBody2D& Q) { return Q.Kg * (FMath::Square(Q.HalfLong * 2.0) + FMath::Square(Q.HalfWide * 2.0)) / 12.0; };
-    const FVector2D RA = Where - A.At, RB = Where - B.At, Along(-Into.Y, Into.X), Together = At(A, RA) - (B.bFixed ? FVector2D::ZeroVector : At(B, RB));
-    OutClosing = -FVector2D::DotProduct(Together, Into);
-    if (OutClosing <= 0.0) return false;
-    const auto Lets = [&](const FVector2D& W)
-    {
-        return 1.0 / A.Kg + FMath::Square(Cross(RA, W)) / Inertia(A) + (B.bFixed ? 0.0 : 1.0 / B.Kg + FMath::Square(Cross(RB, W)) / Inertia(B));
-    };
-    const double Push = (1.0 + Gives) * OutClosing / Lets(Into), Slide = FVector2D::DotProduct(Together, Along);
-    // (Along the face: what stops them sliding on each other, if their friction can.)
-    const double Drag = FMath::Clamp(-Slide / Lets(Along), -Drags * Push, Drags * Push);
-    const FVector2D J = Into * Push + Along * Drag;
-    A.Velocity += J / A.Kg; A.Spin += Cross(RA, J) / Inertia(A);
-    if (!B.bFixed) { B.Velocity -= J / B.Kg; B.Spin -= Cross(RB, J) / Inertia(B); }
-    return true;
-}
 
 bool UKerbsideCarMarks::ReadRow(const FString& Text, TArray<FFloat16>& Out)
 {

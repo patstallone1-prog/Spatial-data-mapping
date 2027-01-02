@@ -1,5 +1,6 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "KerbsideCarMarks.h"
+#include "KerbsideCarContact.h"
 #include "Misc/Base64.h"
 #include "Misc/AutomationTest.h"
 #include "HAL/IConsoleManager.h"
@@ -813,18 +814,49 @@ bool FKerbsideCarBlows::RunTest(const FString& Parameters)
     const auto Of = [](double X, double Kg, double V) { FKerbsideBody2D B; B.At = FVector2D(X, 0.0); B.Kg = Kg; B.Velocity = FVector2D(V, 0.0); return B; };
     double Closing = 0.0;
     { FKerbsideBody2D A = Of(0.0, 1000.0, 1200.0), B = Of(460.0, 2000.0, 0.0);
-      TestTrue(TEXT("Into the back of one standing"), UKerbsideCarMarks::Blow(A, B, FVector2D(230.0, 0.0), FVector2D(-1.0, 0.0), Closing));
+      TestTrue(TEXT("Into the back of one standing"), FKerbsideContact::Blow(A, B, FVector2D(230.0, 0.0), FVector2D(-1.0, 0.0), Closing));
       TestTrue(TEXT("as fast as they came together"), FMath::IsNearlyEqual(Closing, 1200.0, .01));
       TestTrue(TEXT("nothing is lost of what they had between them"), FMath::IsNearlyEqual(A.Velocity.X * 1000.0 + B.Velocity.X * 2000.0, 1200000.0, 1.0));
       TestTrue(TEXT("the heavy one goes off slowly, the light one all but stops"), B.Velocity.X > 400.0 && B.Velocity.X < 480.0 && A.Velocity.X > 250.0 && A.Velocity.X < B.Velocity.X);
       TestTrue(TEXT("dead straight: neither turns"), FMath::Abs(A.Spin) + FMath::Abs(B.Spin) < 1e-6);
-      TestFalse(TEXT("Parting, they are not struck again"), UKerbsideCarMarks::Blow(A, B, FVector2D(230.0, 0.0), FVector2D(-1.0, 0.0), Closing)); }
+      TestFalse(TEXT("Parting, they are not struck again"), FKerbsideContact::Blow(A, B, FVector2D(230.0, 0.0), FVector2D(-1.0, 0.0), Closing)); }
     { FKerbsideBody2D A = Of(0.0, 1500.0, 1400.0), W = Of(330.0, 1.0, 0.0); W.bFixed = true;
-      UKerbsideCarMarks::Blow(A, W, FVector2D(230.0, 0.0), FVector2D(-1.0, 0.0), Closing);
+      FKerbsideContact::Blow(A, W, FVector2D(230.0, 0.0), FVector2D(-1.0, 0.0), Closing);
       TestTrue(TEXT("Off a wall it comes back at a walk"), A.Velocity.X < 0.0 && A.Velocity.X > -200.0); }
     { FKerbsideBody2D A = Of(0.0, 1500.0, 1400.0), W = Of(330.0, 1.0, 0.0); W.bFixed = true;
-      UKerbsideCarMarks::Blow(A, W, FVector2D(230.0, 70.0), FVector2D(-1.0, 0.0), Closing);
+      FKerbsideContact::Blow(A, W, FVector2D(230.0, 70.0), FVector2D(-1.0, 0.0), Closing);
       TestTrue(TEXT("A pole off its middle turns it round the pole"), A.Spin > .3 && A.Spin < 12.0 && A.Velocity.X > -200.0); }
+    // The cars themselves, foot down into one standing and then into a wall: never further in than bumpers touch, and the other one goes ahead of it.
+    for (const bool bWall : { false, true })
+    {
+        const UWorld::InitializationValues Init = UWorld::InitializationValues().AllowAudioPlayback(false).CreateNavigation(false).CreateAISystem(false).RequiresHitProxies(false).CreatePhysicsScene(true).ShouldSimulatePhysics(true);
+        UWorld* World = UWorld::CreateWorld(EWorldType::Game, false, NAME_None, nullptr, true, ERHIFeatureLevel::Num, &Init);
+        if (!TestNotNull(TEXT("A world"), World)) return false;
+        GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+        FActorSpawnParameters Params; Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+        AKerbsideCar* Mine = World->SpawnActor<AKerbsideCar>(AKerbsideCar::StaticClass(), FTransform(FVector(0.0, 0.0, 300.0)), Params);
+        AActor* Other = nullptr; double Reach = 440.0;
+        if (bWall)
+        {
+            Other = World->SpawnActor<AActor>(); UBoxComponent* Box = NewObject<UBoxComponent>(Other); Other->SetRootComponent(Box);
+            Box->SetBoxExtent(FVector(20.0, 800.0, 400.0)); Box->SetCollisionProfileName(TEXT("BlockAll")); Box->RegisterComponent(); Other->SetActorLocation(FVector(600.0, 0.0, 300.0)); Reach = 240.0;
+        }
+        else Other = World->SpawnActor<AKerbsideCar>(AKerbsideCar::StaticClass(), FTransform(FVector(600.0, 30.0, 300.0)), Params);
+        if (TestNotNull(TEXT("A car"), Mine) && TestNotNull(TEXT("and what it is driven into"), Other))
+        {
+            CastChecked<UBoxComponent>(Mine->GetRootComponent())->SetBoxExtent(FVector(220.0, 90.0, 50.0));
+            FKerbsideBody2D Going = Mine->Lies(); double Nearest = UE_BIG_NUMBER;
+            for (int32 I = 0; I < 90; ++I)
+            {
+                Going.Velocity = FVector2D(900.0, 0.0); Going.Ahead = Mine->Lies().Ahead; Going.Spin = 0.0; Mine->Struck(Going);   // (your foot down all the while)
+                Mine->Tick(1.f / 60.f); if (AKerbsideCar* Car = Cast<AKerbsideCar>(Other)) Car->Tick(1.f / 60.f);
+                Nearest = FMath::Min(Nearest, Other->GetActorLocation().X - Mine->GetActorLocation().X);
+            }
+            TestTrue(FString::Printf(TEXT("%s: never further in than bumpers touch (%.0f cm between their middles)"), bWall ? TEXT("A wall") : TEXT("A car"), Nearest), Nearest > Reach - FKerbsideContact::Let - 2.0 && Nearest < Reach + 60.0);
+            if (!bWall) TestTrue(TEXT("It is pushed on ahead"), Other->GetActorLocation().X > 700.0);
+        }
+        GEngine->DestroyWorldContext(World); World->DestroyWorld(false);
+    }
     TArray<FFloat16> Row, Back;
     Row.SetNumZeroed(UKerbsideCarMarks::Wide * UKerbsideCarMarks::High * 4); Row[5] = FFloat16(.25f);
     TestTrue(TEXT("A car's line is read as it was sent"), UKerbsideCarMarks::ReadRow(FBase64::Encode(reinterpret_cast<const uint8*>(Row.GetData()), Row.Num() * sizeof(FFloat16)), Back) && Back.Num() == Row.Num() && Back[5].GetFloat() == .25f);

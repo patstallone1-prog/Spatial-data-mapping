@@ -211,21 +211,32 @@ bool AKerbsideLiveCity::WhereIs(const FString& Id, FVector& At, FRotator& Facing
     return true;
 }
 
-FString AKerbsideLiveCity::VehicleOf(const UPrimitiveComponent* Part, FKerbsideBody2D& Out) const
+FKerbsideBody2D AKerbsideLiveCity::AsBody(const FAgent& A) const
 {
-    if (Part && Part->GetOwner() == this)
-        for (const TPair<FString, FAgent>& P : Vehicles)
-        {
-            const FAgent& A = P.Value;
-            if (!CarSlots.IsValidIndex(A.Slot) || Part->GetAttachParent() != CarSlots[A.Slot].Root) continue;
-            const double Yaw = FMath::DegreesToRadians(A.Drawn.Yaw);
-            Out.At = FVector2D(A.Drawn.At); Out.Ahead = FVector2D(FMath::Cos(Yaw), FMath::Sin(Yaw)); Out.Velocity = A.Drawn.bMoving ? Out.Ahead * A.Drawn.Speed : FVector2D::ZeroVector; Out.Spin = 0.0; Out.bFixed = false;
-            const FKerbsideCarDrive* Does = Cars.Find(A.Car);
-            Out.Kg = Does ? Does->Kg : A.Kind == TEXT("bike") ? 14.0 : 1500.0;
-            if (const FBox* Box = BoxOf.Find(A.Model)) { const FVector Half = Box->GetExtent(); Out.HalfLong = FMath::Max(Half.X, Half.Y); Out.HalfWide = FMath::Min(Half.X, Half.Y); }
-            return P.Key;
-        }
-    return FString();
+    if (A.Loose.bOn) return A.Loose.Body;
+    FKerbsideBody2D Out;
+    const double Yaw = FMath::DegreesToRadians(static_cast<double>(A.Drawn.Yaw));
+    Out.At = FVector2D(A.Drawn.At); Out.Ahead = FVector2D(FMath::Cos(Yaw), FMath::Sin(Yaw));
+    if (A.Drawn.bMoving) Out.Velocity = Out.Ahead * A.Drawn.Speed;
+    const FKerbsideCarDrive* Does = Cars.Find(A.Car);
+    Out.Kg = Does ? Does->Kg : A.Kind == TEXT("bike") ? 14.0 : A.Kind == TEXT("bus") ? 12000.0 : 1500.0;
+    if (const FBox* Box = BoxOf.Find(A.Model))
+    {
+        const FVector Half = Box->GetExtent();
+        Out.HalfLong = FMath::Max(Half.X, Half.Y); Out.HalfWide = FMath::Min(Half.X, Half.Y);
+        if (Out.HalfWide > 60.0) Out.HalfWide -= FKerbsideContact::Mirror;
+    }
+    return Out;
+}
+
+void AKerbsideLiveCity::VehiclesNear(const FVector& At, double Cm, TArray<FString>& Ids, TArray<FKerbsideBody2D>& Bodies, const FString& Not) const
+{
+    for (const TPair<FString, FAgent>& P : Vehicles)
+    {
+        const FAgent& A = P.Value;
+        if (!A.bDrawn || A.Slot == INDEX_NONE || FVector::DistSquared2D(A.Drawn.At, At) > Cm * Cm || FMath::Abs(A.Drawn.At.Z - At.Z) > 260.0 || P.Key == Not) continue;
+        Ids.Add(P.Key); Bodies.Add(AsBody(A));
+    }
 }
 
 #if !UE_BUILD_SHIPPING
@@ -243,8 +254,60 @@ void AKerbsideLiveCity::Shove(const FString& Id, const FKerbsideBody2D& After)
 {
     FAgent* A = Vehicles.Find(Id);
     if (!A) return;
-    A->HitAt = GetWorld()->GetRealTimeSeconds(); A->HitFrom = A->Drawn.At; A->HitYaw = A->Drawn.Yaw;
-    A->HitVelocity = FVector(After.Velocity, 0.0); A->HitSpin = static_cast<float>(FMath::RadiansToDegrees(After.Spin));
+    const double Now = GetWorld()->GetRealTimeSeconds();
+    if (!A->Loose.bOn) A->Loose.ToldAt = Now;
+    A->Loose.bOn = true; A->Loose.Body = After; A->Loose.Body.bPushed = A->Loose.Body.bFixed = false; A->Loose.MovedAt = Now;
+}
+
+void AKerbsideLiveCity::Put(const FString& Id, const FVector2D& At)
+{
+    FAgent* A = Vehicles.Find(Id);
+    if (!A || !CarSlots.IsValidIndex(A->Slot) || !CarSlots[A->Slot].Root) return;
+    A->Drawn.At.X = At.X; A->Drawn.At.Y = At.Y;
+    if (A->Loose.bOn) A->Loose.Body.At = At;
+    CarSlots[A->Slot].Root->SetWorldLocation(A->Drawn.At);
+}
+
+void AKerbsideLiveCity::Slide(const FString& Id, FAgent& A, FSeen& S, double Now, double Dt)
+{
+    FKerbsideBody2D& B = A.Loose.Body;
+    const FVector2D Was = B.At;
+    if (B.Velocity.Size() > 1.0 || FMath::Abs(B.Spin) > .02)
+    {
+        A.Loose.MovedAt = Now;
+        TArray<FString> Ids; TArray<FKerbsideBody2D> Others; TArray<FKerbsideMet> Met;
+        const FVector At(B.At, A.Drawn.At.Z);
+        VehiclesNear(At, NearCarsCm, Ids, Others, Id);
+        // (Yours is not pushed by what it pushed: it finds out for itself what is before it, after this.)
+        for (TActorIterator<AKerbsideCar> It(GetWorld()); It; ++It) if (FVector::DistSquared2D(It->GetActorLocation(), At) < NearCarsCm * NearCarsCm) { Others.Add(It->Lies()); Others.Last().bFixed = true; }
+        const double Turn = B.Spin * Dt;
+        FKerbsideContact::Go(B, B.Ahead.GetRotated(FMath::RadiansToDegrees(Turn)), B.Velocity * Dt, Dt, Others, Met);
+        // (What it was shoved into in turn.)
+        for (const FKerbsideMet& M : Met) if (Ids.IsValidIndex(M.Other) && Others[M.Other].bPushed) Shove(Ids[M.Other], Others[M.Other]);
+        // A house, a pole, a tree: up to it, and what it still had goes along it.
+        FHitResult Hit; FCollisionQueryParams Params(SCENE_QUERY_STAT(KerbsideShoved), false, this);
+        const FVector Up(0.0, 0.0, 95.0), Box(FMath::Max(20.0, B.HalfLong - 6.0), FMath::Max(10.0, B.HalfWide - 6.0), 38.0);
+        if (!(B.At - Was).IsNearlyZero(.01) && GetWorld()->SweepSingleByObjectType(Hit, FVector(Was, At.Z) + Up, FVector(B.At, At.Z) + Up, FRotator(A.Drawn.Pitch, FMath::RadiansToDegrees(FMath::Atan2(B.Ahead.Y, B.Ahead.X)), 0.f).Quaternion(), FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeBox(Box), Params)
+            && FMath::Abs(Hit.ImpactNormal.Z) < .7 && (!Hit.bStartPenetrating || FVector2D::DotProduct(B.At - Was, FVector2D(Hit.Normal)) < 0.0))
+        {
+            const FVector2D N = FVector2D(Hit.Normal).GetSafeNormal();
+            B.At = Was + (B.At - Was) * (Hit.bStartPenetrating ? 0.0 : FMath::Max(0.0, static_cast<double>(Hit.Time) - .02));
+            B.Velocity -= N * FMath::Min(0.0, FVector2D::DotProduct(B.Velocity, N)); B.Spin *= .3;
+        }
+        FKerbsideContact::Slow(B, Dt);
+    }
+    // (The sidecar is told as it goes, and till it has it there.)
+    if (Now - A.Loose.ToldAt > .2)
+    {
+        A.Loose.ToldAt = Now;
+        Tell(FString::Printf(TEXT("{\"act\":\"shoved\",\"id\":%s,\"lies\":[%.3f,%.3f,%.4f]}"), *Quoted(Id), B.At.X / 100.0, B.At.Y / 100.0, FMath::Atan2(-B.Ahead.X, -B.Ahead.Y)));
+    }
+    // (Up and down with the street as it goes, as much as that does.)
+    float From = 0.f, To = 0.f; const float High = static_cast<float>(A.Drawn.At.Z) + 120.f;
+    S = A.Drawn;
+    if (!(B.At - FVector2D(A.Drawn.At)).IsNearlyZero(.5) && FindGround(GetWorld(), FVector(A.Drawn.At.X, A.Drawn.At.Y, High), 320.f, From) && FindGround(GetWorld(), FVector(B.At, High), 320.f, To) && FMath::Abs(To - From) < 40.f) S.At.Z += To - From;
+    S.At.X = B.At.X; S.At.Y = B.At.Y; S.Yaw = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(B.Ahead.Y, B.Ahead.X)));
+    S.Speed = static_cast<float>(FVector2D::DotProduct(B.Velocity, B.Ahead)); S.bMoving = FMath::Abs(S.Speed) > 20.f;
 }
 
 FTransform AKerbsideLiveCity::BonnetOf(const FBox& Box)
@@ -1127,19 +1190,23 @@ void AKerbsideLiveCity::Draw(double Now)
     const FVector Me = Pawn ? Pawn->GetActorLocation() : FVector(1e9);
     // (While an officer has hold of you they are as near as they need to be.)
     const bool bAfoot = Pawn && Pawn->IsA<ACharacter>() && !(Play && Play->IsHeld());
+    TArray<FKerbsideBody2D, TInlineAllocator<4>> Stood;
+    for (TActorIterator<AKerbsideCar> It(GetWorld()); It; ++It) if (!It->GetController()) Stood.Add(It->Lies());
     for (TPair<FString, FAgent>& P : Vehicles)
     {
         FAgent& A = P.Value;
         if (A.Slot == INDEX_NONE || !CarSlots.IsValidIndex(A.Slot) || !CarSlots[A.Slot].Root) continue;
         FSeen S = Between(A, T);
-        // (Struck by you: off at once, slower and slower, and over to where the sidecar has it as that comes in.)
-        if (const double Since = Now - A.HitAt; Since < ShovedS)
+        // (Pushed by you: Unreal has it, till the sidecar has it there as well.)
+        if (A.Loose.bOn && !FKerbsideContact::Keeps(A.Loose, FVector2D(S.At), FVector2D(FMath::Cos(FMath::DegreesToRadians(static_cast<double>(S.Yaw))), FMath::Sin(FMath::DegreesToRadians(static_cast<double>(S.Yaw)))), Now)) A.Loose.bOn = false;
+        if (A.Loose.bOn) Slide(P.Key, A, S, Now, Dt);
+        // (One you left standing is not driven into either: held before it, as it is before you.)
+        else if (A.bDrawn && !Stood.IsEmpty())
         {
-            const double Fast = A.HitVelocity.Size(), Left = FMath::Min(Since, Fast / 620.0), Went = Fast * Left - 310.0 * Left * Left, Turned = A.HitSpin * (Since - .5 * Since * Since / ShovedS);
-            const float K = FMath::SmoothStep(.3f, 1.f, static_cast<float>(Since / ShovedS));
-            const FVector Own = A.HitFrom + (Fast > 1.0 ? A.HitVelocity / Fast * Went : FVector::ZeroVector);
-            S.At = FVector(FMath::Lerp(Own.X, S.At.X, static_cast<double>(K)), FMath::Lerp(Own.Y, S.At.Y, static_cast<double>(K)), S.At.Z);
-            S.Yaw = LerpYaw(A.HitYaw + static_cast<float>(Turned), S.Yaw, K);
+            const FKerbsideBody2D Now2 = AsBody(A); FKerbsideBody2D Next = Now2; const double Y = FMath::DegreesToRadians(static_cast<double>(S.Yaw));
+            Next.At = FVector2D(S.At); Next.Ahead = FVector2D(FMath::Cos(Y), FMath::Sin(Y)); bool bHeld = false; FVector2D Out; double Will = 0.0, Is = 0.0;
+            for (const FKerbsideBody2D& Q : Stood) if (FKerbsideContact::Within(Next, Q, Out, Will) && Will > FKerbsideContact::Let && !(FKerbsideContact::Within(Now2, Q, Out, Is) && Is >= Will)) { bHeld = true; break; }
+            if (bHeld) { SetSolid(A, FVector::DistSquared2D(A.Drawn.At, Me) < SolidCm * SolidCm); continue; }
         }
         const bool bNear = FVector::DistSquared2D(S.At, Me) < SolidCm * SolidCm;
         const float* Offset = YawOf.Find(A.Model);
@@ -1158,7 +1225,7 @@ void AKerbsideLiveCity::Draw(double Now)
                     && L.X > Box->Min.X - 36.0 && L.X < Box->Max.X + 36.0 && L.Y > Box->Min.Y - 36.0 && L.Y < Box->Max.Y + 36.0;
             };
             const FQuat Was = FRotator(A.Drawn.Pitch, A.Drawn.Yaw, A.Drawn.Roll).Quaternion() * FRotator(0.f, Own, 0.f).Quaternion();
-            if (Under(S.At, Turn) && !Under(A.Drawn.At, Was)) { SetSolid(A, true); continue; }
+            if (Under(S.At, Turn) && !Under(A.Drawn.At, Was)) { if (A.Loose.bOn) { A.Loose.Body.At = FVector2D(A.Drawn.At); A.Loose.Body.Velocity = FVector2D::ZeroVector; } SetSolid(A, true); continue; }
         }
         SetSolid(A, bNear);
         const double Far2 = FVector::DistSquared2D(S.At, Me);

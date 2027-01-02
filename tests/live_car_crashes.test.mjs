@@ -70,6 +70,20 @@ test("a car struck twice goes on from where the first blow left it, never back i
   await into(51, 5); let least = Infinity; for (let i = 0; i < 15; i += 1) { await c.step(1); least = Math.min(least, on(see())); }
   assert.ok(least > first - 0.05, `back to ${least} m from ${first}`); assert.ok(on(see()) > first + 0.2, `on to ${on(see())} m`);
 });
+test("a car you pushed stands where Unreal has it, goes on from there when it is struck again, and is driven off from there", async () => {
+  const c = await city(), P = c.play, v = P.shownVehicles.find((q) => q.parked && q.vehicle && q.model !== "bike"), see = () => P.shownVehicles.find((q) => q.id === v.id), yaw = v.yaw || 0, f = [-Math.sin(yaw), -Math.cos(yaw)];
+  const put = (m, turn = 0) => [v.x + f[0] * m, v.z + f[1] * m, yaw + turn], near = (q, m) => Math.hypot(q.x - v.x - f[0] * m, q.z - v.z - f[1] * m) < 0.02;
+  for (const m of [0.4, 1.3, 2.1]) { assert.ok((await P.act({ act: "shoved", id: v.id, lies: put(m, 0.1) })).ok); await c.step(2); assert.ok(near(see(), m), `${m}: ${see().x - v.x}, ${see().z - v.z}`); }
+  assert.ok(Math.abs(see().yaw - yaw - 0.1) < 0.01); assert.equal((await P.act({ act: "shoved", id: v.id, lies: put(60) })).ok, false, "not across the city");
+  const id = await own(c); await P.act({ act: "cars", crash: 1 }); assert.ok((await P.takeCar({ id })).ok); at(c, ...put(-2.6).slice(0, 2), yaw, 6); await c.step(1);
+  // Unreal has it a little further on than the helper had: the blow is from there, and its next word is the last.
+  const r = await P.act({ act: "crash", n: 60, what: "car", id: v.id, at: [...put(0.1).slice(0, 2), 0.55], way: [-f[0], -f[1]], v: 6, slip: [0, 0], me: put(-2.3), own: 6, lies: put(2.4) }); assert.ok(r.ok && r.dmg > 0, r.error);
+  await c.step(1); const on = (see().x - v.x) * f[0] + (see().z - v.z) * f[1]; assert.ok(on > 2.3 && on < 5, `${on} m`); await P.act({ act: "shoved", id: v.id, lies: put(4) }); await c.step(5); assert.ok(near(see(), 4));
+  // (Its owner drives it away: from where it stands, and on to its way, never in one leap.)
+  const real = P.live.vehicles.find((q) => q.id === v.id), was = { x: real.x, z: real.z }; let last = null, leap = 0;
+  for (let i = 0; i < 40; i += 1) { const q = P.crashes.drawn({ ...real, x: was.x + f[0] * i * 0.4, z: was.z + f[1] * i * 0.4, yaw }); if (last) leap = Math.max(leap, Math.hypot(q.x - last.x, q.z - last.z)); last = q; c.at.ms += 100; }
+  assert.ok(leap < 0.75, `${leap} m in a tenth of a second`); assert.ok(Math.hypot(last.x - was.x - f[0] * 15.6, last.z - was.z - f[1] * 15.6) < 0.05, "and on its own way in the end");
+});
 test("a stolen car you left is run into where it stands, and the city keeps what that did to it", async () => {
   const c = await city(), P = c.play, v = P.shownVehicles.find((q) => q.parked && q.vehicle && q.model !== "bike"); (P.had ||= new Map()).set("left-one", { model: "sedan", plate: "7ABC123", shade: 0 });
   Object.assign(P.car, { vehicle: v.id, model: v.model, plate: v.plate }); at(c, v.x, v.z, 0, 11);
