@@ -239,6 +239,17 @@ void AKerbsideLiveCity::VehiclesNear(const FVector& At, double Cm, TArray<FStrin
     }
 }
 
+bool AKerbsideLiveCity::CarOf(const FString& Id, FName Model, FName Row, const FLinearColor& Paint, const FString& Plate, FTaken& Out) const
+{
+    const FAgent* There = Vehicles.Find(Id);
+    FAgent A;
+    if (!There) { A.Model = Model; A.Kind = TEXT("car"); A.Car = Row.ToString(); A.Paint = Paint; A.Plate = Plate; A.bParked = true; }
+    if (!MeshesOf.Contains(There ? There->Model : Model)) return false;
+    FillTaken(Id, There ? *There : A, Out);
+    const float* Offset = YawOf.Find(There ? There->Model : Model); Out.Turn = (Offset ? *Offset : 90.f) + ImportYaw;
+    return true;
+}
+
 #if !UE_BUILD_SHIPPING
 bool AKerbsideLiveCity::ExampleOf(FName Model, const FLinearColor& Paint, FTaken& Out) const
 {

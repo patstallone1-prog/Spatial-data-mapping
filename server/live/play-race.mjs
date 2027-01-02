@@ -12,11 +12,12 @@
 //   act     race_ready {n}, race_line, race_back, race_quit
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { carOf, shadeFor } from "../../docs/city/cars.mjs";
+import { carId, carOf, shadeFor } from "../../docs/city/cars.mjs";
 import { Course, DRIVERS, RACE, Race, carFor, field } from "../../docs/city/racing.mjs";
 import { meetingFor, partOf, raceById } from "../../docs/city/racing-world.mjs";
 import { RACE_PLACES } from "../../docs/city/race-places.mjs";
-import { VEHICLE_DIMS } from "../../docs/city/vehicles.mjs";
+import { VEHICLE_DIMS, bodyOf } from "../../docs/city/vehicles.mjs";
+import { paintHex } from "./sim.mjs";
 
 const file = (name) => JSON.parse(readFileSync(fileURLToPath(new URL(`../../docs/city/${name}`, import.meta.url)), "utf8"));
 //: At the soonest this long after you have your car (ms, real time); after a no or a talk walked away from, and how often at most.
@@ -314,7 +315,7 @@ export class LiveRace {
   told() {
     const now = this.play.now(); if (this.result && now - this.result.t > RESULT_MS && this.phase !== "after") this.result = null;
     if (this.phase === "idle" && !this.result) return null; const R = this.race, run = R && ["ready", "race", "after"].includes(this.phase) ? R.told() : null;
-    return { phase: this.phase, course: this.place ? { id: this.place.id, name: this.place.name } : null, line: R ? this.lineN : 0, cut: this.cut ? { n: this.cut.n, title: this.cut.title, sub: this.cut.sub } : null, put: this.put ? { ...this.put } : null, run,
+    return { phase: this.phase, course: this.place ? { id: this.place.id, name: this.place.name } : null, line: R ? this.lineN : 0, cut: this.cut ? { n: this.cut.n, title: this.cut.title, sub: this.cut.sub } : null, put: this.put ? { ...this.put, body: bodyOf(this.put.model, this.put.shade).id, row: carId(this.put.model, this.put.shade), paint: paintHex(this.put.model, this.put.shade) } : null, run,
       result: this.result && now - this.result.t < RESULT_MS ? { ...this.result, t: undefined, time: this.result.time === undefined ? undefined : this.result.time } : null };
   }
 }

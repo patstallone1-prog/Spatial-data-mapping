@@ -12,6 +12,7 @@
 #include "KerbsideKeys.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsidePlay.h"
+#include "KerbsideRace.h"
 #include "KerbsideTraffic.h"
 #include "KerbsideWater.h"
 #include "KerbsideHomeEditor.h"
@@ -1648,6 +1649,7 @@ void AKerbsideHUD::DrawHUD()
     // (At work in a kitchen the screen is the kitchen's.)
     if (UKerbsideKitchen* Kitchen = UKerbsideKitchen::In(GetWorld()); Kitchen && Kitchen->IsOpen() && !(Play && Play->IsCard())) { Kitchen->DrawOn(this, Canvas); return; }
     if (Play) Play->DrawOn(this, Canvas);
+    if (const UKerbsideRace* Race = UKerbsideRace::In(GetWorld())) Race->DrawDark(this, Canvas);
     // (The menu at a counter has the middle of the screen, and the pointer.)
     if (UKerbsideMenu* Menu = UKerbsideMenu::In(GetWorld()); Menu && Menu->IsOpen() && Play && !Play->IsPhoneOut() && !Play->IsCard()) { Menu->DrawOn(this, Canvas); return; }
     if (UKerbsideVault* Vault = UKerbsideVault::In(GetWorld()); Vault && Vault->IsOpen() && Play && !Play->IsPhoneOut() && !Play->IsCard()) { Vault->DrawOn(this, Canvas); return; }
