@@ -61,5 +61,5 @@ The first damaged car used to stop the picture for up to 0.8 s at a time: the tw
 graphics' drawing programs for them were made when they were first drawn. The engine makes such programs ahead by itself only in the
 packed game (never in an editor build), and there a part whose program is not ready is left out of the picture until it is: the
 bodywork would have been missing at the very moment of a crash. So `UKerbsideCarMarks::Ready` reads the twins as the city begins and
-stands one part with each of them before the camera for four seconds, a few millimeters long. The log says
+stands one part with each of them before the camera for four seconds, the whole car a millimeter long: under a pixel. The log says
 "Kerbside car damage: N looks made ready".

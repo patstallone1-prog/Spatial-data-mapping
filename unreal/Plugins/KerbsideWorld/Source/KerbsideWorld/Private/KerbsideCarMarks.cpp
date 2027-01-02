@@ -158,11 +158,11 @@ void UKerbsideCarMarks::StandThemUp()
     FActorSpawnParameters Params; Params.ObjectFlags |= RF_Transient;
     AActor* Stand = Eye ? GetWorld()->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, Params) : nullptr;
     if (!Stand) { Firsts.Reset(); return; }
-    // (A car's part some millimeters long, a meter and a half before the eye and low: in the picture, so that it is drawn by every pass.)
+    // (A whole car a millimeter long, a meter and a half before the eye: in the picture, so that it is drawn, and under a pixel of it.)
     USceneComponent* Root = NewObject<USceneComponent>(Stand);
     Root->SetMobility(EComponentMobility::Movable); Stand->SetRootComponent(Root); Root->RegisterComponent();
     Root->AttachToComponent(Eye->GetTransformComponent(), FAttachmentTransformRules::KeepRelativeTransform);
-    Root->SetRelativeLocation(FVector(150.0, 0.0, -30.0)); Root->SetRelativeScale3D(FVector(.002));
+    Root->SetRelativeLocation(FVector(150.0, 0.0, -30.0)); Root->SetRelativeScale3D(FVector(.0002));
     int32 Made = 0;
     for (const FFirst& F : Firsts)
     {
@@ -177,6 +177,8 @@ void UKerbsideCarMarks::StandThemUp()
     }
     TArray<TObjectPtr<USceneComponent>> Puffs;
     Smoke(Root, FTransform::Identity, .06f, Puffs);
+    // (Smoke is as wide as it is however small what it hangs on: with none of it to be seen.)
+    for (USceneComponent* P : Puffs) if (UStaticMeshComponent* Puff = Cast<UStaticMeshComponent>(P)) Puff->SetCustomPrimitiveDataFloat(1, 0.f);
     Firsts.Reset(); Coming.Reset();
     Stand->SetLifeSpan(4.f);
     UE_LOG(LogTemp, Display, TEXT("Kerbside car damage: %d looks made ready at %.1f s"), Made, GetWorld()->GetRealTimeSeconds());
