@@ -46,3 +46,31 @@ test("those who are there at once, as the player comes round the corner, are not
   assert.ok(near[0].stood === 0 || near[0].least >= 0.5, `${near[0].least}`);
   assert.ok(near.at(-1).least >= 0.5, `${near.at(-1).least.toFixed(2)} m`);
 });
+
+test("a car that stands over the crossing and waits for them is walked round, not waited for till night (2027-01-02)", () => {
+  const over = (lane, waited, held, speed = 0) => {
+    const pave = { ...PAVE, crossings: [{ s0: 40, s1: 52, ...(lane ? { lane: true } : { node: 1, bearing: 0, signal: true }) }] };
+    const W = new Walkers({ walkEnds: at, holdWalk() {}, lagOf: () => waited, wallAt: () => false, roadAt: () => false, signalAt: () => "red" });
+    const car = [{ id: "v", model: "sedan", x: 0.4, z: -46, yaw: Math.PI / 2, speed, held: 0 }];
+    W.setCars(car); W.now = held * 1000; W.setCars(car);
+    return W.waitsAtKerb({ key: "k", pave, d: 39.5, dir: 1 }, 10, at(null, 39.5));
+  };
+  assert.equal(over(true, 1, 30), true, "it may go yet");
+  assert.equal(over(true, 6, 30), false, "a driveway: after five seconds round it");
+  assert.equal(over(false, 6, 30), true); assert.equal(over(false, 21, 30), false, "a street: after twenty");
+  assert.equal(over(false, 60, 1), true, "one that has only just stopped");
+  assert.equal(over(true, 60, 0, 4), true, "never in front of one that drives");
+  const W = new Walkers({ walkEnds: at, holdWalk() {}, lagOf: () => 0, wallAt: () => false, roadAt: () => false, signalAt: () => "red" });
+  const along = { id: "v", model: "sedan", x: 6, z: -28, yaw: 0.25, speed: 8 }, pave = (lane) => ({ ...PAVE, crossings: [{ s0: 40, s1: 52, ...(lane ? { lane: true } : {}) }] });
+  W.setCars([along]);
+  assert.equal(W.waitsAtKerb({ key: "k", pave: pave(false), d: 39.5, dir: 1 }, 10, at(null, 39.5)), true);
+  assert.equal(W.waitsAtKerb({ key: "k", pave: pave(true), d: 39.5, dir: 1 }, 10, at(null, 39.5)), false, "the street's traffic goes by a driveway");
+});
+
+test("two side by side do not each wait for the other once the way is free (2027-01-02)", () => {
+  const W = new Walkers({ walkEnds: at, holdWalk() {}, lagOf: () => 0, wallAt: () => false, roadAt: () => false, signalAt: () => "red" });
+  const walk = { key: "k", pave: PAVE, d: 39, dir: 1 }, me = { x: 0, z: -39, yaw: -0.4, v: 0.5 }, stands = (x, z, yaw) => [{ x, z, yaw, kerb: true, moving: false }];
+  assert.equal(W.queued(walk, me, stands(0.45, -39.1, 0.4)), false);
+  assert.equal(W.queued(walk, { ...me, x: 0.45, z: -39.1, yaw: 0.4 }, stands(0, -39, -0.4)), false);
+  assert.equal(W.queued(walk, { ...me, yaw: 0 }, stands(0, -39.55, 0)), true, "one who stands in front is waited behind");
+});

@@ -15,6 +15,7 @@
 #include "KerbsideJson.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsidePlay.h"
+#include "KerbsideVault.h"
 #include "KerbsideWork.h"
 #include "KerbsideWorldActors.h"
 #include "HAL/IConsoleManager.h"
@@ -44,6 +45,7 @@ static FAutoConsoleCommandWithWorldAndArgs PressCommand(TEXT("Kerbside.Press"), 
         if (!PC || !Key.IsValid()) { UE_LOG(LogTemp, Warning, TEXT("Kerbside press: %s"), !PC ? TEXT("nobody is playing") : *FString::Printf(TEXT("there is no key called \"%s\""), Args.Num() ? *Args[0] : TEXT(""))); return; }
         // (As on the keyboard: while you type in the phone the key is its own and nobody else's.)
         if (AKerbsidePlay* Play = AKerbsidePlay::In(World); Play && Play->IsTyping() && Play->PhoneKeyDown(FKeyEvent(Key, FModifierKeysState(), 0, false, 0, 0))) return;
+        if (UKerbsideVault* Vault = UKerbsideVault::In(World); Vault && Vault->KeyDown(FKeyEvent(Key, FModifierKeysState(), 0, false, 0, 0))) return;
         PC->InputKey(FInputKeyEventArgs::CreateSimulated(Key, IE_Pressed, 1.f));
         FTimerHandle Handle;
         World->GetTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(PC, [PC, Key] { PC->InputKey(FInputKeyEventArgs::CreateSimulated(Key, IE_Released, 0.f)); }), FMath::Max(.05f, Args.Num() > 1 ? FCString::Atof(*Args[1]) : .1f), false);
@@ -136,10 +138,11 @@ void UKerbsideArms::Tick(float Dt)
 #endif
     const bool bWas = bAiming;
     bAiming = false;
-    const bool bFree = PC && Play && !Play->IsHeld() && !Play->IsPhoneOut() && !(Crime && Crime->IsBusy()) && !(Glass && Glass->IsClimbing()) && !(Cast<AKerbsideWalker>(PC->GetPawn()) && Cast<AKerbsideWalker>(PC->GetPawn())->IsCarried()) && !UKerbsideChoices::TakesArrows(GetWorld());   // (a pop-up has the keys to itself)
+    const bool bFree = PC && Play && !Play->IsHeld() && !Play->IsPhoneOut() && !(Crime && Crime->IsBusy()) && !(Glass && Glass->IsClimbing()) && !(Cast<AKerbsideWalker>(PC->GetPawn()) && Cast<AKerbsideWalker>(PC->GetPawn())->IsCarried()) && !UKerbsideChoices::Takes(GetWorld(), EKeys::R);   // (a pop-up has the keys to itself, but not one on the street)
     // R: what the words on the screen say. (At a broken frame it knocks the glass out: UKerbsideGlass.)
     if (bFree && PC->WasInputKeyJustPressed(EKeys::R) && Now - AskedAt > .6)
     {
+        UKerbsideChoices::PutAway(GetWorld());
         if (!PromptId.IsEmpty())
         {
             AskedAt = Now; Play->Act(TEXT("r"));
@@ -160,6 +163,7 @@ void UKerbsideArms::Tick(float Dt)
     // (Asked for all the while: a shot and a reload play once and leave nothing held after them.)
     if (Who && (bAiming || bWas)) Who->HoldAct(bAiming ? FName(TEXT("Aim")) : NAME_None);
     if (!bAiming) return;
+    UKerbsideChoices::PutAway(GetWorld());
     // Turned to where you look, all the while.
     Who->FaceNow(PC->GetControlRotation().Yaw);
     if (!PC->WasInputKeyJustPressed(EKeys::LeftMouseButton) || Now - FiredAt < ShotS || Rounds <= 0) return;

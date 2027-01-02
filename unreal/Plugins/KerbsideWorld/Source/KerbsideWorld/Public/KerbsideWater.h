@@ -69,6 +69,11 @@ public:
         ends over another, or over the bare terrain some 41 cm under it, and that edge has no side to be seen: you walked on the spot against nothing. */
     static constexpr float GroundStepCm = 46.f;
     virtual bool StepUp(const FVector& GravDir, const FVector& Delta, const FHitResult& Hit, FStepDownResult* OutStepDownResult = nullptr) override;
+    /** A tread's edge is as good as the tread. On a box the engine is told the face that looks up; on a triangle mesh, which every home's stair
+        is, the first triangle it met, the riser or the tread's underside: it took the edge for a wall, and nobody got up a stair (2 January 2027). */
+    virtual bool IsWalkable(const FHitResult& Hit) const override;
+    /** Whether what was hit there, under the middle of the body, is the edge of something level, a hand's breadth deep. */
+    static bool IsTreadEdge(const UWorld* World, const AActor* Who, const FHitResult& Hit);
     /** Whether what stops feet at FeetZ is ground, with ground to stand on past its edge no higher than GroundStepCm. */
     static bool IsGroundLedge(const UWorld* World, const AActor* Who, const FHitResult& Hit, const FVector& Way, double FeetZ);
     virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;

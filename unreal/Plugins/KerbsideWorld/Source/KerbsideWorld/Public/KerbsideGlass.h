@@ -49,6 +49,8 @@ public:
     const FString& InHand() const { return Hand; }
     /** Something of the project's own models, by its item's name; null where there is none. */
     UStaticMesh* ModelOf(const FString& Item);
+    /** The model on the shops' shelves by its name (``ph-handsaw_wood``), or null. */
+    UStaticMesh* GoodsModel(const FString& Asset);
 
     /** The first ``N`` boards over a broken pane, as they are when it is boarded: an actor of their own (UKerbsideWork). */
     AActor* BoardsUpTo(const FString& Id, int32 N);
@@ -100,7 +102,8 @@ private:
     TMap<FString, FLying> Lying;
     TMap<int32, FThrown> Thrown;
     TSet<int32> Flown;
-    FString Hand, HandShown;
+    FString Hand, HandShown, HandGoods;   // (HandGoods: the shelves' model of what is in it, where it has none of its own)
+    float HandScale = 1.f;
     TWeakObjectPtr<AActor> Keeper;
     TWeakObjectPtr<UStaticMeshComponent> HandPart;
     TArray<TWeakObjectPtr<UBoxComponent>> Fences;

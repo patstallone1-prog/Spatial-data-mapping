@@ -30,13 +30,16 @@ import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { dequantize } from "@gltf-transform/functions";
 import { MeshoptDecoder } from "meshoptimizer";
-import { loadImage, createCanvas } from "@napi-rs/canvas";
+import sharp from "sharp";
 import { readCar, wheelsOut } from "./car_wheels.mjs";
 import { bikeTogether, colourAll } from "./bike_parts.mjs";
 import { lensesOut } from "./car_lenses.mjs";
 import { wellsIn } from "./car_wells.mjs";
 import { lampsIn } from "./car_lamps.mjs";
 import { finer } from "./car_fine.mjs";
+import { bitsRight } from "./car_bits.mjs";
+import { facesOut } from "./car_sides.mjs";
+import { RIMS, rimOf, rimsIn } from "./car_rims.mjs";
 
 const [out, ...files] = process.argv.slice(2);
 if (!out || !files.length) {
@@ -48,7 +51,7 @@ await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.decoder": MeshoptDecoder });
 const done = { written: 0, kept: 0 };
 const here = fileURLToPath(import.meta.url);
-const mine = Math.max(...[here, resolve(here, "../car_wheels.mjs"), resolve(here, "../car_lenses.mjs"), resolve(here, "../car_wells.mjs"), resolve(here, "../car_lamps.mjs"), resolve(here, "../car_fine.mjs"), resolve(here, "../../../docs/city/car-splits.mjs"), resolve(here, "../bike_parts.mjs"), resolve(here, "../../../docs/city/vehicles.mjs")].map((f) => statSync(f).mtimeMs));
+const mine = Math.max(...[here, resolve(here, "../car_wheels.mjs"), resolve(here, "../car_lenses.mjs"), resolve(here, "../car_wells.mjs"), resolve(here, "../car_lamps.mjs"), resolve(here, "../car_fine.mjs"), resolve(here, "../car_sides.mjs"), resolve(here, "../car_rims.mjs"), resolve(here, "../car_bits.mjs"), resolve(here, "../../../docs/city/car-splits.mjs"), resolve(here, "../bike_parts.mjs"), resolve(here, "../../../docs/city/vehicles.mjs")].map((f) => statSync(f).mtimeMs));
 //: Which model each file is, and its size (live_models.json).
 const known = new Map(Object.entries(JSON.parse(readFileSync(resolve(here, "../live_models.json"), "utf8")).models).map(([id, m]) => [basename(m.file), { id, dims: m.dims }]));
 
@@ -113,6 +116,28 @@ function unpaintedOut(doc) {
     if (lists.get("paint").length) part.setIndices(list(lists.get("paint"))); else part.dispose();
   }
 }
+//: What a car's own picture shows at a place of its nose, for a lamp that is only painted on (the Jeep's): null without a picture.
+async function pictured(doc) {
+  const T = [], v = [];
+  for (const node of doc.getRoot().listNodes()) for (const part of node.getMesh()?.listPrimitives() || []) {
+    const map = part.getMaterial()?.getBaseColorTexture(), U = part.getAttribute("TEXCOORD_0"), P = part.getAttribute("POSITION"), ix = part.getIndices(); if (!map || !U || !ix) continue;
+    const { data, info } = await sharp(Buffer.from(map.getImage())).ensureAlpha().raw().toBuffer({ resolveWithObject: true }), m = node.getWorldMatrix();
+    for (let k = 0; k + 2 < ix.getCount(); k += 3) { const ids = [0, 1, 2].map((j) => ix.getScalar(k + j)); T.push({ p: ids.map((i) => { P.getElement(i, v); return [0, 1, 2].map((c) => m[c] * v[0] + m[4 + c] * v[1] + m[8 + c] * v[2] + m[12 + c]); }), uv: ids.map((i) => { U.getElement(i, v); return [v[0], v[1]]; }), data, info }); }
+  }
+  if (!T.length) return null;
+  return (x, y, end) => {
+    let best = null;
+    for (const t of T) { const [a, b, c] = t.p, d = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]); if (Math.abs(d) < 1e-12) continue; const u = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / d, w = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / d; if (u < 0 || w < 0 || u + w > 1) continue; const z = a[2] + u * (b[2] - a[2]) + w * (c[2] - a[2]); if (!best || z * end > best.z * end) best = { z, t, u, w }; }
+    if (!best) return null; const { t, u, w } = best, at = [0, 1].map((i) => t.uv[0][i] * (1 - u - w) + t.uv[1][i] * u + t.uv[2][i] * w), px = Math.floor((at[0] - Math.floor(at[0])) * t.info.width), py = Math.floor((at[1] - Math.floor(at[1])) * t.info.height), o = (py * t.info.width + px) * 4;
+    const c = [0, 1, 2].map((i) => (t.data[o + i] / 255) ** 2.2), g = (c[0] + c[1] + c[2]) / 3; return [...c.map((q) => Math.min(1, 0.03 + 0.5 * (q + g))), 1];
+  };
+}
+//: The wheel another of our cars lends (car_rims.mjs).
+const lent = new Map();
+async function donor(id) {
+  if (!lent.has(id)) { const m = JSON.parse(readFileSync(resolve(here, "../live_models.json"), "utf8")).models[id], doc = await io.read(resolve(here, "../../..", m.file)); await doc.transform(dequantize()); const w = wheelsOut(doc, readCar(doc, id, m.dims)); lent.set(id, await rimOf(doc, w.at.wheel_front_left)); }
+  return lent.get(id);
+}
 for (const file of files) {
   const target = resolve(out, basename(file));
   try { if (statSync(target).mtimeMs >= Math.max(mine, statSync(file).mtimeMs)) { done.kept += 1; continue; } } catch { /* not yet */ }
@@ -124,8 +149,11 @@ for (const file of files) {
   if (model?.id === "bike") writeFileSync(target.replace(/\.glb$/, ".json"), JSON.stringify({ plates: [], wheels: bikeTogether(doc) }));
   if (car) {
     (done.lenses ||= {})[model.id] = lensesOut(doc);
-    (done.lamps ||= {})[model.id] = lampsIn(doc, model.id);
+    (done.lamps ||= {})[model.id] = lampsIn(doc, model.id, await pictured(doc));
     const wheels = wheelsOut(doc, car);
+    if (RIMS[model.id]) (done.rims ||= {})[model.id] = rimsIn(doc, wheels.at, await donor(RIMS[model.id].of));
+    (done.bits ||= {})[model.id] = bitsRight(doc, model.id);
+    (done.faces ||= {})[model.id] = facesOut(doc, Object.values(wheels.at));
     (done.wells ||= {})[model.id] = wellsIn(doc, Object.values(wheels.at));
     (done.wheels ||= {})[model.id] = wheels.triangles;
     if (!process.env.KERBSIDE_UNCUT) (done.finer ||= {})[model.id] = finer(doc, Object.keys(wheels.at), Math.max(...model.dims));
@@ -134,10 +162,9 @@ for (const file of files) {
   colourAll(doc);
   for (const texture of doc.getRoot().listTextures()) {
     if (texture.getMimeType() !== "image/webp") continue;
-    const image = await loadImage(Buffer.from(texture.getImage()));
-    const canvas = createCanvas(image.width, image.height);
-    canvas.getContext("2d").drawImage(image, 0, 0);
-    texture.setImage(new Uint8Array(canvas.toBuffer("image/png"))).setMimeType("image/png");
+    // (Not through a canvas: that has every color times its see-through, and the Jeep's picture keeps its paint in there. What is not painted, glass and
+    // rubber and lamps, came back in steps of 32: ragged windows, blotched mirrors.)
+    texture.setImage(new Uint8Array(await sharp(Buffer.from(texture.getImage())).png().toBuffer())).setMimeType("image/png");
     if (texture.getURI()) texture.setURI(texture.getURI().replace(/\.webp$/i, ".png"));
   }
   for (const ext of doc.getRoot().listExtensionsUsed()) {

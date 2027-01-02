@@ -52,6 +52,7 @@ import { FAVOUR_COMMANDS, installFavours } from "./npc-favours.mjs";
 import { CONFRONT_COMMANDS, installConfront } from "./confront.mjs";
 import { RACING_COMMANDS, installRacing } from "./racing-world.mjs";
 import { HOME_COMMANDS, installHomes } from "./homes.mjs";
+import { EIGHT_COMMANDS, eightOn, installEight, isReal } from "./eight.mjs";
 import { WALLET_COMMANDS, installWallet } from "./wallet.mjs";
 import { CAREER_COMMANDS, installCareers } from "./careers.mjs";
 import { HIRING_COMMANDS, installHiring } from "./hiring.mjs";
@@ -168,7 +169,7 @@ export class CityWorld {
     try {
       const result = { ok: true, ...(fn.call(this, pid, args) || {}) };
       const p = this.players.get(pid);
-      if (p) { handsCheck(p); const fell = this.settleHands(p); if (fell.length) result.fell = fell; }
+      if (p) { handsCheck(p); const fell = this.settleHands(p), sent = this.settlePlaces(p); if (fell.length) result.fell = fell; if (Object.keys(sent).length) result.vaulted = sent; }
       return result;
     }
     catch (error) {
@@ -194,10 +195,12 @@ export class CityWorld {
     if (load.reduce((n, l) => n + l.qty, 0) <= 1) p.bag = null;
     if (!load.length) return fell;
     // (Which of it is held is then asked for -- cmd_hold: a meal on its table is in neither hand.)
-    if (p.hands && !load.some((l) => l.item === p.hands)) p.hands = null;
+    // (Of the eight places, it is out of its place, and the bag is on your arm: eight.mjs.)
+    const tool = eightOn(this.R) && isReal(this.R, p.hands);
+    if (p.hands && !tool && !load.some((l) => l.item === p.hands)) p.hands = null;
     if (load.length > 1 && !p.bag) {
       if (p.x === undefined) p.bag = true;
-      else for (const l of load) if (l.item !== (p.hands || load[0].item) && !this.R.items[l.item].parcel) { this.cmd_drop(p.id, { item: l.item, qty: l.qty }); fell.push(l.item); }
+      else for (const l of load) if (l.item !== (tool ? load[0].item : p.hands || load[0].item) && !this.R.items[l.item].parcel) { this.cmd_drop(p.id, { item: l.item, qty: l.qty }); fell.push(l.item); }
     }
     return fell;
   }
@@ -1112,7 +1115,7 @@ export class CityWorld {
     const p = this.player(pid);
     if (!(p.inventory[item] > 0)) throw new CityError("you are not carrying that");
     const load = carried(this.R, p.inventory);
-    if (load.length && !load.some((l) => l.item === item)) throw new CityError(`your hands are full: put down ${carriedText(this.R, load, p.bag)} first`);
+    if (load.length && !(eightOn(this.R) && isReal(this.R, item)) && !load.some((l) => l.item === item)) throw new CityError(`your hands are full: put down ${carriedText(this.R, load, p.bag)} first`);
     p.hands = item;
     return { hands: p.hands };
   }
@@ -1699,17 +1702,19 @@ export class CityWorld {
     if (!Object.values(this.R.stores.kinds).some((k) => k.items?.includes(item))) throw new CityError(`no shop in the city sells ${spec.name.toLowerCase()}`);
     const p = this.player(pid);
     qty = Math.max(1, Math.min(20, qty | 0));
-    const c = this.carry(p);
-    if (c.kg + (spec.kg || 0) * qty > c.capacity) throw new CityError(`too heavy to carry: ${c.kg} of ${c.capacity} kg already`);
-    this.takeUp(p, item, qty, { till: true });
+    // (With none of the eight places free it is brought to your vault: eight.mjs.)
+    const home = this.bringsHome(p, item, qty), c = this.carry(p);
+    if (!home && c.kg + (spec.kg || 0) * qty > c.capacity) throw new CityError(`too heavy to carry: ${c.kg} of ${c.capacity} kg already`);
+    if (!home) this.takeUp(p, item, qty, { till: true });
     const here = this.where(p);
     const price = Math.round(spec.price * S.markup * qty * 100) / 100;
     const tax = itemTax(this.R, here.chain, spec, price, this.laws);
     const shop = this.ledger.open(S.payee, "business");
     const paid = this.payFor(p, [[shop, price], [this.treasury(here.city || here.county), tax]], { kind: "purchase", memo: `Online: ${qty > 1 ? qty + " x " : ""}${spec.name}` });
-    p.inventory[item] = (p.inventory[item] || 0) + qty;
+    const into = home ? (p.stored ||= {}) : p.inventory;
+    into[item] = (into[item] || 0) + qty;
     this.log("purchase", { player: pid, item, qty, price, store: "online" });
-    return { item, qty, price, tax, paid, store: "Online store", carry: this.carry(p) };
+    return { item, qty, price, tax, paid, store: "Online store", carry: this.carry(p), ...(home ? { home } : {}) };
   }
   //: A service booked in the online store (rules.json online_store.services): paid at its own
   //: price, not marked up, to the place that gives it, and had when you get there (cmd_use_booking).
@@ -1987,7 +1992,7 @@ export class CityWorld {
     if (a.owner !== p.account || a.kind !== "home") throw new CityError("not your home");
     const other = this.registry.owned(p.account, "home").find((x) => x.id !== a.id && x.custody === "owner");
     const living = p.home?.room === a.id;
-    if (living && !other && !leave && Object.keys(p.stored || {}).length + this.putUp(p).length) throw new CityError("you live there and have no other home: only what fits your inventory would come with you");
+    if (living && !other && !leave && !eightOn(this.R) && Object.keys(p.stored || {}).length + this.putUp(p).length) throw new CityError("you live there and have no other home: only what fits your inventory would come with you");
     const hood = neighbourhoodAt(this.R, a.attrs.lon, a.attrs.lat, a.attrs.county);
     const price = this.R.money(homePrices(this.R, { id: a.id.slice(5), sqft: a.attrs.sqft, type: a.attrs.type }, hood).sale);
     const here = jurisdictionAt(this.R, a.attrs.lon, a.attrs.lat, a.attrs.county);
@@ -2178,6 +2183,7 @@ export class CityWorld {
       p.injuries = p.injuries || [];
     }
     w.homesLoad();
+    for (const p of w.players.values()) w.settlePlaces(p);
     return w;
   }
 }
@@ -2188,7 +2194,7 @@ const COMMANDS = new Set(["join", "status", "take_job", "quit_job", "clock_in", 
   "use", "drop", "settle_item", "pick_up", "give_item", "exert", "hurt", "rest", "board", "alight", "take_delivery", "deliver", "cancel_delivery",
   "hold", "stow", "strike", "task", "take_errand", "deliver_errand", "cancel_errand", "buy_home", "rent_home", "end_lease", "sell_home",
   "strike_person", "strike_vehicle", "hit_back", "shove", "labour", "drop_nail", "move_item", "collision", "shot_car", "repair_car", "crash_cleared", "npc_treated", "world_change", "buy_online", "take_task", "cancel_task", "collect_delivery", "task_visit", "throw", "checkout", "take_ground", "book_service", "use_booking",
-  ...HIRING_COMMANDS, ...RACING_COMMANDS, ...WALLET_COMMANDS, ...ENTERPRISE_COMMANDS, ...MESSAGE_COMMANDS, ...COMMERCE_COMMANDS, ...HOME_INTERIOR_COMMANDS, ...CREDIT_COMMANDS, ...SOCIAL_COMMANDS, ...KITCHEN_COMMANDS, ...REFUSE_COMMANDS, ...WORKSHOP_COMMANDS, ...SHOPPING_COMMANDS, ...BREAK_IN_COMMANDS, ...GLASS_COMMANDS, ...ARMS_COMMANDS, ...ROBBERY_COMMANDS, ...CONTACT_COMMANDS, ...CLOTHES_COMMANDS, ...BAG_COMMANDS, ...FAVOUR_COMMANDS, ...CONFRONT_COMMANDS, ...HOME_COMMANDS, ...ANIMAL_COMMANDS, ...LAW_COMMANDS, ...HOSPITAL_COMMANDS, ...INJURY_COMMANDS, ...PHONE_COMMANDS, ...CAREER_COMMANDS, ...WORK_COMMANDS]);
+  ...HIRING_COMMANDS, ...RACING_COMMANDS, ...WALLET_COMMANDS, ...ENTERPRISE_COMMANDS, ...MESSAGE_COMMANDS, ...COMMERCE_COMMANDS, ...HOME_INTERIOR_COMMANDS, ...CREDIT_COMMANDS, ...SOCIAL_COMMANDS, ...KITCHEN_COMMANDS, ...REFUSE_COMMANDS, ...WORKSHOP_COMMANDS, ...SHOPPING_COMMANDS, ...BREAK_IN_COMMANDS, ...GLASS_COMMANDS, ...ARMS_COMMANDS, ...ROBBERY_COMMANDS, ...CONTACT_COMMANDS, ...CLOTHES_COMMANDS, ...BAG_COMMANDS, ...FAVOUR_COMMANDS, ...CONFRONT_COMMANDS, ...HOME_COMMANDS, ...EIGHT_COMMANDS, ...ANIMAL_COMMANDS, ...LAW_COMMANDS, ...HOSPITAL_COMMANDS, ...INJURY_COMMANDS, ...PHONE_COMMANDS, ...CAREER_COMMANDS, ...WORK_COMMANDS]);
 export const PLAYER_COMMANDS = [...COMMANDS];
 //: The Kerbcard and the cash on you: what you buy is paid by, what tips and sales pay into (wallet.mjs).
 installWallet(CityWorld, CityError);
@@ -2216,6 +2222,8 @@ installInjury(CityWorld, CityError);
 installRefuse(CityWorld, CityError, { things: (w) => (w._things ||= new Things(w.R, { seed: w.seed })) });
 //: Your home: found for how you want to play, its rent, what you keep there, losing it (homes.mjs).
 installHomes(CityWorld, CityError);
+//: The eight places about you and the vault at home, in Unreal (eight.mjs).
+installEight(CityWorld, CityError);
 //: Favours asked of the city's people: weighed, done, and what they cost them (npc-favours.mjs).
 installFavours(CityWorld, CityError);
 installConfront(CityWorld, CityError);

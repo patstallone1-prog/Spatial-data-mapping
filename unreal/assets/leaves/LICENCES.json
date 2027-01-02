@@ -1,0 +1,8 @@
+{
+  "leaves": {
+    "what": "Scans of fallen leaves: LeafSet008, LeafSet011, LeafSet013, LeafSet021, put in one picture and cut onto cards by tools/unreal/leaves_model.py",
+    "by": "ambientCG (Lennart Demes)",
+    "licence": "CC0 1.0",
+    "from": ["https://ambientcg.com/view?id=LeafSet008", "https://ambientcg.com/view?id=LeafSet011", "https://ambientcg.com/view?id=LeafSet013", "https://ambientcg.com/view?id=LeafSet021"]
+  }
+}

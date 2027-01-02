@@ -35,6 +35,8 @@ Nobody in reach: a blow at the air, and the helper only looks for glass and cars
 
 For pictures: `Kerbside.Blow <you|they|down> [hit|hard|fall|behind|block|dodge] [move]` (not in a shipped build).
 
+Since 2 January 2027 the keys are yours again as soon as it has landed, and the other reacts as it comes in: docs/232-body.md.
+
 ## Does it touch? (`tools/moves/touch.py`)
 
 Seen in the first pictures: the fist stopped 25 to 30 cm before the face. Whoever is struck is still standing upright when

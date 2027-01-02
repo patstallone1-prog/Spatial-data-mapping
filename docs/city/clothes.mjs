@@ -13,6 +13,8 @@
 // the rest of the bag (bags.mjs).
 // Pure (tests/city_clothes.test.mjs): installed on CityWorld's prototype, before bags.mjs.
 
+import { FULL } from "./eight.mjs";
+
 export const CLOTHES_COMMANDS = ["try_on", "wear_own", "take_off"];
 
 export const PLACES = Object.freeze(["top", "bottom", "dress", "coat", "feet", "head", "eyes"]);
@@ -105,6 +107,7 @@ export function installClothes(CityWorld, CityError) {
   W.cmd_take_off = function (pid, { place: where } = {}) {
     const p = this.player(pid), o = { ...(p.outfit || cameIn()) }, had = o[where];
     if (!had || isOwn(had.id) || isFiller(had.id)) fail("there is nothing there to take off");
+    if (this.noPlaceFor(p, had.id)) fail(FULL);
     o[where] = null;
     p.outfit = ownBack(o);
     return { outfit: p.outfit, off: [{ place: where, ...had }], text: `You take off the ${nameOf(this, had.id)}.` };

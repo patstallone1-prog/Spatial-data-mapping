@@ -96,6 +96,13 @@ UStaticMesh* UKerbsideGlass::ModelOf(const FString& Item)
     return Models.Add(Item, LoadModel(TEXT("SM_") + Item));
 }
 
+UStaticMesh* UKerbsideGlass::GoodsModel(const FString& Asset)
+{
+    if (const TObjectPtr<UStaticMesh>* Had = Models.Find(Asset)) return *Had;
+    const FString Own = Asset.Replace(TEXT("-"), TEXT("_")), Package = TEXT("/Game/KerbsideRuntime/Goods/") + Own;
+    return Models.Add(Asset, FPackageName::DoesPackageExist(Package) ? LoadObject<UStaticMesh>(nullptr, *(Package + TEXT(".") + Own)) : nullptr);
+}
+
 TArray<UStaticMesh*> UKerbsideGlass::Pieces(const FString& Of)
 {
     TArray<UStaticMesh*> Out;
@@ -333,7 +340,7 @@ void UKerbsideGlass::Read(const TSharedPtr<FJsonObject>& Crime)
     }
     Low.Reset();
     for (const auto& O : Objects(Crime, TEXT("low"))) Low.Add(PaneOf(O));
-    Hand = Str(Crime, TEXT("hand"));
+    Hand = Str(Crime, TEXT("hand")); HandGoods = Str(Crime, TEXT("hand_model")); HandScale = Float(Crime, TEXT("hand_scale"), 1.f);
     for (TPair<FString, FLying>& L : Lying) L.Value.bSeen = false;
     for (const auto& O : Objects(Crime, TEXT("loose")))
     {
@@ -392,7 +399,7 @@ void UKerbsideGlass::Carry(AKerbsideWalker* Who)
     {
         if (HandPart.IsValid()) HandPart->DestroyComponent();
         HandPart.Reset(); HandShown = Hand;
-        if (Body && !Hand.IsEmpty()) HandPart = Part(Who, ModelOf(Hand), Who->GetActorTransform(), false);
+        if (Body && !Hand.IsEmpty()) HandPart = Part(Who, HandGoods.IsEmpty() ? ModelOf(Hand) : GoodsModel(HandGoods), Who->GetActorTransform(), false);
     }
     if (HandPart.IsValid() && Hand == TEXT("pistol")) { UKerbsideArms::InHand(Body, HandPart.Get(), ImportYaw()); return; }
     FVector Along, Palm, At;
@@ -400,7 +407,10 @@ void UKerbsideGlass::Carry(AKerbsideWalker* Who)
         if (const UStaticMesh* Mesh = HandPart->GetStaticMesh())
         {
             const FBoxSphereBounds B = Mesh->GetBounds();
-            HandPart->SetWorldTransform(Held(B.Origin, B.BoxExtent, At, Along, Palm));
+            const double S = HandGoods.IsEmpty() ? 1.0 : HandScale;
+            FTransform Lies = Held(B.Origin * S, B.BoxExtent * S, At, Along, Palm);
+            Lies.SetScale3D(FVector(S));
+            HandPart->SetWorldTransform(Lies);
         }
 }
 
@@ -464,12 +474,12 @@ void UKerbsideGlass::Keys(float Dt)
     AKerbsideWalker* Who = PC ? Cast<AKerbsideWalker>(PC->GetPawn()) : nullptr;
     AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
     const UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld());
-    if (!Who || !Play || Play->IsHeld() || Play->IsPhoneOut() || IsClimbing() || (Choices && Choices->IsOpen())) { Charge = -1.f; return; }
+    if (!Who || !Play || Play->IsHeld() || Play->IsPhoneOut() || IsClimbing() || UKerbsideChoices::Takes(GetWorld(), EKeys::Q)) { Charge = -1.f; return; }
     const UKerbsideArms* Arms = GetWorld()->GetSubsystem<UKerbsideArms>();
     if (Arms && Arms->IsAiming()) { Charge = -1.f; return; }
     // (Pointing at something on a shop's shelf, the button takes that.)
     const UKerbsideShopFloor* Shop = UKerbsideShopFloor::In(GetWorld());
-    if (const AKerbsideHUD* Hud = AKerbsideHUD::Of(PC); Hud && Hud->Tapped() && !(Shop && Shop->IsPointing())) PickUp();
+    if (const AKerbsideHUD* Hud = AKerbsideHUD::Of(PC); Hud && Hud->Tapped() && !(Shop && Shop->IsPointing()) && !(Choices && Choices->IsOpen())) PickUp();
     // R: what is left in the frame knocked out, with a tool.
     // (Not when the key has something else to do here: one press, one thing.)
     if (PC->WasInputKeyJustPressed(EKeys::R) && !Hand.IsEmpty() && !(Arms && Arms->HasPrompt()))

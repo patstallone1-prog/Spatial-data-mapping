@@ -14,6 +14,11 @@ export const FLOOR_SETS = {
   walnut: { kind: "boards", tone: "#5e3f2a", board: [0.12, 1.2], grain: 1.0 },
   mahogany: { kind: "boards", tone: "#8a3a1f", board: [0.11, 1.1], grain: 1.0 },
   beamwood: { kind: "boards", tone: "#4a3020", board: [0.16, 1.6], grain: 1.2 },
+  // The homes' own (docs/230): calmer, from Poly Haven's CC0 oak. Taken only by a room that asks for just that tone.
+  oakPale: { kind: "boards", tone: "#b79f7f", board: [0.18, 1.9], grain: 1.3, asked: true },
+  oakHoney: { kind: "boards", tone: "#a58158", board: [0.13, 1.5], grain: 1.2, asked: true },
+  oakGrey: { kind: "boards", tone: "#98918a", board: [0.19, 2.0], grain: 1.3, asked: true },
+  walnutSoft: { kind: "boards", tone: "#745a46", board: [0.12, 1.4], grain: 1.2, asked: true },
   inlay: { kind: "tiles", tone: "#e9e9e6", tile: 0.6, grout: "#cfcfc9", label: "Carrara marble" },
   salonChip: { kind: "tiles", tone: "#e2d6c2", tile: 1.0, grout: "#b9ad97", label: "terrazzo" },
   hallLime: { kind: "tiles", tone: "#ece3d0", tile: 0.5, grout: "#cdbfa5", label: "limestone" },
@@ -29,6 +34,7 @@ export function nearestSet(colour, kind = "boards") {
   let best = null, d = Infinity;
   for (const [name, set] of Object.entries(FLOOR_SETS)) {
     if (set.kind !== kind) continue;
+    if (set.asked) { if (set.tone === String(colour).toLowerCase()) return name; continue; }
     const t = rgb(set.tone), e = (t[0] - c[0]) ** 2 * 0.3 + (t[1] - c[1]) ** 2 * 0.59 + (t[2] - c[2]) ** 2 * 0.11;
     if (e < d) { d = e; best = name; }
   }

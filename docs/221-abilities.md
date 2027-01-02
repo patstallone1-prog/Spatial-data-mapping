@@ -42,8 +42,8 @@ An old save keeps its strength and its energy, and begins a little further in co
 
 - Pace on foot x1.08 at the most: 3.5 m/s is where the police and the sound take it for a run.
 - Walls 284 cm at the most. Sprint x1.2, bicycle x1.18: the streets load ahead of both.
-- `pick_ease` x1.35 at the most. At 1.6 blind tapping opened two locks in three; with these it stays under 45 in the hundred
-  (tests/city_break_in.test.mjs).
+- `pick_ease` x1.35 at the most: the grace at each edge of a stripe (58 to 104 ms by the price) becomes that much longer. With more, blind tapping would open the
+  quickest locks (tests/city_break_in.test.mjs).
 
 Unreal holds every factor to limits of its own as well (`FKerbsideFactors::From`).
 

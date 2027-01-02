@@ -35,12 +35,20 @@ export function outermost(tris, x, y, end) {
   return best;
 }
 
-//: One lamp's shell on ``tris``: {points, index}, its faces outward; null where the body is not there.
-export function shell(tris, [out, up, wide, tall], side, end) {
-  const { across, up: rows, lift_m, gap_m } = LAMP_SHELL, points = [], index = [], ids = [];
+//: A lamp's shell: how many places across and up, how far off the body, how far round each place the body is felt for (so that no fold of it
+//: comes through: shells of 12 by 8 places lay under it in shards, the owner's "ragged headlights"), and how round its corners are (2: an ellipse).
+export const SHELL = { across: 30, up: 24, lift_m: 0.006, feel: 0.75, round: 3.2 };
+//: The Jeep's are round.
+const ROUND = { jeep: { head: 2 } };
+//: One lamp's shell on ``tris``: {points, normals, index}, its faces outward; null where the body is not there.
+export function shell(tris, [out, up, wide, tall], side, end, round = SHELL.round) {
+  const { across, up: rows } = SHELL, { gap_m } = LAMP_SHELL, points = [], index = [], ids = [], W = wide / 2, T = tall / 2, sx = (wide / across) * SHELL.feel, sy = (tall / rows) * SHELL.feel;
+  const near = tris.filter((t) => Math.min(...t.map((q) => Math.abs(q[0] - side * out))) < wide * 3 + 1 && Math.min(t[0][1], t[1][1], t[2][1]) < up + T + sy && Math.max(t[0][1], t[1][1], t[2][1]) > up - T - sy && Math.min(t[0][0], t[1][0], t[2][0]) < side * out + W + sx && Math.max(t[0][0], t[1][0], t[2][0]) > side * out - W - sx);
   for (let r = 0; r <= rows; r += 1) for (let c = 0; c <= across; c += 1) {
-    const x = side * out + (c / across - 0.5) * wide, y = up + (r / rows - 0.5) * tall, z = outermost(tris, x, y, end);
-    ids.push(z === null ? null : points.push([x, y, z + end * lift_m]) - 1);
+    // (A square of places drawn in to a round one, so that its outline is smooth.)
+    const a = (c / across) * 2 - 1, b = (r / rows) * 2 - 1, m = Math.max(Math.abs(a), Math.abs(b)), k = m ? m / (Math.abs(a) ** round + Math.abs(b) ** round) ** (1 / round) : 0, x = side * out + a * k * W, y = up + b * k * T;
+    let z = null; const mid = outermost(near, x, y, end); if (mid !== null) for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const q = outermost(near, x + dx * sx, y + dy * sy, end); if (q !== null && (z === null || q * end > z * end) && Math.abs(q - mid) < gap_m) z = q; }
+    ids.push(z === null ? null : points.push([x, y, z + end * SHELL.lift_m]) - 1);
   }
   for (let r = 0; r < rows; r += 1) for (let c = 0; c < across; c += 1) {
     const q = [0, 1, across + 2, across + 1].map((k) => ids[r * (across + 1) + c + k]);
@@ -50,11 +58,16 @@ export function shell(tris, [out, up, wide, tall], side, end) {
     const [i, j, k, l] = end > 0 ? q : [q[1], q[0], q[3], q[2]];
     index.push(i, j, k, i, k, l);
   }
-  return index.length ? { points, index } : null;
+  if (!index.length) return null;
+  const normals = points.map(() => [0, 0, 0]);
+  for (let k = 0; k < index.length; k += 3) { const [a, b, c] = [0, 1, 2].map((j) => points[index[k + j]]), e = b.map((v, i) => v - a[i]), f = c.map((v, i) => v - a[i]), n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]]; for (let j = 0; j < 3; j += 1) for (let i = 0; i < 3; i += 1) normals[index[k + j]][i] += n[i]; }
+  for (const n of normals) { const l = Math.hypot(...n); if (l) for (let i = 0; i < 3; i += 1) n[i] /= l; else n[2] = end; }
+  return { points, normals, index };
 }
 
 //: The lamps a car (facing -z) lacks, put on it: {head, tail}, how many triangles of each.
-export function lampsIn(doc, id) {
+//: ``seen``: (x, y, end) => the color the body's own picture has there, linear, or null: a lamp that is painted on is made of it.
+export function lampsIn(doc, id, seen = null) {
   const spec = LAMPS[id], made = { head: 0, tail: 0 };
   if (!spec) return made;
   const root = doc.getRoot(), tris = [], v = [], has = { head: 0, tail: 0 };
@@ -86,20 +99,21 @@ export function lampsIn(doc, id) {
     // Its own clear covers over the same place take the lamp's colour: they came through the shell in
     // shards, white and red (the GLK's back). (In front an amber one is a turn signal: left.)
     if (name === "tail") coloured(root, spec.tail, end, colour);
-    const points = [], index = [];
+    const points = [], normals = [], index = [];
     for (const side of [-1, 1]) {
-      const one = shell(near, spec[name], side, end);
-      if (one) { index.push(...one.index.map((i) => i + points.length)); points.push(...one.points); }
+      const one = shell(near, spec[name], side, end, ROUND[id]?.[name]);
+      if (one) { index.push(...one.index.map((i) => i + points.length)); points.push(...one.points); normals.push(...one.normals); }
     }
     if (!index.length) continue;
     lamp ||= doc.createMaterial("lamp").setRoughnessFactor(0.08).setMetallicFactor(0);
     const buffer = host.part.getIndices().getBuffer(), list = (type, array) => doc.createAccessor().setType(type).setBuffer(buffer).setArray(array);
-    const o = back(host.m, [0, 0, 0]), n = back(host.m, [0, 0, end]).map((q, i) => q - o[i]), size = Math.hypot(...n);
+    const o = back(host.m, [0, 0, 0]), into = (w) => { const n = back(host.m, w).map((q, i) => q - o[i]), size = Math.hypot(...n); return n.map((q) => q / size); };
+    const picture = name === "head" && seen ? points.map((p) => seen(p[0], p[1], end)) : null;
     host.mesh.addPrimitive(doc.createPrimitive().setMaterial(lamp).setIndices(list("SCALAR", new Uint32Array(index)))
       .setAttribute("POSITION", list("VEC3", new Float32Array(points.flatMap((p) => back(host.m, p)))))
-      .setAttribute("NORMAL", list("VEC3", new Float32Array(points.flatMap(() => n.map((q) => q / size)))))
+      .setAttribute("NORMAL", list("VEC3", new Float32Array(normals.flatMap(into))))
       .setAttribute("TEXCOORD_0", list("VEC2", new Float32Array(points.length * 2)))
-      .setAttribute("COLOR_0", list("VEC4", new Float32Array(points.flatMap(() => colour)))));
+      .setAttribute("COLOR_0", list("VEC4", new Float32Array(points.flatMap((_, i) => picture?.[i] || colour)))));
     made[name] = index.length / 3;
   }
   return made;

@@ -21,7 +21,7 @@ export const WIDE = 288, HIGH = 240;
 const EMPTY = /^(spawn_home_picture_|ecoforms|objaverse:(bf00dec4|e9d8ae0a|ab9d2fc6|ae0cd279|aae4f51f|bc547563|088a66f7|f8578c4d|91913b6a|8f7645b3|e3182c14|7aefb536|8e183b51|da2ad3a1|cb486920|1052ae99|07fb4d36|0fc91c47|2ee2bc87|b3eeaeb0|96a418be|edc8c38a|25a6a801|76c39141|da5bab90|004fb4d7|ca51728a|0641e66e|ca0cbf64|116f49c2|f24594ec|0b4d3857|1631526a|b7e148b7|61fb8d4e|0febe1e7|cafbd477|1efc1cbd|0a7d1c7f|812e6f81|1034cd8e|0c51ccb7|d4a1d090|a06b6613))/, LONGEST_M = 3.2;
 const HUNG = ["wall_art", "mirror", "wall_clock", "towel"], LAID = ["rug", "remote", "cutting_board", "book", "plate"], OVERHEAD = ["ceiling_lamp"];
 
-const PAGE = `<!doctype html><script type="importmap">{"imports":{"three":"/three/three.module.min.js"}}</script><script type="module">
+export const PAGE = `<!doctype html><script type="importmap">{"imports":{"three":"/three/three.module.min.js"}}</script><script type="module">
 import * as T from "three"; import { GLTFLoader } from "/three/examples/jsm/loaders/GLTFLoader.js";
 const W = ${WIDE} * 2, H = ${HIGH} * 2, r = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.toneMapping = T.NoToneMapping;
 const scene = new T.Scene(), ground = new T.Color("#e6e3dc"), cam = new T.PerspectiveCamera(20, W / H, 0.01, 200), sun = new T.DirectionalLight(0xffffff, 2.1), sky = new T.HemisphereLight(0xffffff, 0xcfc8bd, 1.9), floor = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShadowMaterial({ opacity: 0.2 }));

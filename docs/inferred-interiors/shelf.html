@@ -1,0 +1,16 @@
+<!doctype html><html><head><meta charset="utf-8"><title>The furniture, piece by piece</title>
+<script type="importmap">{"imports":{"three":"/vendor/three-0.160.0/three.module.min.js"}}</script></head><body>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from '/vendor/three-0.160.0/examples/jsm/loaders/GLTFLoader.js';
+import {MeshoptDecoder} from '/vendor/three-0.160.0/examples/jsm/libs/meshopt_decoder.module.js';
+// Each model alone, from a little over its front's left: +z is its front. tools/interiors/shelf_sheet.mjs
+const W=250,H=230,r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(W,H);r.toneMapping=THREE.ACESFilmicToneMapping;
+const L=new GLTFLoader();L.setMeshoptDecoder(MeshoptDecoder);
+window.picture=async(url)=>{const g=(await L.loadAsync(url)).scene,s=new THREE.Scene();s.background=new THREE.Color('#e9e7e2');s.add(new THREE.HemisphereLight('#fff','#b5aa98',2.2));const d=new THREE.DirectionalLight('#fff',2.4);d.position.set(2,4,3);s.add(d);s.add(g);g.updateMatrixWorld(true);
+ const b=new THREE.Box3().setFromObject(g),c=b.getCenter(new THREE.Vector3()),q=b.getSize(new THREE.Vector3()),cam=new THREE.PerspectiveCamera(26,W/H,.01,100),R=q.length()/2/Math.sin(13*Math.PI/180)*.95;
+ cam.position.set(c.x-R*.45,c.y+R*.42,c.z+R*.79);cam.lookAt(c);r.render(s,cam);let t=0;g.traverse(n=>{if(n.isMesh){t+=(n.geometry.index?.count??n.geometry.attributes.position.count)/3;n.geometry.dispose();}});return {jpg:r.domElement.toDataURL('image/jpeg',.85),size:[q.x,q.y,q.z].map(v=>+v.toFixed(2)),t:Math.round(t)};};
+window.sheet=async(cells,A)=>{const c=document.createElement('canvas'),R=Math.ceil(cells.length/A);c.width=W*A;c.height=(H+30)*R;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.font='bold 13px sans-serif';g.fillStyle='#000';
+ for(const [i,q] of cells.entries()){const x=(i%A)*W,y=Math.floor(i/A)*(H+30);if(q.jpg){const m=new Image();m.src=q.jpg;await m.decode();g.drawImage(m,x,y+30);}g.fillText(q.a,x+3,y+13);g.font='12px sans-serif';g.fillText(q.b,x+3,y+27);g.font='bold 13px sans-serif';}return c.toDataURL('image/jpeg',.85);};
+window.ready=true;
+</script></body></html>

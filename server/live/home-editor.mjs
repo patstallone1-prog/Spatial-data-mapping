@@ -125,7 +125,7 @@ export class HomeEditor {
   plan(building) {
     const key = String(building);
     if (!this.had.has(key)) this.had.set(key, (async () => {
-      const F = this.play.live.F, place = this.play.live.roster?.places.get(building) || this.play.live.roster?.places.get(key), at = place || this.homeAt(), [lon, lat] = F.toLonLat(at.x, at.z), got = await this.plans.of(key, lon, lat); if (!got) return null;
+      const F = this.play.live.F, place = this.play.live.roster?.places.get(building) || this.play.live.roster?.places.get(key), at = place || this.homeAt(), [lon, lat] = F.toLonLat(at.x, at.z), got = await this.plans.of(key, lon, lat); if (!got) { this.without = key; return null; }
       const base = this.rehung(withPictures(asDrawn(got.house))), [x, z] = F.fromLonLat(...got.origin); return { base, house: changed(base, this.save.all.homes[key]), origin: { x, z } };
     })().catch((e) => { this.log(`kerbside home: ${e.message}`); this.had.delete(key); return null; }));
     return this.had.get(key);
@@ -307,7 +307,7 @@ export class HomeEditor {
   //: What is wrong with the house by the engine's rules, in our words: anything new, and anything at all that stops ``id``.
   wrong(draft, base, id, before) {
     const known = this.known?.house === before ? this.known.set : (this.known = { house: before, set: new Set(validateDraft({ ...createDraft(base), house: before }).issues.map((i) => `${i.code}|${i.id}`)) }).set;
-    const bad = validateDraft(draft).issues.find((i) => (i.id === id ? STRICT.has(i.code) && !(i.code === "object-support" && known.has(`${i.code}|${i.id}`)) : !known.has(`${i.code}|${i.id}`) && i.code !== "object-support" && STRICT.has(i.code))); return bad ? LOSS[bad.code] : null;
+    const bad = validateDraft(draft).issues.find((i) => (i.id === id ? STRICT.has(i.code) && !(i.code === "object-support" && known.has(`${i.code}|${i.id}`)) : !known.has(`${i.code}|${i.id}`) && i.code !== "object-support" && STRICT.has(i.code))); return bad ? LOSS[bad.code] : this.play.vault?.blocks(draft.house, id) ? "That would be in the way of your vault." : null;
   }
   make(key, c, s, r) { const size = [...c.size]; this.n += 1; return { id: `mine:${this.play.now().toString(36)}:${this.n}`, role: c.kind, asset: { id: key, role: c.kind, model: c.model, dimensions_m: [...c.size], license: c.licence }, size_m: size, position_m: [0, s.elevation_m, 0], rotation_deg: 0, room_id: r.id, support: { kind: LAID.has(c.kind) ? "floor_cover" : "floor", id: r.id, surface_y_m: s.elevation_m }, grade: "chosen" }; }
 

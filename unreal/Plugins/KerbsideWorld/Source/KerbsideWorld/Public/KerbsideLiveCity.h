@@ -234,6 +234,10 @@ public:
     bool WhereIs(const FString& Id, FVector& At, FRotator& Facing, float& SpeedCm) const;
     /** The city's vehicles within ``Cm`` of a place and on its level, as bodies to run into (KerbsideCarContact.h), but for ``Not``. */
     void VehiclesNear(const FVector& At, double Cm, TArray<FString>& Ids, TArray<FKerbsideBody2D>& Bodies, const FString& Not = FString()) const;
+    /** What a crash finds of one of the city's cars; null: none is known of it (a bicycle). */
+    const FKerbsideCarShell* ShellOf(const FString& Id) const;
+    /** Struck in this tick: it wears what shows it at once, not when the sidecar next speaks of it. */
+    void DressNow(const FString& Id);
     /** It was pushed: it goes off so, and is Unreal's to place till the sidecar, which is told, has it there too. */
     void Shove(const FString& Id, const FKerbsideBody2D& After);
     /** It stands there now: your car had no room to stand clear of it. */

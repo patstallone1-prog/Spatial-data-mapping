@@ -3,6 +3,7 @@
 #include "KerbsideAble.h"
 #include "KerbsideKitchen.h"
 #include "KerbsideMenu.h"
+#include "KerbsideVault.h"
 #include "KerbsideMoves.h"
 #include "Camera/CameraComponent.h"
 #include "Components/AudioComponent.h"
@@ -29,6 +30,7 @@
 #include "KerbsideCornerMap.h"
 #include "KerbsideCourt.h"
 #include "KerbsideCrime.h"
+#include "KerbsideGapLog.h"
 #include "KerbsideGlass.h"
 #include "KerbsideHoops.h"
 #include "KerbsideJson.h"
@@ -98,7 +100,9 @@ AKerbsideCar::AKerbsideCar()
     Camera->SetupAttachment(Boom);
     Camera->SetRelativeRotation(FRotator(-6.f, 0.f, 0.f));
     Sprung = CreateDefaultSubobject<USceneComponent>(TEXT("Sprung"));
-    Sprung->SetupAttachment(Body);
+    Pressed = CreateDefaultSubobject<USceneComponent>(TEXT("Pressed"));
+    Pressed->SetupAttachment(Body);
+    Sprung->SetupAttachment(Pressed);
 }
 
 void AKerbsideCar::Wear(const AKerbsideLiveCity::FTaken& Of, UMaterialInterface* LetterMaterial)
@@ -111,6 +115,11 @@ void AKerbsideCar::Wear(const AKerbsideLiveCity::FTaken& Of, UMaterialInterface*
     const float Under = 42.f, Half = FMath::Max(25.f, (High - Under) * .5f);
     Body->SetBoxExtent(FVector(HalfLong, HalfWide, Half));
     Stands = FTransform(FRotator(0.f, Of.Turn, 0.f), FVector(0.f, 0.f, -(Under + Half)));
+    // Looked at from over its roof, and further back from a long one.
+    const FVector2D From = SeenFrom(HalfLong, High);
+    Boom->TargetArmLength = static_cast<float>(From.X);
+    Boom->SocketOffset = FVector(0.f, 0.f, static_cast<float>(From.Y) - Under - Half);
+    Camera->SetRelativeRotation(FRotator(-FMath::Lerp(8.f, 12.f, FMath::Clamp((High - 150.f) / 150.f, 0.f, 1.f)), 0.f, 0.f));
     Wheels = Of.Wheels;
     Drive = Of.Drive;
     Dmg = Of.Dmg;
@@ -119,7 +128,7 @@ void AKerbsideCar::Wear(const AKerbsideLiveCity::FTaken& Of, UMaterialInterface*
     {
         UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(this);
         // (Its wheels stay on the street; the rest leans.)
-        Part->SetupAttachment(Wheels.IsValidIndex(Parts.Num()) && Wheels[Parts.Num()].Radius > 0.f ? static_cast<USceneComponent*>(Body) : Sprung.Get());
+        Part->SetupAttachment(Wheels.IsValidIndex(Parts.Num()) && Wheels[Parts.Num()].Radius > 0.f ? Pressed.Get() : Sprung.Get());
         Part->SetStaticMesh(Mesh);
         Part->SetRelativeTransform(Stands);
         Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -129,6 +138,8 @@ void AKerbsideCar::Wear(const AKerbsideLiveCity::FTaken& Of, UMaterialInterface*
     }
     AKerbsideLiveCity::Letter(this, Sprung, Stands, Of, LetterMaterial, Letters);
     Dress();
+    // (Read now, to be there when they are wanted.)
+    if (AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld())) for (const TCHAR* Name : { TEXT("crash-1"), TEXT("crash-2"), TEXT("metal-1"), TEXT("metal-3"), TEXT("car_skid-2") }) Play->Wave(Name);
 }
 
 void AKerbsideCar::Dress()
@@ -137,12 +148,13 @@ void AKerbsideCar::Dress()
     if (UKerbsideCarMarks* Marks = UKerbsideCarMarks::In(GetWorld()))
     {
         Marks->Show(Play ? Play->City.Get() : nullptr, Id, Dmg, Parts, [this](int32 I) { return Wheels.IsValidIndex(I) && Wheels[I].Radius > 0.f; }, Shown);
-        Marks->Smoke(Body, Bonnet, Smoking, Puffs);
+        Marks->Smoke(Pressed, Bonnet, Smoking, Puffs);
     }
 }
 
-void AKerbsideCar::Ail(int32 InDmg, float InPace, float InPull, float InSmoke)
+void AKerbsideCar::Ail(int32 InDmg, float InPace, float InPull, float InSmoke, float InLoud)
 {
+    if (InLoud >= 0.f) Loud = FMath::Min(InLoud, 1.f);
     Dmg = InDmg; Pace = FMath::Clamp(InPace, .2f, 1.f); Pull = FMath::Clamp(InPull, -.4f, .4f); Smoking = InSmoke;
     Dress();
 }
@@ -253,17 +265,76 @@ void AKerbsideCar::Say(const TCHAR* What, const FString& Which, const AKerbsideC
         TArray<FString> Ids; TArray<FKerbsideBody2D> Bodies; City->VehiclesNear(FVector(Here.X, Here.Y, Foot0), AKerbsideLiveCity::NearCarsCm, Ids, Bodies, Id);
         if (const int32 I = Ids.Find(Which); I != INDEX_NONE) Theirs = TEXT(",\"lies\":") + Lie(Bodies[I]);
     }
+    const double Up = FMath::Clamp((High - Foot0) / 100.0, .35, 1.0);
+    int32 Blow = 0;
+    const bool bHeard = Bend(FCString::Strcmp(What, TEXT("post")) == 0, Which, Other, Where, Up, Into, Closing, Slip, Blow);
     TWeakObjectPtr<AKerbsideCar> Self(this);
-    City->Ask(FString::Printf(TEXT("{\"act\":\"crash\",\"n\":%d,\"what\":\"%s\",\"id\":%s,\"at\":[%.3f,%.3f,%.3f],\"way\":[%.4f,%.4f],\"v\":%.3f,\"slip\":[%.3f,%.3f],\"me\":%s,\"own\":%.2f%s}"), ++Blows,
-        What, *Quoted(Which), Where.X / 100.0, Where.Y / 100.0, FMath::Clamp((High - Foot0) / 100.0, .35, 1.0), Into.X, Into.Y, Closing / 100.0, Slip.X / 100.0, Slip.Y / 100.0,
-        *Lie(Lies()), Came.Size() / 100.0, *Theirs),
-        [Self](const TSharedPtr<FJsonObject>& Told)
+    City->Ask(FString::Printf(TEXT("{\"act\":\"crash\",\"n\":%d,\"what\":\"%s\",\"id\":%s,\"at\":[%.3f,%.3f,%.3f],\"way\":[%.4f,%.4f],\"v\":%.3f,\"slip\":[%.3f,%.3f],\"me\":%s,\"own\":%.2f,\"heard\":%s%s}"), ++Blows,
+        What, *Quoted(Which), Where.X / 100.0, Where.Y / 100.0, Up, Into.X, Into.Y, Closing / 100.0, Slip.X / 100.0, Slip.Y / 100.0,
+        *Lie(Lies()), Came.Size() / 100.0, bHeard ? TEXT("true") : TEXT("false"), *Theirs),
+        [Self, Blow](const TSharedPtr<FJsonObject>& Told)
         {
             if (!Self.IsValid() || !Told.IsValid()) return;
             const int32 Now = static_cast<int32>(Num(Told, TEXT("dmg")));
-            if (UKerbsideCarMarks* Marks = UKerbsideCarMarks::In(Self->GetWorld())) Marks->Take(Self->Id, Now, Str(Told, TEXT("row")));
+            if (UKerbsideCarMarks* Marks = UKerbsideCarMarks::In(Self->GetWorld())) Marks->Take(Self->Id, Now, Told, Blow);
             if (Now) { Self->Dmg = Now; Self->Dress(); }
         });
+}
+
+bool AKerbsideCar::Bend(bool bPost, const FString& Which, const AKerbsideCar* Other, const FVector2D& Where, double Up, const FVector2D& Into, double Closing, const FVector2D& Slip, int32& OutBlow)
+{
+    AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
+    AKerbsideLiveCity* City = Play ? Play->City.Get() : nullptr;
+    UKerbsideCarMarks* Marks = UKerbsideCarMarks::In(GetWorld());
+    if (!City || !Marks || !Drive.Shell.IsSet()) return false;
+    const FKerbsideBody2D Me = Lies();
+    FKerbsideMeeting M; M.At = Where / 100.0; M.Way = Into; M.Slip = Slip / 100.0; M.Up = Up; M.Hard = FMath::Clamp(Closing / 100.0, 0.0, 45.0); M.MyAt = Me.At / 100.0; M.MyAhead = Me.Ahead; M.bPost = bPost;
+    const FKerbsideCarShell* Theirs = Other ? (Other->Drive.Shell.IsSet() ? &Other->Drive.Shell : nullptr) : Which.IsEmpty() ? nullptr : City->ShellOf(Which);
+    if (Theirs)
+    {
+        FKerbsideBody2D It;
+        if (Other) It = Other->Lies();
+        else { TArray<FString> Ids; TArray<FKerbsideBody2D> Bodies; City->VehiclesNear(GetActorLocation(), AKerbsideLiveCity::NearCarsCm, Ids, Bodies, Id); if (const int32 I = Ids.Find(Which); I != INDEX_NONE) It = Bodies[I]; else Theirs = nullptr; }
+        M.TheirAt = It.At / 100.0; M.TheirAhead = It.Ahead;
+    }
+    // (Something with no body of a car's: a bicycle. The sidecar alone says what comes of that.)
+    if (!Theirs && !Which.IsEmpty()) return false;
+    FKerbsideLanded OnMine, OnTheirs;
+    if (!FKerbsideCarCrush::Meet(M, Drive.Shell, Theirs, OnMine, OnTheirs)) return false;
+    OutBlow = Marks->Blow(Id, Drive.Shell, OnMine, M.Hard);
+    Dress();
+#if !UE_BUILD_SHIPPING
+    if (OnBlow) OnBlow(this);
+#endif
+    if (Theirs) { Marks->Blow(Which, *Theirs, OnTheirs, M.Hard); if (Other) const_cast<AKerbsideCar*>(Other)->Dress(); else City->DressNow(Which); }
+    if (const double Deep = FMath::Min(OnMine.Depth + OnTheirs.Depth, .7) * 100.0; Deep > 1.5)
+    {
+        PressBy = GetActorTransform().InverseTransformVectorNoScale(FVector(-Into * Deep, 0.0)); PressBy.Z = 0.0;
+        // (Struck again while it was still pressed on: from there, and not from the start.)
+        PressFrom = Pressed->GetRelativeLocation();
+        PressTakes = FKerbsideCarCrush::Takes(Deep / 100.0, M.Hard); PressFor = 1e-4;
+    }
+    USoundWave* Sound = M.Hard > 6.0 ? Play->Wave(FMath::RandBool() ? TEXT("crash-1") : TEXT("crash-2")) : Play->Wave(FMath::RandBool() ? TEXT("metal-1") : TEXT("metal-3"));
+    if (!Sound) return false;
+    UGameplayStatics::PlaySound2D(this, Sound, Loud * static_cast<float>(FMath::GetMappedRangeValueClamped(FVector2D(1.0, 14.0), FVector2D(.35, 1.3), M.Hard)), FMath::FRandRange(.94f, 1.06f));
+    return true;
+}
+
+void AKerbsideCar::Press(float Dt)
+{
+    if (PressFor <= 0.0) return;
+    constexpr double Stays = .12, Off = .8;
+    PressFor += Dt;
+    const double Back = 1.0 - FMath::SmoothStep(PressTakes + Stays, PressTakes + Stays + Off, PressFor);
+    const FVector In = FMath::Lerp(PressFrom, PressBy, FKerbsideCarCrush::Share(PressFor, PressTakes));
+    if (PressFor > PressTakes + Stays + Off) PressFor = 0.0;
+    Pressed->SetRelativeLocation(In * (PressFor > 0.0 ? Back : 0.0));
+}
+
+FVector2D AKerbsideCar::SeenFrom(float HalfLongCm, float HighCm)
+{
+    // (A family car: seven meters back and three up, where it was 2.6 up to 1.4.0. A box truck: nine and a half back, and nearly five up.)
+    return FVector2D(680.0 + FMath::Max(0.f, HalfLongCm - 240.f) * 1.7, HighCm + 155.0 + FMath::Max(0.f, HighCm - 150.f) * .25);
 }
 
 bool AKerbsideCar::StandOn(const TOptional<float>& F, const TOptional<float>& B, const TOptional<float>& R, const TOptional<float>& L, float Rise, float Tilt, float (&Out)[4])
@@ -284,7 +355,8 @@ FVector AKerbsideCar::GetVelocity() const
 
 #if !UE_BUILD_SHIPPING
 // (The pedals held for you: see Kerbside.Hurt. While they are, a parked car is not locked.)
-static TAutoConsoleVariable<FString> HeldPedals(TEXT("Kerbside.Drive"), TEXT(""), TEXT("gas and wheel, -1..1 (pictures only)"));
+static TAutoConsoleVariable<FString> HeldPedals(TEXT("Kerbside.Drive"), TEXT(""), TEXT("gas and wheel, -1..1, and 1 for the hand brake (pictures only)"));
+TFunction<void(AKerbsideCar*)> AKerbsideCar::OnBlow;
 #endif
 
 #if !UE_BUILD_SHIPPING
@@ -303,7 +375,7 @@ static FAutoConsoleCommandWithWorldAndArgs HurtRow(TEXT("Kerbside.Hurt"), TEXT("
         TArray<FString> P; AKerbsideLiveCity::FTaken Of; FLinearColor Colour;
         if (Lines[I].ParseIntoArrayWS(P) < 3 || !Paint(P[1], Colour) || !City->ExampleOf(FName(*P[0]), Colour, Of)) { UE_LOG(LogTemp, Warning, TEXT("Kerbside hurt: line %d is no car"), I); continue; }
         Of.Id += FString::Printf(TEXT(":%d"), I); Of.Dmg = P.Num() > 3 ? I + 1 : 0;
-        if (Of.Dmg) Marks->Take(Of.Id, Of.Dmg, P[3]);
+        if (Of.Dmg) { const TSharedRef<FJsonObject> Told = MakeShared<FJsonObject>(); Told->SetStringField(TEXT("row"), P[3]); Marks->Take(Of.Id, Of.Dmg, Told); }
         FActorSpawnParameters Params; Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn; Params.ObjectFlags |= RF_Transient;
         const FVector At = Me->GetActorLocation() + Ahead * 700.f + Right * ((I - (Lines.Num() - 1) * .5f) * Apart);
         if (AKerbsideCar* Car = World->SpawnActor<AKerbsideCar>(AKerbsideCar::StaticClass(), FTransform(FRotator(0.f, Way.Yaw + FCString::Atof(*P[2]), 0.f), At + FVector(0.0, 0.0, 20.0)), Params)) { Car->Id = Of.Id; Car->Wear(Of, City->PlayMaterial.LoadSynchronous()); if (P.Num() > 4) Car->Ail(Of.Dmg, 1.f, 0.f, FCString::Atof(*P[4])); }
@@ -327,7 +399,7 @@ void AKerbsideCar::Tick(float DeltaSeconds)
         Steer = Down(EKeys::D, EKeys::Right) - Down(EKeys::A, EKeys::Left);
         Do.bHandbrake = Player->IsInputKeyDown(EKeys::SpaceBar);
 #if !UE_BUILD_SHIPPING
-        if (FString Gas, Wheel; HeldPedals.GetValueOnGameThread().TrimStartAndEnd().Split(TEXT(" "), &Gas, &Wheel)) { Throttle = FMath::Max(0.f, FCString::Atof(*Gas)); Brake = FMath::Max(0.f, -FCString::Atof(*Gas)); Steer = FCString::Atof(*Wheel); }
+        if (TArray<FString> Held; HeldPedals.GetValueOnGameThread().ParseIntoArrayWS(Held) >= 2) { const float Gas = FCString::Atof(*Held[0]); Throttle = FMath::Max(0.f, Gas); Brake = FMath::Max(0.f, -Gas); Steer = FCString::Atof(*Held[1]); Do.bHandbrake = Held.Num() > 2 && FCString::Atof(*Held[2]) > 0.f; }
 #endif
         if (UKerbsideRace::Holds(GetWorld())) Do.bHold = true;   // (at the line, before "Go")
         // Short of the end of the map it brakes by itself, whatever the pedal says (AKerbsideWorldEdge).
@@ -439,6 +511,10 @@ void AKerbsideCar::Tick(float DeltaSeconds)
     const FRotator Lean(FMath::Clamp(Going.Ahead * .0016f * High, -2.4f, 2.f), 0.f, FMath::Clamp(Going.Aside * -.0026f * High, -5.f, 5.f));
     const FVector Foot0(0.f, 0.f, 25.f - Deep);
     Sprung->SetRelativeLocationAndRotation(Foot0 - Lean.RotateVector(Foot0), Lean);
+    // Sliding, one looks where it goes and not only where its nose points.
+    const float Aim = Going.Speed > 300.f ? FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(Going.Slide - Going.Turn * Wheelbase * Drive.Nose, Going.Speed)) * .5f, -32.f, 32.f) : 0.f;
+    Boom->SetRelativeRotation(FRotator(0.f, FMath::FInterpTo(static_cast<float>(Boom->GetRelativeRotation().Yaw), Aim, Dt, 4.f), 0.f));
+    Press(Dt);
     Squeal();
 }
 
@@ -456,7 +532,7 @@ void AKerbsideCar::Squeal()
     }
     // (The recording is a second long: begun again a little into it, for as long as they slide.)
     if (!Tires->IsPlaying()) Tires->FadeIn(.05f, 1.f, FMath::FRandRange(0.f, .3f));
-    Tires->SetVolumeMultiplier(FMath::Max(.01f, Howl * .55f)); Tires->SetPitchMultiplier(.85f + .25f * Howl);
+    Tires->SetVolumeMultiplier(FMath::Max(.01f, Howl * Loud)); Tires->SetPitchMultiplier(.85f + .25f * Howl);
 }
 
 // ---- what happens to you ---------------------------------------------------------------------
@@ -542,7 +618,7 @@ void AKerbsidePlay::Read(const TSharedPtr<FJsonObject>& Play)
     for (const TSharedPtr<FJsonValue>& V : *Arr(Moment, TEXT("lines"))) if (V.IsValid() && V->Type == EJson::String) MomentLines.Add(V->AsString());
     Hints.Reset();
     for (const auto& O : Objects(Play, TEXT("hints"))) if (Hints.Num() < HintsMost) Hints.Add({ Str(O, TEXT("id")), Str(O, TEXT("word")), static_cast<int32>(Num(O, TEXT("n"))), Float(O, TEXT("gain")), Str(O, TEXT("say")) });
-    { FString Now_; for (const FHint& H : Hints) Now_ += H.Id + TEXT("|"); if (Now_ != HintsWere) { HintsWere = Now_; HintsAt = GetWorld()->GetRealTimeSeconds(); } }   // (new ones fade in)
+    { FString Now_; for (const FHint& H : Hints) Now_ += H.Id + TEXT("|"); if (Now_ != HintsWere) { if (Hints.Num()) { int32 In = 0; for (const FHint& H : Hints) In += H.N > 0 && Ready.Contains(H.N); FKerbsideGapLog::Tell(FString::Printf(TEXT("%d choices stand there, %d of them with their voice ready"), Hints.Num(), In)); } HintsWere = Now_; HintsAt = GetWorld()->GetRealTimeSeconds(); } }   // (new ones fade in)
     for (const FHint& H : Hints) if (H.N > 0) FetchLine(H.N);
     if (Now - PickedAt < 1.0 && Hints.Num() == PickedFrom.Num())
     {
@@ -552,6 +628,7 @@ void AKerbsidePlay::Read(const TSharedPtr<FJsonObject>& Play)
     }
     if (UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld())) Choices->Read(Obj(Play, TEXT("choice")), Obj(Play, TEXT("asks")));
     if (UKerbsideMenu* Menu = UKerbsideMenu::In(GetWorld())) Menu->Read(Obj(Play, TEXT("menu")));
+    if (UKerbsideVault* Vault = UKerbsideVault::In(GetWorld())) Vault->Read(Obj(Play, TEXT("things")), Obj(Play, TEXT("vault")));
     if (UKerbsideTutorial* First = UKerbsideTutorial::In(GetWorld())) First->Read(Obj(Play, TEXT("tutorial")));
     if (UKerbsideRace* Race = UKerbsideRace::In(GetWorld())) Race->Read(Obj(Play, TEXT("race")));
     if (UKerbsideHomeEditor* Home = UKerbsideHomeEditor::In(GetWorld())) Home->Read(Obj(Play, TEXT("rooms")));
@@ -567,7 +644,7 @@ void AKerbsidePlay::Read(const TSharedPtr<FJsonObject>& Play)
     ReadYou(Obj(Play, TEXT("you")));
     // What the car you are in has been through.
     if (const TSharedPtr<FJsonObject> Ails = Obj(Play, TEXT("drive")); Ails.IsValid() && Driving.IsValid())
-        Driving->Ail(static_cast<int32>(Num(Ails, TEXT("dmg"))), Float(Ails, TEXT("pace"), 1.f), Float(Ails, TEXT("pull")), Float(Ails, TEXT("smoke")));
+        Driving->Ail(static_cast<int32>(Num(Ails, TEXT("dmg"))), Float(Ails, TEXT("pace"), 1.f), Float(Ails, TEXT("pull")), Float(Ails, TEXT("smoke")), Float(Ails, TEXT("loud"), -1.f));
     // ... and those you left: shot at meanwhile, or put right at the shop you left one before.
     if (Left.Num()) for (const TSharedPtr<FJsonValue>& V : *Arr(Play, TEXT("stood")))
         if (const TSharedPtr<FJsonObject> Ails = V.IsValid() ? V->AsObject() : nullptr; Ails.IsValid())
@@ -841,6 +918,7 @@ void AKerbsidePlay::SayLine(int32 Number, TConstArrayView<uint8> Ulaw, const FVe
     Line->SoundGroup = SOUNDGROUP_Voice;
     Line->bLooping = false;
     Line->QueueAudio(Pcm.GetData(), Pcm.Num());
+    FKerbsideGapLog::Tell(FString::Printf(TEXT("%s begin to speak, for %.2f s"), Mine.Contains(Number) ? TEXT("you") : TEXT("they"), Line->Duration));
     const APawn* Pawn = GetWorld()->GetFirstPlayerController() ? GetWorld()->GetFirstPlayerController()->GetPawn() : nullptr;
     UAudioComponent* Voice = PlayAt(Line, nullptr, Gain, 1.f, true, FVector(At.X, At.Y, (Pawn ? Pawn->GetActorLocation().Z : 0.0) + 65.0));
     if (!Voice) return;
@@ -1063,19 +1141,23 @@ void AKerbsidePlay::Keys()
 {
     const APlayerController* PC = GetWorld()->GetFirstPlayerController();
     if (!PC) return;
-    // (A pop-up has the keys to itself: UKerbsideChoices.)
-    if (const UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld()); Choices && Choices->IsOpen()) return;
+    // (A pop-up has the keys to itself: UKerbsideChoices. But for X and T at one on the street, which comes up by itself.)
+    const UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld());
+    const bool bAsked = Choices && Choices->IsOpen();
+    if (bAsked && UKerbsideChoices::Takes(GetWorld(), EKeys::X)) return;
     if (const UKerbsideMenu* Menu = UKerbsideMenu::In(GetWorld()); Menu && Menu->IsOpen()) return;
+    if (const UKerbsideVault* Vault = UKerbsideVault::In(GetWorld()); Vault && Vault->IsOpen()) return;
     if (const UKerbsideKitchen* Kitchen = UKerbsideKitchen::In(GetWorld()); Kitchen && Kitchen->IsOpen()) return;
     // A pick, while there is one to make: its number (the words are on the screen).
     static const FKey Numbers[HintsMost] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six };
     const UKerbsideMoves* Shown = UKerbsideMoves::In(GetWorld());
-    for (int32 I = 0; I < Hints.Num() && I < HintsMost && !(Shown && Shown->IsShot()); ++I)
+    for (int32 I = 0; I < Hints.Num() && I < HintsMost && !bAsked && !(Shown && Shown->IsShot()); ++I)
         if (PC->WasInputKeyJustPressed(Numbers[I])) { const FString Id = Hints[I].Id; Pressed(TEXT("pick"), Id); return; }
-    if (IsAway() && PC->WasInputKeyJustPressed(EKeys::Enter)) { Use(0.f); return; }
+    if (!bAsked && IsAway() && PC->WasInputKeyJustPressed(EKeys::Enter)) { Use(0.f); return; }
     // T: the phone out, to its home screen, and away (the app's T).
     if (PC->WasInputKeyJustPressed(EKeys::T) && (IsPhoneOut() || (!IsHeld() && !IsInCourt())))
     {
+        UKerbsideChoices::PutAway(GetWorld());
         const bool bOut = !IsPhoneOut();
         PutPhone(bOut);
         if (AKerbsideHUD* Hud = AKerbsideHUD::Of(PC); Hud && !bOut) Hud->CaptureMouse();
@@ -1088,6 +1170,7 @@ void AKerbsidePlay::Keys()
         const UKerbsideGlass* Glass = GetWorld()->GetSubsystem<UKerbsideGlass>();
         const UKerbsideWork* Work = GetWorld()->GetSubsystem<UKerbsideWork>();
         if ((Glass && Glass->IsClimbing()) || (Work && Work->IsBusy()) || Who->IsSat() || Who->IsCarried()) return;
+        UKerbsideChoices::PutAway(GetWorld());
         // A captured blow, and whoever it is thrown at in the same moment (KerbsideMoves.h); a body without them has the old one.
         if (UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld()); Moves && Moves->Strike(Who, Glass && !Glass->InHand().IsEmpty())) return;
         if (Now - StruckAt < .45) return;
@@ -1188,8 +1271,9 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
     if (const AKerbsideWalker* Who = Cast<AKerbsideWalker>(Hud->GetOwningPawn()); !(Who && Who->bShowControls))
     {
         const UKerbsideCrime* Lock = GetWorld()->GetSubsystem<UKerbsideCrime>();
+        const UKerbsideVault* Vault = UKerbsideVault::In(GetWorld());
         const UKerbsideMenu* Menu = UKerbsideMenu::In(GetWorld());   // (that has the middle of the screen, and part of the map's place)
-        const bool bMap = !IsPhoneOut() && MomentKind.IsEmpty() && !IsInCourt() && !(City && City->Hoops && City->Hoops->IsPlaying()) && !(Menu && Menu->IsOpen());
+        const bool bMap = !IsPhoneOut() && MomentKind.IsEmpty() && !IsInCourt() && !(City && City->Hoops && City->Hoops->IsPlaying()) && !(Menu && Menu->IsOpen()) && !(Vault && Vault->IsOpen());
         Corner->DrawOn(Hud, Canvas, bMap, Lock && Lock->IsBusy() ? 1.f : FKerbsideCornerMap::Grows, Health, Stamina, Energy, bSpent, bLow);
     }
     FootTop = H - static_cast<float>(Corner->Reaches().Y) - 6.f;

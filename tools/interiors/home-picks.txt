@@ -1,0 +1,45 @@
+# Pieces of the older store that stood up to a look (docs/230-homes.md): role, then ids as home-pieces.json has them (a prefix is
+# enough), each with @degrees to turn its front to +z and *number to bring it to its real size, evenly.
+# Left out for a brand one can read on them: fridge c9ffff9e, coffee makers, microwave 69a33a97, laptop 4e72a207, the monitors.
+sofa 7d4bdddb*1.12 80edec2d 03550a35*1.15
+armchair d5be3463 e9d9d87c 086be698 mid_century_lounge_chair*0.88
+refrigerator spawn_home_fridge*0.8
+cooker 9a4b89d7*1.07
+microwave 276301d5*0.85
+kettle 252c2859 0047fa5e
+toaster 04fa8cab
+washing_machine spawn_home_washer*0.9
+clothes_dryer kiln:clothes_dryer
+toilet 9db7f693@-90*0.95 132a8ee2@-90*0.95 4c016736@-90*0.95 adb3b931@-90
+bathtub 800d3c55*1.15 ab3f548d*1.4 804fa463*1.3 d419bf8f*1.25
+plant 1ab9bf84*2.2
+plant_small potted_plant_04 e9832f38 16b1d3a8 acce0c2e
+laundry_basket 94c25097*1.2
+trash_can bb540fc9*0.9
+piano ae0529d9*0.92
+guitar 45ff76dc a1ad2734
+laptop 194969af*0.8
+book 0283a4e6*0.12
+vase 49dc9488*0.75 0797e6f0
+bowl 40bab18d*0.8 4d4dfba6
+basket f14c03af
+bottle 1b204575 651e6b77
+teddy_bear ea2a8f4d*0.9 3ab5f94d
+globe 78b47132 0318ad51*3.2
+toy_box e904b9d4*0.9
+shoe_rack kiln:shoe_rack
+coat_rack kiln:coat_rack
+clothes_rack kiln:clothes_rack
+towel kiln:towel
+knife_block kiln:knife_block*0.8
+bookshelf spawn_home_shelf*0.9
+pendant spawn_home_pendant*0.8
+plate 1ca4e736
+mug 5f5ccee1
+cutting_board d1b5036b*0.9 03bb0fbd
+candle f114a1df*0.8
+bottle 97789b21*1.3
+radio df04a7c1*0.8
+wall_clock 174a3fc8 2e964ac0 ba594695
+remote kiln:remote
+box ace6b94b

@@ -4,6 +4,8 @@
 // your hands: below.) The world keeps how many of each
 // thing you have (world.mjs inventory); this keeps only the order you put them in, on this device.
 
+import { FULL, eightOn, freeOf, isReal } from "./eight.mjs";
+
 export const BAR = 8;
 export const GRID = 24;
 export const SLOTS = BAR + GRID;   // 0-7 the bar, 8-31 the grid
@@ -48,6 +50,7 @@ export function carriedText(R, load, bag = false) {
 export function canTake(R, p, item, qty = 1, { till = false } = {}) {
   const inv = p.inventory || {}, have = inv[item] || 0, name = (R.items[item]?.name || item).toLowerCase();
   if (pocketable(R, item)) {
+    if (eightOn(R) && isReal(R, item) && freeOf(R, p) < qty) return { ok: false, pocket: true, reason: FULL };
     if (slotsUsed({ ...pocketed(R, inv), [item]: have + qty }) > SLOTS) return { ok: false, pocket: true, reason: `no room in your inventory: all ${SLOTS} slots are full` };
     return { ok: true, pocket: true, bag: Boolean(p.bag) };
   }

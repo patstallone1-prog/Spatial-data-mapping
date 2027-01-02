@@ -32,6 +32,8 @@ import { SolidStreet } from "./solid-street.mjs";
 import { Knots } from "./knots.mjs";
 import { into, intoBoxes, outline } from "../../docs/city/way-through.mjs";
 import { LIVERY } from "./models.mjs";
+import { readStripes } from "./stripes.mjs";
+import { readWalks } from "./block-walks.mjs";
 import { courtSeat } from "./play-court.mjs";
 import { bagCarried } from "./street-bags.mjs";
 import { Walkers } from "./walkers.mjs";
@@ -152,6 +154,9 @@ export class LiveCity {
     const city = new City(R, roster, streets, { seed, timeAt: this.fleetAt, delay });
     city.through = R.density?.through_driven ?? 0.3;
     this.city = city;
+    // Nobody goes over a street where no stripes are painted (docs/226): the paint as it is in Unreal's map, and the ways by it.
+    const stripes = ground ? readStripes() : null;
+    city.striped = stripes && readWalks(undefined, { stripes, onRoad: ground.onRoad, streets });
     if (ground) { city.setKerbside(ground); city.setLots(ground.stalls); }
     if (ground) { const racks = racksOf(this, ground, optionalJson("docs/bike-racks.json")?.racks || []); const { racks: free, standing } = stood(racks); this.standing = standing; city.setRacks(free); log(`live city: ${racks.length} bicycle racks as drawn, ${standing.length} bicycles at them`); }
     const n = streets.closeThroughBuildings?.((x, z) => Boolean(city.footprintAt(x, z))) || 0;

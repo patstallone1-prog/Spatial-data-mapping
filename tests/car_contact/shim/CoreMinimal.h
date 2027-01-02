@@ -52,6 +52,7 @@ template <class T> struct TArray : std::vector<T>
     int32 Num() const { return static_cast<int32>(this->size()); }
     void Add(const T& v) { this->push_back(v); }
     void Reset() { this->clear(); }
+    void RemoveAt(int32 i) { this->erase(this->begin() + i); }
     T& AddDefaulted_GetRef() { this->emplace_back(); return this->back(); }
     template <class P> T* FindByPredicate(P p) { for (T& v : *this) if (p(v)) return &v; return nullptr; }
 };

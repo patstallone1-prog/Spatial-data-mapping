@@ -15,8 +15,9 @@ less past that. What an axle can hold is its share of the weight (`nose`), which
 
 - Front wheels that pull run wide; back wheels that push come round on the gas, a strong car's 20 to 40 degrees out, held there by the gas and the wheel.
 - The brake into a bend brings the back out a little, in a high, short car more.
-- The space bar locks the back wheels: at 40 mph with the wheel over the car is 70 degrees round in under a second. Steered the other way, off the gas, it
-  is straight again within a second and a half. To stop, use the brake: the hand brake takes twice as far.
+- The space bar locks the back wheels: at 40 mph with the wheel over a family car is 50 degrees round after 0.8 s, and its nose up to 75 degrees out of its way
+  a moment later. Steered the other way, off the gas, it is straight again a second and a half after the hand brake is let go; a pickup takes
+  longer. To stop, use the brake: the hand brake takes twice as far.
 - The front wheels follow a slide by themselves, as they do with the hands off the wheel (`Catch`), and the rest is yours.
 
 A blow is the same thing: how it leaves a car is its speed, its slide and its turning, and the tires take it from there. Below a jog the wheels roll where they point.
@@ -45,6 +46,15 @@ again. The helper is told once (`crash`, `server/live/car-crashes.mjs`) and work
   stops, looks, and goes on.
 - Money, the law and injuries go by the same book as on the page (`cmd_collision`).
 
+## As it happens
+
+The blow is felt in Unreal, so what it does is worked out there, in the same tick: `KerbsideCarCrush.cpp` is the helper's law over again (the crush from both
+stiffnesses, marks, glass, scrapes, and the row the drawing reads). The metal goes in over .1 to .28 s, as long as it takes to come that far at that speed,
+quick at first; a pane goes half way. While it does, the car is drawn as far ahead as the metal has given, so its crushed end stays on what it met, and comes
+off it after. The sound is played in that tick as well. The helper still decides and keeps the books; its answer replaces what was worked out once all of it is
+in, and is the same: `tests/test_unreal_car_crush.py` puts 480 blows to both and compares every place of every row (2 mm). If it never answers, four seconds on
+the car goes back to what the helper has. A blow by something with no body in the table (a bicycle) waits for the helper as before.
+
 ## What is kept
 
 `damage.marks` on the car's record, in the model's own frame (m, x right, y up, z to the rear): dents, scrapes and bullet holes, at most 12, 10
@@ -66,6 +76,28 @@ A car as new is drawn as before, and no mesh is rebuilt. Bodies are cut finer wh
 cut finer than the middle; all eleven cars together go from 617,000 to 1,327,000 triangles.
 
 To look at it without Unreal: `node tools/dev/car_damage.mjs --out build/cars/dmg --cases nudge,wall,pole,side,rear,shot --ids civic`.
+
+For pictures of a crash there is `KerbsideRam.cpp` (never in the shipped game): `Kerbside.Ram sonata 30 wall 20` puts you in a car at 30 mph with a wall 20 m ahead, and
+`Kerbside.BlowShots <folder> <name>` takes pictures 0, 50, 100, 200 and 400 ms after the blow. Its cars are unknown to the helper: what they show is Unreal's own work.
+
+## A whole car to begin with
+
+The models come from several makers, and `tools/unreal/unpack_models.mjs` mends for Unreal what is wrong with them (the files the page draws are as they
+were). Found on 2 January 2027, each on more than one car:
+
+- **See-through arches** (the Sonata, the van). A dark box as wide as the wheel stood behind it; the Sonata's arch is a third wider, and the street behind made its
+  rear bumper look cut away. Each arch now has a well of its own shape, and what stands in it is dark (`car_wells.mjs`).
+- **Sheets inside out** (the sports car's and others' right wheels, the GLK's tires and mirrors). Unreal draws all but the paint from one side. The car is looked at from all
+  round, and what shows its back is turned over or gets a second sheet (`car_sides.mjs`).
+- **Ragged lamps** (the Jeep, the small car, the sports car, the GLK's tail). The lamps we put on were coarse squares with pieces missing at their edges, over the Jeep's round ones, and on
+  two of them the body came through. They are now laid on with eight times the places, over the highest of what is under each, with a smooth outline; the Jeep's is made of its own picture (`car_lamps.mjs`).
+- **Ragged dark places** (the Jeep's windows, mirrors and grille). Its picture keeps how much is paint in the see-through channel, and the step from WebP to PNG multiplied every color by
+  that. It goes through `sharp` now, untouched.
+- **Odd bits** (`car_bits.mjs`): two police marker lamps on the sports car's roof are off it, and the bar in the Sonata's left rear door is black, where it stood in the window as a pale triangle.
+- **Torn wheels** (the GLK, the Sonata). They came so thinned that the tires had gaps; the makers' files are not kept. They get a wheel of our sports car and our small car (`car_rims.mjs`).
+
+To look at a car's file without Unreal: `node tools/unreal/car_look.mjs --out cars.jpg --views fl,rr,l,r build/unreal-models/*-full.glb`; what Unreal would leave out is magenta. `tests/car_whole.test.mjs`
+finds all but the last in any of the eleven.
 
 ## What it does to the car, and the repair
 

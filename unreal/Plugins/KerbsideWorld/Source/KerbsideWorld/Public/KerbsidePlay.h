@@ -48,6 +48,9 @@ public:
      *  (always nothing here): the city took the driven car for a standing one. */
     virtual FVector GetVelocity() const override;
 
+    /** Where it is looked at from: so far behind its middle, and so high over the street (cm), by its size. Pure. */
+    static FVector2D SeenFrom(float HalfLongCm, float HighCm);
+
     /** What four wheels stand on, front, back, right, left: a wheel over nothing (a gap, a lawn's edge) has the height the street
      *  under the others goes on with, ``Rise`` and ``Tilt`` being what it rose and tilted by (cm from back to front, right to left)
      *  a moment ago. False when there is nothing under any of them. Pure. */
@@ -56,7 +59,11 @@ public:
     /** What each does forward, in a bend and to a stand is its own. */
     FKerbsideCarDrive Drive;
     /** What it has been through (KerbsideCarMarks.h): how much of its speed is left, which way it pulls (-1 left .. 1 right), and its smoke. */
-    void Ail(int32 InDmg, float Pace, float Pull, float Smoke);
+#if !UE_BUILD_SHIPPING
+    /** Told of every blow to a car you drive, in its tick (the picture tour: KerbsideRam.cpp). */
+    static TFunction<void(AKerbsideCar*)> OnBlow;
+#endif
+    void Ail(int32 InDmg, float Pace, float Pull, float Smoke, float InLoud = -1.f);
     /** Run into by another car: how that leaves it. */
     void Struck(const struct FKerbsideBody2D& After);
     struct FKerbsideBody2D Lies() const;
@@ -68,7 +75,14 @@ private:
     /** The city is told of a blow, where it is a new one. ``Which``: the car it was; empty: something that stands. */
     void Say(const TCHAR* What, const FString& Which, const AKerbsideCar* Other, const FVector2D& Where, float High, const FVector2D& Into, double Closing, const FVector2D& Slip, const FVector2D& Came);
     void Dress();
-    float Pace = 1.f, Pull = 0.f, Smoking = 0.f;
+    /** What that does to both bodies, in the tick of it (KerbsideCarCrush.h). True: and its sound is played. ``OutBlow``: which blow to this car it is. */
+    bool Bend(bool bPost, const FString& Which, const AKerbsideCar* Other, const FVector2D& Where, double Up, const FVector2D& Into, double Closing, const FVector2D& Slip, int32& OutBlow);
+    /** While metal gives, the car goes on that far into what it met, as it is drawn: its crushed end stays on it. Then it comes off it. */
+    void Press(float Dt);
+    UPROPERTY() TObjectPtr<USceneComponent> Pressed;
+    FVector PressBy = FVector::ZeroVector, PressFrom = FVector::ZeroVector;
+    double PressFor = 0.0, PressTakes = 0.0;
+    float Loud = .25f, Pace = 1.f, Pull = 0.f, Smoking = 0.f;
     int32 Dmg = 0, Shown = 0, Blows = 0;
     UPROPERTY() TArray<TObjectPtr<USceneComponent>> Puffs;
     FTransform Bonnet;
@@ -241,6 +255,7 @@ private:
     friend class FKerbsideCornerMap;
     friend class UKerbsideWho;      // (its panel is drawn with the same pictures)
     friend class UKerbsideMenu;     // (and this one's)
+    friend class UKerbsideVault;
     friend class UKerbsideTutorial;
     friend class UKerbsideHomeEditor;
     friend class UKerbsideKitchen;

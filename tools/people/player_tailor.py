@@ -348,12 +348,13 @@ def rim(cloths: list[np.ndarray], p: np.ndarray, band: float) -> np.ndarray:
 
 
 #: Where something still came through cloth on somebody who only stands or walks: (either side, m), how much more room it gets there (cm), how far round (m).
-#: The chest in front of the arm, a pocket's edge, the skirt's band over a shirt; "over": a top where it lies on a skirt or on the belt loops of trousers.
+#: The chest in front of the arm, a pocket's edge, the skirt's band over a shirt; "over": a top where it lies on a skirt or on the belt loops of trousers; "tucked": what is tucked in, just over the band.
 CHEST = ((0.125, 1.25, 0.10), 0.7, 0.04)
 SPOTS = {"female Tee": (CHEST,), "female LongSleeve": (CHEST,), "female Sweater": (CHEST,), "female Hoodie": (CHEST,),
          "male Jeans": (((0.12, 0.93, 0.12), 0.35, 0.03),), "male Shorts": (((0.12, 0.93, 0.12), 0.35, 0.03),), "female Skirt": (((0.10, 0.97, 0.115), 0.25, 0.035),),
          "female Sweater over": (((0.05, 1.015, 0.14), 0.8, 0.05), ((0.11, 1.02, 0.115), 0.4, 0.04)), "female Hoodie over": (((0.11, 0.98, 0.11), 0.5, 0.045),),
-         "male Tee over": (((0.055, 1.01, 0.14), 0.45, 0.035),), "male Hoodie over": (((0.115, 1.035, 0.105), 0.4, 0.04),), "male Sweater over": (((0.115, 1.035, 0.105), 0.4, 0.04),)}
+         "male Tee over": (((0.055, 1.01, 0.14), 0.45, 0.035),), "male Hoodie over": (((0.115, 1.035, 0.105), 0.4, 0.04),), "male Sweater over": (((0.115, 1.035, 0.105), 0.4, 0.04),),
+         "male LongSleeve tucked": (((0.139, 1.075, -0.02), 0.35, 0.03),)}
 
 
 def room(p: np.ndarray, name: str) -> np.ndarray:
@@ -383,8 +384,16 @@ def trimmed(p: np.ndarray, tri: np.ndarray, rim: np.ndarray, mine: np.ndarray, d
     return tri[~(((p[:, 1] - rim)[tri].max(1) < -deep) & mine[tri].all(1))]
 
 
-def inside(skin: Skin, p: np.ndarray, over_: list[np.ndarray], band: np.ndarray) -> np.ndarray:
-    """What is tucked in lies a good millimetre inside the trousers it goes into, and no deeper than the skin lies there."""
+#: How far inside the trousers what is tucked in lies (m).
+TUCKED = 0.005
+
+
+def inside(skin: Skin, p: np.ndarray, over_: list[np.ndarray], band: np.ndarray, high: np.ndarray | None = None) -> np.ndarray:
+    """What is tucked in lies half a centimetre inside the trousers it goes into, from just over their edge down (its points lie up to
+    5 cm apart: a corner left where it was carried the cloth out over the band), and hardly under where the skin lies (the trousers hide it there).
+    ``high``: how high the highest of them reaches; between the two it lies inside that one, and off the skin, the more so
+    the higher over the edge at the hips (round as they are they came through it; in the hollow of the back it stood out over the band).
+    (With a quarter of one, begun under the edge, a man's shirt came out between his belt loops in teeth: docs/232-body.md.)"""
     _, out, far = skin.hips(p)
     room = np.full(len(p), 1.0)
     for cloth in over_:
@@ -393,9 +402,11 @@ def inside(skin: Skin, p: np.ndarray, over_: list[np.ndarray], band: np.ndarray)
         to = cloth[k] - p[:, None]
         along = np.einsum("vkc,vc->vk", to, out)
         beside = np.linalg.norm(to - along[:, :, None] * out[:, None], axis=2)
-        room = np.minimum(room, np.where((beside < 0.02) & (np.abs(along) < 0.03), along, 1).min(1))
-    pull = np.minimum(np.maximum(0.0025 - room, 0), np.maximum(far + 0.0035, 0))
-    return p - out * (pull * smooth((band - 0.008 - p[:, 1]) / 0.012))[:, None]
+        room = np.minimum(room, np.where((beside < 0.034) & (np.abs(along) < 0.03), along, 1).min(1))
+    pull = np.minimum(np.maximum(TUCKED - room, 0), np.maximum(far + np.where(p[:, 1] < band, 0.0035, -0.001 - 0.004 * smooth((p[:, 1] - band - 0.008) / 0.014) * smooth((np.abs(p[:, 0]) - 0.08) / 0.03)), 0))
+    # (Higher in the back, where a fold's corners lie far apart.)
+    tall = 0.032 + 0.028 * ((p[:, 2] < 0) & (np.abs(p[:, 0]) < 0.10))
+    return p - out * (pull * smooth(((band if high is None else high) + tall - p[:, 1]) / (tall - 0.018)))[:, None]
 
 
 def turned(p: np.ndarray, q: np.ndarray, n: np.ndarray, tri: np.ndarray, normals) -> np.ndarray:

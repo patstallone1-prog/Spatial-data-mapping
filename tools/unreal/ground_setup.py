@@ -281,6 +281,9 @@ COARSE_FINISH = 3.0
 #: asphalt gives back 0.2% of the light and its paint 85%, right under its own lamps; under a real
 #: sky the road was a black hole beside a white walk. (Street asphalt about 6%, worn paint 65%.)
 ALBEDO = {"asphalt": (1.0, (0.050, 0.049, 0.047)), "road-paint": (0.76, (0.0, 0.0, 0.0)), "road-paint-fine": (0.76, (0.0, 0.0, 0.0))}
+#: A corner's bumpy pad is another yellow than a crossing's stripes, a deeper one (the owner, 2 January 2027: a person looks for the
+#: stripes' yellow under their way, docs/226). The pad's picture (217 172 38) times this; the stripes keep theirs (255 217 55).
+PAD_GAIN = (0.92, 0.66, 0.7)
 #: The pour of a kerb, a ramp's lip and a median: the page draws them in the walk's middle grey ("lip",
 #: module 02 scoredColor) over a canvas of nearly this darkness, so what comes out with the tile is
 #: the canvas. Laid as it came they were less than half as light as the walk, and green under a blue
@@ -1177,7 +1180,7 @@ class Ground:
                         mel.set_material_instance_scalar_parameter_value(mi, "Relief", relief)
                     mel.set_material_instance_scalar_parameter_value(mi, "Finish", COARSE_FINISH if coarse else FINISH.get(kind, 0.0))
                     gain, lift = ALBEDO.get(kind, (1.0, (0.0, 0.0, 0.0)))
-                    mel.set_material_instance_vector_parameter_value(mi, "Gain", unreal.LinearColor(*(COARSE_GAIN if coarse else POUR_GAIN if poured else lawn_gain(picture.get_name()) if kind == "lawn" and picture else (gain, gain, gain)), 1))
+                    mel.set_material_instance_vector_parameter_value(mi, "Gain", unreal.LinearColor(*(COARSE_GAIN if coarse else PAD_GAIN if kind == "tactile" else POUR_GAIN if poured else lawn_gain(picture.get_name()) if kind == "lawn" and picture else (gain, gain, gain)), 1))
                     mel.set_material_instance_vector_parameter_value(mi, "Lift", unreal.LinearColor(*lift, 1))
                     mel.set_material_instance_texture_parameter_value(mi, "Photo", photo)
                     mel.set_material_instance_scalar_parameter_value(mi, "TileCm", tile_m * 100.0)
