@@ -266,3 +266,15 @@ def test_a_strap_sewn_on_inside_out_is_turned():
 
 def test_the_inside_of_cloth_is_no_black(setup):
     assert float(re.search(r"C \* ([\d.]+) : C", setup.PIECE_HLSL)[1]) >= 0.7
+
+
+def test_a_bow_of_ribbon_looks_the_same_on_both_sides():
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("scipy")
+    import player_tailor as tailor
+
+    strip = lambda at, k: np.array([[at + i, at + i + 1, at + i + 2] for i in range(k)])  # noqa: E731
+    tri = np.concatenate([strip(0, 10), strip(20, 10)])
+    turned = np.zeros(20, bool)
+    turned[[3, 4, 5, 15]] = True
+    assert tailor.ribbon(tri, turned).tolist() == [True] * 10 + [False] * 10

@@ -139,6 +139,20 @@ def sewn_on_wrong(p: np.ndarray, tri: np.ndarray, most: int = 1000) -> np.ndarra
     return ((whole < 0.15) & (holds < -0.00005) & (many < most))[part]
 
 
+def outwards(n: np.ndarray, tri: np.ndarray, out: np.ndarray) -> np.ndarray:
+    """The normals, with those of these triangles pointing away from the body."""
+    at, n = np.unique(tri), n.copy()
+    n[at] *= np.where(np.einsum("vc,vc->v", n[at], out[at]) < 0, -1, 1)[:, None]
+    return n
+
+
+def ribbon(tri: np.ndarray, turned: np.ndarray) -> np.ndarray:
+    """The triangles of every part (joined in the picture, not only in space) of which a good share is turned."""
+    n = tri.max() + 1
+    part = connected_components(coo_matrix((np.ones(2 * len(tri)), (np.r_[tri[:, 0], tri[:, 1]], np.r_[tri[:, 1], tri[:, 2]])), (n, n)), directed=False)[1][tri[:, 0]]
+    return (np.bincount(part, turned, minlength=n) / np.maximum(np.bincount(part, minlength=n), 1) > 0.2)[part]
+
+
 def splinters(p: np.ndarray, tri: np.ndarray, which: np.ndarray, most: float = 0.12, wide: float = 0.0008) -> np.ndarray:
     """Of these triangles, those in patches no longer than ``most`` (m) nor larger than ``wide`` (m2): more is no fold, but the wide underarm of a sweater."""
     one, _ = welded(p, tri)

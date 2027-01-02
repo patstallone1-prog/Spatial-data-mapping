@@ -519,9 +519,10 @@ def garment(sex: str, name: str, body: Body, order: tuple[str, ...]) -> list[dic
             tri[wrong] = tri[wrong][:, ::-1]
             wrong = tailor.sewn_on_wrong(p, tri)
             tri[wrong] = tri[wrong][:, ::-1]
-            at = np.unique(tri[wrong])
-            n = n.copy()
-            n[at] *= np.where(np.einsum("vc,vc->v", n[at], out[at]) < 0, -1, 1)[:, None]
+            n = tailor.outwards(n, tri[wrong], out)
+        elif name in HANGS:                         # (the bow on a dress: a ribbon in loops shows both its sides, and one is as bright as the other)
+            turned_, free = tailor.facing(p, tri, skin.hips(p)[1])
+            c[np.unique(tri[tailor.ribbon(tri, (turned_ < -0.2) & free & (p[tri][:, :, 1].min(1) > band + 0.06))]), 2] = 1
         made.append({"p": p, "n": n, "uv": uv, "tri": tri, "bones": bones, "under": body.round(p, ids, w0, theirs), "colour": c})
     return made
 
