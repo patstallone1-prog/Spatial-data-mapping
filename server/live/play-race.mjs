@@ -27,7 +27,7 @@ const COMES = { near: [7, 34], pace: 2.1, gives_up_ms: 40_000, lost_m: 48, stops
 const QUIET_MS = 6000, DARK_MS = 1400, READY_MS = 30_000, MEET_M = 26, RESULT_MS = 12_000;
 //: Traffic about a race: seen no nearer than this it is kept off the course (m), so many in ten of it; cars by the course give way from
 //: so far before a racer to so far behind it, at this speed (m/s), and move over so far (m).
-export const EASE = { unseen_m: 130, off_in_10: 7, before_m: 110, behind_m: 14, pace: 4.5, over_m: 1.1, side_m: 42, wait: 0.5 };
+export const EASE = { unseen_m: 130, off_in_10: 7, before_m: 110, behind_m: 14, pace: 4.5, over_m: 1.1, side_m: 42, wait: 0.5, stood_m: 2.1 };
 
 const isOutside = (play, at) => !play.room && !play.live.city?.footprintAt?.(at.x, at.z);
 
@@ -154,7 +154,7 @@ export class LiveRace {
   me() { const c = this.play.car; return { x: c.x, z: c.z, yaw: c.yaw, v: c.speed || 0 }; }
   others() {
     const P = this.play, out = [], near = (x, z) => this.race.entrants.some((e) => Math.abs(e.x - x) < 60 && Math.abs(e.z - z) < 60);
-    for (const v of [...P.live.vehicles, ...P.live.buses || [], ...P.units]) { if (v.hidden || v.id === this.ride || this.rides.has(v.id) || P.taken?.has(v.id) || !near(v.x, v.z)) continue; const [w, , l] = VEHICLE_DIMS[v.model || "bus"] || VEHICLE_DIMS.sedan; out.push({ x: v.x, z: v.z, yaw: v.yaw || 0, v: v.parked || v.wrecked ? 0 : v.speed || 0, length: l, width: w }); }
+    for (const v of [...P.live.vehicles, ...P.live.buses || [], ...P.units]) { if (v.hidden || v.id === this.ride || this.hides(v) || this.rides.has(v.id) || P.taken?.has(v.id) || !near(v.x, v.z)) continue; const [w, , l] = VEHICLE_DIMS[v.model || "bus"] || VEHICLE_DIMS.sedan; out.push({ x: v.x, z: v.z, yaw: v.yaw || 0, v: v.parked || v.wrecked ? 0 : v.speed || 0, length: l, width: w }); }
     for (const q of P.people) if (near(q.x, q.z) && !q.indoors && P.live.city.kerbside?.onRoad?.(q.x, q.z)) out.push({ x: q.x, z: q.z, yaw: q.yaw || 0, v: 0, length: 0.8, width: 1.2 });
     return out;
   }
@@ -256,8 +256,14 @@ export class LiveRace {
     this.slow = slow;
   }
   letDrive() { this.slow = null; if (this.eased?.size) for (const id of this.eased) { const st = this.play.live.drivers.stateOf(id); if (st) { st.over = Math.max(0, (st.over || 0) - 0.11); if (st.over > 0) continue; } this.eased.delete(id); } }
-  //: Another player's car is not drawn while you race: many races on one course would be a crowd. Only then.
-  hides(v) { return Boolean(v.peer) && this.racing; }
+  //: Another player's car is not drawn while you race: many races on one course would be a crowd. Only then. And a car stood where the
+  //: line itself goes (a drive in the crooked block, one lane wide) is away from when the screen is dark till you are well away again.
+  hides(v) {
+    if (v.peer && this.racing) return true; if (!v.parked || v.id === this.ride) return false; this.cleared ||= new Set();
+    if (this.cleared.has(v.id)) { if (this.race || Math.hypot(v.x - this.play.focus().x, v.z - this.play.focus().z) < 90) return true; this.cleared.delete(v.id); return false; }
+    if (!this.race || !(this.phase === "cut" || Math.hypot(v.x - this.play.focus().x, v.z - this.play.focus().z) > EASE.unseen_m)) return false;
+    const q = this.by(v.x, v.z); if (!q || q.d > EASE.stood_m) return false; this.cleared.add(v.id); return true;
+  }
 
   // ---- the rivals' cars ------------------------------------------------------------------------------------
   cars() {

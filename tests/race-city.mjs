@@ -40,5 +40,7 @@ export async function raceCity({ x = -1700, z = -929.4, t0 = Date.UTC(2026, 11, 
 //: A car of your own, paid for, at the kerb near you.
 export async function withCar(C, model = "sedan.sonata") {
   const E = C.economy, L = await E.authority.liveWorld(); L.world.ledger.mint(L.world.players.get(C.rec.player.id).account, 10_000_000, "external_trade", { kind: "test", memo: "test", at: L.world.now, key: "test:car" }); await E.authority.commit(L.version, L.world, L.srv, null);
+  // (Everybody begins at one place: so much time as the way from there to here takes.)
+  C.at.ms += 1_800_000; C.economy.setPosition(C.you.x, C.you.z); await C.play.fresh();
   const r = await C.play.cars.buy(model, 0); if (!r.ok) throw new Error(r.error); await C.play.fresh(); C.play.cars.at = -Infinity; C.play.cars.read(); return r.vehicle;
 }
