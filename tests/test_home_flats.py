@@ -59,3 +59,14 @@ def test_a_bath_goes_into_a_dark_corner_and_the_rest_stays_one_room():
     assert 2.5 < bath.area < 5 and rest.geom_type == "Polygon" and rest.area > 11
     assert bath.centroid.y > 2
     assert household.cornered(box(0, 0, 2.4, 3), [window], []) is None
+
+
+def test_a_flat_too_small_to_live_in_goes_to_the_one_beside_it():
+    from smc.interiors.homes import household
+
+    small, bath = room("living", box(0, 0, 3, 4), unit="1A"), room("full_bathroom", box(0, 4, 3, 6), "service", "1A")
+    other, lone = room("living", box(3, 0, 9, 5), unit="1B"), room("living", box(20, 0, 23, 4), unit="1C")
+    rooms = [small, bath, other, lone]
+    household.tiny(rooms)
+    assert {small["unit"], bath["unit"]} == {"1B"} and small["kind"] == "primary_bedroom"
+    assert lone["unit"] == "1C" and lone["kind"] == "living"

@@ -27,10 +27,39 @@ EATS = {"dining_table", "kitchen_island", "island", "bar_stool"}
 def complete(rooms, windows, split, alone=False, open_=False):
     """Gives each household on a storey what it lacks. ``alone``: the storey is the whole of a home without flats; ``open_``: it is the one of
     a home's storeys where one cooks and sits."""
+    tiny(rooms)
     for unit in dict.fromkeys(r.get("unit") for r in rooms):
         if unit is None and not (alone or open_):
             continue
         one(rooms, [r for r in rooms if r.get("unit") == unit and r["cls"] not in ("closed", "garage")], windows, split, unit is not None or alone)
+
+
+def tiny(rooms, least=14.5):
+    """A flat with too little room to cook, sleep and sit in goes to the one beside it, as its bedroom."""
+    for unit in [u for u in dict.fromkeys(r.get("unit") for r in rooms) if u]:
+        mine = [r for r in rooms if r.get("unit") == unit and r["cls"] not in ("closed", "garage")]
+        lived = [r for r in mine if r["cls"] == "room"]
+        if sum(r["poly"].area for r in lived) >= least or not lived:
+            continue
+        near = {}
+        for r in mine:
+            for q in rooms:
+                if q.get("unit") and q["unit"] != unit and q["cls"] in ("room", "hall") and "room" in (r["cls"], q["cls"]):
+                    far = max((math.dist(*t) for t in F.shared(r, q)), default=0.0)
+                    if far > 1.4:
+                        near[q["unit"]] = max(near.get(q["unit"], 0), far + (3 if q["cls"] == "hall" else 0))
+        if not near:
+            continue
+        to = max(sorted(near), key=near.get)
+        slept = any(r.get("kind") in BEDS for r in rooms if r.get("unit") == to)
+        for r in mine:
+            r["unit"] = to
+            if r["cls"] == "room":
+                big = r["poly"].area >= 8 and F.narrowest(r["poly"]) >= 2.4
+                r["kind"], r["open"], r["use"] = ("bedroom" if slept else "primary_bedroom") if big else "office", None, None
+                slept = slept or big
+                r.pop("studio", None)
+                r.pop("also", None)
 
 
 def one(rooms, mine, windows, split, whole=True):
