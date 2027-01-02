@@ -49,13 +49,26 @@ export function boxesOf(house) {
   }
   return [...by];
 }
+//: One light a lit room, where its ceiling lamps hang: [x, y, z, how far it reaches, how late it burns] in cm; the last from 0
+//: (almost every evening) to 1 and more (never): KerbsideHomeLamps.cpp ShareLit.
+const BURNS = { living: 1.5, kitchen: 1.4, dining: 1.2, family: 1.3, media: 1.3, hallway: 1.2, primary_bedroom: 1.1, bedroom: 1, office: 1, library: 0.9 };
+export function lampsOf(house) {
+  const out = [];
+  for (const f of house.storeys) for (const r of f.rooms) {
+    const all = f.objects.filter((o) => o.role === "ceiling_lamp" && o.room_id === r.id); if (!all.length) continue;
+    const mid = (k) => all.reduce((s, o) => s + o.position_m[k], 0) / all.length, ring = r.polygon.coordinates[0], wide = (k) => Math.max(...ring.map((p) => p[k])) - Math.min(...ring.map((p) => p[k]));
+    const reach = Math.min(6.5, Math.max(2.6, Math.hypot(wide(0), wide(1)) / 2 + 0.9)), own = parseInt(createHash("sha256").update(`${r.id}:lamp`).digest("hex").slice(0, 8), 16) / 2 ** 32;
+    out.push([cm(mid(0)), cm(-mid(2)), cm(Math.min(...all.map((o) => o.position_m[1])) - 0.06), cm(reach), Math.round(own / (BURNS[r.kind] || 0.6) * 1000) / 1000]);
+  }
+  return out;
+}
 export function homeOf(house, { origin, floor, frame }) {
   const [x, z] = frame.fromLonLat(...origin), id = house.id.replace(/^osm-/, ""), models = [], at = new Map(), pieces = [], ring = house.storeys[0].footprint.coordinates[0];
   for (const f of house.storeys) for (const o of f.objects) {
     const key = meshName(o.asset.id); if (!at.has(key)) { at.set(key, models.length); models.push({ mesh: key, asset: o.asset.id, model: o.asset.model, drawn_cm: drawnTo(o.size_m) }); }
     pieces.push([at.get(key), ...placeOf(o)]);
   }
-  const lamps = house.storeys.flatMap((f) => f.objects.filter((o) => o.role === "ceiling_lamp").map((o) => [cm(o.position_m[0]), cm(-o.position_m[2]), cm(o.position_m[1])])), top = Math.max(...house.storeys.map((f) => f.elevation_m + f.height_m));
+  const lamps = lampsOf(house), top = Math.max(...house.storeys.map((f) => f.elevation_m + f.height_m));
   return { schema: "kerbside.home-rooms/1", id, at: [cm(x), cm(z), cm(floor)], foot: ring.slice(0, -1).map((p) => [cm(p[0]), cm(-p[1])]), high: cm(top), shell: `SM_home_${id}`, hold: `SM_home_${id}_hold`, models: models.map((m) => ({ mesh: m.mesh, drawn_cm: m.drawn_cm })), pieces, boxes: boxesOf(house), lamps, _models: models };
 }
 

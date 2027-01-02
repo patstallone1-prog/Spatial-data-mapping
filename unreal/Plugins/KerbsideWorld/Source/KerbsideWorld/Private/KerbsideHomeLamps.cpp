@@ -1,0 +1,115 @@
+#include "KerbsideHomeLamps.h"
+
+#include "Components/PointLightComponent.h"
+#include "EngineUtils.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
+#include "KerbsideCelestialSky.h"
+#include "KerbsideHomes.h"
+#include "KerbsideLiveCity.h"
+#include "KerbsidePlay.h"
+#include "KerbsideWorldActors.h"
+
+static TAutoConsoleVariable<float> LampCandela(TEXT("Kerbside.HomeLamps"), 55.f, TEXT("How bright a lamp in the new homes is, in candela; 0: none burns"));
+
+TStatId UKerbsideHomeLamps::GetStatId() const { RETURN_QUICK_DECLARE_CYCLE_STAT(UKerbsideHomeLamps, STATGROUP_Tickables); }
+
+bool UKerbsideHomeLamps::Lights(const UWorld* World, const FVector& Point)
+{
+    const UKerbsideHomes* Homes = UKerbsideHomes::In(World);
+    return Homes && Homes->HomeAt(Point) != INDEX_NONE;
+}
+
+float UKerbsideHomeLamps::ShareLit(float Hour)
+{
+    // (hour, share): up at six, out by day, all home at nine, few after midnight.
+    static const FVector2f At[] = {{0.f, .16f}, {2.f, .05f}, {5.f, .05f}, {7.f, .3f}, {9.f, .12f}, {16.f, .12f}, {18.f, .4f}, {20.f, .55f}, {22.f, .45f}, {24.f, .16f}};
+    const float H = FMath::Fmod(FMath::Fmod(Hour, 24.f) + 24.f, 24.f);
+    for (int32 I = 1; I < UE_ARRAY_COUNT(At); ++I)
+        if (H <= At[I].X) return FMath::Lerp(At[I - 1].Y, At[I].Y, (H - At[I - 1].X) / (At[I].X - At[I - 1].X));
+    return At[0].Y;
+}
+
+float UKerbsideHomeLamps::FromAfar(double Cm) { return static_cast<float>(1.0 - FMath::SmoothStep(FullCm, FarCm, Cm)); }
+
+TArray<int32> UKerbsideHomeLamps::Burning(const TArray<FKerbsideHomeLamp>& Lamps, const FVector& Feet, int32 InHome, float Share, float Night)
+{
+    TArray<TPair<double, int32>> In;
+    for (int32 I = 0; I < Lamps.Num(); ++I)
+    {
+        const FKerbsideHomeLamp& L = Lamps[I];
+        const double Cm = FVector::Dist2D(L.At, Feet), Over = L.At.Z - Feet.Z;
+        if (L.Home == InHome) { if (Over > 100.0 && Over < 480.0 && Cm < RoomsCm) In.Emplace(Cm, I); }
+        else if (Night > .05f && L.Burns < Share && FVector::Dist(L.At, Feet) < FarCm) In.Emplace(FarCm + FVector::Dist(L.At, Feet), I);
+    }
+    In.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; });
+    TArray<int32> Out;
+    for (const TPair<double, int32>& One : In) if (Out.Num() < Most) Out.Add(One.Value);
+    return Out;
+}
+
+void UKerbsideHomeLamps::Tick(float Dt)
+{
+    const UKerbsideHomes* Homes = UKerbsideHomes::In(GetWorld());
+    const APlayerController* Player = GetWorld()->GetFirstPlayerController();
+    if (!Homes || !Player || !GetWorld()->IsGameWorld()) return;
+    if ((Until -= Dt) <= 0.f)
+    {
+        Until = .3f;
+        if (!Street.IsValid()) if (TActorIterator<AKerbsideStreetLights> It(GetWorld()); It) Street = *It;
+        FVector Feet; FRotator Look;
+        Player->GetPlayerViewPoint(Feet, Look);
+        Feet.Z -= 165.0;
+        if (const ACharacter* Walker = Cast<ACharacter>(Player->GetPawn())) Feet = Walker->GetActorLocation() - FVector(0.0, 0.0, Walker->GetSimpleCollisionHalfHeight());
+        const float Sun = Street.IsValid() ? Street->SunElevationDegrees() : 45.f, Night = AKerbsideStreetLights::NightFor(Sun, -4.f, 4.f), Bright = FMath::Max(0.f, LampCandela.GetValueOnGameThread());
+        // The city's clock, or the hour the sky is held at (pictures).
+        float Hour = 20.f;
+        if (const AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld()); Play && Play->City) Hour = Play->City->GameHour;
+        if (!Sky.IsValid()) if (TActorIterator<AKerbsideCelestialSky> It(GetWorld()); It) Sky = *It;
+        if (Sky.IsValid() && Sky->HeldHour >= 0.f) Hour = Sky->HeldHour;
+        TArray<FKerbsideHomeLamp> Lamps;
+        Homes->LampsRound(Feet, FarCm, Lamps);
+        const int32 Here = Homes->HomeAt(Feet + FVector(0.0, 0.0, 60.0));
+        const TArray<int32> Burn = Bright > 0.f ? Burning(Lamps, Feet, Here, ShareLit(Hour), Night) : TArray<int32>();
+        for (FLight& L : All) L.Goal = 0.f;
+        for (const int32 I : Burn)
+        {
+            const FKerbsideHomeLamp& Lamp = Lamps[I];
+            FLight* One = All.FindByPredicate([&Lamp](const FLight& L) { return L.Home == Lamp.Home && L.Index == Lamp.Index; });
+            if (!One) One = All.FindByPredicate([](const FLight& L) { return L.Goal <= 0.f && L.Now <= .5f; });
+            if (!One && All.Num() < Most * 2)
+            {
+                if (!Keeper.IsValid()) { AActor* A = GetWorld()->SpawnActor<AActor>(); USceneComponent* Root = NewObject<USceneComponent>(A); A->SetRootComponent(Root); Root->RegisterComponent(); Keeper = A; }
+                UPointLightComponent* C = NewObject<UPointLightComponent>(Keeper.Get());
+                C->SetMobility(EComponentMobility::Movable);
+                C->SetIntensityUnits(ELightUnits::Candelas);
+                C->SetLightColor(FLinearColor(1.f, .82f, .62f));
+                C->SetSourceRadius(14.f); C->SetSoftSourceRadius(30.f);
+                C->SetSpecularScale(.35f);
+                C->SetCastShadows(false);
+                C->SetIntensity(0.f);
+                C->SetupAttachment(Keeper->GetRootComponent()); C->RegisterComponent();
+                One = &All.AddDefaulted_GetRef(); One->Component = C;
+            }
+            if (!One || !One->Component.IsValid()) continue;
+            if (One->Home != Lamp.Home || One->Index != Lamp.Index)
+            {
+                One->Home = Lamp.Home; One->Index = Lamp.Index; One->Now = 0.f;
+                One->Component->SetWorldLocation(Lamp.At);
+                One->Component->SetAttenuationRadius(Lamp.Reach);
+            }
+            // (By day a lamp is seen beside the window, if at all: the eye is set for the light outside.)
+            One->Goal = Bright * (Lamp.Home == Here ? FMath::Lerp(1.6f, 1.f, Night) : Night * FromAfar(FVector::Dist(Lamp.At, Feet)));
+        }
+    }
+    for (FLight& L : All)
+        if (UPointLightComponent* C = L.Component.Get())
+        {
+            const float Next = FMath::FInterpTo(L.Now, L.Goal, Dt, 3.f);
+            if (FMath::IsNearlyEqual(Next, L.Now, .01f) && C->IsVisible() == (Next > .5f)) { L.Now = Next; continue; }
+            L.Now = Next;
+            C->SetIntensity(Next);
+            C->SetVisibility(Next > .5f);
+        }
+}

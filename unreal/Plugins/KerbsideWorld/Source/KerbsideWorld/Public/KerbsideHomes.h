@@ -33,6 +33,8 @@ public:
     /** Six numbers a piece: which model, where it stands, its turn, and 1 where it stands mirrored. */
     UPROPERTY(VisibleAnywhere, Category="Kerbside|Homes") TArray<float> Pieces;
     UPROPERTY(VisibleAnywhere, Category="Kerbside|Homes") TArray<FVector> Lamps;
+    /** Two numbers a lamp: how far it reaches (cm), and how late it burns (KerbsideHomeLamps.h). */
+    UPROPERTY(VisibleAnywhere, Category="Kerbside|Homes") TArray<FVector2f> LampLight;
     /** The turns of the boxes below, how many of them each has, and the boxes (UKerbsideSolidsComponent). */
     UPROPERTY(VisibleAnywhere, Category="Kerbside|Homes") TArray<float> BoxYaws;
     UPROPERTY(VisibleAnywhere, Category="Kerbside|Homes") TArray<int32> BoxCounts;
@@ -90,6 +92,11 @@ public:
     FString Told() const;
     /** Which of these homes should be up, the nearest first: those within NearCm, and those already up within FarCm. */
     static TArray<int32> Wanted(const TArray<FBox>& Boxes, const TArray<bool>& Up, const FVector& Eye);
+
+    /** The lamps of the homes that stand within ``Cm`` of a point (KerbsideHomeLamps.cpp). */
+    void LampsRound(const FVector& Eye, double Cm, TArray<struct FKerbsideHomeLamp>& Out) const;
+    /** The home, of those that stand, whose rooms a point is in: its number, or -1. */
+    int32 HomeAt(const FVector& Point) const;
 
 private:
     struct FShared { TObjectPtr<UInstancedStaticMeshComponent> Component; int32 Used = 0; };

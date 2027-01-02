@@ -11,6 +11,8 @@
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
+#include "KerbsideHomeCuts.h"
+#include "KerbsideHomeLamps.h"
 #include "KerbsideRoomSolids.h"
 #include "KerbsideWorldActors.h"
 #include "Materials/MaterialInterface.h"
@@ -89,7 +91,7 @@ bool UKerbsideHomeRooms::ReadFile(const FString& Json, const FString& Folder, fl
     if (Origin.Num() != 3) return false;
     Home = O->GetStringField(TEXT("id")); At = FVector(Origin[0], Origin[1], Origin[2]); High = O->GetNumberField(TEXT("high")); ImportYaw = InImportYaw;
     Shell = MeshAt(O->GetStringField(TEXT("shell"))); Hold = MeshAt(O->GetStringField(TEXT("hold")));
-    Foot.Reset(); Models.Reset(); Drawn.Reset(); Pieces.Reset(); Lamps.Reset(); BoxYaws.Reset(); BoxCounts.Reset(); Boxes.Reset();
+    Foot.Reset(); Models.Reset(); Drawn.Reset(); Pieces.Reset(); Lamps.Reset(); LampLight.Reset(); BoxYaws.Reset(); BoxCounts.Reset(); Boxes.Reset();
     for (const TSharedPtr<FJsonValue>& V : ArrayOf(O, TEXT("foot"))) if (const TArray<double> N = NumbersOf(V); N.Num() == 2) Foot.Add(FVector2D(N[0], N[1]));
     for (const TSharedPtr<FJsonValue>& V : ArrayOf(O, TEXT("models"))) { const TSharedPtr<FJsonObject> M = V->AsObject(); Models.Add(MeshAt(M->GetStringField(TEXT("mesh")))); Drawn.Add(M->GetNumberField(TEXT("drawn_cm"))); }
     for (const TSharedPtr<FJsonValue>& V : ArrayOf(O, TEXT("pieces")))
@@ -98,7 +100,7 @@ bool UKerbsideHomeRooms::ReadFile(const FString& Json, const FString& Folder, fl
         if (N.Num() != PieceNumbers || !Models.IsValidIndex(static_cast<int32>(N[0]))) return false;
         for (const double One : N) Pieces.Add(static_cast<float>(One));
     }
-    for (const TSharedPtr<FJsonValue>& V : ArrayOf(O, TEXT("lamps"))) if (const TArray<double> N = NumbersOf(V); N.Num() == 3) Lamps.Add(FVector(N[0], N[1], N[2]));
+    for (const TSharedPtr<FJsonValue>& V : ArrayOf(O, TEXT("lamps"))) if (const TArray<double> N = NumbersOf(V); N.Num() == 5) LampLight.Emplace(static_cast<float>(N[3]), static_cast<float>(N[4])), Lamps.Add(FVector(N[0], N[1], N[2]));
     for (const TSharedPtr<FJsonValue>& V : ArrayOf(O, TEXT("boxes")))
         if (const TArray<TSharedPtr<FJsonValue>>& Pair = V->AsArray(); Pair.Num() == 2)
         {
@@ -347,6 +349,24 @@ void UKerbsideHomes::Tick(float Dt)
         if ((FPlatformTime::Seconds() - From) * 1000.0 > BudgetMs) break;
     }
     Worst = FMath::Max(Worst, (FPlatformTime::Seconds() - From) * 1000.0);
+}
+
+void UKerbsideHomes::LampsRound(const FVector& Eye, double Cm, TArray<FKerbsideHomeLamp>& Out) const
+{
+    for (const TPair<int32, FUp>& H : Up)
+    {
+        const UKerbsideHomeRooms* R = H.Value.Rooms;
+        if (!R || H.Value.Step == 0 || List->Homes[H.Key].Box.ComputeSquaredDistanceToPoint(Eye) > Cm * Cm) continue;
+        for (int32 I = 0; I < FMath::Min(R->Lamps.Num(), R->LampLight.Num()); ++I)
+            Out.Add({ R->At + R->Lamps[I], R->LampLight[I].X, R->LampLight[I].Y, H.Key, I });
+    }
+}
+
+int32 UKerbsideHomes::HomeAt(const FVector& Point) const
+{
+    for (const TPair<int32, FUp>& H : Up)
+        if (const UKerbsideHomeRooms* R = H.Value.Rooms; R && H.Value.Step > 0 && List->Homes[H.Key].Box.ExpandBy(40.0).IsInsideOrOn(Point) && UKerbsideHomeCuts::Within(R->Foot, FVector2D(Point - R->At)) > 0.0) return H.Key;
+    return INDEX_NONE;
 }
 
 FString UKerbsideHomes::Told() const
