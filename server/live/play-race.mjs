@@ -28,7 +28,7 @@ const COMES = { near: [7, 34], pace: 2.1, gives_up_ms: 40_000, lost_m: 48, stops
 const QUIET_MS = 6000, DARK_MS = 1400, READY_MS = 30_000, MEET_M = 26, RESULT_MS = 12_000;
 //: Traffic about a race: seen no nearer than this it is kept off the course (m), so many in ten of it; cars by the course give way from
 //: so far before a racer to so far behind it, at this speed (m/s), and move over so far (m).
-export const EASE = { unseen_m: 130, off_in_10: 7, before_m: 110, behind_m: 14, pace: 4.5, over_m: 1.1, side_m: 42, wait: 0.5, stood_m: 2.5 };
+export const EASE = { unseen_m: 100, off_in_10: 9, before_m: 110, behind_m: 14, pace: 4.5, over_m: 1.1, side_m: 42, wait: 0.5, stood_m: 2.5 };
 
 const isOutside = (play, at) => !play.room && !play.live.city?.footprintAt?.(at.x, at.z);
 
@@ -38,7 +38,7 @@ export class RaceTalk {
   line(side, group) { const q = this.pickOne(this.words[side][group], this.seed + this.turn); return { id: q.id, text: q.t, moment: q.m }; }
   begin() {
     if (this.again) return this.line("founder", "again");
-    const a = this.line("founder", "hey"), b = this.line("founder", "pitch"); return { ...a, text: `${a.text} ${b.text}`, then: b };
+    const a = this.line("founder", "hey"), b = this.line("founder", "pitch"); return { ...a, text: `${a.text} ${b.text}`, then: { ...b, text: "" } };   // (both are on the screen from the start: read once)
   }
   all() { return this.over ? [] : [{ id: "yes", word: "Join", tone: 1 }, ...(this.used.has("what") ? [] : [{ id: "what", word: "Ask more", tone: 2 }]), { id: "leave", word: "No thanks", tone: 3 }]; }
   options() { return this.all().map((o) => ({ ...o, say: this.saidFor(o.id)?.text })); }
@@ -136,7 +136,7 @@ export class LiveRace {
   meet() { this.phase = "ready"; this.say("ready"); this.askAt = this.play.now() + 2400; }
   ask() {
     const P = this.play, m = this.R.fmt, fee = this.rec?.races ? RACE.fee : 0, miles = Math.round(this.place.length / 160.934) / 10;
-    P.choices.ask({ id: "race", title: "Do you want to race?", lines: [`${this.place.name}, ${miles} miles`, fee ? `${m(this.R.money(fee))} from your Kerbcard, ${m(this.R.money(RACE.prize))} if you win` : `This one is free. ${m(this.R.money(RACE.prize))} if you win`],
+    return P.choices.ask({ id: "race", title: "Do you want to race?", lines: [`${this.place.name}, ${miles} miles`, fee ? `${m(this.R.money(fee))} from your Kerbcard, ${m(this.R.money(RACE.prize))} if you win` : `This one is free. ${m(this.R.money(RACE.prize))} if you win`],
       options: [{ id: "race", word: "Race", run: () => { if (this.first) this.youSay("race"); return this.begin(); } }, { id: "wait", word: "Give me a minute", run: () => { if (this.first) { this.youSay("wait"); this.say("wait"); } this.askAt = P.now() + 20_000; } }], leave: "Not now", onLeave: () => this.leave() });
   }
   async begin() {
@@ -197,7 +197,7 @@ export class LiveRace {
   //: Done: again here, somewhere else, or that was it.
   what() {
     const P = this.play, m = this.R.fmt, fee = m(this.R.money(RACE.fee));
-    P.choices.ask({ id: "race_after", title: "Race again?", lines: [`${fee} a race, ${m(this.R.money(RACE.prize))} if you win`], options: [
+    return P.choices.ask({ id: "race_after", title: "Race again?", lines: [`${fee} a race, ${m(this.R.money(RACE.prize))} if you win`], options: [
       { id: "again", word: "Race again here", sub: "Other drivers", run: () => this.again() }, { id: "else", word: "Somewhere else", sub: "The club sends you a place", run: () => this.elsewhere() }], leave: "Not now", ms: 25_000, onLeave: () => this.goHome() });
   }
   async again() { const id = this.place.id, back = this.back; if (!this.play.car.active) { this.goHome(); return { ok: false, error: "Get in your car first." }; } this.ride = this.play.car.vehicle; this.race = null; await this.lineUp(id, { then: () => this.begin() }); this.back = back; return { ok: true }; }
@@ -213,7 +213,7 @@ export class LiveRace {
   meeting() {
     const P = this.play, next = this.rec?.next; if (!next) { if (this.guided) { this.guided = null; } return; }
     const at = meetingFor(next.course, this.met?.n === next.n ? this.met : (this.met = { n: next.n, x: P.at.x, z: P.at.z })), c = raceById(next.course);
-    if (this.guided !== next.n && !(this.answer && this.leaveAt)) { this.guided = next.n; if (P.now() - P.t0 > 4000 || this.answer === null) P.guide.start({ id: `race:${next.n}`, name: `Hush Hush: ${c.name}`, x: at.x, z: at.z, kind: "place", near: 12 }); }
+    if (this.guided !== next.n && !(this.answer && this.leaveAt)) { this.guided = next.n; P.guide.start({ id: `race:${next.n}`, name: `Hush Hush: ${c.name}`, x: at.x, z: at.z, kind: "place", near: 12 }); }
     const you = P.focus(), d = Math.hypot(you.x - at.x, you.z - at.z); if (d > MEET_M) { if (d > MEET_M + 20) this.near = null; return; }
     if (this.near === next.n || P.choices.open || P.moment) return;
     if (!P.car.active) { if (this.toldCar !== next.n) { this.toldCar = next.n; P.notify("This is the meeting place. Come in your car."); } return; }
@@ -293,13 +293,13 @@ export class LiveRace {
       const c = this.cut, age = now - c.t; if (this.put && ((c.ready && age > DARK_MS) || age > READY_MS)) { const then = this.after; this.cut = null; this.after = null; this.phase = this.race ? "ready" : "idle"; then?.(); }
     } else if (this.phase === "ready") {
       const e = this.race.me, far = Math.hypot(P.car.x - e.x, P.car.z - e.z); if (!P.car.active || far > 45) { this.leave(); return; }
-      if (this.askAt && now > this.askAt && !P.choices.open) { this.askAt = null; this.ask(); }
+      if (this.askAt && now > this.askAt && !P.choices.open) { if (this.ask().ok) this.askAt = null; }
     } else if (this.phase === "race") {
       if (!P.car.active || P.hold || P.moment) { if (this.race.state !== "done") this.giveUp(); return; }
       if (this.legAt && now > this.legAt) { this.legAt = null; const R = this.race; R.next(); this.setLine(); const e = R.me; this.goTo({ x: e.x, z: e.z, yaw: e.yaw, title: R.course.name, sub: `${this.place.name}, part ${R.leg + 1} of ${R.courses.length}`, then: () => { this.phase = "race"; this.goAt = P.now() + RACE.grid_s * 1000; } }); }
     } else if (this.phase === "after") {
       if (!P.car.active && !P.choices.open) { this.goHome(); return; }
-      if (this.askAt && now > this.askAt && !P.choices.open) { this.askAt = null; this.what(); } else if (!this.askAt && !P.choices.open && now - (this.result?.t || 0) > 40_000) this.stop();
+      if (this.askAt && now > this.askAt && !P.choices.open) { if (this.what().ok) this.askAt = null; } else if (this.result && !this.askAt && !P.choices.open && now - this.result.t > 40_000) this.stop();
     }
     this.frame(dt); this.ease(dt);
   }

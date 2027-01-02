@@ -12,7 +12,9 @@ const { R, canon } = loadCity(), ground = readGround(GROUND_DIR, frameOf(canon.p
 export { R };
 export async function raceCity({ x = -1700, z = -929.4, t0 = Date.UTC(2026, 11, 17, 21, 0), seed = 1 } = {}) {
   let s = seed; const random = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  const at = { ms: t0 }, economy = new LiveEconomy({ R, canon, state: null, now: () => at.ms }), rec = {}, sent = [];
+  // (The talk goes by the machine's own clock: here that is the city's.)
+  const at = { ms: t0 }; Object.defineProperty(performance, "now", { configurable: true, writable: true, value: () => at.ms - t0 + 1000 });
+  const economy = new LiveEconomy({ R, canon, state: null, now: () => at.ms }), rec = {}, sent = [];
   const live = new LiveCity({ R, district, ground, now: () => at.ms, transit: false, log: () => {} });
   const play = (live.play = new LivePlay({ R, live, now: () => at.ms, random, self: () => rec.player, world: () => rec.world, home: () => null,
     send: async (command, args) => { economy.setPosition(play.focus().x, play.focus().z); const out = await economy.command(command, args), r = out.result || {}; sent.push([command, args, { ...r, ok: Boolean(out.ok), error: r.error || out.error }]); return { ...r, ok: Boolean(out.ok) && r.ok !== false, error: r.error || out.error }; } }));
