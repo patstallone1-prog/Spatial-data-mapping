@@ -20,6 +20,14 @@ test("nobody comes while you have no car, nor for three minutes after you bought
   const on = P.car.active; P.car.active = true; L.quietSince = 1; assert.equal(L.mayCome(), false, "in a car"); P.car.active = on;
 });
 
+test("his own day does not take him off the street while he comes to you", async () => {
+  // (He got to his shop, or his bus, in the middle of it, and was gone.)
+  L.stop(); await C.step(5); let q = null; for (let i = 0; i < 80 && !q; i += 1) { await C.step(10); q = L.whoComes(); } assert.ok(q, "somebody is there"); L.come(q); L.founder.far = true; await C.step(5); const before = [L.founder.x, L.founder.z];
+  const frame = P.live.framePeople; P.live.framePeople = function (...a) { return frame.apply(this, a).filter((o) => o.id !== q.id); };
+  try { await C.step(20); assert.equal(L.phase === "come" || L.phase === "talk", true, "he still comes"); const on = P.people.filter((o) => o.id === q.id); assert.equal(on.length, 1, "and is to be seen, once"); assert.ok(Math.hypot(on[0].x - before[0], on[0].z - before[1]) > 1 || L.phase === "talk", "walking"); L.stop(); await C.step(3); assert.equal(P.people.filter((o) => o.id === q.id).length, 1, "let go, he walks to where his day has him"); }
+  finally { P.live.framePeople = frame; L.stop(); L.asked = 0; L.lastAsk = -Infinity; P.reacting.delete(q.id); P.walkingOn.delete(q.id); }
+});
+
 test("somebody who is there anyway comes up to you and asks; you say yes; he says where, and both cars stand at the line", async () => {
   // (Somebody is stood by: who walks here just now is the day's doing.)
   let q = L.whoComes(); for (let i = 0; i < 60 && !q; i += 1) { await C.step(20, () => { if (i % 12 === 0) C.you.yaw += Math.PI / 20; return true; }); q = L.whoComes(); } assert.ok(q, "a grown man within sight"); assert.ok(P.people.includes(q)); C.you.speed = 0; L.come(q);

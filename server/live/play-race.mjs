@@ -113,9 +113,11 @@ export class LiveRace {
   person(q, dt) {
     const f = this.founder; if (!f || f.id !== q.id || !["come", "talk"].includes(this.phase)) return false;
     const P = this.play, at = P.at, spot = this.spotNow(), to = spot || at, dx = to.x - f.x, dz = to.z - f.z, L = Math.hypot(dx, dz) || 1, stops = spot ? 0.1 : COMES.stops_m, go = this.phase === "come" && L > stops;
-    f.day = { x: q.x, z: q.z }; if (go) { const w = this.stepTo(f, dx / L, dz / L, Math.min(L - stops + 0.05, COMES.pace * dt), L); f.yaw = Math.atan2(-w.x, -w.z); } else f.yaw = Math.atan2(-(at.x - f.x), -(at.z - f.z));
+    if (!q.kept) { f.day = { x: q.x, z: q.z }; f.q = { ...q }; } if (go) { const w = this.stepTo(f, dx / L, dz / L, Math.min(L - stops + 0.05, COMES.pace * dt), L); f.yaw = Math.atan2(-w.x, -w.z); } else f.yaw = Math.atan2(-(at.x - f.x), -(at.z - f.z));
     Object.assign(q, { x: f.x, z: f.z, yaw: f.yaw, moving: go, speed: go ? COMES.pace : 0, act: !go && P.bar.says(q.id) ? "Talk" : null, activity: go ? "walking up to you" : "talking with you" }); return true;
   }
+  //: (play.mjs stillHere) Him, when his own day has taken him off the street meanwhile, into his shop or onto his bus: he comes all the same.
+  kept(there) { const f = this.founder; return f?.q && ["come", "talk"].includes(this.phase) && !there(f.id) ? { ...f.q, x: f.x, z: f.z, yaw: f.yaw, act: null, moving: false, kept: true } : null; }
   //: Where he is to stand, as long as you are still where you were when it was found.
   spotNow() { const s = this.founder?.spot, at = this.play.at; return s && Math.hypot(at.x - s.me.x, at.z - s.me.z) < 1.3 ? s : null; }
   //: (Unreal, which sees the trees, the posts and the parked cars) Free places before you where his face is in the picture, the best first
@@ -137,7 +139,8 @@ export class LiveRace {
     f.x += x * k; f.z += z * k; return { x, z };          // (shut in: out of it)
   }
   //: Then on with his day, on foot from where he stands.
-  lets() { const f = this.founder, P = this.play; if (f && Number.isFinite(f.x)) P.reacting.set(f.id, { kind: "back", pace: 1.5, act: null, x: f.x, z: f.z, t: P.now(), until: P.now() + 60_000 }); }
+  lets() { const f = this.founder, P = this.play; if (f?.q && Number.isFinite(f.x) && P.people.some((q) => q.id === f.id && q.kept)) P.walkingOn.set(f.id, { q: f.q, x: f.x, z: f.z, to: f.day, until: P.now() + 20_000 });
+    else if (f && Number.isFinite(f.x)) P.reacting.set(f.id, { kind: "back", pace: 1.5, act: null, x: f.x, z: f.z, t: P.now(), until: P.now() + 60_000 }); }
   //: (talk-bar.mjs) His own talk, when it is him.
   converse(who, ctx) { return this.phase === "talk" && who.id === this.founder?.id ? (this.talk = new RaceTalk({ who, words: this.words, ctx, again: this.asked > 1 && Boolean(this.rec?.no), done: (yes) => this.answered(yes) })) : null; }
   who(e) { return e?.person && (e.person.id ?? e.id) === (this.founder?.id ?? this.rec?.founder?.id) ? { voice: this.words.voice } : null; }

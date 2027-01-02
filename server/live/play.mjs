@@ -424,6 +424,7 @@ export class LivePlay {
     // (Not one who lies hurt, who is an officer after you, or who stands at a counter: they are drawn by those.)
     const drawn = (id) => this.downs.has(id) || this.gone.has(id) || this.police.hidden(id) || [...this.talks.entries(), ...this.counter.entries()].some((q) => q.id === id);
     if (t?.q && (t.gone = !there(t.id) && !drawn(t.id))) list.push({ ...t.q, act: null, moving: false });
+    const comes = this.race?.kept((id) => there(id) || drawn(id)); if (comes) list.push(comes);
     for (const [id, w] of this.walkingOn) {
       const dx = w.to.x - w.x, dz = w.to.z - w.z, L = Math.hypot(dx, dz);
       if (there(id) || drawn(id) || L < 0.4 || this.now() > w.until) { this.walkingOn.delete(id); continue; }
