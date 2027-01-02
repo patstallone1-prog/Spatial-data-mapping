@@ -30,12 +30,24 @@ what had just appeared. `tests/talk_gaps.test.mjs`.
 
 `Kerbside.GapLog 1` writes each of these moments into the log with the seconds since the key (not in the published game).
 
+## A question takes only its own keys (`KerbsideChoices`)
+
+From 30 December 2026 to 2 January 2027 a question on the screen took W A S D along with the arrows, and X, R, Q, T, the aim and Enter with
+them. On the street one comes by itself beside anybody, so you stood there. Now W A S D always walk. `UKerbsideChoices::IsItsOwn`
+says what a question has: one you opened yourself (a door, a car, the till) all other keys; one on the street its numbers, the arrows,
+the click, Esc, and Enter once an answer is chosen. Any other deed puts it away. `Kerbside.Choices`.
+
 ## Stairs (`KerbsideStairs.h`, `KerbsideStairWalk.h`)
 
 A move for stairs was in the library and nothing chose it. The ground ahead is read; where it is a flight, the body goes along the line of
 its treads in a captured climb (CMU 13_35 up and down, 83_34 two at a time), each foot on its tread, at a pace people climb at (80 cm/s, 150
 at a run). The drawn body and both views rise no faster than the flight's own slope. `tests/test_stairs.py`, `Kerbside.World.Stairs` (five
 kinds of steps, three paces, up and down). `Kerbside.StairLog [s]` tells what stops somebody on a real stair.
+
+**The edge of a tread (`UKerbsideMovement::IsTreadEdge`).** In a home of two storeys nobody came up (89 Cervantes Blvd, 2 January 2027). Its
+stair is one mesh of triangles, thin boards over risers. Touched at its edge, the engine gives the direction of the first triangle it met,
+which was the tread's underside, and takes the edge for a wall. Now an edge with level ground just behind it is stood on. The tests'
+stairs were boxes, where this does not happen; two are made of boards now.
 
 ## Fences (`KerbsideClimb.cpp`)
 
@@ -55,6 +67,12 @@ heights, two paces, two slants, four run-ups.
 - **Teeth at the waistband, man and woman.** The shirt lay at the very surface of the trousers. It is tucked half a centimetre inside, from just over
   the band (`player_tailor.inside`). Any deeper, and the hips come through it over the band: `player_fit.py holes` counts that, run it after
   every change here.
+- **Black slivers** (the seat of the jeans, under straps and flaps). Where cloth cut down to few triangles folds sharply, a corner kept its old
+  direction and looked into its own face, which was black from every side. `facing.py` bends such directions back; no point moves.
+- **Flecks of skin on a shirt ten metres off.** The coarser cuts miss the true surface by more than the few millimetres between skin and cloth.
+  `under.py` lets covered skin lie 2.2 cm deeper, less towards collar, cuff and hem. The player's own does it in the material.
 
-In this order: `wear_human.py`, `hems.py`, `patches.py`, `people_setup.py`; and `player_wear.py`, `player_glb.py`, `patches.py --player`, `player_setup.py`.
-`tests/test_cloth_patches.py`, `tests/test_shirt_hems.py`, `tests/test_shirt_tucked.py`.
+In this order: `wear_human.py`, `hems.py`, `patches.py`, `facing.py`, `under.py`, `people_setup.py`; and `player_wear.py`, `player_glb.py`, `patches.py --player`,
+`facing.py`, `player_setup.py`. Bodies that changed: `KERBSIDE_HUMANS=<bodies> python3 people_setup.py <project's Content>` before the editor runs it.
+The new mesh comes in on the bones that are there, or every captured move would have to be imported again.
+`tests/test_cloth_patches.py`, `tests/test_shirt_hems.py`, `tests/test_shirt_tucked.py`, `tests/test_cloth_facing.py`, `tests/test_skin_under.py`, `tests/test_people_bones.py`.

@@ -1,5 +1,5 @@
 // Every course driven in the real city with its traffic, by somebody of a given skill (docs/222-racing.md):
-//     node tools/race/drive.mjs <course> [skill,skill,...]
+//     node tools/race/drive.mjs <course> [skill,skill,...] [races won before: who comes is then as good as that]
 // One line for each race: where you came in, by whose threshold you should have, the nearest the racers came to anything, how long
 // anybody stood still, and how many cars of the city stood about the course a minute later against before.
 import { raceCity, withCar } from "../../tests/race-city.mjs";
@@ -7,6 +7,7 @@ import { RACE_PLACES } from "../../docs/city/race-places.mjs";
 
 const id = process.argv[2], skills = (process.argv[3] || "0.6,0.75,0.9").split(",").map(Number), place = RACE_PLACES.find((c) => c.id === id);
 const C = await raceCity({ x: place.x, z: place.z }), P = C.play, L = P.race; await withCar(C); await C.play.send("race_join", { npc: { id: "npc:test", name: "Test Founder" }, yes: true }); await P.fresh(); L.answer = true;
+const won = Number(process.argv[4]) || 0; if (won) Object.defineProperty(L, "rec", { get: () => { const r = P.self()?.racing; return r ? { ...r, wins: won, races: won + 3 } : null; } });
 const stood = () => C.live.vehicles.filter((v) => !v.parked && !v.hidden && !v.wrecked && (v.speed || 0) < 0.3 && (L.by(v.x, v.z)?.d ?? 99) < 25).length;
 await P.act({ act: "car", id: P.cars.read()[0].id }); C.you.driving = true;
 for (const skill of skills) {
@@ -19,8 +20,8 @@ for (const skill of skills) {
       for (const o of others) { const dx = o.x - e.x, dz = o.z - e.z, fx = -Math.sin(e.yaw), fz = -Math.cos(e.yaw), a = Math.abs(dx * fx + dz * fz) - (o.length + 4.6) / 2, b = Math.abs(dx * -fz + dz * fx) - (o.width + 1.85) / 2; if (a < 0 && b < 0) { hit += 1; hits.set(e.kind, (hits.get(e.kind) || 0) + 1); } } }
     if (P.choices.is("race_back")) { asked += 1; if (asked % 30 === 1) P.act({ act: "choose", id: "back" }); } onIt += others.length; return true;
   });
-  const T = R.told(), by = R.rivals.map((e) => `${e.name} ${Math.round(e.beats)}`).join(" "); await C.until(() => L.result, 50);
+  const people = C.notes.splice(0).filter((q) => /^You hit/.test(q)).length, T = R.told(), by = R.rivals.map((e) => `${e.name} ${Math.round(e.beats)}`).join(" "); await C.until(() => L.result, 50);
   P.choices.close?.(); L.stop(); L.course = L.courseOf(place.legs[0]); await C.step(600); let after = 0; for (let i = 0; i < 20; i += 1) { await C.step(10); after += stood() / 20; }
-  console.log(`${id} skill ${skill}: place ${T.place} of ${T.of} in ${T.time.toFixed(1)} s (${(T.average * 2.237).toFixed(0)} mph; needs ${by}) | ${T.board.map((b) => `${b.me ? "you" : b.name} ${b.time?.toFixed(1) ?? "-"}`).join(", ")} | in others ${hit} ticks ${JSON.stringify([...hits])} stood ${far.toFixed(1)} s wide ${wide.toFixed(1)} back ${Math.ceil(asked / 30)} | cars near ${(onIt / n).toFixed(1)} giving way ${(slowed / n).toFixed(1)} | standing before ${before.toFixed(1)} after ${after.toFixed(1)} | ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+  console.log(`${id} skill ${skill}: place ${T.place} of ${T.of} in ${T.time.toFixed(1)} s (${(T.average * 2.237).toFixed(0)} mph; needs ${by}) | ${T.board.map((b) => `${b.me ? "you" : b.name} ${b.time?.toFixed(1) ?? "-"}`).join(", ")} | people hit ${people} | in others ${hit} ticks ${JSON.stringify([...hits])} stood ${far.toFixed(1)} s wide ${wide.toFixed(1)} back ${Math.ceil(asked / 30)} | cars near ${(onIt / n).toFixed(1)} giving way ${(slowed / n).toFixed(1)} | standing before ${before.toFixed(1)} after ${after.toFixed(1)} | ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 }
 process.exit(0);

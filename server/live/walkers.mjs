@@ -86,6 +86,7 @@ export class Walkers {
       let ends = this.ends.get(cr);
       if (!ends || ends.pave !== walk.pave || ends.s0 !== cr.s0 || ends.s1 !== cr.s1) this.ends.set(cr, ends = { pave: walk.pave, s0: cr.s0, s1: cr.s1, a: alongRoute(walk.pave, cr.s0), b: alongRoute(walk.pave, cr.s1) });
       const { a, b } = ends, len = Math.hypot(b.x - a.x, b.z - a.z) || 1, ux = (b.x - a.x) / len, uz = (b.z - a.z) / len, mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
+      if (H.racedAt?.(mx, mz)) return true;      // (a race is coming through: live/play-race.mjs)
       for (const v of this.traffic) {
         if (v.parked || Math.abs(v.x - mx) > 60 || Math.abs(v.z - mz) > 60) continue;
         const vl = (VEHICLE_DIMS[v.model] || VEHICLE_DIMS.sedan)[2], sp = v.speed || 0, near = distToSegment(v.x, v.z, a.x, a.z, b.x, b.z);
@@ -106,6 +107,15 @@ export class Walkers {
       }
     }
     return false;
+  }
+
+  //: Whether they are about to step into a street a race comes down, marked crossing or not: corners cut and streets crossed between two
+  //: crossings are on nobody's list. ``to``: where they would be next, else a step ahead. Who is in the street already goes on over it.
+  steppingOut(at, to = null) {
+    const H = this.host; if (!H.racedAt?.(at.x, at.z, 25) || H.roadAt(at.x, at.z)) return false;
+    if (to) return H.roadAt(to.x, to.z) && H.racedAt(to.x, to.z, 16);
+    const fx = -Math.sin(at.yaw || 0), fz = -Math.cos(at.yaw || 0);
+    return [0.5, 1].some((m) => H.roadAt(at.x + fx * m, at.z + fz * m) && H.racedAt(at.x + fx * m, at.z + fz * m, 16));
   }
 
   //: Whether a crossing begins within ``m`` metres on their way.
@@ -150,7 +160,11 @@ export class Walkers {
     this.now = now; this.stats.railed = 0; this.stats.off = 0; this.come = [];
     for (const { e, pos } of people) {
       const id = e.p.id, was = this.drawn.get(id), fresh = !was || now - was.t > 1500;
-      if (Math.abs(pos.x - focus.x) > NEAR_M || Math.abs(pos.z - focus.z) > NEAR_M || !(dt > 0)) {
+      // (Coming into sight in the middle of a street racers are about to come down: seen once they are over it. There was no time to get out of it.)
+      if (fresh && this.host.racedAt?.(pos.x, pos.z, 16) && this.host.roadAt(pos.x, pos.z)) continue;
+      // (In a race you are where they are in under four seconds: along the course ahead they wait at the curb from further off.)
+      const far = Math.abs(pos.x - focus.x) > NEAR_M || Math.abs(pos.z - focus.z) > NEAR_M;
+      if ((far && !this.host.racedAt?.(pos.x, pos.z, 25)) || !(dt > 0)) {
         out.push({ e, pos });
         this.keep(id, pos.x, pos.z, pos.yaw || 0, Boolean(pos.moving), pos.speed, pos, now, was);
         continue;
@@ -158,7 +172,7 @@ export class Walkers {
       let next = null;
       if (pos.walk?.pave && pos.walk.pave.length >= 1 && pos.moving && !pos.down) {
         const body = this.rails.peek(id, pos.walk), at = body || (fresh ? pos : was);
-        const others = this.near(id, at.x, at.z), kerb = this.waitsAtKerb(body ? body.w : pos.walk, tsec, at, body ? body.waited : -1);
+        const others = this.near(id, at.x, at.z), kerb = this.waitsAtKerb(body ? body.w : pos.walk, tsec, at, body ? body.waited : -1) || this.steppingOut(at);
         const wait = kerb || (Boolean(body) && this.queued(body.w, at, others)), walk = fresh && !body && this.toKerb(pos.walk, 4.5) ? this.roomFor(id, pos.walk, pos, e.p.pace || 1.35) : pos.walk;
         if (me && Math.abs(me.x - at.x) < 6 && Math.abs(me.z - at.z) < 6) others.push(me);
         const own = e.p.pace || 1.35;
@@ -171,8 +185,9 @@ export class Walkers {
           next = { ...pos, x: r.x, z: r.z, yaw: r.yaw, moving: r.moving, speed: r.mode === TURN ? 0 : r.speed, through: r.through, activity: r.mode === STAND && r.why ? r.why : pos.activity };
         }
       }
+      if (!fresh && next && this.steppingOut(was, next)) next = { ...next, x: was.x, z: was.z, moving: false, speed: 0, activity: "waiting to cross" };
       if (fresh && next) this.come.push({ x: next.x, z: next.z });
-      if (!next) { this.stats.off += 1; next = this.walkTo(pos, fresh ? null : was, e.p.pace || 1.35, dt); this.rails.note(id, next.x, next.z, next.yaw, now); }
+      if (!next) { this.stats.off += 1; next = this.walkTo(pos, fresh ? null : was, e.p.pace || 1.35, dt); if (!fresh && this.steppingOut(was, next)) next = { ...next, x: was.x, z: was.z, moving: false, speed: 0, activity: "waiting to cross" }; this.rails.note(id, next.x, next.z, next.yaw, now); }
       const turned = fresh ? 0 : wrap(next.yaw - was.yaw) / dt;
       // Turning where they stand, their feet step round (the page's step turn).
       next.turning = Math.abs(turned) > STEP_TURN_RAD_S && (next.speed || 0) < STEP_TURN_MS + 0.05 ? turned : 0;

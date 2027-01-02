@@ -181,10 +181,34 @@ def test_only_the_models_something_is_planned_for_are_touched():
     assert w("Kerbside trees -5,-2 at 1,2") is None
 
 
-def test_a_signals_lens_goes_with_its_pole():
-    poles = [{"at": [-10.0, 4.0], "by": [0.1, 0.05, -0.2]}]
-    assert mend_streets.moved_lens((-1020.0, 430.0), poles) == pytest.approx((10, -20, 5))
-    assert mend_streets.moved_lens((-1200.0, 400.0), poles) is None
+def test_what_hangs_on_a_moved_pole_goes_along_and_its_neighbor_does_not():
+    poles = [{"at": [-10.0, 4.0], "by": [0.1, 0.05, -0.2], "hangs": [[-10.1, 0, 3.9, -9.9, 8, 4.1], [-10.1, 7.8, 4.0, -7.0, 8.0, 4.2]]}]
+    assert mend_streets.moved_with((-1020.0, 430.0, 400.0), poles) == pytest.approx((10, -20, 5))
+    assert mend_streets.moved_with((-710.0, 410.0, 770.0), poles) == pytest.approx((10, -20, 5)), "the light at the end of its arm"
+    assert mend_streets.moved_with((-710.0, 410.0, 300.0), poles) is None
+    assert mend_streets.moved_with((-1200.0, 400.0, 400.0), poles) is None
+
+
+def slab(x0, z0, x1, z1, y):
+    return np.array([[[x0, y, z0], [x1, y, z0], [x1, y, z1]], [[x0, y, z0], [x1, y, z1], [x0, y, z1]]], np.float32)
+
+
+def test_a_shelter_with_a_foot_in_the_roadway_goes_behind_the_curb_whole_and_one_on_the_sidewalk_stays():
+    def box(x0, y0, z0, x1, y1, z1):
+        c = np.array([[x, y, z] for x in (x0, x1) for y in (y0, y1) for z in (z0, z1)], np.float32)
+        return {"tile": "0_0", "surface": "furniture:shelter", "corners": c, "lo": c.min(0), "hi": c.max(0), "stands": False}
+    def shelter(x, z):
+        return [box(x, 0.15, z, x + 0.1, 2.5, z + 0.1), box(x + 3, 0.15, z, x + 3.1, 2.5, z + 0.1), box(x, 2.45, z - 0.2, x + 3.1, 2.6, z + 1.2)]
+    firm, road = M.Ground(slab(0, 10, 60, 15, 0.15)), M.Ground(slab(0, 0, 60, 10.2, 0.0))
+    parts = [*shelter(10, 9.7), *shelter(40, 11)]
+    out = M.plan_shelters(parts, firm, road)
+    assert len(out) == 1 and out[0]["pieces"] == 3 and len(out[0]["hangs"]) == 3
+    assert abs(out[0]["by"][0]) < 0.06 and 0.75 <= out[0]["by"][2] < 0.95
+    post = {"tile": "0_0", "surface": "furniture:post", "corners": np.zeros((3, 3)), "lo": np.zeros(3), "hi": np.ones(3), "stands": True, "foot": (11.5, 11.0), "r": 0.05}
+    by = M.plan_shelters([*parts, post], firm, road)[0]["by"]
+    assert math.hypot(by[0], by[2]) > 1, "no pole is left standing in it"
+    assert M.is_platform("furniture:shelter", np.array([0, 0, 0]), np.array([3, 0.25, 18])) and not M.is_platform("furniture:shelter", np.array([0, 2.4, 0]), np.array([1.5, 2.5, 4.2]))
+
 
 
 def test_what_is_not_found_in_the_map_is_named():
@@ -204,3 +228,13 @@ def test_the_pads_are_another_yellow_than_the_stripes():
         seen = (lin(pad) * ground_setup.PAD_GAIN) ** (1 / 2.2) * 255
         assert np.linalg.norm(seen - paint ** (1 / 2.2) * 255) > 45
         assert seen[1] / seen[0] < 0.78 < (paint[1] / paint[0]) ** (1 / 2.2), "nearer to orange"
+
+
+def test_what_is_kept_is_the_file_before_the_first_change(tmp_path):
+    from tools.unreal.mend_streets import kept
+    (tmp_path / "Content/Tiles").mkdir(parents=True)
+    file = tmp_path / "Content/Tiles/tree_pit_-9.5_x.uasset"
+    file.write_bytes(b"as it was")
+    copy = kept(tmp_path / "Content", tmp_path / "keep", "Tiles/tree_pit_-9.5_x")
+    file.write_bytes(b"mended")
+    assert kept(tmp_path / "Content", tmp_path / "keep", "Tiles/tree_pit_-9.5_x") == copy and copy.read_bytes() == b"as it was"

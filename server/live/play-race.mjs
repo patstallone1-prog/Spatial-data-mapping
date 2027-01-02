@@ -13,6 +13,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { carId, carOf, shadeFor } from "../../docs/city/cars.mjs";
+import { paintNameOf } from "../../docs/city/vehicles.mjs";
 import { Course, DRIVERS, RACE, Race, carFor, field } from "../../docs/city/racing.mjs";
 import { meetingFor, partOf, raceById } from "../../docs/city/racing-world.mjs";
 import { RACE_PLACES } from "../../docs/city/race-places.mjs";
@@ -28,7 +29,7 @@ const COMES = { near: [7, 34], pace: 2.1, gives_up_ms: 40_000, lost_m: 48, stops
 const QUIET_MS = 6000, DARK_MS = 1400, READY_MS = 30_000, MEET_M = 26, RESULT_MS = 12_000;
 //: Traffic about a race: seen no nearer than this it is kept off the course (m), so many in ten of it; cars by the course give way from
 //: so far before a racer to so far behind it, at this speed (m/s), and move over so far (m).
-export const EASE = { unseen_m: 100, off_in_10: 9, before_m: 110, behind_m: 14, pace: 4.5, over_m: 1.1, side_m: 42, wait: 0.5, stood_m: 2.5, stands_m: 60 };
+export const EASE = { unseen_m: 100, off_in_10: 9, before_m: 110, behind_m: 14, pace: 4.5, over_m: 1.1, side_m: 42, wait: 0.5, stood_m: 2.5, stands_m: 60, walk_m: 190 };
 
 const isOutside = (play, at) => !play.room && !play.live.city?.footprintAt?.(at.x, at.z);
 
@@ -50,6 +51,13 @@ export class RaceTalk {
     return { said, line, ends: true };
   }
   decided() { return null; }
+}
+
+//: The number of a car ``id`` in the first of these paints that is not yours: two white cars side by side were hard to tell apart.
+export function inPaint(id, paints, yours) {
+  const [model] = id.split("."), want = paints.find((p) => p !== yours);
+  for (let i = 0; i < 6000; i += 1) { const s = (0.137 + i * 0.000731) % 1; if (paintNameOf(model, s) === want && carId(model, s) === id) return s; }
+  return shadeFor(id, 0.3);
 }
 
 export class LiveRace {
@@ -84,15 +92,37 @@ export class LiveRace {
   whoComes() {
     const P = this.play, at = P.at, known = this.rec?.founder?.id, seen = (q) => { const n = Math.ceil(Math.hypot(q.x - at.x, q.z - at.z) / 0.5); for (let i = 1; i < n; i += 1) if (P.live.city?.footprintAt?.(q.x + (at.x - q.x) * i / n, q.z + (at.z - q.z) * i / n)) return false; return true; };
     const can = P.people.filter((q) => { const d = Math.hypot(q.x - at.x, q.z - at.z), a = q.person?.age ?? 0; return q.person && !q.extra && !q.down && !q.ride && !q.indoors && !q.chat && d > COMES.near[0] && d < (this.soon ? 75 : COMES.near[1]) && a >= 21 && a < 50 && String(q.person.sex || "").startsWith("m") && !["police", "patrol"].includes(q.person.role) && !P.reacting.has(q.id) && !P.onPhone(q) && (this.soon || seen(q)); });
-    return can.find((q) => q.id === known) || can.sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z))[0] || null;
+    // (From along your own sidewalk, if there is anybody: not across the street between the parked cars.)
+    const far = (q) => { const d = Math.hypot(q.x - at.x, q.z - at.z), n = Math.ceil(d), K = P.live.city?.kerbside?.onRoad; let over = 0; for (let i = 1; i < n; i += 1) { const x = q.x + (at.x - q.x) * i / n, z = q.z + (at.z - q.z) * i / n; if (K?.(x, z) || P.live.walkers?.carAt?.(x, z)) over = 40; } return d + over; };
+    return can.find((q) => q.id === known) || can.map((q) => ({ q, d: far(q) })).sort((a, b) => a.d - b.d)[0]?.q || null;
   }
   come(q) { this.phase = "come"; this.asked += 1; this.lastAsk = this.play.now(); this.founder = { id: q.id, name: q.person.name || "Someone", x: q.x, z: q.z, yaw: q.yaw || 0, since: this.play.now() }; this.answer = null; }
   //: (play.mjs behave) Him, while he walks up and talks. True: nothing else moves him.
   person(q, dt) {
     const f = this.founder; if (!f || f.id !== q.id || !["come", "talk"].includes(this.phase)) return false;
-    const P = this.play, at = P.at, dx = at.x - f.x, dz = at.z - f.z, L = Math.hypot(dx, dz) || 1, go = this.phase === "come" && L > COMES.stops_m;
-    f.day = { x: q.x, z: q.z }; if (go) { const w = P.stepRound(f, dx / L, dz / L, Math.min(L - COMES.stops_m + 0.05, COMES.pace * dt)); f.yaw = Math.atan2(-w.x, -w.z); } else f.yaw = Math.atan2(-dx, -dz);
+    const P = this.play, at = P.at, spot = this.spotNow(), to = spot || at, dx = to.x - f.x, dz = to.z - f.z, L = Math.hypot(dx, dz) || 1, stops = spot ? 0.1 : COMES.stops_m, go = this.phase === "come" && L > stops;
+    f.day = { x: q.x, z: q.z }; if (go) { const w = this.stepTo(f, dx / L, dz / L, Math.min(L - stops + 0.05, COMES.pace * dt), L); f.yaw = Math.atan2(-w.x, -w.z); } else f.yaw = Math.atan2(-(at.x - f.x), -(at.z - f.z));
     Object.assign(q, { x: f.x, z: f.z, yaw: f.yaw, moving: go, speed: go ? COMES.pace : 0, act: !go && P.bar.says(q.id) ? "Talk" : null, activity: go ? "walking up to you" : "talking with you" }); return true;
+  }
+  //: Where he is to stand, as long as you are still where you were when it was found.
+  spotNow() { const s = this.founder?.spot, at = this.play.at; return s && Math.hypot(at.x - s.me.x, at.z - s.me.z) < 1.3 ? s : null; }
+  //: (Unreal, which sees the trees, the posts and the parked cars) Free places before you where his face is in the picture, the best first
+  //: [[x, z], ...]: the first on the sidewalk, in no car and in nobody.
+  spot(list) {
+    const P = this.play, f = this.founder, city = P.live.city; if (!f || this.phase !== "come" || !Array.isArray(list)) return { ok: false };
+    const at = { x: P.at.x, z: P.at.z }, road = (q) => Boolean(city?.kerbside?.onRoad?.(q.x, q.z));
+    const free = list.slice(0, 16).map(([x, z]) => ({ x: Number(x), z: Number(z) })).filter((q) => Number.isFinite(q.x) && Number.isFinite(q.z) && Math.hypot(q.x - at.x, q.z - at.z) < 3 && !city?.footprintAt?.(q.x, q.z) && !P.live.walkers?.carAt?.(q.x, q.z)
+      && !P.people.some((p) => p.id !== f.id && Math.hypot(p.x - q.x, p.z - q.z) < 0.7));
+    const q = free.find((o) => !road(o)) || (road(at) ? free[0] : null); f.spot = q ? { ...q, me: at } : null; return { ok: Boolean(q) };
+  }
+  //: A step of his: round buildings, parked cars and you, on the side he began to go round on.
+  stepTo(f, x, z, k, left) {
+    const P = this.play, city = P.live.city, shut = (ax, az, m) => city?.footprintAt?.(ax, az) || P.live.walkers?.carAt?.(ax, az) || (this.spotNow() && m < left && Math.hypot(ax - P.at.x, az - P.at.z) < 0.6 && Math.hypot(ax - P.at.x, az - P.at.z) < Math.hypot(f.x - P.at.x, f.z - P.at.z)), s = f.side || 1;
+    for (const turn of [0, 0.5 * s, 1 * s, 1.5 * s, 2.1 * s, -0.5 * s, -1 * s, -1.5 * s, -2.1 * s]) {
+      const c = Math.cos(turn), n = Math.sin(turn), w = { x: x * c - z * n, z: x * n + z * c }, m = Math.min(0.7, Math.max(left, 0.15)); if (shut(f.x + w.x * m, f.z + w.z * m, m)) continue;
+      if (turn) { f.side = Math.sign(turn); f.sideT = P.now(); } else if (P.now() - (f.sideT || 0) > 2500) f.side = 0; f.x += w.x * k; f.z += w.z * k; return w;
+    }
+    f.x += x * k; f.z += z * k; return { x, z };          // (shut in: out of it)
   }
   //: Then on with his day, on foot from where he stands.
   lets() { const f = this.founder, P = this.play; if (f && Number.isFinite(f.x)) P.reacting.set(f.id, { kind: "back", pace: 1.5, act: null, x: f.x, z: f.z, t: P.now(), until: P.now() + 60_000 }); }
@@ -128,7 +158,7 @@ export class LiveRace {
     const P = this.play, place = raceById(id), legs = place.legs.map((q) => this.courseOf(q)), mine = this.drawnAs(this.ride), car = carOf(this.R, mine.model, mine.shade), cars = this.R.vehicles.cars, r = this.rec || {};
     let who = first ? [DRIVERS[0]] : field({ races: Math.max(1, r.races || 0), wins: r.wins || 0, last: this.last || [], u: P.random }); if (place.duel) who = who.slice(-1);
     this.last = who.map((d) => d.id); const f = this.rec?.founder || this.founder;
-    const rivals = who.map((d) => { const row = carFor(d, car, cars), [model] = row.id.split("."); const q = { ...d, id: `race:${d.id}`, name: d.id === "founder" ? (f?.name || "Hush").split(" ")[0] : d.name, car: row }; this.rides.set(q.id, { model, shade: shadeFor(row.id, d.paint), plate: `HUSH${DRIVERS.indexOf(d) + 1}` }); return q; });
+    const rivals = who.map((d) => { const row = carFor(d, car, cars), [model] = row.id.split("."); const q = { ...d, id: `race:${d.id}`, name: d.id === "founder" ? (f?.name || "Hush").split(" ")[0] : d.name, car: row }; this.rides.set(q.id, { model, shade: inPaint(row.id, d.paint, paintNameOf(mine.model, mine.shade)), plate: `HUSH${DRIVERS.indexOf(d) + 1}` }); return q; });
     this.race = new Race({ courses: legs, me: { id: "me", name: "You", car }, rivals, common: cars["sedan.sonata"], u: P.random, first }); this.place = place; this.first = first; this.result = null; this.fee = 0; this.paid = false; this.setLine();
   }
   setLine() { this.course = this.race.course; this.lineN += 1; }
@@ -249,6 +279,17 @@ export class LiveRace {
   }
   //: Just before a block one car wide (and not in it): whoever goes in there now would have the race behind them all the way down.
   narrowsAt(s) { const C = this.course, tight = (k) => { const t = C.at(s + k); return t.left + t.right < 2.6; }; return !tight(0) && (tight(14) || tight(28)); }
+  //: (walkers.mjs) Whether racers come by here in the next moments: nobody steps into the street before them. (Who is in it already has the time to get over.)
+  //: By where each of them will be, not by the nearest place of the course: one that goes down a street twice was asked about the wrong time.
+  comesBy(x, z, side = 12) {
+    if (!this.race || !this.course || !["ready", "race"].includes(this.phase) || this.race.state === "done") return false;
+    if (this.soonOn?.C !== this.course) {
+      const C = this.course, pts = []; for (const e of this.race.entrants) if (e.time === null) for (let d = 0; d <= EASE.walk_m; d += 8) { if (!C.ring && e.s + d > C.length + 30) break; const q = C.at(e.s + d); pts.push(q.x, q.z); }
+      this.soonOn = { C, pts };          // (once a step)
+    }
+    const pts = this.soonOn.pts, far = side * side + 16; for (let i = 0; i < pts.length; i += 2) { const dx = pts[i] - x, dz = pts[i + 1] - z; if (dx * dx + dz * dz < far) return true; }
+    return false;
+  }
   //: (sim.mjs) How fast one may go just now: those on the course move over and go slowly, those about to come onto it wait.
   limit(id) { return this.slow?.get(id) ?? null; }
   ease(dt) {
@@ -284,14 +325,21 @@ export class LiveRace {
   pushed(id, [x, z, yaw]) { const e = this.race?.rivals.find((q) => q.id === id); if (!e) return false; Object.assign(e, { x, z, yaw }); return true; }
 
   // ---- each step --------------------------------------------------------------------------------------------
+  //: A fault in here ends the race, never the city: it is said once and everything is put back.
   step(dt) {
+    this.soonOn = null; try { this.goOn(dt); } catch (error) {
+      this.play.log?.(`kerbside race: ${this.phase}: ${String(error?.stack || error).split("\n").slice(0, 3).join(" ")}`);
+      try { this.stop(); } catch { this.phase = "idle"; this.race = null; } this.slow?.clear?.();
+    }
+  }
+  goOn(dt) {
     const P = this.play, now = P.now(); for (const l of (this.later || []).filter((q) => now > q.t)) { this.later = this.later.filter((q) => q !== l); l.run(); }
     if (!P.self()) return;
     if (this.phase === "idle") { if (this.mayCome()) { const q = this.whoComes(); if (q) { this.come(q); this.founder.far = Boolean(this.soon); this.soon = false; } } else this.meeting(); if (this.eased?.size) this.letDrive(); }
     else if (this.phase === "come") {
       const f = this.founder, L = Math.hypot(P.at.x - f.x, P.at.z - f.z), lost = L > (f.far ? 95 : COMES.lost_m) || now - f.since > COMES.gives_up_ms || !P.people.some((q) => q.id === f.id) || P.car.active || P.police.chase?.on || P.hold;
       if (lost) { this.lastAsk = now - AGAIN_MS + 120_000; this.asked -= 1; this.stop(); }
-      else if (L < COMES.stops_m + 0.8 && P.mayStart() && (!P.bar.talkingTo || P.bar.talkingTo === f.id)) { this.phase = "talk"; const e = P.people.find((q) => q.id === f.id); if (!P.bar.start(e, "race")) {   // (a topic: what the bar had ready for whoever you look at is not said instead)
+      else if ((this.spotNow() ? Math.hypot(f.spot.x - f.x, f.spot.z - f.z) < 0.3 : L < COMES.stops_m + 0.8) && P.mayStart() && (!P.bar.talkingTo || P.bar.talkingTo === f.id)) { this.phase = "talk"; const e = P.people.find((q) => q.id === f.id); if (!P.bar.start(e, "race")) {   // (a topic: what the bar had ready for whoever you look at is not said instead)
         this.phase = "come"; } else P.send("race_asked", { npc: { id: f.id, name: f.name } }); }
     } else if (this.phase === "talk") {
       // (Said yes, and he has told you where: a moment later you are there.)
@@ -315,6 +363,7 @@ export class LiveRace {
     switch (body.act) {
       case "race_ready": return this.ready(body.n);
       case "race_line": { const C = this.course; return C ? { ok: true, line: this.lineN, ring: C.ring, pts: C.pts.flatMap(([x, z]) => [Math.round(x * 100), Math.round(z * 100)]), start: Math.round(C.start / C.step), finish: Math.round((C.ring ? C.start : C.finish) / C.step) } : { ok: false, error: "nobody is racing" }; }
+      case "race_spot": return this.spot(body.spots);
       case "race_back": return this.toCourse();
       case "race_quit": return this.giveUp();
       default: return { ok: false, error: "no such act" };

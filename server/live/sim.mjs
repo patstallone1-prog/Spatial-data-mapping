@@ -36,6 +36,7 @@ import { readStripes } from "./stripes.mjs";
 import { readWalks } from "./block-walks.mjs";
 import { courtSeat } from "./play-court.mjs";
 import { bagCarried } from "./street-bags.mjs";
+import { SidewalkCrowd } from "./crowd.mjs";
 import { Walkers } from "./walkers.mjs";
 
 //: Cars nearer the player than this are driven by the rules (view.mjs SIM_M).
@@ -156,7 +157,12 @@ export class LiveCity {
     this.city = city;
     // Nobody goes over a street where no stripes are painted (docs/226): the paint as it is in Unreal's map, and the ways by it.
     const stripes = ground ? readStripes() : null;
-    city.striped = stripes && readWalks(undefined, { stripes, onRoad: ground.onRoad, streets });
+    city.striped = stripes && readWalks(undefined, { stripes, onRoad: ground.onRoad, streets, inWall: (x, z) => Boolean(city.footprintAt(x, z)) });
+    // (Unreal's sitting is on a seat; there is none on a lawn: events.mjs.)
+    city.lawnSeats = false;
+    // (A sidewalk takes so many: crowd.mjs. Whoever is in sight already stays.)
+    this.crowd = city.striped && new SidewalkCrowd(city.striped);
+    if (this.crowd) city.tooFull = (id, pave, d) => !this.walkers?.drawn.has(id) && this.crowd.full(pave, d);
     if (ground) { city.setKerbside(ground); city.setLots(ground.stalls); }
     if (ground) { const racks = racksOf(this, ground, optionalJson("docs/bike-racks.json")?.racks || []); const { racks: free, standing } = stood(racks); this.standing = standing; city.setRacks(free); log(`live city: ${racks.length} bicycle racks as drawn, ${standing.length} bicycles at them`); }
     const n = streets.closeThroughBuildings?.((x, z) => Boolean(city.footprintAt(x, z))) || 0;
@@ -177,7 +183,7 @@ export class LiveCity {
     }
     this.walkers = new Walkers({
       walkEnds: (...a) => city.walkEnds(...a), holdWalk: (...a) => city.holdWalk(...a), lagOf: (key) => city.walkLags.get(key)?.lag || 0,
-      wallAt: (x, z) => Boolean(city.footprintAt(x, z)), roadAt: (x, z) => Boolean(city.kerbside?.onRoad?.(x, z)), signalAt: (node, bearing, t) => signalAt(streets, node, bearing, t),
+      wallAt: (x, z) => Boolean(city.footprintAt(x, z)), roadAt: (x, z) => Boolean(city.kerbside?.onRoad?.(x, z)), racedAt: (x, z, side) => Boolean(this.play?.race?.comesBy?.(x, z, side)), signalAt: (node, bearing, t) => signalAt(streets, node, bearing, t),
     });
     this.solid = new SolidStreet(this); this.wreckOf = new Map(); this.setAlong = new Map(); this.parkedNow = []; this.ease = (route, d, p, steered) => this.easeToSpots(route, d, p, { steered });
     this.busLag = new Map(); this.busMem = new Map(); this.knots = new Knots(this.drivers); this.signalNodes = null;
@@ -209,12 +215,14 @@ export class LiveCity {
 
   //: One step of the street to real time ``ms`` (default: now). Returns the snapshot.
   step(ms = this.now()) {
-    const dt = this.lastMs === null ? 0.1 : Math.max(0, Math.min(0.25, (ms - this.lastMs) / 1000));
+    const dt = this.lastMs === null ? 0.1 : Math.max(0, Math.min(0.25, (ms - this.lastMs) / 1000)), stage = this.faults ? (name, run, otherwise) => this.faults.stage(name, run, otherwise) : (_, run) => run();   // (parts.mjs; without it a fault is thrown, as in the tests)
     this.lastMs = ms; this.frames += 1;
     const focus = { x: this.player.x, z: this.player.z }, c = this.city;
     // (Set down somewhere else -- a cab, a hospital -- everybody is looked at afresh.)
     this.jumped = Boolean(this.focusWas) && Math.hypot(focus.x - this.focusWas.x, focus.z - this.focusWas.z) > 30;
     this.focusWas = focus;
+    const tt = this.fleetAt(ms), tsec = ms / 1000;
+    stage("who is about", () => {
     // The homes round you housed and those far off let go -- never one whose people are in sight.
     if (this.roster.ring) {
       const seen = new Set();
@@ -238,7 +246,6 @@ export class LiveCity {
         if (done) { this.scan = done; this.scanning = false; this.warm = true; }
       }
     }
-    const tt = this.fleetAt(ms), tsec = ms / 1000;
     // A new game day: the plans of the days before are let go (planOf keys them id:day), not kept to plans_max. Yesterday's
     // some minutes on, when its walks home are done: they go on past midnight (fleet.mjs stillOnTheWay).
     const over = tt.minute > HOME_BY_MIN ? tt.day : tt.day - 1;
@@ -247,22 +254,25 @@ export class LiveCity {
     if (this.keptFrom !== undefined && over !== this.keptFrom) forgetDays(c, over);
     this.keptFrom = over;
     this.planTomorrow(ms, tt);
+    });
     this.day = tt.day;
     // The buses where the timetable has them, held up by what is ahead (view.mjs holdBuses).
-    if (this.lines.length) {
+    if (this.lines.length) stage("buses", () => {
       prepareBusTracks(this.lines, ms, focus.x, focus.z, LIMITS.reach_m + 150, 3);
       this.buses = busesAt(this.lines, ms, this.busLag, { x: focus.x, z: focus.z, r: LIMITS.reach_m + 40 }).filter((b) => Math.abs(b.x - focus.x) < LIMITS.reach_m && Math.abs(b.z - focus.z) < LIMITS.reach_m);
       this.holdBuses(dt, tsec);
-    }
+    });
     if (this.planMs) c.budgetPlans(this.planMs);
-    this.people = this.framePeople(tt, tsec, dt, focus);
+    this.people = stage("people", () => { const on = this.framePeople(tt, tsec, dt, focus); this.crowd?.count(on, tt.ms); return on; }, () => this.people || []);
     if (this.planMs) c.budgetPlans(this.planMs);
-    this.vehicles = this.frameVehicles(tt, tsec, dt, focus);
+    this.vehicles = stage("cars", () => this.frameVehicles(tt, tsec, dt, focus), () => this.vehicles || []);
     //: What becomes of the player, and of whoever they meet (play.mjs), over the street as it is.
-    this.play?.step(dt, ms, tt, this.people, this.vehicles);
+    if (this.play) stage("you", () => this.play.step(dt, ms, tt, this.people, this.vehicles), () => this.play.plainly(this.people, this.vehicles));
+    stage("nothing in another's place", () => {
     // Then nothing in another's place, whoever put it there (solid-street.mjs), and where each was seen.
     const mine = this.player.said && this.player.driving ? [{ id: "!you", model: this.play?.car.model || "sedan", x: this.player.x, z: this.player.z, yaw: this.player.yaw, speed: this.player.speed }] : [];
     this.solid.settle(this.vehicles.filter((v) => !v.hidden && !this.play?.elsewhere(v.id)), [...(this.play?.units || []), ...this.buses.map((b) => ({ id: b.id, model: "bus", x: b.x, z: b.z, yaw: b.yaw, speed: b.dwelling ? 0 : b.speed || 0 })), ...mine], focus, dt);
+    });
     for (const v of this.vehicles) { const q = this.lastCarAt.get(v.id); if (q) { q.x = v.x; q.z = v.z; q.yaw = v.yaw || 0; q.ms = ms; q.v = v.speed || 0; q.on = Boolean(v.routeRef); } else this.lastCarAt.set(v.id, { x: v.x, z: v.z, yaw: v.yaw || 0, ms, v: v.speed || 0, on: Boolean(v.routeRef) }); }
     if (this.lastCarAt.size > 2000) for (const [id, q] of this.lastCarAt) if (ms - q.ms > 5000) this.lastCarAt.delete(id);
     return this.snapshot(ms, tt);
@@ -675,7 +685,7 @@ export class LiveCity {
     // (Half the list for either kind, the nearest first; what is yours always: told.mjs.)
     const told = tell(vehicles, P, LIMITS.vehicles, this.toldIds, this.yours()); this.toldIds = told.ids; this.toldTo = told.to;
     return { schema: "kerbside.live/1", t: ms, clock, frame: { units: "m", x: "east", z: "south", mid_lon: this.F.mid_lon, mid_lat: this.F.mid_lat },
-      player: { x: round(P.x), z: round(P.z), said: P.said }, lights: this.lightsNear(ms / 1000), ...(this.play ? { play: this.play.snapshot() } : {}), warming: !this.warm, people, vehicles: told.list,
+      player: { x: round(P.x), z: round(P.z), said: P.said }, lights: this.lightsNear(ms / 1000), ...(this.play ? { play: this.playWas = this.faults ? this.faults.stage("what you are told", () => this.play.snapshot(), () => this.playWas ?? null) : this.play.snapshot() } : {}), warming: !this.warm, people, vehicles: told.list,
       counts: { people_near: this.people.length, people_far: this.tracked?.left ?? 0, vehicles_near: this.vehicles.length + this.buses.length, residents: this.roster.people.size, vehicles_known: this.roster.vehicles.size, buses: this.buses.length } };
   }
 }

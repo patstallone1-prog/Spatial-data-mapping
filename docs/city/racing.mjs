@@ -77,14 +77,14 @@ function farAt(P, t) { let lo = 0, hi = P.t.length - 1; if (t <= P.t[0]) return 
 //: ``side``: where beside the line they like to be (m, + right), ``weave``: how much they wander, ``push``: how near they stay,
 //: ``late``: how late they brake. ``car``: what they drive, ``paint``. The founder drives against you the first time.
 export const DRIVERS = [
-  { id: "founder", name: "the founder", level: 0.56, side: -1.3, weave: 0.5, push: 1, late: 0.9, car: "sedan.civic", paint: 0.31, says: "Keeps it clean and likes company." },
-  { id: "nico", name: "Nico", level: 0.5, side: 1.1, weave: 0.9, push: 0.8, late: 0.82, car: "economy.civic", paint: 0.12, says: "Brakes early, smiles a lot." },
-  { id: "marisol", name: "Marisol", level: 0.58, side: -0.8, weave: 0.35, push: 1.1, late: 0.94, car: "sedan.sonata", paint: 0.64, says: "Smooth. Never touches anybody." },
-  { id: "theo", name: "Theo", level: 0.63, side: 1.5, weave: 1.1, push: 1.3, late: 1, car: "suv.jeep", paint: 0.4, says: "Big car, small gaps." },
-  { id: "june", name: "June", level: 0.68, side: -1.6, weave: 0.5, push: 0.9, late: 0.97, car: "compact_ev.civic", paint: 0.83, says: "You won't hear her coming." },
-  { id: "dez", name: "Dez", level: 0.73, side: 0.7, weave: 0.8, push: 1.5, late: 1.05, car: "sedan.civic", paint: 0.55, says: "Sits on your bumper till you slip." },
-  { id: "imani", name: "Imani", level: 0.78, side: -0.5, weave: 0.25, push: 1, late: 1.02, car: "sports.porsche", paint: 0.2, says: "Knows every curb in the city." },
-  { id: "vic", name: "Vic", level: 0.83, side: 0.3, weave: 0.3, push: 1.2, late: 1.06, car: "sports.porsche", paint: 0.72, says: "Has not lost since spring." },
+  { id: "founder", name: "the founder", level: 0.56, side: -1.3, weave: 0.5, push: 1, late: 0.9, car: "sedan.civic", paint: ["candy", "blue"], says: "Keeps it clean and likes company." },
+  { id: "nico", name: "Nico", level: 0.5, side: 1.1, weave: 0.9, push: 0.8, late: 0.82, car: "economy.civic", paint: ["skyblue", "silver"], says: "Brakes early, smiles a lot." },
+  { id: "marisol", name: "Marisol", level: 0.58, side: -0.8, weave: 0.35, push: 1.1, late: 0.94, car: "sedan.sonata", paint: ["darkgreen", "maroon"], says: "Smooth. Never touches anybody." },
+  { id: "theo", name: "Theo", level: 0.63, side: 1.5, weave: 1.1, push: 1.3, late: 1, car: "suv.jeep", paint: ["gold", "red"], says: "Big car, small gaps." },
+  { id: "june", name: "June", level: 0.68, side: -1.6, weave: 0.5, push: 0.9, late: 0.97, car: "compact_ev.civic", paint: ["yellow", "white"], says: "You won't hear her coming." },
+  { id: "dez", name: "Dez", level: 0.73, side: 0.7, weave: 0.8, push: 1.5, late: 1.05, car: "sedan.civic", paint: ["black", "red"], says: "Sits on your bumper till you slip." },
+  { id: "imani", name: "Imani", level: 0.78, side: -0.5, weave: 0.25, push: 1, late: 1.02, car: "sports.porsche", paint: ["orange", "silver"], says: "Knows every curb in the city." },
+  { id: "vic", name: "Vic", level: 0.83, side: 0.3, weave: 0.3, push: 1.2, late: 1.06, car: "sports.porsche", paint: ["graphite", "candy"], says: "Has not lost since spring." },
 ];
 const byId = new Map(DRIVERS.map((d) => [d.id, d]));
 //: Who comes to your next race: one at first, two or three later; about as good as what you have won, never the one of last time alone.

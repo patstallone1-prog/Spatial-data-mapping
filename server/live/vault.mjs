@@ -17,7 +17,7 @@ import { pic } from "./phone-parts.mjs";
 import { inFront, vaultSpots } from "./vault-spot.mjs";
 
 //: So far from the vault's door it can be opened; so far from where you opened it the pop-up goes away (m).
-export const DOOR_M = 2.4, AWAY_M = 2.6;
+export const DOOR_M = 2.4, AWAY_M = 2.6, STOREY_M = 1.6;
 const OBJECTS = (() => { try { return JSON.parse(readFileSync(new URL("../../docs/city/objects.json", import.meta.url), "utf8")); } catch { return { items: {}, assets: {} }; } })();
 //: What the game has a model of by the thing's own name (tools/unreal/crime_models.mjs); every other is the one on the shops' shelves.
 const OWN = new Set(["pistol", "brick", "glass_bottle", "hammer", "crowbar", "sledgehammer", "pocket_knife"]);
@@ -58,7 +58,8 @@ export class LiveVault {
   }
   //: The door as Unreal hung it, kept with the save so that it is where it was; null: it found no wall for one; undefined: it has not said.
   stood() { const h = this.homeAt(); return h ? this.save?.all.vaults?.[String(h.building)] : undefined; }
-  nearDoor(m = DOOR_M) { const d = this.stood(), at = this.play.at; return Boolean(d) && Math.hypot(d.x - at.x, d.z - at.z) < m; }
+  // (On its own floor: it opened from the room below as well, 2 January 2027.)
+  nearDoor(m = DOOR_M) { const d = this.stood(), at = this.play.at; return Boolean(d) && Math.hypot(d.x - at.x, d.z - at.z) < m && !(Math.abs(d.y - at.y) > STOREY_M); }
   //: (By where you are now: the record's own place for you is that of your last deed.)
   atHome() { const h = this.homeAt(), P = this.play; return Boolean(h) && (String(P.room ?? "") === String(h.building) || this.nearDoor() || Math.hypot(P.at.x - h.x, P.at.z - h.z) <= this.R.vitals.home_reach_m); }
   //: Whether what is put down in your home would stand before the vault's door (home-editor.mjs).

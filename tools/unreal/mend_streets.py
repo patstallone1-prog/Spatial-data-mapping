@@ -46,8 +46,8 @@ LEAF_CUT = 0.42
 NEAR_CM = 0.15
 #: The tag a mended model carries, so that no run raises it twice.
 DONE = "KerbsideStreets0102"
-#: A lens this near a moved pole's middle hangs on it (cm).
-LENS_CM = 90
+#: A lens or a lamp's light this near one of the boxes that move hangs there (cm).
+HANGS_CM = 35
 
 
 def points(text: str) -> list[tuple[float, float, float]]:
@@ -63,17 +63,30 @@ def wanted(label: str, tiles: dict) -> tuple[str, str] | None:
     return next(((key, kind) for kind, rx in WHAT.items() if rx.match(m[3]) and kind in tiles[key]), None)
 
 
-def moved_lens(at: tuple[float, float], poles: list[dict]) -> tuple[float, float, float] | None:
-    """How a lens at (x, y) cm moves with the pole it hangs on (cm, Unreal's axes)."""
+def moved_with(at: tuple[float, float, float], poles: list[dict]) -> tuple[float, float, float] | None:
+    """How a lens or a light at (x, y, z) cm moves with the pole it hangs on (cm, Unreal's axes)."""
+    best, near = None, HANGS_CM
+    p = (at[0], at[2], at[1])                                        # (the boxes are the page's: x, height, z, in m)
     for q in poles:
-        if (at[0] - q["at"][0] * 100) ** 2 + (at[1] - q["at"][1] * 100) ** 2 <= LENS_CM ** 2:
-            return q["by"][0] * 100, q["by"][2] * 100, q["by"][1] * 100
-    return None
+        for box in q["hangs"]:
+            far = sum(max(100 * box[k] - p[k], 0, p[k] - 100 * box[k + 3]) ** 2 for k in range(3)) ** 0.5
+            if far <= near:
+                best, near = q, far
+    return best and (best["by"][0] * 100, best["by"][2] * 100, best["by"][1] * 100)
 
 
 def short(planned: dict[str, int], found: dict[str, int]) -> dict[str, list[int]]:
     """Where fewer corners are in the map than planned: {square and kind: [found, planned]}. (A corner may be there twice, for two faces.)"""
     return {k: [found.get(k, 0), n] for k, n in planned.items() if found.get(k, 0) < n}
+
+
+def kept(content: Path, keep: Path, package: str) -> Path:
+    """A package's file copied to ``keep`` as it is before the first change, and never over that copy again."""
+    copy = keep / f"{package}.uasset"
+    if not copy.exists():
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(content / f"{package}.uasset", copy)
+    return copy
 
 
 # ---- in the editor ------------------------------------------------------------------------
@@ -128,10 +141,7 @@ def mend(doc: dict, tiles: dict, change: bool) -> dict:
             found[f"{key} {kind}"] = found.get(f"{key} {kind}", 0) + n
         if not n or not change:
             continue
-        package = path.split(".")[0].removeprefix("/Game/")
-        if not (copy := (keep / package).with_suffix(".uasset")).exists():
-            copy.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(content / f"{package}.uasset", copy)
+        kept(content, keep, path.split(".")[0].removeprefix("/Game/"))
         done = change_by(mesh, kind, at, by, False)
         lib.set_metadata_tag(mesh, DONE, "1")
         if done != n or not lib.save_loaded_asset(mesh, only_if_is_dirty=False):
@@ -149,7 +159,7 @@ def lenses(doc: dict) -> int:
         here = 0
         for lens in rows:
             at = lens.get_editor_property("at")
-            if by := moved_lens((at.x, at.y), doc["poles"]):
+            if by := moved_with((at.x, at.y, at.z), doc["poles"]):
                 lens.set_editor_property("at", unreal.Vector(at.x + by[0], at.y + by[1], at.z + by[2]))
                 here += 1
         if here:
@@ -159,9 +169,31 @@ def lenses(doc: dict) -> int:
     return moved
 
 
+def lamps(doc: dict) -> int:
+    """The lights under the heads of moved street lamps, along with them."""
+    lib = unreal.WorldPartitionBlueprintLibrary
+    known = lib.get_actor_descs()
+    descs = known[1] if isinstance(known, tuple) else known
+    names = {str(d.get_editor_property("label")): d for d in descs if re.match(r"^Kerbside lamps ", str(d.get_editor_property("label")))}
+    lib.load_actors([d.get_editor_property("guid") for d in names.values()])
+    moved = 0
+    for actor in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
+        if not isinstance(actor, unreal.KerbsideStreetLights):
+            continue
+        for light in actor.get_editor_property("lamps"):
+            at = light.get_world_location()
+            if by := moved_with((at.x, at.y, at.z), doc["poles"]):
+                actor.modify()
+                light.modify()
+                light.set_world_location(unreal.Vector(at.x + by[0], at.y + by[1], at.z + by[2]), False, False)
+                moved += 1
+    return moved
+
+
 def pads() -> dict:
     """The looks every bumpy pad wears, given the pads' gain."""
     import ground_setup
+    content, keep = Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir())), Path(os.environ["KERBSIDE_BACKUP"])
     lib = unreal.WorldPartitionBlueprintLibrary
     known = lib.get_actor_descs()
     descs = known[1] if isinstance(known, tuple) else known
@@ -173,17 +205,19 @@ def pads() -> dict:
             actors += 1
             for part in actor.get_components_by_class(unreal.StaticMeshComponent):
                 looks.update({m.get_path_name(): m for m in part.get_materials() if isinstance(m, unreal.MaterialInstanceConstant)})
-    done = 0
+    done, plain = 0, []
     for look in looks.values():
         if "Gain" not in {str(n) for n in mel.get_vector_parameter_names(look)}:
+            plain.append(look.get_name())
             continue
+        kept(content, keep, look.get_path_name().split(".")[0].removeprefix("/Game/"))
         mel.set_material_instance_vector_parameter_value(look, "Gain", unreal.LinearColor(*ground_setup.PAD_GAIN, 1))
         mel.update_material_instance(look)
         unreal.EditorAssetLibrary.save_loaded_asset(look, only_if_is_dirty=False)
         done += 1
     if actors and not done:
         raise RuntimeError(f"{actors} pads and none of their {len(looks)} looks can be tinted")
-    return {"pads": actors, "looks": done, "of": len(looks)}
+    return {"pads": actors, "looks": done, "of": len(looks), "no_gain": plain}
 
 
 def _task(file: Path, folder: str, name: str | None = None):
@@ -298,6 +332,15 @@ def main() -> dict:
     read = lambda name: json.loads(gzip.decompress(Path(os.environ[name]).read_bytes()))  # noqa: E731
     steps = os.environ.get("KERBSIDE_STREETS", "look,move,pads,leaves").split(",")
     only = {t.replace(":", "_") for t in os.environ.get("KERBSIDE_TILES", "").split(";") if t} or None
+    # (All that is needed is read before anything is changed: a file that was not sent left a map half mended, 2 January 2027.)
+    import ground_setup
+    import streaming_setup
+    for name in ("leaves.glb", "leaves_color.png", "leaves_normal.jpg"):
+        if "leaves" in steps and not (Path(__file__).resolve().parents[2] / "unreal/assets/leaves" / name).exists():
+            raise RuntimeError(f"{name} is not here")
+    if "leaves" in steps:
+        read("KERBSIDE_LEAVES")
+    assert ground_setup.PAD_GAIN and streaming_setup.Streaming
     levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
     if not levels.load_level(os.environ["KERBSIDE_LEVEL"]):
         raise RuntimeError("the map did not open")
@@ -308,9 +351,12 @@ def main() -> dict:
         if "look" in steps:
             done["look"] = mend(doc, tiles, False)
             unreal.log_warning("KERBSIDE STREETS look " + json.dumps(done["look"]))
+            if "move" in steps and done["look"]["short"]:            # (planned from another map: nothing is changed)
+                raise RuntimeError(f"not in this map as planned: {done['look']['short']}")
         if "move" in steps:
             done["move"] = mend(doc, tiles, True)
-            done["lenses"] = lenses(doc)
+            if done["move"]["saved"]:                                # (a second run would carry them on once more)
+                done["lenses"], done["lamps"] = lenses(doc), lamps(doc)
     if "pads" in steps:
         done["pads"] = pads()
     if "leaves" in steps:

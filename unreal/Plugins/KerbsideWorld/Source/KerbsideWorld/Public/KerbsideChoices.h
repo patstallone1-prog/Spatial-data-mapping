@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "InputCoreTypes.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "KerbsideChoices.generated.h"
 
@@ -60,8 +61,15 @@ public:
     static float Top(const UWorld* World);
     /** The arrows go through its answers, and do not walk. */
     static bool TakesArrows(const UWorld* World);
-    /** What is up is a question on the street, which may have come by itself: the fist (X) stays yours, and throwing it is an answer. */
-    bool IsStreet() const { return IsOpen() && bStreet; }
+    /**
+     * Whether a key is the pop-up's own. One you opened (a door, a car, the till) has them all but W A S D. One on the
+     * street comes by itself, so it has only its numbers, the arrows, the click and Esc, and Enter once an answer is chosen:
+     * X, R, Q, T, the aim and Enter stay yours (they were dead beside anybody, 30 December 2026 to 2 January 2027).
+     */
+    static bool IsItsOwn(const FKey& Key, bool bOnTheStreet, bool bChosen);
+    static bool Takes(const UWorld* World, const FKey& Key);
+    /** You did something else: a question on the street is away. */
+    static void PutAway(const UWorld* World);
     /** Black words on white, a strip to each line and no wider than it, at the foot in the middle; each line a button. How high up it begins. */
     static float DrawLines(AKerbsideHUD* Hud, UCanvas* Canvas, const TArray<FString>& Heads, const TArray<FKerbsideAskLine>& Rows, float Alpha);
     void Choose(const FString& Id);
@@ -87,6 +95,7 @@ public:
     void AskCar(const FString& Id, const FVector& At);
 
     /** Which of ``Among`` the look from ``Eye`` along ``Way`` falls on first, within its reach of ``Me``; -1 for none. ``OutFar``: how good (less is nearer). Pure. */
+    const FKerbsideTarget& AimedAt() const { return Aim; }
     static int32 Aimed(const TArray<FKerbsideTarget>& Among, const FVector& Eye, const FVector& Way, const FVector& Me, double& OutFar);
     /** The answer the arrows go to from ``At`` (-1: none yet), ``By`` 1 down or -1 up: those that can be picked, and the way out last (``Can``.Num()). Pure. */
     static int32 Next(const TArray<bool>& Can, int32 At, int32 By);

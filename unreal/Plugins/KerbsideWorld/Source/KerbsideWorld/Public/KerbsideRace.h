@@ -6,6 +6,7 @@
 
 class AKerbsideCar;
 class AKerbsideHUD;
+class AKerbsideWalker;
 class AKerbsidePlay;
 class FJsonObject;
 class UCanvas;
@@ -33,6 +34,10 @@ public:
     void DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas);
     /** Over everything else: the dark between two places. */
     void DrawDark(AKerbsideHUD* Hud, UCanvas* Canvas) const;
+    /** The view's way when he stands ``Bearing`` from you: he is to your right in the picture, and your head not before his. Pure. */
+    static float SeeYaw(float Bearing) { return FRotator::NormalizeAxis(Bearing - 30.f); }
+    /** The picture is as good as black: what you look at and the dot are not drawn over it. */
+    bool IsDark() const { return Dark > .5f; }
     /** You are being put somewhere, or stand at the line before "Go": the car stays where it is. */
     static bool Holds(const UWorld* World);
     /** How far ahead the end of the map is looked for at a speed (cm/s). In a race, on its course, no further than the hardest braking needs: the
@@ -101,5 +106,11 @@ private:
     bool bCut = false; FString CutTitle, CutSub; float Dark = 0.f;
     /** Who walks up to you, and where (told while they do). */
     FString By; FVector2D ByAt = FVector2D::ZeroVector;
+    /** The founder's first words are a meeting, and seen: free places for him before you are told to the city as he comes near, and
+     *  as he begins you turn to one another, body and view, so that his face is beside you in the picture. Yours again at a step. */
+    void Meet(float Dt);
+    /** Where he could stand, the best first: room for a body, and nothing between his face and the view that then looks at him. */
+    TArray<FVector2D> SpotsFor(const AKerbsideWalker& Me, float ViewYaw) const;
+    FString Turned; float TurnFor = 0.f; double SpotAt = -1e9; FVector2D SpotFrom = FVector2D(1e9, 1e9);
     TWeakObjectPtr<AKerbsideCar> Kicked; float FovWas = 0.f;
 };

@@ -58,3 +58,23 @@ The end of the map brakes a car by itself. On a race's course it looks less far 
 node --test tests/city_racing.test.mjs tests/city_racing_world.test.mjs tests/live_race.test.mjs
 node tools/race/drive.mjs moscone 0.6,0.75,0.9     # driven in the live city with its traffic by somebody of that skill
 ```
+
+## People in the street
+
+Near you people wait at the curb for a gap in the traffic; further off than 82 m they follow their day and do not look. At racing
+speed that is under four seconds away, and somebody was run over in the middle of the street in every test race. In a race
+those beside the course up to 190 m ahead wait at the curb as well (`comesBy`, walkers.mjs). That holds for
+marked crossings and for everybody about to step off the curb anywhere (`steppingOut`): most who were hit had cut a corner, which is on no
+crossing's list. Whoever is in the street already goes on over it.
+
+## How he comes up to you
+
+He is picked from your own sidewalk if anybody is there. As he comes near, Unreal looks for free places before you (`SpotsFor`: room for
+a body, and nothing between his face and the view that will look at him) and tells them (`race_spot`); the city takes the first that is
+on the sidewalk, in no car and in nobody. He walks there round parked cars. As he begins, you turn to each other, body and view, in a
+second and a half, and not against you: a step of yours ends it. Everybody you race has a paint of their own, and never yours.
+
+## The tour
+
+`Kerbside.RaceLook <folder> [grip]` (KerbsideRaceLook.cpp, not in the packed game) goes through the first race by itself and takes
+pictures. The helper has to be started with `KERBSIDE_TRY=1` (server/live/race-try.mjs): a car in the tour's own save, and the founder at once.

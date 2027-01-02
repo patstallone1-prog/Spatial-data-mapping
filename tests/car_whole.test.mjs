@@ -57,6 +57,12 @@ test("no lamp we made is pierced by the body", async (t) => {
     assert.ok(all > 1000, `${id} ${name}: a lamp is there (${all})`); assert.ok(through / all < 0.01, `${id} ${name}: the body comes through at ${through} of ${all}`);
   }
 });
+test("the sports car has no police lamps on its roof, and the bar in the Sonata's rear door is black", async (t) => {
+  if (missing) return t.skip(missing);
+  const pieces = (id, [lo, hi]) => { const { P, of } = sides.allOf(cars.get(id).doc); return of.filter((_, i) => [0, 1, 2].every((j) => [0, 1, 2].every((k) => { const q = k ? P[i * 9 + j * 3 + k] : Math.abs(P[i * 9 + j * 3 + k]); return q >= lo[k] && q <= hi[k]; }))).map(([part]) => part.getMaterial().getName()); };
+  const { BITS } = await import("../tools/unreal/car_bits.mjs");
+  assert.ok(!pieces("porsche", BITS.porsche.out[0]).some((n) => n !== "body"), "only the roof itself is left there"); assert.ok(pieces("sonata", BITS.sonata.black[0]).filter((n) => n === "trim-black").length >= 15, "the left one; on the right the painted pillar is before it");
+});
 test("the dark of the Jeep's windows and tires comes through as it is, in all its shades", async (t) => {
   if (missing) return t.skip(missing);
   const raw = async (doc) => (await sharp(Buffer.from(doc.getRoot().listTextures()[0].getImage())).ensureAlpha().raw().toBuffer()), look = await import("../tools/unreal/car_look.mjs");

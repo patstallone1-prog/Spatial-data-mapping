@@ -1761,6 +1761,15 @@ bool FKerbsideChoicesTest::RunTest(const FString&)
     TestEqual(TEXT("With a question up W still walks"), AKerbsideWalker::Steps(1.f, true, false, true), 1.f);
     TestEqual(TEXT("and S walks back"), AKerbsideWalker::Steps(-1.f, false, true, true), -1.f);
     TestEqual(TEXT("and an arrow goes through its answers, and does not walk"), AKerbsideWalker::Steps(1.f, false, false, true), 0.f);
+    for (const FKey& Mine : { EKeys::X, EKeys::R, EKeys::Q, EKeys::T, EKeys::W, EKeys::RightMouseButton, EKeys::SpaceBar })
+        TestFalse(FString::Printf(TEXT("A question on the street leaves you %s"), *Mine.ToString()), UKerbsideChoices::IsItsOwn(Mine, true, false));
+    for (const FKey& Its : { EKeys::One, EKeys::Down, EKeys::Escape, EKeys::LeftMouseButton })
+        TestTrue(FString::Printf(TEXT("and has %s"), *Its.ToString()), UKerbsideChoices::IsItsOwn(Its, true, false));
+    TestFalse(TEXT("Enter is the door's or the car's with no answer chosen"), UKerbsideChoices::IsItsOwn(EKeys::Enter, true, false));
+    TestTrue(TEXT("and the question's with one"), UKerbsideChoices::IsItsOwn(EKeys::Enter, true, true));
+    TestTrue(TEXT("One you opened at a door has Enter"), UKerbsideChoices::IsItsOwn(EKeys::Enter, false, false));
+    TestTrue(TEXT("and X"), UKerbsideChoices::IsItsOwn(EKeys::X, false, false));
+    TestFalse(TEXT("and lets you walk off"), UKerbsideChoices::IsItsOwn(EKeys::W, false, false));
     TestEqual(TEXT("With none up an arrow walks"), AKerbsideWalker::Steps(1.f, false, false, false), 1.f);
     TestEqual(TEXT("Down from none is the first"), UKerbsideChoices::Next(Can, INDEX_NONE, 1), 0);
     TestEqual(TEXT("A greyed one is passed over"), UKerbsideChoices::Next(Can, 0, 1), 2);

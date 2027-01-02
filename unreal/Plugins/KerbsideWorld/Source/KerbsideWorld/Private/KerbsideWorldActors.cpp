@@ -1539,7 +1539,11 @@ void AKerbsideWalker::UseVehicle()
     if (const AKerbsidePlay* Phone = AKerbsidePlay::In(GetWorld()); Phone && Phone->IsPhoneOut()) return;
     // Enter is the pop-up's while one is up; and what the dot is on, where the city has something there.
     UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld());
-    if (Choices && (Choices->IsOpen() || Choices->UseAimed())) return;
+    if (UKerbsideChoices::Takes(GetWorld(), EKeys::Enter)) return;
+    // (Beside somebody who was asked about: the door, the car, and not them over again.)
+    const bool bAsked = Choices && Choices->IsOpen();
+    UKerbsideChoices::PutAway(GetWorld());
+    if (Choices && !(bAsked && Choices->AimedAt().Kind == FName(TEXT("person"))) && Choices->UseAimed()) return;
     if (bSat) { StandUp(); return; }
     // On a bicycle: off it; beside one, nearer than any car or door: it.
     if (UKerbsideClimb::IsUp(GetWorld())) return;
@@ -1660,7 +1664,7 @@ void AKerbsideHUD::DrawHUD()
     // (At work in a kitchen the screen is the kitchen's.)
     if (UKerbsideKitchen* Kitchen = UKerbsideKitchen::In(GetWorld()); Kitchen && Kitchen->IsOpen() && !(Play && Play->IsCard())) { Kitchen->DrawOn(this, Canvas); return; }
     if (Play) Play->DrawOn(this, Canvas);
-    if (const UKerbsideRace* Race = UKerbsideRace::In(GetWorld())) Race->DrawDark(this, Canvas);
+    if (const UKerbsideRace* Race = UKerbsideRace::In(GetWorld())) { Race->DrawDark(this, Canvas); if (Race->IsDark()) return; }
     // (The menu at a counter has the middle of the screen, and the pointer.)
     if (UKerbsideMenu* Menu = UKerbsideMenu::In(GetWorld()); Menu && Menu->IsOpen() && Play && !Play->IsPhoneOut() && !Play->IsCard()) { Menu->DrawOn(this, Canvas); return; }
     if (UKerbsideVault* Vault = UKerbsideVault::In(GetWorld()); Vault && Vault->IsOpen() && Play && !Play->IsPhoneOut() && !Play->IsCard()) { Vault->DrawOn(this, Canvas); return; }

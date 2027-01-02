@@ -102,6 +102,12 @@ test("the pop-up: your inventory anywhere, the vault at its door, put away when 
   l = await V.act({ act: "things_list" }); assert.deepEqual(l.stored.map((t) => t.id), ["drill"]); l = await V.act({ act: "things_take", item: "drill", at: 1 }); assert.ok(l.ok, l.error); assert.equal(l.places[1].id, "drill"); assert.equal(l.stored[0].id, EIGHT[1]); l = await V.act({ act: "things_put", at: 2 }); assert.ok(l.ok, l.error); assert.equal(l.places[2], null); assert.ok(l.stored.some((t) => t.id === EIGHT[2])); l = await V.act({ act: "things_put", item: "sandwich" }); assert.equal(l.pockets.length, 0);
   assert.equal(V.told()?.open ?? true, true); assert.ok((await V.act({ act: "things_close" })).ok); await null; assert.equal(V.snapshot(), null); assert.equal(V.told().open, false); c.P.police.chase = { on: true }; assert.equal((await V.act({ act: "vault_open" })).ok, false, "not with the police after you");
 });
+test("the vault opens from its own floor, not from the room below it or above", async () => {
+  const { LiveVault, STOREY_M } = await import("../server/live/vault.mjs"), V = Object.create(LiveVault.prototype), at = { x: -1698, z: -671.2 }; assert.ok(STOREY_M < 2.2);
+  Object.assign(V, { play: { at }, stood: () => ({ x: -1699.285, y: 9.088, z: -672.1 }) });   // (89 Cervantes Blvd, 2 January 2027)
+  for (const [y, can] of [[9.09, true], [9.5, true], [undefined, true], [4.73, false], [12.2, false]]) { at.y = y; assert.equal(V.nearDoor(), can, String(y)); }
+});
+
 test("Q takes out your places in their order, then nothing; clothes and food never", async () => {
   const c = live(); for (const i of ["hammer", "flashlight", "pocket_knife", "sandwich", "t_shirt", "watch"]) c.do("buy_online", { item: i }); c.do("place_move", { from: 2, to: 0 }); const seen = []; for (let i = 0; i < 5; i += 1) { await c.V.draw(); seen.push(c.p.hands); }
   assert.deepEqual(seen, ["pocket_knife", "flashlight", "hammer", null, "pocket_knife"]); const none = live(); assert.equal((await none.V.draw()).ok, false); assert.match(none.said[0], /inventory is empty/);
