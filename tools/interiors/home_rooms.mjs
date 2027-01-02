@@ -107,6 +107,14 @@ export function shadesOf(house) {
   }
   return out;
 }
+//: What becomes of a see-through part of a piece: leaves and holes are cut out, a milky lamp is solid opal, and only clear glass stays so. What
+//: Unreal blends it draws black in a room, and a model with a blended part is none of Nanite's. ``alpha``: the material's own; ``clear``, ``half``: how
+//: much of its picture is (nearly) nothing and how much is between, or null without one.
+export function seenThrough(alpha, clear = null) {
+  if (alpha < 0.05) return "gone";
+  if (clear === null) return alpha < 0.4 ? "glass" : "solid";
+  return clear > 0.05 ? "cut" : "solid";
+}
 //: A model's left and right exchanged, its faces still turned outwards.
 export function mirrored(doc) {
   const had = new Set();
@@ -206,9 +214,14 @@ async function main() {
     // (What the game draws is the picture, its color, how rough and how metal: nothing else goes along. Large things 1,024 pixels, small ones 512.)
     for (const e of root.listExtensionsUsed()) if (/materials_(?!unlit)/i.test(e.extensionName) && !/transmission/i.test(e.extensionName)) e.dispose();
     await doc.transform(F.flatten(), F.join({ keepNamed: false }), F.prune()); const seen = F.getBounds(root.listScenes()[0]), wide = Math.hypot(...seen.max.map((v, i) => v - seen.min[i])) > 0.9 ? 1024 : 512;
+    for (const q of root.listMaterials()) if (q.getAlphaMode() === "BLEND") {
+      const t = q.getBaseColorTexture(), f = q.getBaseColorFactor(); let none = null; if (t) { const { data } = await sharp(t.getImage()).resize(128, 128, { fit: "fill" }).ensureAlpha().raw().toBuffer({ resolveWithObject: true }); let k = 0; for (let i = 3; i < data.length; i += 4) k += data[i] < 25; none = k / (data.length / 4); }
+      const kind = seenThrough(f[3], none); if (kind === "gone") for (const g of root.listMeshes()) for (const p of g.listPrimitives()) if (p.getMaterial() === q) { g.removePrimitive(p); p.dispose(); }
+      if (kind === "cut") q.setAlphaMode("MASK").setAlphaCutoff(0.5); if (kind === "solid") q.setAlphaMode("OPAQUE").setBaseColorFactor([...f.slice(0, 3), 1]); if (kind === "glass") q.setName("glass");
+    }
     for (const [i, t] of root.listTextures().entries()) {
       const clear = root.listMaterials().some((q) => q.getBaseColorTexture() === t && q.getAlphaMode() !== "OPAQUE"), small = sharp(t.getImage()).resize(wide, wide, { fit: "inside", withoutEnlargement: true });
-      t.setImage(new Uint8Array(clear ? await small.png().toBuffer() : await small.flatten({ background: "#888" }).jpeg({ quality: 88 }).toBuffer())).setMimeType(clear ? "image/png" : "image/jpeg").setURI("").setName(`${m.mesh.slice(3)}_${i}`);
+      t.setImage(new Uint8Array(clear ? await small.png().toBuffer() : await small.flatten({ background: "#ddd8cd" }).jpeg({ quality: 88 }).toBuffer())).setMimeType(clear ? "image/png" : "image/jpeg").setURI("").setName(`${m.mesh.slice(3)}_${i}`);
     }
     for (const node of root.listNodes()) if (node.getMesh()) { F.transformMesh(node.getMesh(), node.getWorldMatrix()); node.setMatrix([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]); }
     const meshes = root.listMeshes(), first = meshes[0]; for (const q of meshes.slice(1)) { for (const p of q.listPrimitives()) { q.removePrimitive(p); first.addPrimitive(p); } for (const node of root.listNodes()) if (node.getMesh() === q) node.dispose(); q.dispose(); }

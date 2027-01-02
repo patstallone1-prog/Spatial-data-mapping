@@ -22,6 +22,7 @@ static TAutoConsoleVariable<float> RoomFloor(TEXT("Kerbside.HomeFloor"), 3.f, TE
 static TAutoConsoleVariable<float> RoomWhite(TEXT("Kerbside.HomeWhite"), 9000.f, TEXT("What light is white in a home, in kelvin: more is warmer"));
 static TAutoConsoleVariable<float> RoomWindows(TEXT("Kerbside.HomeWindows"), .7f, TEXT("How much of a window's glare is kept in a home: 1 all"));
 
+static TAutoConsoleVariable<int32> RoomShadows(TEXT("Kerbside.HomeShadows"), 1, TEXT("Whether the lamps of the home you are in cast shadows: 0 no, and then they shine through walls"));
 static TAutoConsoleVariable<int32> RoomShade(TEXT("Kerbside.HomeShade"), 1, TEXT("Whether the indirect light knows the walls of the home you are in: 0 no"));
 
 TStatId UKerbsideHomeLamps::GetStatId() const { RETURN_QUICK_DECLARE_CYCLE_STAT(UKerbsideHomeLamps, STATGROUP_Tickables); }
@@ -51,12 +52,18 @@ TArray<int32> UKerbsideHomeLamps::Burning(const TArray<FKerbsideHomeLamp>& Lamps
     {
         const FKerbsideHomeLamp& L = Lamps[I];
         const double Cm = FVector::Dist2D(L.At, Feet), Over = L.At.Z - Feet.Z;
-        if (L.Home == InHome) { if (Over > 100.0 && Over < 480.0 && Cm < RoomsCm) In.Emplace(Cm, I); }
+        if (L.Home == InHome) { if (Over > 100.0 && Over < 400.0 && Cm < RoomsCm) In.Emplace(Cm, I); }
         else if (Night > .05f && L.Burns < Share && FVector::Dist(L.At, Feet) < FarCm) In.Emplace(FarCm + FVector::Dist(L.At, Feet), I);
     }
     In.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; });
     TArray<int32> Out;
-    for (const TPair<double, int32>& One : In) if (Out.Num() < Most) Out.Add(One.Value);
+    int32 Own = 0;
+    for (const TPair<double, int32>& One : In)
+    {
+        const bool bOwn = Lamps[One.Value].Home == InHome;
+        if (Out.Num() >= Most || (bOwn && Own >= MostOwn)) continue;
+        Own += bOwn; Out.Add(One.Value);
+    }
     return Out;
 }
 
@@ -171,8 +178,12 @@ void UKerbsideHomeLamps::Tick(float Dt)
             {
                 One->Home = Lamp.Home; One->Index = Lamp.Index; One->Now = 0.f;
                 One->Component->SetWorldLocation(Lamp.At);
-                One->Component->SetAttenuationRadius(Lamp.Reach);
             }
+            // (In the home you are in a lamp reaches through the open ways, and the walls stop it: without a shadow it lit a circle in the next
+            // room and left the far end of its own dark. In the homes you pass it stays within its room, and costs no shadow.)
+            const bool bOwn = Lamp.Home == Here;
+            One->Component->SetAttenuationRadius(bOwn ? FMath::Clamp(Lamp.Reach * 2.f, 700.f, 1100.f) : Lamp.Reach);
+            One->Component->SetCastShadows(bOwn && RoomShadows.GetValueOnGameThread() != 0);
             // (By day a lamp is seen beside the window, if at all: the eye is set for the light outside.)
             One->Goal = Bright * (Lamp.Home == Here ? FMath::Lerp(1.6f, 1.f, Night) : Night * FromAfar(FVector::Dist(Lamp.At, Feet)));
         }

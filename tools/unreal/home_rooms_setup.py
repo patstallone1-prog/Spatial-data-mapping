@@ -54,6 +54,32 @@ def _box(mesh):
     return [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z]
 
 
+def clear_glass():
+    """A shower's glass: pale where one looks along it, next to nothing head on, lit by the room it stands in."""
+    path = f"{FOLDER}/Shells/M_KerbsideClearGlass"
+    lib, mel = unreal.EditorAssetLibrary, unreal.MaterialEditingLibrary
+    if lib.does_asset_exist(path):
+        return lib.load_asset(path)
+    folder, name = path.rsplit("/", 1)
+    made = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, folder, unreal.Material, unreal.MaterialFactoryNew())
+    made.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    made.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_VOLUMETRIC_NON_DIRECTIONAL)
+    made.set_editor_property("two_sided", True)
+    tint = mel.create_material_expression(made, unreal.MaterialExpressionConstant3Vector, -400, 0)
+    tint.set_editor_property("constant", unreal.LinearColor(0.72, 0.78, 0.77, 1))
+    edge = mel.create_material_expression(made, unreal.MaterialExpressionFresnel, -400, 200)
+    edge.set_editor_property("exponent", 3.0)
+    edge.set_editor_property("base_reflect_fraction", 0.08)
+    some = mel.create_material_expression(made, unreal.MaterialExpressionMultiply, -200, 200)
+    some.set_editor_property("const_b", 0.45)
+    mel.connect_material_expressions(edge, "", some, "A")
+    mel.connect_material_property(tint, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    mel.connect_material_property(some, "", unreal.MaterialProperty.MP_OPACITY)
+    mel.recompile_material(made)
+    lib.save_asset(path, only_if_is_dirty=False)
+    return made
+
+
 def bring_in(file: Path, want: str, surfaces, *, shell=False, hold=False, looks=None) -> bool:
     """One model. False: this very file was in already."""
     import surfaces_setup
@@ -80,8 +106,11 @@ def bring_in(file: Path, want: str, surfaces, *, shell=False, hold=False, looks=
             if looks is not None:  # (a home's walls: the materials all homes share)
                 mesh.set_material(i, looks[own.get_name()])
                 continue
-            if own is None or surfaces_setup.see_through(own, "furnishing"):  # (glass stays as it came)
-                solid = solid and own is None
+            if own is None:
+                continue
+            if surfaces_setup.see_through(own, "furnishing"):  # (glass as it came is black in a room: UE 5.8 lets color through it, and no light on it)
+                solid = False
+                mesh.set_material(i, clear_glass())
                 continue
             mesh.set_material(i, surfaces.look(own, "interior" if shell else "furnishing", indoors=True)[0])
     library = unreal.KerbsideWorldLibrary

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { bestView, colored, drawnTo, editorTourOf, furtherIn, lampsOf, lookName, memoryTourOf, meshName, mirrored, placeOf, shadesOf, tourOf } from "../tools/interiors/home_rooms.mjs";
+import { bestView, colored, drawnTo, editorTourOf, furtherIn, lampsOf, lookName, memoryTourOf, meshName, mirrored, placeOf, seenThrough, shadesOf, tourOf } from "../tools/interiors/home_rooms.mjs";
 
 test("a model with colors on one part has them on all: Unreal paints the others red", () => {
   const parts = colored([{ pos: [0, 0, 0, 1, 0, 0], col: [0.5, 0.5, 0.5, 1, 1, 1] }, { pos: [0, 0, 0] }]);
@@ -83,4 +83,12 @@ test("the plan's mirror is in the model, and its faces still look outwards", () 
   const P = all.POSITION.getArray(), I = idx.getArray(), at = (k) => P.slice(I[k] * 3, I[k] * 3 + 3), [p, q, r] = [at(0), at(1), at(2)];
   assert.ok((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]) > 0); // still turned to +z, as its normal says
   assert.equal(Math.min(...P), -2);
+});
+
+test("only clear glass stays see-through", () => {
+  assert.equal(seenThrough(0.18), "glass"); // the shower
+  assert.equal(seenThrough(1, 0), "solid"); // a milky lamp
+  assert.equal(seenThrough(1, 0.63), "cut"); // leaves
+  assert.equal(seenThrough(0.16, 0), "solid"); // water
+  assert.equal(seenThrough(0), "gone");
 });
