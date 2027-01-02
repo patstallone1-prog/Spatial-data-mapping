@@ -85,6 +85,11 @@ models in the map itself, read out of their own files (`map_pieces.py`):
   tree, laid 30,800 times under 5,592 trees and along the gutters; drawn to 55 m, no shadow, no collision. None under
   palms and conifers, in houses, on stripes or in the middle of a street.
 
+- **Trees in houses** (`crowns_in_walls.py`). Of 5,608 trees the crowns of 815 reached more than 40 cm into a building, measured with every
+  leaf of each tree's own model and the buildings as exported, bays with them. The first of these that is enough: turned (457), smaller, not under
+  three quarters (164), moved up to 30 cm from the wall (69), a slim form of its own kind (114). 11 are done as well as that goes and still reach 0.4 to
+  0.8 m in, one of them 3.35 m, at (-21, -931), where the trunk itself stands in the building as drawn. None is taken away. The far copies hold the same trees and change with them.
+
 Changed in the map: the files of the models `tree_pit*`, `pebbles*`, `furniture_tree_grate*`, `walk*` (not what is laid under it) and some `furniture_*`; the
 pads' looks; the living city's actor (signal lenses on moved poles); 144 new actors "Kerbside leaves x,z". The far
 copies need no building: a centimetre and a pole's half metre are not seen from there.
@@ -96,9 +101,9 @@ homes may come before or after.
 
 1. If sidewalks, openings, furniture or ground came in anew since 2 January 2027: copy the map's models out and plan again,
    `street_mends.py <Tiles/City_r1223d> --out street-mends.json.gz` and `leaves_plan.py`; if stripes or sidewalks did, also
-   `stripes_as_drawn.py` and `block_walks.py` (the helper's files).
-2. Build the plugin: it must hold `KerbsideLeaves.cpp` with `CutWithin`.
-3. One start of the editor without a window, `mend_streets.py`, with `KERBSIDE_LEVEL`, `KERBSIDE_MENDS`, `KERBSIDE_LEAVES` and `KERBSIDE_BACKUP`
+   `stripes_as_drawn.py` and `block_walks.py` (the helper's files); if trees or houses did, `crowns_in_walls.py`.
+2. Build the plugin: it must hold `KerbsideLeaves.cpp` with `CutWithin` and `RestandTrees`.
+3. One start of the editor without a window, `mend_streets.py`, with `KERBSIDE_LEVEL`, `KERBSIDE_MENDS`, `KERBSIDE_LEAVES`, `KERBSIDE_CROWNS` and `KERBSIDE_BACKUP`
    (an empty folder for the files as they were). It does, in this order: look (stops here, with nothing changed, if the map is not as
-   planned), move (openings up, poles and shelters in, their lenses and lights), cut, pads, leaves, save.
+   planned), move (openings up, poles and shelters in, their lenses and lights), cut, pads, crowns, leaves, save.
 4. Each mended model carries a tag, so a second run does not move or cut it twice.
