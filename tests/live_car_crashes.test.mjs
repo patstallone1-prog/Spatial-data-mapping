@@ -70,6 +70,20 @@ test("the first crash in another car is a crash of its own, though Unreal counts
   assert.ok((await blow(c, { n: 1, v: 9 })).ok); await P.fresh(); const first = { hurt: hurt(), bent: bent() }; assert.ok(first.hurt === 1 && first.bent > 0);
   c.at.ms += 60_000; assert.ok((await blow(c, { n: 1, v: 9 })).ok); await P.fresh(); assert.equal(hurt(), 2, "hurt again"); assert.ok(bent() > first.bent, "and bent further");
 });
+test("two of the city's cars taken one after another and both run into the same third one: hurt, damaged and booked both times", async () => {
+  const c = await city(), P = c.play; await P.act({ act: "cars", crash: 1 }); await c.step(2);
+  const W = () => c.rec.world, cars = P.shownVehicles.filter((v) => v.parked && v.vehicle && v.model !== "bike").slice(0, 3); assert.equal(cars.length, 3);
+  // (An offence nobody brought in is forgotten after a few hours of the city's: each is counted by its number as it is booked.)
+  const mine = (list) => (c.rec.player[list] || []), booked = new Set(), books = () => { for (const o of mine("offences")) if (/a crash into/.test(o.memo)) booked.add(o.id); return { hurt: mine("injuries").filter((q) => /crash/.test(q.cause)).length, crashes: booked.size }; }, seen = [books()];
+  for (const mine of [cars[0], cars[2]]) {
+    const theirs = P.shownVehicles.find((v) => v.id === cars[1].id), was = W().harm.get(theirs.id)?.condition ?? 100, yaw = theirs.yaw || 0, f = [-Math.sin(yaw), -Math.cos(yaw)], me = [theirs.x - f[0] * 4.6, theirs.z - f[1] * 4.6, yaw];
+    c.to(me[0], me[1]); assert.ok((await P.act({ act: "car", id: mine.id })).ok); at(c, me[0], me[1], yaw, 11); await c.step(1);
+    const r = await P.act({ act: "crash", n: 1, what: "car", id: theirs.id, at: [theirs.x - f[0] * 2.3, theirs.z - f[1] * 2.3, 0.55], way: [-f[0], -f[1]], v: 11, slip: [0, 0], me, own: 11 }); assert.ok(r.ok && r.dmg > 0, r.error);
+    await P.fresh(); seen.push(books()); assert.ok(W().harm.get(mine.id)?.condition < 100, "the one you drove is damaged in the books"); assert.ok(W().harm.get(theirs.id).condition < was, "and the other one further");
+    await P.act({ act: "out" }); Object.assign(P.car, { active: false }); c.at.ms += 60_000;
+  }
+  assert.deepEqual(seen.map((b) => b.hurt), [0, 1, 2]); assert.deepEqual(seen.map((b) => b.crashes), [0, 1, 2]);
+});
 test("a car struck twice goes on from where the first blow left it, never back into yours", async () => {
   const c = await city(), P = c.play, id = await own(c); await P.act({ act: "cars", crash: 1 }); assert.ok((await P.takeCar({ id })).ok); await c.step(2);
   const v = P.shownVehicles.find((q) => q.parked && q.vehicle && q.model !== "bike"), see = () => P.shownVehicles.find((q) => q.id === v.id), yaw = v.yaw || 0, f = [-Math.sin(yaw), -Math.cos(yaw)], on = (q) => (q.x - v.x) * f[0] + (q.z - v.z) * f[1];
