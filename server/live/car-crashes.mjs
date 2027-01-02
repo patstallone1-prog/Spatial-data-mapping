@@ -86,7 +86,7 @@ export class CarCrashes {
       : { kind: "hit_object", blow, speed: lost.mine, wear: lost, car: mine.id, drove, where, ...(theirs ? { second: { id: q.id } } : {}) });
     await P.fresh?.(); if (!r.ok) { P.notify(r.error); return { ok: false, error: r.error }; }
     if (owner && q && !q.parked && hard >= 1.2) P.bumped = { id: q.id, owner, t: P.now(), speed: hard, x: q.x, z: q.z, yaw: q.yaw || 0 };
-    if (r.offence) P.police.crime(r.offence, { x: met.x, z: met.z }, { victim: owner ? { id: owner, name: who?.name } : null, unseenVictim: Boolean(owner), plate: mine.plate });
+    if (r.offence && !P.race?.passes(r.offence)) P.police.crime(r.offence, { x: met.x, z: met.z }, { victim: owner ? { id: owner, name: who?.name } : null, unseenVictim: Boolean(owner), plate: mine.plate });
     P.look = 0;
     // (Foot down, you catch up with it two or three times more: that is one crash to you.)
     const told = q && this.said?.id === q.id && P.now() - this.said.t < 5000 && hard <= this.said.hard; if (q && hard >= 3 && !told) this.said = { id: q.id, t: P.now(), hard };

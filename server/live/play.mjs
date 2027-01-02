@@ -795,7 +795,7 @@ export class LivePlay {
       else this.live.drivers.stop(v.id, { who: "me", speed: rel, x: v.x, z: v.z, yaw: v.yaw, until: Date.now() / 1000 + 8 });
       this.send("collision", { kind: "hit_vehicle", speed: rel, own: speed, other, car: c.vehicle, vehicle: { id: v.id, plate: v.plate, model: v.model || null, x: v.x, z: v.z, yaw: v.yaw, parked: Boolean(v.parked), driver: v.parked ? null : owner, driverName: who?.name } }).then((r) => {
         if (!r.ok) { this.notify(r.error); return; }
-        if (r.offence) this.police.crime(r.offence, { x: v.x, z: v.z }, { victim: owner ? { id: owner, name: who?.name } : null, unseenVictim: Boolean(owner), plate: c.plate });
+        if (r.offence && !this.race.passes(r.offence)) this.police.crime(r.offence, { x: v.x, z: v.z }, { victim: owner ? { id: owner, name: who?.name } : null, unseenVictim: Boolean(owner), plate: c.plate });
         this.look = 0; if (!r.died) this.notify(`Crash at ${Math.round(rel * MPH)} mph into ${v.plate || "a car"}: it is ${r.vehicle.state}.${r.hurt ? ` -${r.hurt} health.` : ""}`); });
       return;
     }

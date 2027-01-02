@@ -12,7 +12,7 @@ The owner's words (2 January 2027): a few minutes after you buy a car somebody w
 | **After that** | Text *Hush Hush Racing Club* on your phone. It answers with a place, which is set as your destination. There: race, or ask for somewhere else. ₡5 from your Kerbcard a race, ₡20 for a win. |
 | **Courses the map does not reach by road** | The built parts of the city are not joined by streets yet. For a course in another part you meet on the nearest corner and drive over together (a cut), and are brought back after. |
 | **On the screen** | Place, time, laps, everybody's distance, how much is left, your speed. "Off the course" and "Wrong way" when you are. A panel offers the way back or giving up when you have left the course or stand still; Esc puts it away. At the end: place, time, top speed, average, money, and whether it was your best. |
-| **The police** | Nobody stops you for how fast you drive in a race, and no camera looks. Whoever you run over is another matter: that is as it always is. |
+| **The police** | Nobody stops you for how fast you drive in a race, and no camera looks. A car you hit in a race dents yours and theirs, and brings nobody after you. Somebody you run over does, as always. |
 | **Damage** | What your car gets in a race stays on it, and bends its steering and its speed as ever. |
 
 ## The courses

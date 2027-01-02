@@ -60,6 +60,8 @@ export class LiveRace {
   get rec() { return this.play.self()?.racing || null; }
   get on() { return ["ready", "race"].includes(this.phase) || this.phase === "cut"; }
   get racing() { return Boolean(this.race && ["count", "race"].includes(this.race.state)); }
+  //: A car you hit while you race brings no police after you: a chase from behind would be the end of most races. Somebody you run over does.
+  passes(offence) { return offence.crime === "hit_vehicle" && (this.phase === "race" || (this.phase === "after" && !(this.play.now() - (this.result?.t ?? Infinity) > 12_000))); }   // (and while you roll to a stop)
   //: Taken up with it: nobody else starts on you, and no day in court is asked about.
   get busy() { return this.phase !== "idle"; }
   courseOf(id) { const d = this.docs.get(id); if (d && !(d instanceof Course)) this.docs.set(id, new Course(d)); return this.docs.get(id); }
