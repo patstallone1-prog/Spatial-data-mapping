@@ -189,6 +189,7 @@ class Space:
         self.shut_keep = unary_union([k for k in keep if not any(k is o for o in self.open_keep)] or [Polygon()])
         self.all_round = unary_union([self.floor, *self.beyond])
         self.items: list[Item] = []
+        self.stood = look.setdefault("stood", {}).setdefault(room.get("unit"), {})  # how many rooms of this home have a piece: the next takes another
         self.hung = look.setdefault("hung", {}).setdefault(room.get("unit"), {})  # no picture or rug twice in a home while there are others
         self.tone = look["wood"]  # the wood of the room's first large piece: the others go with it
         self.solid = []
@@ -221,8 +222,21 @@ class Space:
         x0, y0, x1, y1 = self.floor.bounds
         self.gx, self.gy = np.arange(x0 + GRID / 2, x1, GRID), np.arange(y0 + GRID / 2, y1, GRID)
         self.X, self.Y = np.meshgrid(self.gx, self.gy)
+        for body in (min(self.body, 0.36), 0.3, 0.25):
+            self._walked(body)
+            if self.walks():
+                return
+        # (A crooked room whose ways do not meet when it is empty is not to stay empty for it: the ones that do are kept.)
+        for p in list(self.spots)[1:]:
+            self.spots.remove(p)
+            if self.walks():
+                return
+            self.spots.append(p)
+        self.spots = self.spots[:1]
+
+    def _walked(self, body):
         # the ways are part of what one walks on
-        walk = unary_union([self.floor.buffer(-min(self.body, 0.36)), *[LineString([o["a"], o["b"]]).buffer(0.5, cap_style=2).intersection(self.floor.buffer(0.01)) for o in self.ways]])
+        walk = unary_union([self.floor.buffer(-body), *[LineString([o["a"], o["b"]]).buffer(0.5, cap_style=2).intersection(self.floor.buffer(0.01)) for o in self.ways]])
         self.open = shapely.contains_xy(walk, self.X, self.Y)
         self.spots = []
         for o in self.ways:
@@ -291,6 +305,15 @@ class Space:
                 self.open &= ~shapely.contains_xy(it.rect(self.body - 0.05), self.X, self.Y)
         return items[0] if items else None
 
+    def kept(self):
+        """How things stand now, to go back to."""
+        return list(self.items), list(self.solid), self.open.copy(), list(self.tiles), dict(self.hung)
+
+    def back(self, kept):
+        self.items[:], self.solid[:], self.open, self.tiles = list(kept[0]), list(kept[1]), kept[2].copy(), list(kept[3])
+        self.hung.clear()
+        self.hung.update(kept[4])
+
     def try_put(self, *items, pad=0.0):
         """Put them all in if each can stand there and one can still walk; else none."""
         if all(self.ok(it, pad) for it in items if it.on is None and not it.soft) and self.walks(items):
@@ -326,5 +349,5 @@ class Space:
     def choose(self, role, tone=None, where=None, weight=1.0, words=""):
         """The pieces of a role, best liked first: near the home's color, and no two homes the same."""
         keys = [k for k in BY_ROLE.get(role, []) if where is None or where(PIECES[k])]
-        hung = self.hung
-        return sorted(keys, key=lambda k: hung.get(k, 0) * 9 + (apart(PIECES[k]["color"], tone) * weight if tone else 0) + number(f"{self.id}:{role}:{words}:{k}") * (0.5 if weight < 2 else 0.22))
+        hung, stood = self.hung, self.stood
+        return sorted(keys, key=lambda k: hung.get(k, 0) * 9 + min(stood.get(k, 0), 3) * 0.55 + (apart(PIECES[k]["color"], tone) * weight if tone else 0) + number(f"{self.id}:{role}:{words}:{k}") * (0.5 if weight < 2 else 0.22))

@@ -10,7 +10,8 @@ from __future__ import annotations
 import itertools
 import math
 
-from shapely.geometry import LineString, Point, mapping
+from shapely.geometry import LineString, Point, Polygon, mapping
+from shapely.ops import unary_union
 
 from .kitchen import kitchen, laundry
 from .space import BY_ROLE, PIECES, Item, Space, apart, facing
@@ -860,6 +861,17 @@ def play(s):
 
 
 def bathroom(s):
+    """The first way to have them all: a tub or a shower, a basin and a toilet; in a room too small for that, no tub."""
+    keep = s.kept()
+    for least in (False, True):
+        bath(s, least)
+        if {"toilet", "bath_sink"} <= {i.role for i in s.items}:
+            return
+        if not least:
+            s.back(keep)
+
+
+def bath(s, least):
     """Basin under a mirror first, then the toilet, then the tub or the shower."""
     fin = s.look["kitchen"]
     full = s.room["kind"] == "full_bathroom"
@@ -868,7 +880,10 @@ def bathroom(s):
         return min((Point(it.at).distance(Point(o["mid"])) for o in s.ways), default=1)
 
     tub = None
-    if full:
+    if least:  # (what one cannot do without first)
+        best_place(s, sorted(s.choose("toilet", None, None, 1), key=lambda k: size(k)[2])[0], lambda w, t, it: near_door(it) * 0.5 - 0.5 * min(corner(w, t, it.size[0]), 0.6), 0.9, 0.4)
+        wash = wash[-1:]
+    if full and not least:
         tubs = s.choose("bathtub", None, None, 1) if s.floor.area > 4.6 else []
         order = (["kit_shower90", *tubs]) if s.rand("tub") < 0.35 or s.floor.area < 4.6 else [*tubs, "kit_shower90"]
         for key in order:
@@ -884,7 +899,7 @@ def bathroom(s):
         vanity = best_place(s, key, score, None, 0.6)
         if vanity:
             break
-    toilet = best_place(s, s.choose("toilet", None, None, 1)[0], lambda w, t, it: near_door(it) * 0.6 - 0.5 * min(corner(w, t, it.size[0]), 0.6) + (0.5 if corner(w, t, it.size[0]) > 0.12 else 0), 0.85, 0.5, 0.08)
+    toilet = next((i for i in s.items if i.role == "toilet"), None) or best_place(s, s.choose("toilet", None, None, 1)[0], lambda w, t, it: near_door(it) * 0.6 - 0.5 * min(corner(w, t, it.size[0]), 0.6) + (0.5 if corner(w, t, it.size[0]) > 0.12 else 0), 0.85, 0.5, 0.08)
     if vanity:
         got = behind(s, vanity)
         keys = s.choose("mirror", None, lambda p: p["size"][0] < 0.8 and p["size"][1] < 1.0, 1)
@@ -1054,6 +1069,24 @@ def storage(s):
     best_place(s, "kiln:shoe_rack", lambda w, t, it: -corner(w, t, it.size[0]), None, 0.4)
 
 
+def bays(s, out):
+    """Where a shared garage's cars stand, painted on the floor: 2.5 by 5 m, a lane of 5.5 m before them, clear of what stands there."""
+    if s.floor.area < 55:
+        return
+    ring = list(s.floor.minimum_rotated_rectangle.exterior.coords)
+    a, b = max(itertools.pairwise(ring), key=lambda q: math.dist(*q))
+    long_ = math.dist(a, b)
+    u = ((b[0] - a[0]) / long_, (b[1] - a[1]) / long_)
+    n = (-u[1], u[0]) if s.floor.contains(Point((a[0] + b[0]) / 2 - u[1] * 1.0, (a[1] + b[1]) / 2 + u[0] * 1.0)) else (u[1], -u[0])
+    busy = unary_union([s.keep, *[i.poly.buffer(0.3) for i in s.solid]])
+    for k in range(int((long_ - 0.6) / 2.5)):
+        p = (a[0] + u[0] * (0.4 + 2.5 * k) + n[0] * 0.5, a[1] + u[1] * (0.4 + 2.5 * k) + n[1] * 0.5)
+        c = [p, (p[0] + u[0] * 2.5, p[1] + u[1] * 2.5), (p[0] + u[0] * 2.5 + n[0] * 5, p[1] + u[1] * 2.5 + n[1] * 5), (p[0] + n[0] * 5, p[1] + n[1] * 5)]
+        bay = Polygon(c)
+        if s.floor.contains(bay.buffer(-0.05)) and not bay.intersects(busy):
+            out.setdefault("parking_bays", []).append({"footprint": mapping(bay), "room_id": s.room["id"]})
+
+
 def garage(s):
     """The car's place kept free; round it shelves, a bench with tools, bicycles, what one does not throw away."""
     shelf(s, "garage", most=2, front=0.5, books=False)
@@ -1126,6 +1159,13 @@ CREDIT = {
 SEATS = {"sofa", "armchair", "dining_chair", "office_chair", "bar_stool", "bench", "ottoman", "bean_bag", "kids_chair", "toilet"}
 
 
+#: What makes a room what it is called, and what it is where that finds no place.
+NEEDS = {"living": {"sofa"}, "family": {"sofa"}, "media": {"sofa"}, "dining": {"dining_table", "dining_chair"}, "primary_bedroom": {"bed"}, "bedroom": {"bed"}, "office": {"desk"}, "library": {"bookshelf"}, "games": {"sofa"}}
+INSTEAD = {"living": ("library", "office"), "family": ("library", "office"), "media": ("library", "office"), "dining": ("library", "office"), "primary_bedroom": ("office", "dressing"), "bedroom": ("office", "dressing"), "office": ("library", "dressing"), "library": ("office", "dressing"), "games": ("library", "office")}
+#: What a home has the same of in every room: its doors' and kitchens' make, its lights, its bath.
+SAME = {"ceiling_lamp", "wall_lamp", "towel", "toilet", "bath_sink", "bathtub", "shower", "door_number", "cabinet", "counter"}
+
+
 def record(s, it, n, elevation):
     p = PIECES[it.key]
     license_, source, credit = CREDIT[p["source"]]
@@ -1158,8 +1198,25 @@ def furnish(house, look, storeys, plan):
             space = Space(room, s, house["id"], look, vault)
             if not fill or not space.walls:
                 continue
+            before = {k: dict(getattr(space, k)) for k in ("stood", "hung")}
             fill(space)
+            for other in INSTEAD.get(room["kind"], ()):  # a room that cannot be furnished as what it is becomes something else
+                if NEEDS.get(room["kind"], set()) <= {i.role for i in space.items}:
+                    break
+                was = room["kind"]
+                room["kind"] = other
+                for k, v in before.items():
+                    getattr(space, k).clear()
+                    getattr(space, k).update(v)
+                space = Space(room, s, house["id"], look, vault)
+                ROOMS[other](space)
+                next(r for r in out["rooms"] if r["id"] == room["id"])["kind"] = other
+                room.setdefault("was", was)
             enrich(space)
+            for key in {i.key for i in space.items if i.key and i.role not in SAME}:
+                space.stood[key] = space.stood.get(key, 0) + 1
             out.setdefault("tiles", []).extend(space.tiles)
+            if room["kind"] == "garage":
+                bays(space, out)
             order = sorted(space.items, key=lambda i: (not (i.on is None or isinstance(i.on, str)), i.elev))
             out["objects"] += [record(space, it, n, out["elevation_m"]) for n, it in enumerate(order)]
