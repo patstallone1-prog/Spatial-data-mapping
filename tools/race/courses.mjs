@@ -126,7 +126,7 @@ export function lay(live, room, plan) {
   const turn = P0.map((_, i) => { const a = dir(P0, i - 7, 3), b = dir(P0, i + 7, 3); return Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1]))); });
   const bend = P0.map((_, i) => { let m = 0; for (let k = -14; k <= 14; k += 1) m = Math.max(m, at(turn, i + k) * Math.max(0, 1 - Math.max(0, Math.abs(k) - 5) / 10)); return Math.min(1, m / 0.9); });
   // Beside a kerb where cars are parked: as far from it as they stick out and a little.
-  const parked = P0.map((q, i) => { const [dx, dz] = dir(P0, i); const side = (sg) => { const k = K.kerbNear(q[0] - dz * sg * 3, q[1] + dx * sg * 3, 8, dx, dz); return k && (k.x - q[0]) * -dz * sg + (k.z - q[1]) * dx * sg > 0 && !K.kerbParking(k.x, k.z, dx, dz, 1.5); }; return bend[i] > 0.75 ? [false, false] : [side(-1), side(1)]; });
+  const parked = P0.map((q, i) => { const [dx, dz] = dir(P0, i); const side = (sg) => { const k = K.kerbNear(q[0] - dz * sg * 3, q[1] + dx * sg * 3, 8, dx, dz); return k && (k.x - q[0]) * -dz * sg + (k.z - q[1]) * dx * sg > 0 && !K.kerbParking(k.x, k.z, dx, dz, 1.5); }; return room(q[0], q[1]) < 2.6 ? [false, false] : [side(-1), side(1)]; });
   // The line: an elastic band laid on the lane. It pulls itself into the widest curve there is room for, keeps off what is no roadway and
   // off parked cars, and may leave its lane by half a metre on a straight and by up to ``most`` about a corner.
   const most = bend.map((k) => 0.5 + 5.2 * k), grad = (x, z) => { const a = room(x + 0.6, z) - room(x - 0.6, z), b = room(x, z + 0.6) - room(x, z - 0.6), l = hyp(a, b); return l > 1e-6 ? [a / l, b / l] : [0, 0]; };

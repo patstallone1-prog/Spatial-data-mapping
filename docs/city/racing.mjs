@@ -169,7 +169,7 @@ export class Race {
   //: towards the end behind: who goes faster than its pace sees it in the mirror.
   wish(e) {
     const P = this.me, pace = farAt(e.P, this.clock / e.stretch), p = clamp(P.s / this.course.length, 0, 1), end = clamp((p - 0.62) / 0.3, 0, 1), rank = this.rivals.indexOf(e);
-    const play = (Math.sin(this.clock / e.period * 6.28 + e.phase) * 13 - 1 + rank * 3) * (2 - Math.min(1.6, e.driver.push)), gap = play * (1 - end) - (9 + (this.rivals.length - 1 - rank) * 8) * end;
+    const play = (Math.sin(this.clock / e.period * 6.28 + e.phase) * 13 - 1 + rank * 3) * (2 - Math.min(1.6, e.driver.push)), gap = play * (1 - end) - (13 + (this.rivals.length - 1 - rank) * 9) * end;
     if (P.gone) return pace; if (P.time !== null) return Math.max(e.s, Math.min(Math.max(pace, e.s + 12), this.course.length + 40));
     // (You are slower than it asks of you: it is before you, and by a little more towards the end, but never out of sight.)
     const before = Math.min(pace - P.s, 24 + 26 * p + rank * 7); return P.s + Math.max(gap * clamp(1 - (pace - P.s) / 30, 0, 1), before);
@@ -182,15 +182,17 @@ export class Race {
     const i = Math.max(0, e.s / st), over = e.time !== null;
     const hand = 0.97 + 0.07 * D.late; let want = look(e.P.lim, i + e.v * 0.12 / st) * hand;
     // (Over the line: it rolls on and stands, one behind the other.)
-    if (over) want = Math.min(want, Math.max(0, Math.sqrt(Math.max(0, 2 * 3.2 * (C.length + 58 - 7.5 * ((e.place || 1) - 1) - e.s))) - 0.4)); else { const lead = this.wish(e) - e.s, feel = this.me.gone || this.me.time !== null ? e.v : this.me.v, near = clamp(1 - Math.abs(lead) / 120, 0, 1); want = Math.min(want, Math.max(look(e.P.v, i) * 0.5, lead > 0 ? 99 : feel * near + look(e.P.v, i) * (1 - near) + lead * 0.22 + 1)); }
+    if (over) want = Math.min(want, Math.max(0, Math.sqrt(Math.max(0, 2 * 3.2 * (C.length + 58 - 7.5 * ((e.place || 1) - 1) - e.s))) - 0.4)); else { const lead = this.wish(e) - e.s, feel = this.me.gone || this.me.time !== null ? e.v : this.me.v, near = clamp(1 - Math.abs(lead) / 120, 0, 1); want = Math.min(want, Math.max(look(e.P.v, i) * 0.5, lead > 0 ? 99 : feel * near + look(e.P.v, i) * (1 - near) + lead * 0.24 + (lead > 0 ? 1 : 0))); }
     // (Where the street is one car wide nobody passes: one behind the other, and slower.)
     const room = Math.min(q.left + q.right, C.at(e.s + 8).left + C.at(e.s + 8).right, C.at(e.s + 16).left + C.at(e.s + 16).right), tight = room < 2.6; if (tight) want *= 0.9;
     // Which side: its own, wandering a little, and wherever nobody is.
     const pref = tight ? clamp(0, -q.left, q.right) : clamp((D.side + Math.sin(this.clock * 0.35 + e.phase) * D.weave) * (Math.abs(q.k) > 0.03 ? 0.35 : 1), -q.left, q.right); let free = pref, least = Infinity, slow = Infinity; const block = [];
-    for (const o of [...this.entrants.filter((a) => a !== e && a.x !== undefined), ...others]) { const dx = o.x - e.x, dz = o.z - e.z; if (dx * dx + dz * dz > 2500) continue; const n = C.near(o.x, o.z, e.s, 14, 50), ds = n.s - e.s, len = ((o.length || 4.6) + 4.6) / 2, fast = (o.v || 0) * (-Math.sin(o.yaw || 0) * q.hx - Math.cos(o.yaw || 0) * q.hz), rel = e.v - fast; if (n.d > 8 || ds < -len - 1 || (ds > len && ds - len > Math.max(6, rel * 2.4))) continue; block.push({ ds, len, off: n.off, w: (o.width || 1.9) / 2 + 0.95 + 0.35, fast, rel }); }
+    for (const o of [...this.entrants.filter((a) => a !== e && a.x !== undefined), ...others]) { const dx = o.x - e.x, dz = o.z - e.z; if (dx * dx + dz * dz > 2500) continue; const n = C.near(o.x, o.z, e.s, 14, 50), ds = n.s - e.s, len = ((o.length || 4.6) + 4.6) / 2, fast = (o.v || 0) * (-Math.sin(o.yaw || 0) * q.hx - Math.cos(o.yaw || 0) * q.hz), rel = e.v - fast; if (n.d > 8 || ds < -len - 1 || (ds > len && ds - len > Math.max(6, rel * 2.4))) continue; block.push({ ds, len, off: n.off, w: (o.width || 1.9) / 2 + 0.95 + (Math.abs(o.v || 0) < 0.2 ? 0.12 : 0.35), fast, rel }); }
     if (block.length) {
       for (let o = -q.left; o <= q.right + 0.01; o += 0.5) { let c = Math.abs(o - pref) * 0.5 + Math.abs(o - e.off) * 0.35; for (const b of block) { const lap = b.w - Math.abs(o - b.off); if (lap > 0) c += 3 + lap * 6 * clamp(1.6 - Math.max(0, b.ds - b.len) / 30, 0.3, 1.6); } if (c < least) { least = c; free = o; } }
       for (const b of block) if (b.ds > 0 && (tight || Math.abs(e.off - b.off) < b.w - 0.1)) { const gap = b.ds - b.len - 1.2, v = Math.max(0, b.fast) + Math.sqrt(Math.max(0, 2 * car.brake * 0.5 * gap)); slow = Math.min(slow, gap < 0.3 ? Math.max(0, b.fast - 1) : v); }
+      // (Stood behind one that does not go on, and there is a way round it: out and round, slowly, as one works oneself out of a row.)
+      if (e.stuck > 0.8 && !tight && block.every((b) => b.ds < 0 || Math.abs(free - b.off) >= b.w - 0.25)) { slow = Math.max(slow, 1.8); const t = clamp(free - e.off, -1.3 * dt, 1.3 * dt); e.x -= q.hz * t; e.z += q.hx * t; }
     }
     want = Math.min(want, slow); e.blocked = slow < 2;
     // The pedals, as the car has them.
@@ -204,7 +206,7 @@ export class Race {
     // (Knocked: it slides aside and swings, and catches itself.)
     const fx = -Math.sin(e.yaw), fz = -Math.cos(e.yaw); e.x += fx * e.v * dt + (e.sx || 0) * dt; e.z += fz * e.v * dt + (e.sz || 0) * dt; const calm = Math.exp(-dt * 2.6); e.sx = (e.sx || 0) * calm; e.sz = (e.sz || 0) * calm; e.spin *= Math.exp(-dt * 3.2);
     // (Held up by nothing it can see round, or beside the street: set right again, out of a stand and onto its line, a step a tick.)
-    e.stuck = e.v < 0.6 && !over ? e.stuck + dt : 0; const lim = e.off > 0 ? q.right + 0.4 : q.left + 0.4; if (Math.abs(e.off) > lim) { const t = Math.min(Math.abs(e.off) - lim, (tight ? 4.5 : 2.2) * dt) * Math.sign(e.off); e.x += q.hz * t; e.z -= q.hx * t; }
+    e.stuck = e.v < 2 && !over && this.clock > 2 ? e.stuck + dt : 0; if (e.stuck > 7 && !over) { const C2 = this.course, you = this.me; for (let j = 8; j < 40; j += 4) { const to2 = C2.beside(e.s + j, 0); if (hyp(to2.x - (you.x ?? 1e9), to2.z - (you.z ?? 1e9)) < 25 || others.some((o) => hyp(o.x - to2.x, o.z - to2.z) < 6)) continue; Object.assign(e, { x: to2.x, z: to2.z, yaw: to2.yaw, v: 5, stuck: 0, free: 0, k: 0, jumps: (e.jumps || 0) + 1 }); return; } } const lim = e.off > 0 ? q.right + 0.4 : q.left + 0.4; if (Math.abs(e.off) > lim) { const t = Math.min(Math.abs(e.off) - lim, (tight ? 4.5 : 2.2) * dt) * Math.sign(e.off); e.x += q.hz * t; e.z -= q.hx * t; }
   }
   //: Two of them side by side and too near: each gives way a little. (Into you they do not: you are pushed by nobody here; the crash is the world's.)
   apart(dt) {
