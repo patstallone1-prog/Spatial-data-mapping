@@ -51,7 +51,7 @@ export const PLAN = [
 export const TOURS = [{ id: "grand-tour", name: "Grand Tour", about: "Palace of Fine Arts, Marina Green, Ghirardelli, down Lombard and home over Pacific Heights", legs: ["tour-marina", "tour-wharf", "tour-lombard", "tour-heights"], wins: 3 }];
 
 //: A car's half width and what it leaves beside it (m), and how wide a row of parked cars is.
-const CAR = 0.95, KEEP = 0.9, PARKED = 2.15, STEP = 2;
+const CAR = 0.95, KEEP = 0.9, CLEAR = 0.7, PARKED = 2.15, STEP = 2;
 
 // ---- how far it is to the kerb ------------------------------------------------------------------------------
 
@@ -148,6 +148,19 @@ export function lay(live, room, plan) {
   const m = line.length, L = (i) => (ring ? line[(i + m * 8) % m] : line[Math.max(0, Math.min(m - 1, i))]);
   // And how far beside it one can go, either side (m, at most 6): till a car's side would be in something.
   const beside = (i, sg) => { const q = L(i), a = L(i - 1), b = L(i + 1), D = hyp(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / D * sg, nz = (b[0] - a[0]) / D * sg, j = Math.round(q[3]) % n, row = parked[j]?.[sg > 0 ? 1 : 0] ? PARKED : 0; let t = 0; for (; t < 6; t += 0.1) if (room(q[0] + nx * (t + 0.1), q[1] + nz * (t + 0.1)) - CAR - 0.3 < 0 || (row && room(q[0] + nx * (t + 0.1), q[1] + nz * (t + 0.1)) - CAR - 0.3 - row < 0)) break; return t; };
+  // (The band gives in where it is pulled hard: round an island's end it lay so near that a car's side was in the sign on it. Where there is
+  // less than CLEAR on one side and more on the other, the line goes over, and so do 12 m before and after, by less and less.
+  // Only where it is so for more than a place or two in a street with room on the other side; elsewhere the band is right. The crooked block is as wide as
+  // a car and has a rule of its own: racing.mjs, "tight".)
+  const sides = () => line.map((_, i) => [beside(i, -1), beside(i, 1)]), shut = (q) => Math.min(...q) < 0.4 && q[0] + q[1] > (/lombard/.test(plan.id) ? 9 : 1.5), first = sides(), near1 = (i, k) => first[ring ? (i + k + m) % m : Math.max(0, Math.min(m - 1, i + k))];
+  const wrong = first.map((q, i) => shut(q) && (shut(near1(i, -1)) || shut(near1(i, 1))) && [-3, -2, -1, 1, 2, 3].filter((k) => shut(near1(i, k))).length >= 2), about = (i) => { for (let k = -5; k <= 5; k += 1) if (wrong[ring ? (i + k + m) % m : i + k]) return true; return false; };
+  if (wrong.some(Boolean)) for (let pass = 0; pass < 14; pass += 1) {
+    const over = sides().map(([l, r], i) => (!about(i) || Math.min(l, r) >= CLEAR || Math.abs(l - r) < 0.2 ? 0 : l < r ? Math.min(CLEAR - l, (r - l) / 2) : -Math.min(CLEAR - r, (l - r) / 2)));
+    if (!over.some((v) => Math.abs(v) > 0.05)) break;
+    const by = line.map((_, i) => { let up = 0, down = 0; for (let k = -6; k <= 6; k += 1) { const j = ring ? (i + k + m * 8) % m : i + k; if (j < 0 || j >= m) continue; const v = over[j] * (0.5 + 0.5 * Math.cos(k / 7 * Math.PI)); up = Math.max(up, v); down = Math.min(down, v); } return (up + down) * 0.8; });
+    const was = line.map((q) => [q[0], q[1]]), w = (i) => (ring ? was[(i + m * 8) % m] : was[Math.max(0, Math.min(m - 1, i))]);
+    line.forEach((q, i) => { const A = w(i - 1), B = w(i + 1), D = hyp(B[0] - A[0], B[1] - A[1]) || 1; q[0] -= (B[1] - A[1]) / D * by[i]; q[1] += (B[0] - A[0]) / D * by[i]; });
+  }
   const rooms = line.map((_, i) => [beside(i, -1), beside(i, 1)]);
   const out = { id: plan.id, name: plan.name, about: plan.about, sights: plan.sights, ...(plan.duel ? { duel: true } : {}), ...(plan.tour ? { tour: plan.tour, leg: plan.leg } : {}), ring, laps: plan.laps || 1, step: 0, pts: [], left: [], right: [], streets: [], against };
   for (let i = 0; i < m; i += 1) { out.pts.push([Math.round(line[i][0] * 100) / 100, Math.round(line[i][1] * 100) / 100]); out.left.push(Math.round(rooms[i][0] * 10) / 10); out.right.push(Math.round(rooms[i][1] * 10) / 10); }

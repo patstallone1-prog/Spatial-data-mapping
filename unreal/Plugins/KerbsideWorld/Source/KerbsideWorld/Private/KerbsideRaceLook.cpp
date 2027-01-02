@@ -101,7 +101,8 @@ struct FKerbsideRaceLook
         double Gas = FMath::Clamp((Want - V) / 160.0, -1.0, 1.0);
         if (V < 120.0) Gas = FMath::Max(Gas, .5);
         Pedals(static_cast<float>(Gas), static_cast<float>(FMath::Clamp(Bend / Most, -1.0, 1.0)));
-        if (V > 80.0) StuckAt = T;
+        // (Held while the street it was set down on is read: that is no standing still, and being put back again cost it the race.)
+        if (V > 80.0 || UKerbsideRace::Holds(World.Get())) StuckAt = T;
         else if (T - StuckAt > 4.0 && Race.State == TEXT("race")) { StuckAt = T; ++Backs; UE_LOG(LogTemp, Warning, TEXT("Kerbside race look: stood at %.0f %.0f, back to the course"), Me.X, Me.Y); if (AKerbsidePlay* P = Race.Play()) P->Act(TEXT("race_back")); }
     }
 

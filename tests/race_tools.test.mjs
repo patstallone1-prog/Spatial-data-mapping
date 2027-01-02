@@ -23,6 +23,11 @@ test("a course is judged by its tightest bend and its narrowest place, and the o
   assert.deepEqual(new Set(courses.map((c) => c.id)), new Set(PLAN.map((p) => p.id)), "every plan is laid out"); for (const t of TOURS) for (const leg of t.legs) assert.ok(courses.some((c) => c.id === leg));
 });
 
+test("no course runs along an island or a curb with a car's side on it, where there is room on the other side", () => {
+  // (Round the island at the end of Cervantes Boulevard it did: the car was in the sign that stands on it, every time.)
+  for (const c of courses) { if (c.id.includes("lombard")) continue; const n = c.pts.length, shut = (i) => i >= 0 && i < n && Math.min(c.left[i], c.right[i]) < 0.3 && c.left[i] + c.right[i] > 1.5; for (let i = 0; i < n; i += 1) assert.ok(!(shut(i) && shut(i + 1) && shut(i + 2)), `${c.id} at ${c.pts[i]}: ${c.left[i]} and ${c.right[i]} m`); }
+});
+
 test("laid out again, a course is the one that is driven", () => {
   const live = theCity(), plan = PLAN.find((p) => p.id === "ghirardelli"), xs = plan.by.map((q) => q[0]), zs = plan.by.map((q) => q[1]), was = courses.find((c) => c.id === plan.id);
   const c = lay(live, roomOf((x, z) => live.city.kerbside.onRoad(x, z), [Math.min(...xs) - 60, Math.min(...zs) - 60, Math.max(...xs) + 60, Math.max(...zs) + 60]), plan);
