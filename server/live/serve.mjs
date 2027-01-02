@@ -83,7 +83,7 @@ export function playInUnreal(p) {
     boxes: p.boxes.map((b) => ({ ...at(b), yaw: r1((-b.yaw * 180) / Math.PI), sx: r1(b.sx * 100), sy: r1(b.sz * 100), sz: r1(b.sy * 100) })),
     ...(p.phone?.map ? { phone: phoneInUnreal(p.phone) } : {}), ...(p.way ? { way: wayInUnreal(p.way) } : {}), ...(p.map ? { map: mapInUnreal(p.map) } : {}),
     ...(p.crime ? { crime: crimeInUnreal(p.crime) } : {}), ...(p.work ? { work: workInUnreal(p.work) } : {}),
-    ...(p.asks ? { asks: asksInUnreal(p.asks) } : {}), sounds: { steady: p.sounds.steady.map(at), once: p.sounds.once.map(at) }, say: p.say.map(at) };
+    ...(p.asks ? { asks: asksInUnreal(p.asks) } : {}), ...(p.race?.put ? { race: { ...p.race, put: placed(p.race.put) } } : {}), sounds: { steady: p.sounds.steady.map(at), once: p.sounds.once.map(at) }, say: p.say.map(at) };
 }
 //: The courthouse: where it stands, your chair in it, and its doors and lamps from its own corner (cm; play-court.mjs).
 export function courtInUnreal(c) {

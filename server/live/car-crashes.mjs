@@ -98,6 +98,7 @@ export class CarCrashes {
   //: Shoved off the way it was struck, and turned by where it was struck; a hard blow leaves it there, its driver out of it.
   shove(q, a, A, { o, v }, B, met, w, hard, own) {
     const P = this.play, one = { ...a, v: own, m: A.kg, dims: A.dims }, two = { ...o, v, m: B.kg, dims: B.dims }, hit = blowOf(one, two, { x: met.x, z: met.z, nx: -w.x, nz: -w.z }), stop = (x, z) => Boolean(P.live.city?.footprintAt?.(x, z));
+    if (P.race?.struck(q.id, hit.b)) return;          // (one you race: it is its own driver, and drives on)
     const path = slideOf(two, hit.b, B.dims, {}, stop), now = P.now();
     const drives = !q.parked && q.vehicle && !q.siren && P.live.vehicles.includes(q);
     // (Yours is no wreck of the city's: nobody tows it, and it stands where you pushed it.)
@@ -112,6 +113,7 @@ export class CarCrashes {
   //: Where one you pushed is, by Unreal's word, which alone keeps it out of yours: it stands there till it is driven off.
   shoved({ id, lies }) {
     const P = this.play, q = this.find(String(id)), [x, z, yaw] = Array.isArray(lies) ? lies : []; if (!q || !finite(x, z, yaw) || Math.hypot(x - q.x, z - q.z) > ASTRAY_M) return { ok: false };
+    if (P.race?.pushed(q.id, [x, z, yaw])) return { ok: true };
     const at = { x, z, yaw }, w = P.wrecks.get(q.id), now = P.now(); if (w) { Object.assign(w, at); delete w.slide; return { ok: true }; }
     // (Only nudged, its driver had not been told.)
     if (!q.parked && q.vehicle && !q.siren && !this.shoves.has(q.id) && P.live.vehicles.some((v) => v.id === q.id)) P.live.drivers.stop(q.id, { who: "me", speed: 1, ...at, until: Date.now() / 1000 + 4 });

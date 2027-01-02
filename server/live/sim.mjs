@@ -297,6 +297,7 @@ export class LiveCity {
     for (const v of this.vehicles) if (Math.abs(v.x - focus.x) < 160 && Math.abs(v.z - focus.z) < 160) cars.push(v);
     for (const b of this.buses) cars.push({ ...b, model: "bus", parked: false });
     if (this.player.said && this.player.driving) cars.push({ ...this.playerAt(tt.ms), model: "sedan", parked: false });
+    for (const r of this.play?.race?.cars() || []) cars.push({ ...r, parked: false });
     this.walkers.setCars(cars);
     return this.walkers.step(day, this.player.said && !this.player.driving ? this.playerAt(tt.ms) : null, focus, dt, tt.ms, tsec);
   }
@@ -306,7 +307,7 @@ export class LiveCity {
     watch.setYou(focus.x, focus.z, tt.ms, this.player.yaw);
     const limitAt = (model) => (cls) => { const top = SPEED_MS[cls || "residential"] * (model === "bus" || model === "box_truck" ? 0.8 : 0.95); return model === "bike" ? Math.min(BIKE_TOP_MS, top) : top; };
     const parkedAt = (base, spot) => Object.assign(base, { x: spot.x, z: spot.z, yaw: spot.yaw ?? 0, moving: false, parked: true, speed: 0, noseIn: [spot.street, spot.streetStall, spot.spot?.street].some((q) => q && typeof q === "object") });   // (A kerb place has its street's NAME there: taken for a stall, no two cars at a corner were ever set apart.)
-    let gateLoads = null; this.parkedNow.length = 0;
+    let gateLoads = null; this.parkedNow.length = 0; const race = this.play?.race?.busy ? this.play.race : null;
     for (const e of this.scan.vehicles) {
       const v = e.v, s0 = e.s;
       const base = { id: v.id, vehicle: v, model: v.model, shade: v.shade, plate: v.plate || null };
@@ -353,9 +354,11 @@ export class LiveCity {
       if (watch.wants(v.id, route, mine ? state.d : lagged, mine ? Math.max(state.v, pace * 0.5) : pace, off, mine)) {
         // (Not onto a block already full each way: view.mjs laneGate. One you can make out is there already.)
         if (!state && !(seen < GATE_SEEN_M) && !this.laneGate(route, lagged, key, gateLoads ??= this.blockLoads(), off)) continue;
+        // (A race is driven here: most cars nobody sees are left off its course. play-race.mjs)
+        if (race?.keepsOff(v.id, last?.x ?? probe.x, last?.z ?? probe.z, off)) { this.gatedLegs.set(key, true); continue; }
         // (Into the rules where it was last seen: at its spot, or held back behind another by the last pass.)
         let drawn; if (!D.stateOf(v.id)) { const q = this.lastCarAt.get(v.id), w = route.startSpot; if (q && tt.ms - q.ms < 2000) drawn = { x: q.x, z: q.z, yaw: q.yaw, v: q.v || 0, off_m: 1.5, atSpot: Boolean(w) && !(q.v > 0.2) && Math.hypot(q.x - w.x, q.z - w.z) < 1.2 }; }
-        sim.push({ drawn, setBack: !(seen < FAR_ENOUGH_M), light: Boolean(last) && watch.light(last.x, last.z, state?.v ?? pace), ease: v.bike ? null : this.ease, id: v.id, key, route, sched, unsched, limitAt: limitAt(v.model), cruise: Math.max(v.bike ? 3 : 4, (route.length / durS) * 1.35), length: l, width: w, unseen: this.unseen(v.id, D.stateOf(v.id), focus), bike: Boolean(v.bike) });
+        sim.push({ drawn, setBack: !(seen < FAR_ENOUGH_M), light: Boolean(last) && watch.light(last.x, last.z, state?.v ?? pace), ease: v.bike ? null : this.ease, id: v.id, key, route, sched, unsched, limitAt: race?.limit(v.id) ? () => race.limit(v.id) : limitAt(v.model), cruise: Math.max(v.bike ? 3 : 4, (route.length / durS) * 1.35), length: l, width: w, unseen: this.unseen(v.id, D.stateOf(v.id), focus), bike: Boolean(v.bike) });
         legOf.set(v.id, { base, route });
       } else if (this.gatedLegs.has(key) && off < keep && lagged > 0.05 && lagged < route.length - 0.5) {
         // (Kept out of sight on this trip, the street being full: out of sight till it is well away. Let out at the line it was set
@@ -621,6 +624,7 @@ export class LiveCity {
     const P = this.play, ids = new Set(); if (!P) return ids;
     for (const v of P.cars.street()) ids.add(v.id);
     for (const v of P.bikes?.mine?.() || []) ids.add(v.id);
+    for (const v of P.race?.cars() || []) ids.add(v.id);
     for (const v of P.shownVehicles) if (v.wrecked || v.siren) ids.add(v.id);
     if (P.crime?.work.van) ids.add(P.crime.work.van.id);
     return ids;
