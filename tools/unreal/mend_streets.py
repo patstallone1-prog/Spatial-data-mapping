@@ -205,9 +205,10 @@ def pads() -> dict:
             actors += 1
             for part in actor.get_components_by_class(unreal.StaticMeshComponent):
                 looks.update({m.get_path_name(): m for m in part.get_materials() if isinstance(m, unreal.MaterialInstanceConstant)})
-    done = 0
+    done, plain = 0, []
     for look in looks.values():
         if "Gain" not in {str(n) for n in mel.get_vector_parameter_names(look)}:
+            plain.append(look.get_name())
             continue
         kept(content, keep, look.get_path_name().split(".")[0].removeprefix("/Game/"))
         mel.set_material_instance_vector_parameter_value(look, "Gain", unreal.LinearColor(*ground_setup.PAD_GAIN, 1))
@@ -216,7 +217,7 @@ def pads() -> dict:
         done += 1
     if actors and not done:
         raise RuntimeError(f"{actors} pads and none of their {len(looks)} looks can be tinted")
-    return {"pads": actors, "looks": done, "of": len(looks)}
+    return {"pads": actors, "looks": done, "of": len(looks), "no_gain": plain}
 
 
 def _task(file: Path, folder: str, name: str | None = None):
