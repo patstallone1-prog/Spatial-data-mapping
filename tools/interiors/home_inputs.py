@@ -1,73 +1,71 @@
-"""What is known of every home one can go into, before any room is laid out in it (docs/230-homes.md).
+"""The homes' inputs with the windows, floors and heights of the houses as they are drawn.
 
-    python tools/interiors/home_inputs.py --out DIR
+    python tools/interiors/home_inputs.py inputs.json windows.json out.json
 
-The homes are those with a street door in the game (server/live/home-doors.json). For each: its outline, its storeys, where its
-windows, garage doors and party walls are, by the page's own rules (scripts/export_interior_envelopes.mjs), and its street door as
-the game has it. Written to DIR/inputs.json ({osm id: input}), which plan_homes.py and pick_homes.py read.
+``windows.json`` comes from the page itself (home_windows.mjs). A house's floor in the Unreal city is the one it was last exported with
+(tools/unreal/house-floors.json): heights are counted from that one.
 """
-
 from __future__ import annotations
 
-import argparse
 import json
-import math
-import subprocess
+import sys
 from pathlib import Path
 
-from shapely.geometry import Polygon, mapping
-
 ROOT = Path(__file__).resolve().parents[2]
-LAT_M = 111320.0
+FLAT = 0.25  # m: a house may be taller than its plan's storeys by this before they are made higher
 
 
-def page_frame(bbox: dict):
-    """The page's metres (x east, z south) as longitude and latitude."""
-    lon, lat = (bbox["west"] + bbox["east"]) / 2, (bbox["south"] + bbox["north"]) / 2
-    per_lon = LAT_M * math.cos(math.radians(lat))
-    return lambda x, z: (lon + x / per_lon, lat - z / LAT_M)
-
-
-def rows(city: dict, doors: dict) -> list[dict]:
-    to_lonlat, out = page_frame(city["bbox"]), []
-    per_lon = LAT_M * math.cos(math.radians((city["bbox"]["south"] + city["bbox"]["north"]) / 2))
-    for way in city["ways"]:
-        key = str(way.get("osm_id"))
-        if way.get("kind") != "building" or key not in doors or not way.get("points"):
+def drawn(home: dict, seen: dict, floor: float) -> dict:
+    """``home`` with its envelope as the page draws it; ``floor``: what it stands on, in the page's height."""
+    e = json.loads(json.dumps(home["envelope"]))
+    old = {}
+    for w in e["windows"]:
+        old.setdefault(w["edge"], w)
+    edges = {x["edge"]: x for x in seen["edges"]}
+    like = {"designed": True, "confidence": 0.25, "measured": False, "freshness": None, "corroboration_count": 0}
+    windows = []
+    for n, edge in edges.items():
+        wall = old.get(n) or _wall(e, n)
+        if not wall:
             continue
-        lon, lat = way.get("centroid") or way["points"][0]
-        ring = [((x - lon) * per_lon, (y - lat) * LAT_M) for x, y in way["points"]]
-        x, z, nx, nz = doors[key][0]
-        dlon, dlat = to_lonlat(x, z)
-        out.append({
-            "id": f"osm-{key}", "osm_id": key, "units": "metres", "origin_lon_lat": [lon, lat],
-            "name": (way.get("address") or {}).get("formatted") or f"OSM {key}",
-            "footprint": mapping(Polygon(ring)), "door": [(dlon - lon) * per_lon, (dlat - lat) * LAT_M], "door_out": [nx, -nz],
-            "entrance": None, "height_m": float(way.get("height_m") or 6),
-            "neighborhood": (way.get("parcel") or {}).get("analysis_neighborhood"),
-            "building": (way.get("tags") or {}).get("building"), "archetype": way.get("archetype"), "shops": bool(way.get("shops")),
-        })
-    return out
+        for i, o in enumerate(edge["windows"]):
+            windows.append({**like, **{k: o[k] for k in ("u", "w", "h", "kind", "grade") if k in o}, "v": o["v"] - floor, "id": f"{home['id']}:window:{n}:{i}", "edge": n,
+                            "a": wall["a"], "b": wall["b"], "normal": wall["normal"]})
+    shift = e["floor_y_m"] - floor
+    e["windows"] = windows
+    e["garages"] = [{**g, "v": g["v"] + shift} for g in e.get("garages", [])]
+    e["balconies"] = [{**b, "elevation_m": b["elevation_m"] + shift} for b in e.get("balconies", [])]
+    count = max(1, seen["storeys"])
+    e["storeys"] = [{"height_m": (seen["top"] - floor) / count} for _ in range(count)]
+    e["floor_y_m"], e["shell_base_y_m"], e["shell_top_y_m"] = floor, seen["base"], seen["top"]
+    return {**home, "envelope": e, "height_m": round(seen["top"] - seen["base"], 3)}
+
+
+def _wall(e: dict, n: int) -> dict | None:
+    ring = e["footprint"]["coordinates"][0]
+    if n + 1 >= len(ring):
+        return None
+    a, b = ring[n], ring[n + 1]
+    length = ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2) ** 0.5
+    if length < 0.01:
+        return None
+    area = sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(ring, ring[1:], strict=False))
+    s = 1 if area > 0 else -1
+    return {"a": a, "b": b, "normal": [s * (b[1] - a[1]) / length, -s * (b[0] - a[0]) / length]}
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--out", type=Path, required=True)
-    args = parser.parse_args()
-    args.out.mkdir(parents=True, exist_ok=True)
-    city = json.loads((ROOT / "docs/sf-corridor-3d.json").read_text())
-    doors = json.loads((ROOT / "server/live/home-doors.json").read_text())["homes"]
-    listed = rows(city, doors)
-    asked = args.out / "asked.json"
-    asked.write_text(json.dumps(listed))
-    answer = subprocess.run(["node", str(ROOT / "scripts/export_interior_envelopes.mjs"), str(asked), "--with-garages"], cwd=ROOT, capture_output=True, text=True, check=True)
-    got = json.loads(answer.stdout)
-    homes = {r["osm_id"]: {**r, "envelope": got["buildings"].get(r["id"]), "refused": (got.get("rejected") or {}).get(r["id"])} for r in listed}
-    (args.out / "inputs.json").write_text(json.dumps(homes, separators=(",", ":")))
-    asked.unlink()
-    print(f"{len(homes)} homes, {sum(1 for h in homes.values() if h['envelope'])} with a shell")
-    for why in sorted({h["refused"] for h in homes.values() if h["refused"]}):
-        print("  refused:", why, sum(1 for h in homes.values() if h["refused"] == why))
+    homes, seen = (json.loads(Path(p).read_text()) for p in sys.argv[1:3])
+    floors, out, missing = json.loads((ROOT / "tools/unreal/house-floors.json").read_text())["floors"], {}, []
+    for i, home in homes.items():
+        s = seen["homes"].get(i)
+        if not home.get("envelope") or not s or "failed" in s or i not in floors:
+            missing.append(i) if home.get("envelope") else None
+            out[i] = home
+            continue
+        out[i] = drawn(home, s, floors[i])
+    Path(sys.argv[3]).write_text(json.dumps(out))
+    print(f"{len(out) - len(missing)} homes, {len(missing)} without an answer: {missing[:8]}")
 
 
 if __name__ == "__main__":

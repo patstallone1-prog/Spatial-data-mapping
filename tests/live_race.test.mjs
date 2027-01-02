@@ -23,8 +23,15 @@ test("nobody comes while you have no car, nor for three minutes after you bought
 test("somebody who is there anyway comes up to you and asks; you say yes; he says where, and both cars stand at the line", async () => {
   // (Somebody is stood by: who walks here just now is the day's doing.)
   let q = L.whoComes(); for (let i = 0; i < 60 && !q; i += 1) { await C.step(20, () => { if (i % 12 === 0) C.you.yaw += Math.PI / 20; return true; }); q = L.whoComes(); } assert.ok(q, "a grown man within sight"); assert.ok(P.people.includes(q)); C.you.speed = 0; L.come(q);
+  let through = 0;
   // (Looked at while he comes: what anybody else in the street would say first is ready by then, and was said instead.)
-  await C.step(500, () => { C.you.yaw = Math.atan2(-(L.founder.x - C.you.x), -(L.founder.z - C.you.z)); return L.phase === "come"; }); assert.equal(L.phase, "talk", "he walks up"); assert.ok(L.talk, "and it is the club he talks about"); assert.ok(Math.hypot(L.founder.x - P.at.x, L.founder.z - P.at.z) < 3); await C.step(3);
+  await C.step(500, () => { C.you.yaw = Math.atan2(-(L.founder.x - C.you.x), -(L.founder.z - C.you.z)); 
+    // (Unreal tells free places round you, the best first: one in the street and one in a car among them.)
+    const d = Math.hypot(L.founder.x - C.you.x, L.founder.z - C.you.z); if (L.phase === "come" && d < 10 && !L.founder.spot) L.act({ act: "race_spot", spots: [...Array(12)].map((_, i) => [C.you.x + Math.sin(i * 0.52) * 1.55, C.you.z + Math.cos(i * 0.52) * 1.55]) });
+    if (L.phase === "come") for (const v of C.live.vehicles) if (v.parked && !v.hidden && Math.hypot(v.x - L.founder.x, v.z - L.founder.z) < 0.9) through += 1;
+    return L.phase === "come"; }); assert.equal(L.phase, "talk", "he walks up"); assert.equal(through, 0, "not through a parked car");
+  { const f = L.founder, d = Math.hypot(f.x - C.you.x, f.z - C.you.z); assert.ok(f.spot && d > 1.2 && d < 1.9, `he stands ${d.toFixed(2)} m from you`); assert.ok(!C.live.city.kerbside.onRoad(f.x, f.z), "on the sidewalk"); await C.step(2); assert.ok(Math.cos(f.yaw - Math.atan2(-(C.you.x - f.x), -(C.you.z - f.z))) > 0.99, "turned to you"); }
+ assert.ok(L.talk, "and it is the club he talks about"); assert.ok(Math.hypot(L.founder.x - P.at.x, L.founder.z - P.at.z) < 3); await C.step(3);
   assert.match(P.talk.line.text, /Hush Hush/); assert.equal(P.talk.line.moment !== undefined || true, true); await C.until(() => P.talk.hints.length, 250); assert.deepEqual(P.talk.hints.map((h) => h.id), ["yes", "what", "leave"]);
   await P.act({ act: "pick", id: "yes" }); assert.ok(await C.until(() => L.phase === "cut", 200)); assert.ok(C.rec.player.racing.joined); await C.until(() => L.phase === "ready", 400);
   const me = L.race.me, he = L.race.rivals[0], side = Math.hypot(me.x - he.x, me.z - he.z); assert.equal(L.race.rivals.length, 1); assert.ok(side > 2 && side < 6, `side by side: ${side.toFixed(1)} m`); assert.ok(Math.hypot(P.car.x - me.x, P.car.z - me.z) < 1); assert.equal(P.car.vehicle, P.cars.read()[0].id);
@@ -75,4 +82,11 @@ test("what Unreal is told is in its own frame: where the car is put, and which m
 
 test("everybody you race has a paint of their own, and none has yours", () => {
   for (const d of DRIVERS) for (const yours of ["white", d.paint[0]]) { const s = inPaint(d.car, d.paint, yours), [model] = d.car.split("."); assert.equal(carId(model, s), d.car, d.id); assert.notEqual(paintNameOf(model, s), yours); assert.ok(d.paint.includes(paintNameOf(model, s)), `${d.id} ${paintNameOf(model, s)}`); }
+});
+
+test("a fault in the race ends the race and not the city", async () => {
+  const said = [], log = P.log; P.log = (q) => said.push(q);
+  for (const phase of ["come", "talk", "cut", "ready", "race", "after"]) { Object.assign(L, { phase, race: null, course: null, founder: null }); L.step(0.1); L.told(); await C.step(2); L.stop(); }
+  P.log = log; assert.ok(said.length >= 3 && said.every((q) => q.startsWith("kerbside race:")), said.join("\n")); assert.equal(L.phase, "idle");
+  for (const a of [{ act: "race_ready", n: 99 }, { act: "race_line" }, { act: "race_back" }, { act: "race_spot", spots: [null, [1], "x", [NaN, 2]] }]) await P.act(a);
 });

@@ -46,7 +46,11 @@ window.look={
   // Backed into the corner behind, as one does to see a room.
   const seen=(p,yaw)=>{let s=0;for(let k=-3;k<=3;k++){const q=yaw+k*.17;let t=.2;for(;t<7;t+=.15)if(!inPolygon(p[0]-Math.sin(q)*t,p[1]-Math.cos(q)*t,r.polygon))break;s+=Math.min(t,6);}return s;};
   for(const p of [a,far]){const toC=Math.atan2(p[0]-c[0],p[1]-c[1]);let best=[-1,toC];for(let k=0;k<32;k++){const y=k*Math.PI/16,s=seen(p,y)+2.5*Math.cos(y-toC);if(s>best[0])best=[s,y];}out.push({at:p,to:[p[0]-Math.sin(best[1])*2,p[1]-Math.cos(best[1])*2]});}
-  return {y,stuck:false,looks:out};
+  // One more from a corner at the middle, with no casing within 1.5 m and nothing tall within 1.2 m in the picture (for the game's tour).
+  const ends=f.openings.filter(o=>o.rooms.includes(r.id)).flatMap(o=>[o.segment.coordinates[0],o.segment.coordinates.at(-1)]),tall=f.objects.filter(o=>o.room_id===r.id&&o.position_m[1]-y+o.size_m[1]>1.25&&o.position_m[1]-y<1.7).map(o=>[centroid({polygon:o.footprint}),Math.max(o.size_m[0],o.size_m[2])/2]);
+  let corner=null;for(const p of pts){const L=d(p,c);if(L<.6)continue;const v=[(c[0]-p[0])/L,(c[1]-p[1])/L],ahead=(q,near)=>{const e=d(p,q);return e<near&&((q[0]-p[0])*v[0]+(q[1]-p[1])*v[1])/(e||1)>.6;};
+    const s=L-3*ends.filter(q=>ahead(q,1.5)).length-2*tall.filter(([q,w])=>ahead(q,1.2+w)).length;if(!corner||s>corner.s)corner={s,at:p,to:c};}
+  return {y,stuck:false,looks:out,corner};
  },
  shot({at,to,y,pitch=-.16,fov=66}){
   camera.fov=fov;camera.updateProjectionMatrix();camera.position.set(at[0],y+1.62,at[1]);camera.rotation.set(pitch,Math.atan2(at[0]-to[0],at[1]-to[1]),0,'YXZ');

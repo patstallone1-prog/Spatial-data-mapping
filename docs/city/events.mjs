@@ -18,13 +18,15 @@ import { hash32 } from "./people.mjs";
 //: ``draw``: the share of grown-ups within ``reach`` m and free who go; ``for``: who it draws
 //: more of ({children: ages}: households with a child that age, at ``for.draw``); ``stay``:
 //: minutes there.
+//: ``half`` (a lawn): the grass is no circle -- half its length and half its depth (m). Until 2 January 2027 the Marina
+//: Green's afternoon was a circle of 60 m round the curb of Marina Boulevard: people sat in the road and before the houses.
 export const WEEKEND_EVENTS = [
   { id: "fort-mason-market", kind: "market", label: "At the farmers' market", name: "the farmers' market at Fort Mason", days: [0], from: 570, to: 810,
     at: [-122.4316, 37.8064], r: 38, layout: "market", rows: 4, draw: 0.07, reach: 1600, stay: [30, 70], yaw: 0.35 },
   { id: "moscone-soccer", kind: "game", label: "Watching the soccer", name: "youth soccer at Moscone", days: [6], from: 540, to: 780,
     at: [-122.4331, 37.8026], r: 34, layout: "field", draw: 0.01, reach: 1500, stay: [60, 110], for: { children: [5, 13], draw: 0.26 }, yaw: 0.05 },
   { id: "marina-green", kind: "park", label: "On the Marina Green", name: "an afternoon on the Marina Green", days: [6, 0], from: 690, to: 1050,
-    at: [-122.4392, 37.8063], r: 60, layout: "lawn", draw: 0.05, reach: 1400, stay: [45, 120], yaw: 0 },
+    at: [-122.43993, 37.80654], r: 60, half: [65, 16], layout: "lawn", draw: 0.05, reach: 1400, stay: [45, 120], yaw: 0 },
   { id: "palace-lagoon", kind: "stroll", label: "Round the Palace of Fine Arts", name: "a stroll round the Palace of Fine Arts", days: [6, 0], from: 600, to: 1080,
     at: [-122.4480, 37.8025], r: 45, layout: "lawn", draw: 0.025, reach: 1500, stay: [30, 70], yaw: 0 },
 ];
@@ -125,7 +127,7 @@ export const ROW_M = 7, STALL_M = 3.4;
 const faceTo = (dx, dz) => Math.atan2(-dx, -dz);
 //: Row ``row`` of ``rows``: where it is across the venue (m from its middle) and which way it faces (+1/-1 across).
 const rowAt = (row, rows) => ({ u: (row - (rows - 1) / 2) * ROW_M, faces: row % 2 ? -1 : 1 });
-export function spotAt(venue, { seed, group = seed, k = 0, child = false }, t0, minute) {
+export function spotAt(venue, { seed, group = seed, k = 0, child = false, sits = true }, t0, minute) {
   const ev = venue.event, r = ev.r, c = Math.cos(ev.yaw || 0), s = Math.sin(ev.yaw || 0);
   const at = (u, w) => ({ x: venue.x + u * c - w * s, z: venue.z + u * s + w * c });   // u across, w along
   const dirOf = (du, dw) => faceTo(du * c - dw * s, du * s + dw * c);
@@ -152,9 +154,14 @@ export function spotAt(venue, { seed, group = seed, k = 0, child = false }, t0, 
       return { p: at(side * (0.62 * r + 2 + k * 0.1), along + k * 0.7), face: dirOf(-side, 0) };
     }
     // A lawn: the household's spot on the grass (kept the whole stay, a few steps about it now and then).
+    // (``sits`` false: where nobody can be shown sitting on the ground, they stand about on it.)
     const a = h(group, "a") * 6.283, d = Math.sqrt(h(group, "d")) * r * 0.85;
     const jig = L % 3 === 2 ? 1 : 0;
-    return { p: { x: venue.x + Math.cos(a) * d + (k - 0.5) * 0.85 + jig * 0.6, z: venue.z + Math.sin(a) * d + k * 0.35 }, face: a + Math.PI + k * 0.6, sit: ev.kind === "park" && jig === 0 };
+    if (ev.half) {
+      const P = at((2 * h(group, "a") - 1) * (ev.half[0] - 2) + (k - 0.5) * 0.85 + jig * 0.6, (2 * h(group, "d") - 1) * (ev.half[1] - 2) + k * 0.35);
+      return { p: P, face: a + Math.PI + k * 0.6, sit: sits && ev.kind === "park" && jig === 0 };
+    }
+    return { p: { x: venue.x + Math.cos(a) * d + (k - 0.5) * 0.85 + jig * 0.6, z: venue.z + Math.sin(a) * d + k * 0.35 }, face: a + Math.PI + k * 0.6, sit: sits && ev.kind === "park" && jig === 0 };
   };
   const A = spotOf(leg), B = spotOf(leg + 1);
   // The end of each leg: on to the next spot (at a walk; a child at a run). In a market, to

@@ -390,10 +390,72 @@ void UKerbsideRace::Tick(float Dt)
     Dark = FMath::FInterpConstantTo(Dark, Want, FMath::Min(Dt, .05f), (bPutting && Put.bQuick ? 2.5f : 1.f) / FadeS);
     if (bPutting) PutCar(Dt);
     Kick(Dt);
+    Meet(Dt);
     if (!LineN) return;
     AskLine();
     LayStrip();
     LayFinish();
+}
+
+// ---- he comes up to you -----------------------------------------------------------------------------
+
+TArray<FVector2D> UKerbsideRace::SpotsFor(const AKerbsideWalker& Me, float ViewYaw) const
+{
+    TArray<FVector2D> Good, Fair;
+    const UWorld* World = GetWorld();
+    const FVector At = Me.GetActorLocation();
+    const double Feet = At.Z - Me.GetSimpleCollisionHalfHeight();
+    FCollisionQueryParams Ask(SCENE_QUERY_STAT(KerbsideRaceSpot), true, &Me);
+    for (const float Aside : { 30.f, 50.f, 10.f, 70.f, -10.f, 95.f, -35.f, 120.f, -60.f, 150.f, -90.f, -120.f, 180.f, -150.f })
+    {
+        const float Bearing = ViewYaw + Aside;
+        const FVector2D Spot = FVector2D(At) + FVector2D(FRotator(0.f, Bearing, 0.f).Vector()) * 155.0;
+        float Ground = 0.f;
+        if (!StreetBy(World, Spot, Feet, 45.0, 45.0, Ground)) continue;
+        if (World->OverlapBlockingTestByChannel(FVector(Spot, Ground + 105.0), FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(34.f, 85.f), Ask)) continue;
+        // (Where the view is then: the walker's own arm, back from the shoulder, a little to the right.)
+        const FRotator See(-6.f, SeeYaw(Bearing), 0.f);
+        const FVector Head = At + FVector(0.0, 0.0, 60.0), Eye = Head + See.RotateVector(FVector(-342.0, 32.0, 14.0)), Face(Spot, Ground + 160.0), Out = Eye + (Face - Eye).GetSafeNormal() * 60.0;
+        const auto Shut = [&](const FVector& From, const FVector& To, float R) { return World->SweepTestByChannel(From, To, FQuat::Identity, ECC_Camera, FCollisionShape::MakeSphere(R), Ask) || World->SweepTestByChannel(From, To, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(R), Ask); };
+        if (Shut(Head, Eye, 14.f) || Shut(Eye, Face, 10.f)) continue;
+        // (A young tree's leaves are round its trunk: better with room on both sides.)
+        (Shut(Out, Face - FVector(0.0, 0.0, 30.0), 55.f) ? Fair : Good).Add(Spot);
+    }
+    Good.Append(Fair);
+    return Good;
+}
+
+void UKerbsideRace::Meet(float Dt)
+{
+    AKerbsidePlay* P = Play();
+    APlayerController* PC = GetWorld()->GetFirstPlayerController();
+    AKerbsideWalker* Me = PC ? Cast<AKerbsideWalker>(PC->GetPawn()) : nullptr;
+    if (!P || !P->City || !Me || By.IsEmpty() || (Phase != TEXT("come") && Phase != TEXT("talk"))) { Turned.Reset(); SpotFrom = FVector2D(1e9, 1e9); return; }
+    const FVector2D At(Me->GetActorLocation()), To = ByAt - At;
+    const double Now = GetWorld()->GetRealTimeSeconds();
+    if (Phase == TEXT("come"))
+    {
+        Turned.Reset();
+        const double Far = To.Size();
+        if (Far > 1100.0 || Far < 260.0 || Now - SpotAt < .4 || FVector2D::Distance(At, SpotFrom) < 70.0) return;
+        SpotAt = Now; SpotFrom = At;
+        // (Seen from where he comes, so that he need not walk round you.)
+        const float View = PC->GetControlRotation().Yaw, Come = FMath::RadiansToDegrees(FMath::Atan2(To.Y, To.X));
+        FString List;
+        for (const FVector2D& S : SpotsFor(*Me, FMath::Abs(FMath::FindDeltaAngleDegrees(View, Come)) > 75.f ? Come - 30.f : View)) List += FString::Printf(TEXT("%s[%.2f,%.2f]"), List.IsEmpty() ? TEXT("") : TEXT(","), S.X / 100.0, S.Y / 100.0);
+        P->City->Ask(FString::Printf(TEXT("{\"act\":\"race_spot\",\"spots\":[%s]}"), *List), [](const TSharedPtr<FJsonObject>&) {});
+        return;
+    }
+    if (Turned != By) { Turned = By; TurnFor = 0.f; }
+    TurnFor += Dt;
+    // (A moment, and not against you.)
+    if (TurnFor > 1.6f || Me->GetVelocity().Size2D() > 60.0 || To.Size() < 20.0) { TurnFor = FMath::Max(TurnFor, 1.7f); return; }
+    const float Bearing = FMath::RadiansToDegrees(FMath::Atan2(To.Y, To.X)), Most = 240.f * Dt, Ease = 1.f - FMath::Exp(-6.f * Dt);
+    Me->FaceNow(FRotator::NormalizeAxis(Me->GetActorRotation().Yaw + FMath::Clamp(FMath::FindDeltaAngleDegrees(static_cast<float>(Me->GetActorRotation().Yaw), Bearing), -Most, Most)));
+    FRotator View = PC->GetControlRotation();
+    View.Yaw += FMath::Clamp(FMath::FindDeltaAngleDegrees(static_cast<float>(View.Yaw), Me->IsFirstPerson() ? Bearing : SeeYaw(Bearing)) * Ease, -Most, Most);
+    View.Pitch = FRotator::NormalizeAxis(View.Pitch); View.Pitch += (-6.f - View.Pitch) * Ease;
+    PC->SetControlRotation(View);
 }
 
 // ---- on the screen ----------------------------------------------------------------------------------

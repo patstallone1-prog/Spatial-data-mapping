@@ -113,8 +113,7 @@ struct FKerbsideRaceLook
             }
             if (Race->Phase == TEXT("talk")) Next(T, TEXT("he walked up"));
             break;
-        case 2:   // he asks
-            Look();
+        case 2:   // he asks (the view turns by itself: UKerbsideRace::Meet)
             if (!bShot2 && For > 2.5) { bShot2 = true; Shot(TEXT("02-he-asks")); }
             if (P->Hints.ContainsByPredicate([](const AKerbsidePlay::FHint& H) { return H.Id == TEXT("yes"); }))
             {

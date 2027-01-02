@@ -6,13 +6,19 @@ It reads the models that are in the map, out of their own files (map_pieces.py),
 have been laid in parts four times over. The folder holds copies of those the map names (its actors' files say which). Exported tiles
 (tile_x_z.glb) can be read as well, for a city not yet laid.
 
-Two things, both found by looking at what is drawn:
+Three things, all found by looking at what is drawn:
 
   openings  A street tree's opening is a thin sheet laid over the sidewalk, which runs on under it. On the page the two are told
             apart by depth offsets; Unreal has none, and the sheet lies 1 mm over the squares in the middle case, under them in one
             opening of five. Every opening goes up until GAP_M lies between them: the earth, the grate and the pebbles with it.
   poles     A lamp, sign, signal, meter or utility pole whose foot reaches over the street goes to the nearest place where the whole
             foot is on the sidewalk or an island. All that hangs on it goes along (arm, head, sign's face), and the wires' ends.
+
+  shelters  A bus shelter with a foot in the roadway goes, whole, to the nearest place where all its feet are SHELTER_M behind the curb
+            and no pole stands in it. (A boarding platform is the map's "shelter" too: it is ground to stand on.)
+
+Collision is made of these same triangles (UKerbsideWorldLibrary::ConfigureSurfaceNanite), so it goes along; ``hangs`` are the boxes of
+all that moves, by which the lights and the signals' lenses that hang there are found in the map.
 
 Only corners move: no mesh is imported, no material or actor changes. ``mend_streets.py`` does it in Unreal.
 """
@@ -45,6 +51,8 @@ RAISED_M = 0.06
 STEP_M = 0.25
 #: A wire this near a tall pole's middle, and no higher than its top, is tied to it.
 TIED_M = 0.45
+#: A shelter's feet stand so far behind the curb, and it goes no further than this.
+SHELTER_M, SHELTER_FAR_M = 0.5, 4.0
 #: Taken out: as far down as no street is.
 DOWN_M = -40.0
 
@@ -55,6 +63,8 @@ SHEET, OVER = re.compile(r"^tree_pit(\|hard_ground)?$"), re.compile(r"^(tree_pit
 #: What a pole's foot may be; the rest of ``furniture`` may hang on it, but for LOOSE.
 FOOT = re.compile(r"^furniture:(post|cylinder|parking_meter|street_light|utility_pole|trolley_pole|floodlight)$")
 WIRE = re.compile(r"^furniture:\w*wire")
+ROADWAY = re.compile(r"^(road|crossing|crossing_edges|waterworks:gutter|bike_lane)([:_]geometry)?$")
+SHELTER = re.compile(r"^furniture:shelter(_ad)?$")
 LOOSE = re.compile(r"^furniture:(\w*wire|road_legend|tree_grate|shelter|bench|bike_rack|litter_bin|post_box|drinking|hydrant|billboard)")
 
 
@@ -261,7 +271,7 @@ def plan_poles(parts: list[dict], firm: Ground, street: Ground, pits: list[dict]
                 end = q["corners"][ends]
                 move.setdefault(q["tile"], []).append((end, np.repeat(np.array([[by[0], 0, by[2]]], np.float32), len(end), 0)))
             feet = np.vstack([feet, [to[0], to[1], r]])
-        out.append({"surface": p["surface"], "at": [x, z], "over_street": round(share, 2), "by": by.tolist(), "gone": bool(gone), "wires": len(wires),
+        out.append({"hangs": hanging([parts[k] for k in mine]), "surface": p["surface"], "at": [x, z], "over_street": round(share, 2), "by": by.tolist(), "gone": bool(gone), "wires": len(wires),
                     "pieces": len(mine), "move": move})
     return out
 
@@ -276,6 +286,75 @@ def parts_of(tile: str, name: str, at: np.ndarray, idx: np.ndarray) -> list[dict
         out.append({"tile": tile, "surface": name, "corners": c, "lo": lo, "hi": hi, "foot": tuple(((a + b) / 2).tolist()), "r": r,
                     "stands": bool(FOOT.match(name)) and hi[1] - lo[1] > 0.9 and r < 0.45})
     return out
+
+
+def is_platform(name: str, lo: np.ndarray, hi: np.ndarray) -> bool:
+    """A bus stop's boarding platform: in the map's "shelter", a low slab longer than any roof."""
+    return name == "furniture:shelter" and max(hi[0] - lo[0], hi[2] - lo[2]) > 10 and hi[1] - lo[1] < 0.5
+
+
+def cells(p: np.ndarray, cell: float, n: int) -> tuple[np.ndarray, np.ndarray]:
+    """The cells (row, column) of a grid of n by n that some points fall in."""
+    return tuple(np.clip((p / cell).astype(int), 0, n - 1).T[::-1])
+
+
+def plan_shelters(parts: list[dict], firm: Ground, road: Ground) -> list[dict]:
+    """The shelters with a foot in the roadway, each moved whole. ``parts``: all furniture, the poles where they will stand."""
+    from scipy import ndimage
+    mine = [k for k, p in enumerate(parts) if SHELTER.match(p["surface"])]
+    posts = np.array([(*p["foot"], p["r"]) for p in parts if p["stands"]]).reshape(-1, 3)
+    out, left = [], set(mine)
+    lo, hi = (np.array([parts[k][s] for k in mine]).reshape(-1, 3) for s in ("lo", "hi"))
+    while left:
+        group, todo = set(), [left.pop()]
+        while todo:
+            q = todo.pop()
+            group.add(q)
+            for i in np.flatnonzero((lo <= parts[q]["hi"] + 0.06).all(1) & (hi >= parts[q]["lo"] - 0.06).all(1)):
+                if mine[i] in left:
+                    left.discard(mine[i])
+                    todo.append(mine[i])
+        c = np.concatenate([parts[k]["corners"] for k in group])
+        base = c[:, 1].min()
+        feet = np.unique(np.round(c[c[:, 1] < base + 0.3][:, [0, 2]], 2), axis=0)
+        cell, reach = 0.05, SHELTER_FAR_M + 4
+        x0, z0 = c[:, 0].mean() - reach, c[:, 2].mean() - reach
+        n = int(2 * reach / cell)
+        f, r = firm.heights(x0, z0, n, cell), road.heights(x0, z0, n, cell)
+        street = np.isfinite(r) & (f < r + 0.02)
+        stood = cells(feet - [x0, z0], cell, n)
+        if not street[stood].any():
+            continue
+        good = np.isfinite(f) & ~street & (np.abs(f - base) < STEP_M)
+        clear, behind = ndimage.distance_transform_edt(~street) * cell, ndimage.distance_transform_edt(good) * cell
+        near = posts[np.hypot(posts[:, 0] - c[:, 0].mean(), posts[:, 1] - c[:, 2].mean()) < reach]
+        import cv2
+        hull = cv2.convexHull(c[:, [0, 2]].astype(np.float32))
+        best = None
+        steps = np.arange(-SHELTER_FAR_M, SHELTER_FAR_M + 1e-6, cell)
+        for dx, dz in sorted(((a, b) for a in steps for b in steps if math.hypot(a, b) <= SHELTER_FAR_M), key=lambda d: math.hypot(*d)):
+            k = cells(feet - [x0 - dx, z0 - dz], cell, n)
+            if clear[k].min() < SHELTER_M or behind[k].min() < 0.05:
+                continue
+            if any(cv2.pointPolygonTest(hull, (float(x - dx), float(z - dz)), True) > -(rad + 0.1) for x, z, rad in near):
+                continue
+            was = f[stood][np.isfinite(f[stood])]
+            best = (dx, dz, float(np.median(f[k]) - (np.median(was) if len(was) else base)))
+            break
+        row = {"surface": "furniture:shelter", "at": [float(c[:, 0].mean()), float(c[:, 2].mean())], "over_street": round(float(street[stood].mean()), 2), "gone": False,
+               "wires": 0, "pieces": len(group), "by": [0.0, 0.0, 0.0], "hangs": [], "move": {}}
+        if best:
+            by = np.array([best[0], best[2] if abs(best[2]) > 0.03 else 0.0, best[1]], np.float32)
+            row["by"], row["hangs"] = by.tolist(), hanging([parts[k] for k in group])
+            for k in group:
+                row["move"].setdefault(parts[k]["tile"], []).append((parts[k]["corners"], np.repeat(by[None], len(parts[k]["corners"]), 0)))
+        out.append(row)
+    return out
+
+
+def hanging(parts: list[dict]) -> list[list[float]]:
+    """The boxes of what moves together: [x, y, z, x, y, z]."""
+    return [[round(float(v), 2) for v in (*p["lo"], *p["hi"])] for p in parts]
 
 
 def boxed(opening: dict) -> list[float]:
@@ -296,7 +375,7 @@ def main() -> None:
     p.add_argument("tiles", nargs="+", type=Path)
     p.add_argument("--out", type=Path, required=True)
     a = p.parse_args()
-    parts, firm, street, pits, raised = [], [], [], [], {}
+    parts, firm, street, road, pits, raised = [], [], [], [], [], {}
     moves: dict[str, list] = {}
     for key, path in squares(a.tiles):
         walk, sheets, overs = [], [], []
@@ -307,10 +386,16 @@ def main() -> None:
                 firm.append(at[idx].reshape(-1, 3, 3))
             elif STREET.match(name):
                 street.append(at[idx].reshape(-1, 3, 3))
+                if ROADWAY.match(name):
+                    road.append(street[-1])
             elif SHEET.match(name) or OVER.match(name):
                 (sheets if SHEET.match(name) else overs).extend(together(at, idx))
             elif name.startswith("furniture:") and not re.match(r"^furniture:(road_legend|play)", name):
-                parts.extend(parts_of(key, name, at, idx))
+                for part in parts_of(key, name, at, idx):
+                    if is_platform(name, part["lo"], part["hi"]):
+                        firm.append(part["corners"].reshape(-1, 3, 3))
+                    else:
+                        parts.append(part)
         walk = np.concatenate(walk) if walk else np.zeros((0, 3, 3), np.float32)
         firm.append(walk)
         mine = openings(sheets, overs, Ground(walk) if len(walk) else None)
@@ -318,7 +403,13 @@ def main() -> None:
         if boxes := [boxed(o) for o in mine if o["goes"]]:
             raised[key] = boxes
         print(f"{key}: {len(mine)} openings, {sum(o['shows'] > 0.02 for o in mine)} with the sidewalk through them, {sum(o['goes'] for o in mine)} go up", flush=True)
-    poles = plan_poles(parts, Ground(np.concatenate(firm)), Ground(np.concatenate(street)), pits)
+    ground = Ground(np.concatenate(firm))
+    poles = plan_poles(parts, ground, Ground(np.concatenate(street)), pits)
+    for q in poles:                                                  # (a shelter makes room for the poles as they will stand)
+        for p in parts:
+            if p["stands"] and math.dist(p["foot"], q["at"]) < 1e-3:
+                p["foot"] = (p["foot"][0] + q["by"][0], p["foot"][1] + q["by"][2])
+    poles += plan_shelters(parts, ground, Ground(np.concatenate(road)))
     for q in poles:
         for key, m in q.pop("move").items():
             moves.setdefault(key, []).extend(m)

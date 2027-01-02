@@ -11,6 +11,7 @@ from pathlib import Path
 
 import numpy as np
 import shapely
+from scipy import ndimage
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 
@@ -224,7 +225,8 @@ class Space:
         self.X, self.Y = np.meshgrid(self.gx, self.gy)
         for body in (min(self.body, 0.36), 0.3, 0.25):
             self._walked(body)
-            if self.walks():
+            if self.walks() and self._most():
+                self.body = min(self.body, body + 0.02)
                 return
         # (A crooked room whose ways do not meet when it is empty is not to stay empty for it: the ones that do are kept.)
         for p in list(self.spots)[1:]:
@@ -234,10 +236,33 @@ class Space:
             self.spots.append(p)
         self.spots = self.spots[:1]
 
+    def _most(self):
+        """Whether the ways in lead to the better part of the floor."""
+        if not self.spots or not self.open.any():
+            return True
+        parts, _ = ndimage.label(self.open)
+        d = (self.X - self.spots[0][0]) ** 2 + (self.Y - self.spots[0][1]) ** 2
+        d[~self.open] = 1e9
+        return (parts == parts.flat[int(d.argmin())]).sum() > 0.6 * self.open.sum()
+
+    def clear(self):
+        """What was put in last goes again until one gets about in the better part of the room."""
+        while self.solid and not self._most():
+            last = self.solid.pop()
+            gone = {id(last)}
+            for it in self.items:
+                if it.on is not None and not isinstance(it.on, str) and id(it.on) in gone:
+                    gone.add(id(it))
+            self.items = [it for it in self.items if id(it) not in gone]
+            self.open = self.empty.copy()
+            for it in self.solid:
+                self.open &= ~shapely.contains_xy(it.rect(self.body - 0.05), self.X, self.Y)
+
     def _walked(self, body):
         # the ways are part of what one walks on
         walk = unary_union([self.floor.buffer(-body), *[LineString([o["a"], o["b"]]).buffer(0.5, cap_style=2).intersection(self.floor.buffer(0.01)) for o in self.ways]])
         self.open = shapely.contains_xy(walk, self.X, self.Y)
+        self.empty = self.open.copy()
         self.spots = []
         for o in self.ways:
             n = self._inward(o)
