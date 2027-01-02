@@ -139,10 +139,10 @@ export function shopInUnreal(t) {
 export function playerFrom(body) {
   if (body?.ue && Number.isFinite(body.ue.x) && Number.isFinite(body.ue.y)) {
     const u = body.ue;
-    return { x: u.x / 100, z: u.y / 100, y: Number.isFinite(u.z) ? u.z / 100 : null, yaw: Number.isFinite(u.yaw) ? yawFromUe(u.yaw) : 0,
+    return { x: u.x / 100, z: u.y / 100, y: Number.isFinite(u.z) ? u.z / 100 : null, yaw: Number.isFinite(u.yaw) ? yawFromUe(u.yaw) : 0, look: Number.isFinite(u.look) ? yawFromUe(u.look) : null,
       speed: Number.isFinite(u.speed) ? u.speed / 100 : 0, vx: Number.isFinite(u.vx) ? u.vx / 100 : 0, vz: Number.isFinite(u.vy) ? u.vy / 100 : 0, driving: Boolean(body.driving), how: u.how, did: u.did ? { ...u.did, rise: (Number(u.did.rise) || 0) / 100 } : null };
   }
-  return { x: body?.x, z: body?.z, y: body?.y ?? null, yaw: body?.yaw ?? 0, speed: body?.speed ?? 0, vx: body?.vx ?? 0, vz: body?.vz ?? 0, driving: Boolean(body?.driving), how: body?.how, did: body?.did };
+  return { x: body?.x, z: body?.z, y: body?.y ?? null, yaw: body?.yaw ?? 0, look: body?.look ?? null, speed: body?.speed ?? 0, vx: body?.vx ?? 0, vz: body?.vz ?? 0, driving: Boolean(body?.driving), how: body?.how, did: body?.did };
 }
 
 // ---- the sidecar ---------------------------------------------------------------------------------
