@@ -188,6 +188,8 @@ public:
     void HoldMove(float DeltaSeconds);
     const FKerbsideMove* Held = nullptr;
     bool bLed = false;
+    /** On a flight of steps (KerbsideStairWalk.h): the move is the stair's stride, and the legs go by it, not by the clock. */
+    bool bStairs = false;
 
     UPROPERTY(Transient) TMap<FName, TObjectPtr<UAnimSequence>> Acts;
     UPROPERTY(Transient) TObjectPtr<UAnimSequence> Doing = nullptr;

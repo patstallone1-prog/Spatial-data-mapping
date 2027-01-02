@@ -130,7 +130,7 @@ void UKerbsideGaitAnim::SetMove(const FKerbsideMove* To, float Time, float Share
 
 void UKerbsideGaitAnim::HoldMove(float DeltaSeconds)
 {
-    if (bLed) return;
+    if (bLed || bStairs) return;
     // (Told when they walk off: the legs are the gait's then.)
     const bool bOn = Held && (Speed < 30.f || (GetWorld() && GetWorld()->GetTimeSeconds() < OnceUntil));
     if (bOn && Move != Held) { SetMove(Held, 0.f, MoveShare); MixFor = .2f; }
@@ -313,8 +313,8 @@ void FKerbsideGaitProxy::WearMove(FPoseContext& Output)
     bPosed = false;
     const FKerbsideMoves* Book = MoveShare > .001f && Move && Wear.IsValid() ? FKerbsideMoves::Get() : nullptr;
     if (!Book) return;
-    static const FName Blow(TEXT("blow")), Guard(TEXT("guard")), Block(TEXT("block")), Dodge(TEXT("dodge"));
-    const float Closed = Move->Group == Blow || Move->Group == Guard || Move->Group == Dodge ? (Move->bBoth ? .1f : .95f) : Move->Group == Block ? .8f : Holds.Num() ? .85f : .3f;
+    static const FName Blow(TEXT("blow")), Guard(TEXT("guard")), Block(TEXT("block")), Dodge(TEXT("dodge")), Stairs(TEXT("stairs"));
+    const float Closed = Move->Group == Blow || Move->Group == Guard || Move->Group == Dodge ? (Move->bBoth ? .1f : .95f) : Move->Group == Block ? .8f : Holds.Num() && Move->Group != Stairs ? .85f : .3f;
     Curl = Mix < 1.f ? FMath::Lerp(Curl, Closed, Mix) : Closed;
     Book->Sample(*Move, MoveTime, Pose);
     if (Mix < 1.f) Pose = FKerbsideTurns::Mixed(Was, Pose, FMath::SmoothStep(0.f, 1.f, Mix));
