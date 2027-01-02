@@ -159,6 +159,16 @@ def kitchen(s, short=False):
         best_place(s, "spawn_home_fridge", lambda w, t, it: -min(it.poly.distance(i.poly) for i in items), None, 0.6, 0.0, role="refrigerator") or best_place(s, "spawn_home_fridge", lambda w, t, it: -min(it.poly.distance(i.poly) for i in items), None, 0.4, 0.0, False, role="refrigerator")
         if not any(i.role == "refrigerator" for i in s.items):  # one behind a cabinet's door, where no wide one fits
             best_place(s, f"kit_{fin}_tall60", lambda w, t, it: -min(it.poly.distance(i.poly) for i in items), None, 0.45, 0.0, role="refrigerator")
+        row = [i for i in items if i.tags["unit"][0] == "b" and i.tags["wide"] >= 0.6]
+        if not any(i.role == "refrigerator" for i in s.items) and row:  # or in the place of a cabinet of the row, the last one if it may be
+            old = max(row, key=lambda i: min(abs(i.tags["t"] - j.tags["t"]) for j in items if j is not i))
+            wall, key = old.tags["wall"], f"kit_{fin}_tall60"
+            new = Item(key, "refrigerator", wall.at(old.tags["t"], _size(key)[2] / 2 + 0.006), facing(wall.n), need=True)
+            new.tags.update(unit="fridge", wall=wall, t=old.tags["t"], wide=0.6, reach=[new.world(0, _size(key)[2] / 2 + 0.4)])
+            s.items.remove(old)
+            s.solid = [i for i in s.solid if i is not old]
+            items[items.index(old)] = new
+            s.put(new)
     uppers(s, items, fin)
     on_top(s, items)
     if short:

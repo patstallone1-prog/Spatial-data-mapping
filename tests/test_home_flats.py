@@ -49,3 +49,13 @@ def test_a_strip_beside_the_kitchen_is_a_part_of_it():
     rooms = [kitchen, strip, other]
     compose.strips(rooms)
     assert [id(r) for r in rooms] == [id(kitchen), id(other)] and abs(kitchen["poly"].area - 26) < 0.1
+
+
+def test_a_bath_goes_into_a_dark_corner_and_the_rest_stays_one_room():
+    from smc.interiors.homes import household
+
+    window = {"a": (0.5, 0.0), "b": (2.5, 0.0), "normal": (0, -1)}
+    bath, rest = household.cornered(box(0, 0, 4, 4), [window], [])
+    assert 2.5 < bath.area < 5 and rest.geom_type == "Polygon" and rest.area > 11
+    assert bath.centroid.y > 2
+    assert household.cornered(box(0, 0, 2.4, 3), [window], []) is None

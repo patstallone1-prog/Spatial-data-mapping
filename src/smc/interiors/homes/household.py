@@ -6,8 +6,11 @@ before the ways are cut, and what is missing is given to the room best fit for i
 
 from __future__ import annotations
 
+import itertools
 import math
 
+from shapely.affinity import rotate
+from shapely.geometry import LineString, box
 from shapely.ops import unary_union
 
 from . import finish as F
@@ -65,6 +68,14 @@ def one(rooms, mine, windows, split, whole=True):
             for big in sorted((r for r in mine if r["cls"] == "room" and r["poly"].area > 10.5), key=lambda r: -r["poly"].area):
                 if any(part(big, "full_bathroom", max(0.16, min(0.45, want / big["poly"].area)), 3.2) for want in (4.6, 5.6, 7.0)):
                     break
+            else:  # no clean cut anywhere: the corner of a room one goes through
+                for big in sorted((r for r in mine if r["cls"] == "room" and r["poly"].area > 9.5), key=lambda r: (r["kind"] == "kitchen", -r["poly"].area)):
+                    if cut := cornered(big["poly"], P.within(windows, big["poly"]), [q["poly"] for q in mine if q is not big]):
+                        big["poly"] = cut[1]
+                        made = {"poly": cut[0], "cls": "service", "kind": "full_bathroom", "extra": {}, "unit": big.get("unit"), "open": None}
+                        rooms.append(made)
+                        mine.append(made)
+                        break
     if mine[0].get("unit") and not has("full_bathroom"):
         for r in mine:  # too small for a flat of its own: nobody lives there, and walls stand about it
             r["cls"], r["kind"] = "closed", "closed"
@@ -116,6 +127,34 @@ def one(rooms, mine, windows, split, whole=True):
     for r in sorted(baths, key=lambda r: (bool((r.get("extra") or {}).get("ensuite")), r["poly"].area))[: max(0, len(baths) - most)]:
         if (r.get("extra") or {}).get("ensuite") is None:
             r["kind"] = "utility" if not has("utility") and r["poly"].area <= 8.5 and r["poly"].area > 3.2 else "closet" if r["poly"].area <= 5.5 else r["kind"]
+
+
+def cornered(poly, windows, others):
+    """A bath of two by two meters in a dark corner of a room, so that the rest stays one room: (bath, rest), or none."""
+    ring = list(poly.minimum_rotated_rectangle.exterior.coords)
+    a, b = max(itertools.pairwise(ring), key=lambda q: math.dist(*q))
+    turn = math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
+    flat = rotate(poly, -turn, origin=(0, 0))
+    lights = [rotate(LineString([w["a"], w["b"]]), -turn, origin=(0, 0)) for w in windows]
+    x0, y0, x1, y1 = flat.bounds
+    best = None
+    for w, d in ((2.3, 1.9), (1.9, 2.3), (1.75, 2.1), (2.1, 1.75), (1.7, 1.7)):
+        for i, j in itertools.product(range(13), range(13)):
+            x, y = x0 + (x1 - x0 - w) * i / 12, y0 + (y1 - y0 - d) * j / 12
+            cell = box(x, y, x + w, y + d)
+            bath = cell.intersection(flat)
+            if bath.geom_type != "Polygon" or bath.area < cell.area * 0.96 or any(bath.buffer(0.1).intersection(v).length > 0.3 for v in lights):
+                continue
+            rest = flat.difference(cell)
+            keep = biggest(rest)
+            if keep is None or keep.area < 7 or rest.area - keep.area > 0.6 or F.narrowest(keep) < 1.5:
+                continue
+            c = -cell.boundary.intersection(flat.boundary.buffer(0.03)).length
+            if best is None or c < best[0]:
+                best = (c, bath, keep)
+        if best:
+            return tidy(rotate(best[1], turn, origin=(0, 0)), 0.008), tidy(rotate(best[2], turn, origin=(0, 0)), 0.008)
+    return None
 
 
 def roomy(r):
