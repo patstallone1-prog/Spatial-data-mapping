@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { bestView, colored, drawnTo, editorTourOf, furtherIn, lampsOf, lookName, meshName, placeOf, tourOf } from "../tools/interiors/home_rooms.mjs";
+import { bestView, colored, drawnTo, editorTourOf, furtherIn, lampsOf, lookName, memoryTourOf, meshName, placeOf, tourOf } from "../tools/interiors/home_rooms.mjs";
 
 test("a model with colors on one part has them on all: Unreal paints the others red", () => {
   const parts = colored([{ pos: [0, 0, 0, 1, 0, 0], col: [0.5, 0.5, 0.5, 1, 1, 1] }, { pos: [0, 0, 0] }]);
@@ -57,4 +57,11 @@ test("a picture's spot is free, sees the room, and has nothing tall close ahead"
   const u = [v.to[0] - v.at[0], v.to[1] - v.at[1]], ahead = [v.at[0] + u[0] * 1.45, v.at[1] + u[1] * 1.45];
   assert.ok(ahead[0] < 4.63 && ahead[0] > 0 && ahead[1] > 0 && ahead[1] < 4);
   assert.equal(bestView([[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]], []), null);
+});
+
+test("what a home costs is asked at one place, before, with it, inside, and after", () => {
+  const t = memoryTourOf({ id: "1", street: [1, 2, 3], looks: [["1-f1-living-R1", 1, 2, 3, 4]] }).split("\n");
+  assert.equal(t.filter((l) => l === "!memreport -full").length, 5);
+  assert.ok(t.indexOf("!Kerbside.Homes 0") < t.indexOf("!memreport -full") && t.indexOf("!Kerbside.Homes 1") > t.indexOf("!stat dumphitches"));
+  assert.equal(new Set(t.filter((l) => /-memory-(none|comes|there|gone)/.test(l)).map((l) => l.split(",").slice(1, 4).join())).size, 1);
 });
