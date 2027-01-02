@@ -134,13 +134,14 @@ void Start(const TArray<FString>& Args, UWorld* World)
     Ram.Ticks = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateStatic(&Tick, TWeakObjectPtr<UWorld>(World)));
 }
 
-/** A parked car of the city's near a place, that has not been in one of these yet. (A street may go up or down from there.) */
+/** A parked car of the city's near a place, that has not been in one of these yet. (A street may go up or down from there. The
+ *  further out, the more ways are looked: twelve only stepped over most of the cars 30 m away.) */
 bool Parked(AKerbsideLiveCity* City, const FVector& Near, AKerbsideLiveCity::FTaken& Out)
 {
-    for (float Away = 0.f; Away <= 7000.f; Away += 400.f) for (int32 Side = 0; Side < 12; ++Side) for (const float Up : { 0.f, 300.f, -300.f })
+    for (float Away = 0.f; Away <= 7000.f; Away += 400.f) for (int32 Side = 0, Sides = FMath::Max(1, FMath::CeilToInt(Away / 90.f)); Side < Sides; ++Side) for (const float Up : { 0.f, 300.f, -300.f })
     {
         AKerbsideLiveCity::FTaken One;
-        if (!City->NearestVehicle(Near + FRotator(0.f, Side * 30.f, 0.f).Vector() * Away + FVector(0.0, 0.0, Up), 400.f, One) || One.bBus || Ram.Used.Contains(One.Id)) continue;
+        if (!City->NearestVehicle(Near + FRotator(0.f, Side * 360.f / Sides, 0.f).Vector() * Away + FVector(0.0, 0.0, Up), 400.f, One) || One.bBus || Ram.Used.Contains(One.Id)) continue;
         Out = One; Ram.Used.Add(One.Id); return true;
     }
     return false;
