@@ -6,7 +6,7 @@ import itertools
 import math
 
 from shapely import affinity
-from shapely.geometry import LineString, Point, box
+from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
 from . import finish as F
@@ -92,6 +92,7 @@ def storeys(home):
         settle(rooms)
         necks(rooms, stair)
         settle(rooms)
+        ends(rooms, stair, plan["windows"][level], door if level == 0 else None)
         if plan["names"][level] == "flats" and level == 0:
             car_park(rooms, plan["windows"][level])
         sized(rooms, plan["windows"][level])
@@ -191,6 +192,50 @@ def necks(rooms, stair, wide=0.98):
                     continue
             big = new.area > 7.5 and F.narrowest(new) > 2.2
             rooms.append({"poly": tidy(new, 0.008), "cls": "room" if big else "service", "kind": "office" if big else "closet" if new.area < 4 else "dressing", "unit": r.get("unit"), "extra": {}})
+
+
+#: A room may grow to this, m2, by the end of a hall it takes.
+GROWN = {"primary_bedroom": 25.0, "bedroom": 21.0, "living": 42.0, "family": 34.0, "dining": 26.0, "kitchen": 24.0, "office": 18.0, "library": 28.0, "music": 26.0, "games": 28.0, "studio": 20.0}
+
+
+def ends(rooms, stair, windows, door=None):
+    """A hall goes no further than its last door: the rest of it, and the window there, is the room's beside it."""
+    for _ in range(6):
+        best = None
+        for hall in (r for r in rooms if r["cls"] == "hall"):
+            for r in rooms:
+                if r.get("unit") != hall.get("unit") or r["cls"] in ("hall", "closed") or r["kind"] not in GROWN:
+                    continue
+                for a, b in F.shared(r, hall)[:2]:
+                    length = math.dist(a, b)
+                    if length < 1.6:
+                        continue
+                    nx, ny = -(b[1] - a[1]) / length, (b[0] - a[0]) / length
+                    if not hall["poly"].buffer(0.02).contains(Point((a[0] + b[0]) / 2 + nx * 0.3, (a[1] + b[1]) / 2 + ny * 0.3)):
+                        nx, ny = -nx, -ny
+                    sweep = Polygon([(a[0] - nx * 0.05, a[1] - ny * 0.05), (b[0] - nx * 0.05, b[1] - ny * 0.05), (b[0] + nx * 3.4, b[1] + ny * 3.4), (a[0] + nx * 3.4, a[1] + ny * 3.4)])
+                    strip = biggest(both(hall["poly"], sweep))
+                    if strip is None or not 2.5 < strip.area < 13 or r["poly"].area + strip.area > GROWN[r["kind"]] or not P.within(windows, strip):
+                        continue
+                    left = pieces(hall["poly"].difference(strip.buffer(0.01, join_style=2)).buffer(-0.02, join_style=2).buffer(0.02, join_style=2))
+                    if len([g for g in left if g.area > 0.3]) != 1 or left[0].area < 3.0 or (door and left[0].distance(Point(door["at"])) > 0.35 > hall["poly"].distance(Point(door["at"]))):
+                        continue
+                    short, whole = {**hall, "poly": tidy(left[0], 0.008)}, tidy(biggest(unary_union([r["poly"].buffer(0.006, join_style=2), strip.buffer(0.006, join_style=2)]).buffer(-0.006, join_style=2)), 0.008)
+                    grown = {**r, "poly": whole}
+                    box_ = whole.minimum_rotated_rectangle.area
+                    if whole.area < 0.86 * box_ or max((math.dist(*q) for q in F.shared(grown, short)), default=0) < 1.06:
+                        continue
+                    others = [q for q in rooms if q is not r and q is not hall and max((math.dist(*t) for t in F.shared(q, hall)), default=0) > 1.06]
+                    if any(max((math.dist(*t) for t in F.shared(q, short)), default=0) < 1.06 for q in others) or (stair is not None and stair.distance(short["poly"]) > 0.02) or (stair is not None and stair.intersection(whole.buffer(-0.01)).area > 0.01):
+                        continue
+                    if stair is not None and both(short["poly"].buffer(0.02), stair.buffer(1.0)).area < 0.9 * both(hall["poly"].buffer(0.02), stair.buffer(1.0)).area:
+                        continue  # the landing stays as it is
+                    worth = strip.area + 3 * len(P.within(windows, strip))
+                    if best is None or worth > best[0]:
+                        best = (worth, hall, r, short["poly"], whole)
+        if best is None:
+            return
+        best[1]["poly"], best[2]["poly"] = best[3], best[4]
 
 
 def split(room, windows, mouths=(), share=0.5, least=8.0):

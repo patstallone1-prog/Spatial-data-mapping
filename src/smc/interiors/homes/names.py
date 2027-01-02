@@ -67,7 +67,7 @@ def home(rooms, seed):
     for s, r, start in rooms:
         from_, behind = place(s, r, start)
         behind_bed = bool(from_) and from_ <= BEDS
-        if r["kind"] not in FREE or (r["kind"] == "dressing" and behind_bed) or r.get("studio"):
+        if r["kind"] not in FREE or (r["kind"] == "dressing" and behind_bed and r["poly"].area < 9.5) or r.get("studio"):
             used[r["kind"]] = used.get(r["kind"], 0) + 1
             continue
         lit = F.light({"poly": r["poly"]}, P.within(s["windows"], r["poly"])) > 0.5

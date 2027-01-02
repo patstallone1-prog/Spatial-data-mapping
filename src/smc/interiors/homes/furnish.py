@@ -781,11 +781,11 @@ def desk(s, small_=False):
         if not it:
             continue
         seat = seat_at(it)
+        it.tags.pop("reach", None)  # (one reaches it from the chair)
         if not s.walks([seat]):  # somebody's chair would stand in the only way through
             s.back(before)
             continue
         s.put(seat)
-        it.tags.pop("reach", None)
         set_on(s, it, "objaverse:194969af91df43788b65c5c951a07452", 0, 0.25)
         lamp = small(s, "desk_lamp", "desk", lambda p: p["size"][2] < 0.4)
         set_on(s, it, lamp, -0.92, -0.5)
@@ -1179,6 +1179,7 @@ SEATS = {"sofa", "armchair", "dining_chair", "office_chair", "bar_stool", "bench
 #: What makes a room what it is called, and what it is where that finds no place.
 NEEDS = {"living": {"sofa"}, "family": {"sofa"}, "media": {"sofa"}, "dining": {"dining_table", "dining_chair"}, "primary_bedroom": {"bed"}, "bedroom": {"bed"}, "office": {"desk"}, "library": {"bookshelf"}, "games": {"sofa"}}
 INSTEAD = {"living": ("library", "office"), "family": ("library", "office"), "media": ("library", "office"), "dining": ("library", "office"), "primary_bedroom": ("office", "dressing"), "bedroom": ("office", "dressing"), "office": ("library", "dressing"), "library": ("office", "dressing"), "games": ("library", "office")}
+LIKE = {"single_bed": "bed", "bunk_bed": "bed", "sectional": "sofa", "daybed": "bed"}  # as good as
 #: What a home has the same of in every room: its doors' and kitchens' make, its lights, its bath.
 SAME = {"ceiling_lamp", "wall_lamp", "towel", "toilet", "bath_sink", "bathtub", "shower", "door_number", "cabinet", "counter"}
 
@@ -1218,7 +1219,7 @@ def furnish(house, look, storeys, plan):
             before = {k: dict(getattr(space, k)) for k in ("stood", "hung")}
             fill(space)
             for other in INSTEAD.get(room["kind"], ()):  # a room that cannot be furnished as what it is becomes something else
-                if NEEDS.get(room["kind"], set()) <= {i.role for i in space.items}:
+                if NEEDS.get(room["kind"], set()) <= {LIKE.get(i.role, i.role) for i in space.items}:
                     break
                 was = room["kind"]
                 room["kind"] = other
