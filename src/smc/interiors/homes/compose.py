@@ -10,6 +10,7 @@ from shapely.geometry import LineString, Point, box
 from shapely.ops import unary_union
 
 from . import finish as F
+from . import names as N
 from . import plan as P
 from .lot import Frame, biggest, both, less, pieces, tidy
 
@@ -95,7 +96,7 @@ def storeys(home):
             car_park(rooms, plan["windows"][level])
         sized(rooms, plan["windows"][level])
         for r in rooms:
-            if r["poly"].area < 3.2 and r["cls"] != "hall" and r["kind"] not in ("toilet", "full_bathroom", "closet"):
+            if r["poly"].area < 3.2 and r["cls"] not in ("hall", "closed") and r["kind"] not in ("toilet", "full_bathroom", "closet"):
                 r["kind"] = "closet"
         for i, r in enumerate(rooms):
             r["id"] = f"{home['id']}:L{level}:{'hall' if r['cls'] == 'hall' and i == 0 else f'R{i}'}"
@@ -104,6 +105,7 @@ def storeys(home):
         while s["closed"] and join_closed(s):
             ways(s, plan, home)
         out.append(s)
+    N.named(out, plan, plan["seed"])
     return out, plan
 
 
@@ -276,7 +278,6 @@ def sized(rooms, windows):
 
 def tenants(rooms, plan, level):
     """What the cut of a storey of flats left over: a studio where there is a window, else what the whole house shares."""
-    spare = ["utility", "office", "library", "games", "office", "library"]
     left = [r for r in rooms if r["cls"] == "room" and r.get("kind") in ("utility", "garage", "storage")]
     for r in sorted(left, key=lambda r: -r["poly"].area):
         lit = P.within(plan["windows"][level], r["poly"])
@@ -285,12 +286,12 @@ def tenants(rooms, plan, level):
             hall["poly"] = tidy(biggest(hall["poly"].union(r["poly"].buffer(0.006, join_style=2)).intersection(plan["region"])), 0.008)
             rooms[:] = [q for q in rooms if q is not r]
             continue
-        if lit and r["poly"].area > 21 and F.narrowest(r["poly"]) > 3.0:
+        if lit and r["poly"].area > 17 and F.narrowest(r["poly"]) > 2.8:
             r["cls"], r["kind"] = "flat", None
-        elif level or lit:
-            r["kind"] = spare.pop(0) if spare else "office"
-            if r["kind"] == "utility" and r["poly"].area > 13:
-                r["kind"] = spare.pop(0)
+        elif not level and not any(q is not r and q.get("kind") == "utility" and q.get("unit") is None for q in rooms):
+            r["kind"] = "utility"
+        elif level or lit:  # behind a wall without a door: shafts, tanks and what else a house this deep has
+            r["cls"], r["kind"] = "closed", "closed"
     # no more laundry than one needs: the rest is where the bicycles stand
     for r in [r for r in rooms if r.get("kind") == "utility" and r.get("unit") is None and r["cls"] != "hall" and r["poly"].area > 9.5]:
         hall = next(q for q in rooms if q["cls"] == "hall")
@@ -350,7 +351,7 @@ def reach_all(s, rooms, index, between, cut, reached):
     for _ in range(3 * len(rooms)):
         got = reached()
         options = []
-        for r in (r for r in rooms if id(r) not in got):
+        for r in (r for r in rooms if id(r) not in got and r["cls"] != "closed"):
             for q in rooms:
                 if id(q) in got and between(r, q) and (c := passing(r, q)) is not None:
                     length = math.dist(*between(r, q)[0])
@@ -361,14 +362,14 @@ def reach_all(s, rooms, index, between, cut, reached):
         if not options or not cut(rooms[min(options)[1]], rooms[min(options)[2]], 0.9):
             break
     got = reached()
-    s["closed"] = [r for r in rooms if id(r) not in got]
+    s["closed"] = [r for r in rooms if id(r) not in got and r["cls"] != "closed"]
 
 
 def join_closed(s):
     """A room no way fits into becomes part of the room it has the longest side with."""
     rooms = s["rooms"]
     for r in s["closed"]:
-        near = [(sum(math.dist(*t) for t in F.shared(r, q)) - (3 if q["kind"] in PRIVATE and r["kind"] not in PRIVATE else 0) - (50 if q.get("unit") != r.get("unit") else 0), k) for k, q in enumerate(rooms) if q is not r and F.shared(r, q)]
+        near = [(sum(math.dist(*t) for t in F.shared(r, q)) - (3 if q["kind"] in PRIVATE and r["kind"] not in PRIVATE else 0) - (50 if q.get("unit") != r.get("unit") else 0), k) for k, q in enumerate(rooms) if q is not r and q["cls"] != "closed" and F.shared(r, q)]
         if not near:
             continue
         q = rooms[max(near)[1]]
@@ -464,7 +465,7 @@ def ways(s, plan, home):
                         joined.add(id(h))
                         todo.remove(h)
                         break
-    spec = [r for r in rooms if r["cls"] != "hall"]
+    spec = [r for r in rooms if r["cls"] not in ("hall", "closed")]
     # the open rooms: to each other without a wall where they are one space, else by a wide cased way
     for i, a in enumerate(spec):
         for b in spec[i + 1 :]:

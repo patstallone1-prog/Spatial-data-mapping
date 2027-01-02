@@ -91,6 +91,9 @@ def house_of(home: dict, furnish=None) -> dict:
         rooms, paint = [], {}
         full = [*s["rooms"], *([s["stair_room"]] if s["stair"] is not None else [])]
         for r in full:
+            if r["cls"] == "closed":  # (walls stand about it, and nobody gets in)
+                paint[id(r)] = L.materials(look, {**r, "kind": "hallway"}, hid)
+                continue
             paint[id(r)] = L.materials(look, r if r["cls"] != "stair" else {**r, "kind": "hallway"}, hid)
             rooms.append({"id": r["id"], "kind": r["kind"], "materials": paint[id(r)], "polygon": mapping(r["poly"]), "area_m2": round(r["poly"].area, 3), **({"use": r["use"]} if r.get("use") else {}), **({"unit": r["unit"]} if r.get("unit") else {}), **({"studio": True} if r.get("studio") else {}), **INFERRED})
         # the open rooms and the hall are one paint: what one sees through a wide way matches
@@ -114,7 +117,7 @@ def house_of(home: dict, furnish=None) -> dict:
             a, b = w["rooms"]
             first, second = (a, b) if _side((w["a"], w["b"]), a["poly"]) == 0 else (b, a)
             colors = [paint[id(first)]["wall"], paint[id(second)]["wall"]]
-            walls.append({"segment": line(w["a"], w["b"]), "thickness_m": WALL, "height_m": wall_high, "materials": colors, "side_materials": colors, "rooms": [first["id"], second["id"]], **INFERRED})
+            walls.append({"segment": line(w["a"], w["b"]), "thickness_m": WALL, "height_m": wall_high, "materials": colors, "side_materials": colors, "rooms": [x["id"] for x in (first, second) if x["cls"] != "closed"], **INFERRED})
         holes = [x["footprint"] for x in stairs if x["to_level"] == level]
         slab = plan["region"].difference(unary_union([shape(x["slab_opening"]) for x in stairs if x["to_level"] == level])).buffer(0)
         out.append({"level": level, "elevation_m": round(s["elevation"], 4), "height_m": h, "footprint": home["footprint"], "inside": mapping(plan["region"]), "slab": mapping(slab), "slab_holes": holes, "rooms": rooms, "openings": openings, "walls": walls, "objects": [], **INFERRED})

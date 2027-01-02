@@ -6,7 +6,7 @@ import path from "node:path";
 
 import { openPage, writeJpeg } from "./page_run.mjs";
 
-const [folder, id, out, nth = "1"] = process.argv.slice(2), home = JSON.parse(fs.readFileSync(path.join(folder, "homes", `${id}.json`))), lines = fs.readFileSync(path.join(folder, `home-${id}.tour`), "utf8").split("\n");
+const [folder, id, out, nth = "1"] = process.argv.slice(2), home = JSON.parse(fs.readFileSync(path.join(folder, "homes", `${id}.json`))), lines = fs.readFileSync(path.join(folder, `home-${id}-with.tour`), "utf8").split("\n");
 const stands = lines.flatMap((l, i) => (l.startsWith("!Kerbside.StandIn ") ? [[lines[i + 1].split(",")[0], ...l.split(" ").slice(1).map(Number)]] : [])).filter((q, i) => i % Number(nth) === 0).slice(0, 24);
 const { run, close } = await openPage("inferred-interiors/look.html");
 try {
