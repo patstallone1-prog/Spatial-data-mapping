@@ -44,15 +44,15 @@ test("the kerb's top and face and the gutter strip are one warm concrete, warmer
   assert.ok(edge[0] - edge[2] > grey[0] - grey[2] + 0.1);
 });
 
-test("a window shows a room, and two in three are dressed: blinds (some open), shades, curtains", () => {
+test("a window shows a room, and curtains of cloth hang in it (docs/curtains.mjs)", () => {
   const from = M02.indexOf("const WINDOW_ROOM = Object.freeze({"), to = M02.indexOf("//: Draws the room behind a window's glass");
   assert.ok(from > 0 && to > from);
   const { WINDOW_ROOM: W, windowRoomGlsl } = Function("THREE", `${M02.slice(from, to)}\nreturn { WINDOW_ROOM, windowRoomGlsl };`)(THREE);
-  assert.ok(Math.abs(W.dress.reduce((a, b) => a + b, 0) - 1) < 1e-9);
-  assert.ok(W.dress[0] < 0.4, "most windows have something in them");
-  assert.ok(W.open_share > 0.2 && W.open_share < 0.5, "some blinds tilted open (slitted)");
+  assert.equal(W.cloths.length, 15); assert.equal(W.dress, undefined, "no blinds, shades or cafe curtains");
   const glsl = windowRoomGlsl();
-  for (const name of ["kbRmRoom", "kbRmDress", "kbRmBox", "KB_RM_WALLS[12]", "KB_RM_CURTAINS[8]", "KB_RM_BLINDS[4]"]) assert.ok(glsl.includes(name), name);
+  for (const name of ["kbRmRoom", "kbRmDress", "kbRmBox", "KB_RM_WALLS[12]", "KB_RM_CLOTHS[15]", "KB_RM_OPENS[6]"]) assert.ok(glsl.includes(name), name);
+  // (Every list it reads is one it has: a name left over stops every window of the page.)
+  for (const [, name] of glsl.matchAll(/(KB_RM_[A-Z]+)\[/g)) assert.ok(glsl.includes(`vec3 ${name}[`) || glsl.includes(`float ${name}[`), name);
   // Mostly tans and not-quite-whites on its walls, never pure white.
   const walls = W.walls.map((h) => new THREE.Color(h));
   assert.ok(walls.every((c) => !(c.r > 0.98 && c.g > 0.98 && c.b > 0.98)));

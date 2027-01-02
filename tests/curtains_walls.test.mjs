@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import * as THREE from "../docs/vendor/three-0.160.0/three.module.min.js";
-import { DRESS_COLOURS, dressingOf, windowDressing } from "../docs/house-detail.mjs";
+import { CLOTHS, CLOTH_COLOURS, HEM_M, OPENS, curtainOf, habitOf, ofPick, pickOf } from "../docs/curtains.mjs";
+import { windowDressing } from "../docs/house-detail.mjs";
 
 const page = (n) => readFileSync(new URL(`../src/smc/renderer/page/module/${n}`, import.meta.url), "utf8");
 const cut = (s, from, to) => { const i = s.indexOf(from), j = s.indexOf(to, i + from.length); assert.ok(i >= 0 && j > i, from); return s.slice(i, j); };
@@ -15,29 +16,27 @@ const { dressWindows, builtWindowFaces } = vm.runInNewContext(`${cut(M7, "functi
 ${cut(M25b, "const PAINTED_FRAMES", "//: What is built round one")} ({ dressWindows, builtWindowFaces })`);
 const win = (u, w, h, more = {}) => ({ u, v: 1, w, h, bars: [], ...more });
 
-test("a house hangs one design in every window of a shape, and houses differ", () => {
-  const kinds = new Set();
-  for (let id = 1; id <= 60; id += 1) {
+test("a house hangs one cloth in every window of a shape, each window drawn, wide open or 20 to 70 % open, by its house's way", () => {
+  const habits = {}, cloths = new Set();
+  for (let id = 1; id <= 300; id += 1) {
     // (One side of a house has them a hand wider than the next; so has a photograph's measure.)
-    const row = [win(0, 1.2, 1.6), win(2, 1.4, 1.52), win(4, 1.05, 1.75)], big = [win(6, 2.4, 1.6), win(9, 2.4, 1.6)], arch = [win(12, 1.1, 1.6, { design: { shape: "arched" } })];
-    dressWindows(String(id * 7919), [...row, ...big, ...arch]);
-    assert.equal(new Set(row.map((o) => o.pick)).size, 1); assert.equal(big[0].pick, big[1].pick);
-    assert.ok(row[0].pick !== big[0].pick || big[0].pick !== arch[0].pick, "each shape has its own");
-    for (const o of row) assert.deepEqual(windowDressing({ ...o, w: 1.1, h: 1.6, u: 0 }, o.pick), windowDressing({ ...row[0], w: 1.1, h: 1.6, u: 0 }, row[0].pick));
-    kinds.add(windowDressing(row[0], row[0].pick)?.kind || "none");
+    const house = String(id * 7919), row = Array.from({ length: 12 }, (_, i) => win(i * 2, [1.2, 1.4, 1.05][i % 3], [1.6, 1.52, 1.75][i % 3])), big = [win(40, 2.4, 1.6), win(44, 2.4, 1.6)];
+    dressWindows(house, [...row, ...big]); const all = [...row, ...big].map((o) => ofPick(o.pick)), way = habitOf(house);
+    assert.equal(new Set(all.slice(0, 12).map((c) => c.cloth)).size, 1); assert.equal(all[12].cloth, all[13].cloth);
+    // (The page's own twin of the rule says what the rule says.)
+    assert.equal(all[0].cloth, way.cloths[0]); assert.equal(all[12].cloth, way.cloths.at(-1)); assert.equal(curtainOf(house, 1.2, 1.6, "a").cloth, all[0].cloth); assert.equal(curtainOf(house, 2.4, 1.6, "a").cloth, all[12].cloth);
+    for (const c of all) { cloths.add(c.cloth); assert.ok(way.habit === "drawn" ? c.open === 0 : way.habit === "open" ? c.open === 1 : c.open >= 0.2); }
+    habits[way.habit] = (habits[way.habit] || 0) + 1;
     // The same on a larger building's windows, built flat.
-    const back = (o) => JSON.stringify(builtWindowFaces({ ...o, u: 0, w: 1.1, h: 1.6 }, o.pick).filter((f) => f.kind === "back"));
-    assert.equal(new Set(row.map(back)).size, 1);
+    for (const o of row) { const f = builtWindowFaces({ ...o, u: 0, w: 1.1, h: 1.6 }, o.pick).filter((q) => q.kind === "back"), c = ofPick(o.pick); assert.equal(f.some((q) => q.c === CLOTH_COLOURS[c.cloth]), c.open < 1); }
   }
-  assert.deepEqual([...kinds].sort(), ["blinds", "curtains", "none"]);
-  // (Alike goes on from one to the next, whichever comes first; one with nothing between stays its own.)
-  for (const order of [[1.0, 1.3, 1.7], [1.7, 1.0, 1.3], [1.0, 1.7, 1.3]]) { const row = dressWindows("chain", order.map((w, i) => win(i * 3, w, 1.6))); assert.equal(new Set(row.map((o) => o.pick)).size, 1); }
-  assert.equal(new Set(dressWindows("chain", [win(0, 1.0, 1.6), win(3, 1.7, 1.6)]).map((o) => o.pick)).size, 2);
+  assert.ok(habits.drawn > 60 && habits.open > 40 && habits.mixed > 100, JSON.stringify(habits)); assert.equal(cloths.size, CLOTHS.length);
+  assert.equal(windowDressing(win(0, 0.3, 1), dressWindows("1", [win(0, 0.3, 1)])[0].pick), null, "a slit has none");
 });
 
 test("the same choice near, far and on what is exported", () => {
   assert.match(M25, /dressWindows\(id, edges\.flatMap\(\(e\) => e\.windows\)\)/);
-  assert.match(M25, /const dress = D\.windowDressing\(o, o\.pick \?\? random\(seed\)\);/);
+  assert.match(M25, /const pick = o\.pick \?\? random\(seed\), hang = CURTAINS\?\.curtainGroup\(/);
   assert.match(M25, /sc\.set\(o\.w, o\.h, 0\.5 \+ 0\.5 \* \(o\.pick \?\? 0\)\);/);
   assert.match(M2, /kbRmPick = length\(instanceMatrix\[2\]\.xyz\) \* 2\.0 - 1\.0;/);
   assert.match(M25b, /dressWindows\(record\.id, walls\.flatMap\(\(w\) => w\.windows\)\)/);
@@ -47,21 +46,16 @@ test("the same choice near, far and on what is exported", () => {
     const f = new Float32Array(m.elements), got = Math.hypot(f[8], f[9], f[10]) * 2 - 1;
     assert.equal(Math.floor(got * 1024 + 0.5) / 1024, pick);
   }
-  // The far shader's shares are the near house's: blinds to 0.42, curtains to 0.82.
-  const near = /near: \[([\d.]+), ([\d.]+)\]/.exec(M2).slice(1).map(Number), kind = (p) => windowDressing(win(0, 1, 1.5), p)?.kind;
-  assert.equal(kind(near[0] - 1e-6), "blinds"); assert.equal(kind(near[0] + 1e-6), "curtains"); assert.equal(kind(near[1] - 1e-6), "curtains"); assert.equal(kind(near[1] + 1e-6), undefined);
 });
 
-test("a house's blinds and curtains keep their colour and their place as you come up to it", () => {
+test("a curtain keeps its cloth and its place as you come up to it, and nothing is let down from above", () => {
   const from = M2.indexOf("const WINDOW_ROOM = Object.freeze({"), to = M2.indexOf("//: Draws the room behind a window's glass");
-  const { WINDOW_ROOM: W, windowRoomGlsl } = Function("THREE", `${M2.slice(from, to)}\nreturn { WINDOW_ROOM, windowRoomGlsl };`)(THREE), hex = (l) => l.map((h) => parseInt(h.slice(1), 16)), g = windowRoomGlsl();
-  assert.deepEqual([...DRESS_COLOURS.blinds], hex(W.blinds)); assert.deepEqual([...DRESS_COLOURS.curtains], hex(W.curtains));
-  // The shader's own workings, which dressingOf repeats.
-  for (const text of ["float lower = 0.18 + 0.72 * hs.w;", "KB_RM_BLINDS[int(fract(hs.x * 4.7) * 3.99)]", "KB_RM_BLINDS[int(fract(hs.y * 4.3) * 3.99)]", "KB_RM_CURTAINS[int(fract(hs.x * 7.7) * 7.99)]", "bool across = fract(hs.z * 4.9) < 0.14;", "w * (0.1 + 0.26 * hs.w)"]) assert.ok(g.includes(text), text);
-  assert.match(M2, /vec4 kbDs = vec4\(fract\(kbHg \* 91\.37 \+ 0\.13\), fract\(kbHg \* 517\.3 \+ 0\.71\), fract\(kbHg \* 33\.7 \+ 0\.29\), fract\(kbHg \* 7\.13 \+ 0\.57\)\);/);
-  const colours = new Set();
-  for (let k = 0; k < 1024; k += 1) { const d = dressingOf(k / 1024), s = windowDressing(win(0, 1.2, 1.6), k / 1024); assert.equal(s?.kind, d?.kind); if (d) { colours.add(d.colour); assert.equal(s.colour, d.colour); } if (d?.kind === "blinds") { assert.ok(d.down >= 0.18 && d.down <= 0.9); assert.ok(Math.abs(s.slats.h - d.down * 1.6) < 1e-9); } }
-  assert.ok(colours.size >= 10, "all the colours are worn somewhere");
+  const { WINDOW_ROOM: W, windowRoomGlsl } = Function("THREE", `${M2.slice(from, to)}\nreturn { WINDOW_ROOM, windowRoomGlsl };`)(THREE), hex = (l) => l.map((h) => parseInt(h.slice(1), 16)), g = windowRoomGlsl(), flat = Function(`return ${/const BUILT_WINDOW = Object\.freeze\((\{[\s\S]*?\})\);/.exec(M25b)[1]}`)();
+  const colours = CLOTHS.map((c) => CLOTH_COLOURS[c]); assert.deepEqual(hex(W.cloths), colours); assert.deepEqual(flat.cloth, colours);
+  for (const o of [W.opens, flat.opens]) assert.deepEqual([...o], [...OPENS]); for (const h of [W.hem_m, flat.hem_m]) assert.equal(h, HEM_M);
+  for (const c of CLOTHS) for (const open of OPENS) assert.deepEqual(ofPick(pickOf({ cloth: c, open })), { cloth: c, open }); assert.equal(ofPick(pickOf(null)), null);
+  assert.ok(g.includes("int cloth = int(mod(n, 16.0)), step_ = int(floor(n / 16.0));") && g.includes(`y > h - ${HEM_M.toFixed(4)}`));
+  for (const s of [g, M25b, M25.slice(M25.indexOf("// Its curtains, just behind the lining"), M25.indexOf("// (Until the house detail has loaded"))]) assert.doesNotMatch(s, /blind|venetian|roller|roman|cafe/i);
 });
 
 const wallLib = (ground = () => 0, cutBand = () => false) => vm.runInNewContext(`${cut(M13, "//: What a mapped wall is made of.", "//: A tunnel bore")} ({ addWall, wallLine, wallSides, wallFinishOf, WALL_FINISHES })`,

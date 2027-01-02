@@ -5,7 +5,7 @@
 // over the city (the owner, 2026-12-23: "check for remaining painted on windows, remove them, then in
 // the same area put in glass windows with panes and mouldings"). The wall is bare now, and in the
 // same places stand windows: a pane of the houses' own glass standing off what is behind it (a dark
-// room, a blind part way down or a pair of curtains), its bars, and round it a frame, a casing, a
+// room and a pair of curtains, drawn, half open or wide open), its bars, and round it a frame, a casing, a
 // head and a sill standing out from the wall.
 //
 // Where they are: where a photograph of this building measured them (the facade run's accepted fit,
@@ -22,7 +22,8 @@ const PAINTED_FRAMES = Object.freeze({ reach_m: 55, keep_m: 75, buildings: 14, w
 //: How far out from the wall each flat face of a window stands: what is behind the glass, the glass,
 //: its bars and its trim (each inside the box of the same part, above).
 const BUILT_WINDOW = Object.freeze({ back: 0.012, glass: 0.024, bar: 0.034, trim: 0.036, cell_m: 400, arch: 6,
-  dark: 0x1d2225, blinds: [0xd8d2c4, 0xc9c6bd, 0xb9b3a4], cloth: [0xcfc6b4, 0xb7b0a6, 0xd9d5cc], frame: "#eeede8" });
+  dark: 0x1d2225, hem_m: 0.045, opens: [0, 0.2, 0.35, 0.5, 0.7, 1],
+  cloth: [0xeeeae0, 0xd6c8ae, 0xa7aaa6, 0x98a58f, 0xb07f66, 0x8b9091, 0xd9ccb0, 0xbda273, 0xbccad3, 0xa8b5be, 0xd4c6b0, 0xded3bb, 0x8b9c86, 0x4b6352, 0x3a4860], frame: "#eeede8" });
 
 //: A window's flat faces, not one over another: [{ kind: back | glass | bar | trim, d, c, pts: 4 x [u, v] }].
 //: ``pick`` (0 to 1, the building's for this shape of window: dressWindows) says what is behind it; ``c`` is a colour, or null for the trim's.
@@ -30,16 +31,14 @@ function builtWindowFaces(o, pick = 0, P = PAINTED_FRAMES, B = BUILT_WINDOW) {
   const f = Math.min(P.frame_w, o.w / 6), c = P.casing_w, out = [], mid = o.u + o.w / 2;
   const rect = (kind, d, colour, u0, v0, u1, v1) => { if (u1 - u0 > 1e-4 && v1 - v0 > 1e-4) out.push({ kind, d, c: colour, pts: [[u0, v0], [u1, v0], [u1, v1], [u0, v1]] }); };
   const x0 = o.u + f, x1 = o.u + o.w - f, y0 = o.v + f, r = o.w / 2, spring = o.arched ? o.v + o.h - r : o.v + o.h - f;
-  // Behind the glass. (High on a tower, ``o.high``: a blind or not, and no bars.)
-  const tone = Math.floor(pick * 997) % 3;
-  if (o.high) rect("back", B.back, (o.down ?? pick < 0.3) ? B.blinds[tone] : B.dark, x0, y0, x1, spring);
-  else if (o.shop || pick >= 0.62) rect("back", B.back, B.dark, x0, y0, x1, spring);
-  else if (pick < 0.34) {
-    const drop = spring - (spring - y0) * (0.3 + 0.7 * ((pick * 31) % 1));
-    rect("back", B.back, B.dark, x0, y0, x1, drop); rect("back", B.back, B.blinds[tone], x0, drop, x1, spring);
-  } else {
-    const w = (x1 - x0) * (0.16 + 0.16 * ((pick * 53) % 1));
-    rect("back", B.back, B.cloth[tone], x0, y0, x0 + w, spring); rect("back", B.back, B.dark, x0 + w, y0, x1 - w, spring); rect("back", B.back, B.cloth[tone], x1 - w, y0, x1, spring);
+  // Behind the glass: what hangs there by its pick (module 07), a finger's breadth short of the sill; nothing in a shop.
+  const n = Math.floor(pick * 1024 + 0.5), cloth = B.cloth[n % 16], open = o.shop ? undefined : B.opens[Math.floor(n / 16)];
+  if (cloth === undefined || open === undefined || open >= 1) rect("back", B.back, B.dark, x0, y0, x1, spring);
+  else {
+    const w = (x1 - x0) * (1 - open) / 2, hem = Math.min(y0 + B.hem_m, spring);
+    rect("back", B.back, B.dark, x0, y0, x1, hem);
+    if (!open) rect("back", B.back, cloth, x0, hem, x1, spring);
+    else { rect("back", B.back, cloth, x0, hem, x0 + w, spring); rect("back", B.back, B.dark, x0 + w, hem, x1 - w, spring); rect("back", B.back, cloth, x1 - w, hem, x1, spring); }
   }
   rect("glass", B.glass, null, x0, y0, x1, spring);
   // The trim: its foot (with the sill), its sides, its head.
@@ -217,7 +216,6 @@ const newWindowSink = () => ({ pos: [], nor: [], uv: [], col: [], ix: [], of: []
 function buildWindowFaces(cell, wall, o) {
   const x = wall.x + wall.ux * o.u, z = wall.z + wall.uz * o.u, y = wall.y + o.v, trim = trimColour(o.frame || wall.frame), glassU = [o.u, o.u + o.w], glassV = [o.v, o.v + o.h];
   const own = random(Math.round(x * 10) * 1.7 + Math.round(z * 10) * 3.1 + Math.round(y * 10) * 7.3), pick = o.pick ?? own;
-  if (o.high) o.down = own < 0.3;   // (high on a tower: one blind for all of a shape, down in some)
   // (Wound to face out, whichever way along the wall runs.)
   const right = wall.uz * wall.nx - wall.ux * wall.nz < 0;
   for (const q of builtWindowFaces(o, pick)) {

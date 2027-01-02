@@ -75,8 +75,8 @@ test("weathering: grime at the foot of each panel, a streak under each upper sil
 
 test("what hangs inside a window is seeded, and stays inside the opening's width", () => {
   const seen = new Set();
-  for (let i = 0; i < 40; i += 1) { const d = windowDressing(win, i / 40); seen.add(d?.kind || "none"); if (d?.kind === "blinds") assert.ok(d.slats.w <= win.w); }
-  assert.ok(seen.has("blinds") && seen.has("curtains") && seen.has("none"));
+  for (let n = 0; n < 1024; n += 1) { const d = windowDressing(win, n / 1024); if (!d) { seen.add("none"); continue; } seen.add(d.open); assert.equal(d.kind, "curtains"); for (const p of d.panels) { assert.ok(p.v - p.h / 2 > win.v + 0.02 && p.v - p.h / 2 < win.v + 0.08, "a finger's breadth over the sill"); assert.ok(p.u - p.w / 2 > win.u - 0.35 && p.u + p.w / 2 < win.u + win.w + 0.35); } }
+  assert.deepEqual([...seen].sort(), [0, 0.2, 0.35, 0.5, 0.7, 1, "none"].sort());
   assert.deepEqual(windowDressing(win, 0.3), windowDressing(win, 0.3));
 });
 
