@@ -10,8 +10,8 @@ KERBSIDE_STREETS, any of, all by default and in this order:
     leaves   the drifts, their pictures and material (unreal/assets/leaves), and an AKerbsideLeaves a 125 m block
     pads     the corners' bumpy pads in their own, deeper yellow (ground_setup.PAD_GAIN): looks only
 
-KERBSIDE_TILES ("-6:-2;-6:-3") keeps it to some squares. Run again, it changes nothing twice: a corner that has gone up is
-no longer where the plan looks for it, and a block's leaves are taken up before they are laid.
+KERBSIDE_TILES ("-6:-2;-6:-3") keeps it to some squares. Run again, it changes nothing twice: a mended model
+carries a tag (DONE), and a block's leaves are taken up before they are laid.
 
 What changes in the map: models named tree_pit*, pebbles*, furniture_tree_grate* and furniture_* in the squares' own folders (the
 files only, no actor); the looks of the bumpy pads; the living city's actor (its lenses); new actors "Kerbside leaves x,z". No far copy (HLOD) needs building.
@@ -44,6 +44,8 @@ WHAT = {"openings": re.compile(r"^(tree_pit|pebbles|furniture[_:]tree_grate)"), 
 SEEN_CM = 5500
 LEAF_CUT = 0.42
 NEAR_CM = 0.15
+#: The tag a mended model carries, so that no run raises it twice.
+DONE = "KerbsideStreets0102"
 #: A lens this near a moved pole's middle hangs on it (cm).
 LENS_CM = 90
 
@@ -96,27 +98,46 @@ def _load_squares(tiles: dict):
 def mend(doc: dict, tiles: dict, change: bool) -> dict:
     lib, content = unreal.EditorAssetLibrary, Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()))
     keep = Path(os.environ["KERBSIDE_BACKUP"]) if change else None
-    places = {(k, kind): tuple([unreal.Vector(*p) for p in points(m[part])] for part in ("at", "by")) for k, v in tiles.items() for kind, m in v.items()}
+    def row(text):                                                  # (made once: a square has twenty models and thirty thousand corners)
+        out = unreal.Array(unreal.Vector)
+        out.extend([unreal.Vector(*p) for p in points(text)])
+        return out
+
+    def boxes(rows):
+        at, up = unreal.Array(unreal.Vector4), unreal.Array(float)
+        at.extend([unreal.Vector4(*r[:4]) for r in rows])
+        up.extend([r[4] for r in rows])
+        return at, up
+
+    places = {(k, kind): boxes(m["boxes"]) if kind == "openings" else (row(m["at"]), row(m["by"])) for k, v in tiles.items() for kind, m in v.items()}
+    change_by = lambda mesh, kind, at, by, look: (unreal.KerbsideMends.raise_within(mesh, at, by, look) if kind == "openings"  # noqa: E731
+                                                  else unreal.KerbsideMends.move_corners(mesh, at, by, NEAR_CM, look))
     planned = {f"{k} {kind}": v[kind]["n"] for k, v in tiles.items() for kind in v}
     found: dict[str, int] = {}
     models = _load_squares(tiles)
-    saved = 0
+    saved = before = 0
     for path, (mesh, key, kind) in sorted(models.items()):
         at, by = places[(key, kind)]
-        n = unreal.KerbsideMends.move_corners(mesh, at, by, NEAR_CM, True)
+        if str(lib.get_metadata_tag(mesh, DONE)):                    # (mended by an earlier run)
+            before += 1
+            continue
+        n = change_by(mesh, kind, at, by, True)
         if n < 0:
             raise RuntimeError(f"{path} has no shape to change")
-        found[f"{key} {kind}"] = found.get(f"{key} {kind}", 0) + n
+        if kind == "poles" or re.match(r"tree_pit(?!_soil)", mesh.get_name()):      # (an opening is its sheet; the earth and the grate lie in it)
+            found[f"{key} {kind}"] = found.get(f"{key} {kind}", 0) + n
         if not n or not change:
             continue
         package = path.split(".")[0].removeprefix("/Game/")
         if not (copy := (keep / package).with_suffix(".uasset")).exists():
             copy.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(content / f"{package}.uasset", copy)
-        if unreal.KerbsideMends.move_corners(mesh, at, by, NEAR_CM, False) != n or not lib.save_loaded_asset(mesh, only_if_is_dirty=False):
+        done = change_by(mesh, kind, at, by, False)
+        lib.set_metadata_tag(mesh, DONE, "1")
+        if done != n or not lib.save_loaded_asset(mesh, only_if_is_dirty=False):
             raise RuntimeError(f"{path} was not changed")
         saved += 1
-    return {"models": len(models), "corners": sum(found.values()), "saved": saved, "short": short(planned, found)}
+    return {"models": len(models), "found": sum(found.values()), "saved": saved, "mended_before": before, "short": short(planned, found)}
 
 
 def lenses(doc: dict) -> int:

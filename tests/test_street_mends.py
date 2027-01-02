@@ -37,9 +37,9 @@ def test_an_opening_the_sidewalk_comes_through_goes_up_with_all_in_it_and_no_fur
     (got,) = M.openings([sheet], [soil], M.Ground(WALKS))
     assert got["up"] == pytest.approx(0.009, abs=1e-4)
     assert got["shows"] == pytest.approx(0.39, abs=0.06), "the rim round the soil"
-    assert len(got["corners"]) == 2
+    assert got["goes"] and M.boxed(got) == pytest.approx([-3, -203, 103, -97, 0.9], abs=0.05)
     (fine,) = M.openings([flat(0, -2, 1, -1, 0.15 + M.GAP_M + 0.002)], [], M.Ground(WALKS))
-    assert fine["corners"] == [] and fine["shows"] == 0
+    assert not fine["goes"] and fine["shows"] == 0
 
 
 def test_an_opening_left_at_the_streets_height_comes_up_to_the_sidewalk():
@@ -73,6 +73,12 @@ def test_a_pole_partly_in_the_street_goes_the_few_inches_and_takes_its_arm_and_i
     at, by = np.concatenate([m[0] for m in moved]), np.concatenate([m[1] for m in moved])
     assert len(at) == 8 + 4 + 2, "the pole, the arm, and one end of the one wire tied to it"
     assert (np.abs(at[-2:, 0]) < 0.01).all() and (by[-2:, 1] == 0).all()
+
+
+def test_a_wire_at_the_end_of_a_cross_arm_is_tied_to_the_pole_too():
+    arm, wire = line("furniture:utility_pole", (-1, 7.5, 0), (1, 7.5, 0)), line("furniture:overhead_wire", (0.95, 7.55, 0), (30, 7, 0))
+    (got,) = plan(pole(0, 0.05) + arm + wire)
+    assert got["wires"] == 1 and sum(len(m[0]) for m in got["move"]["0_0"]) == 8 + 4 + 2
 
 
 def test_a_pole_on_the_sidewalk_stays_and_one_without_a_wire_far_from_any_is_taken_out():
