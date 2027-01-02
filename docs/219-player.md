@@ -66,6 +66,15 @@ the skin, drawn as close shorts, lies 2.5 cm deeper (`DEEPER_HLSL` in `player_se
 
 After a change to a garment: `player_glb.py <sex>`, then `open` and `player_glb.py <sex> body` until `open` finds next to nothing, then `holes`.
 
-Counted over all outfits, 1.3.0 and then now: pixels that look into something empty, woman 2,756,508 and 52,752, man 3,120,814 and 31,102 (about one
-in a view). What is left is at a kneeling knee, an armpit and the waist above a skirt. Skin that comes through cloth: woman 3.6 and 1.6 million, man 0.9
-and 1.2 million (mostly shorts, at the knee of somebody kneeling).
+Where one garment meets another (all in `player_tailor.py`):
+
+- A shirt is tucked in along the band's own edge (`rim`, `trimmed`), not at one height: a band dips by 5 cm in front, and the shirt ended there.
+- A skirt's waist goes with the skin's joints, as every top does. With the hips alone it came through whatever lay over or in it.
+- Belt loops lie close on the band (`flat`). `SPOTS` names the few places that still needed a few millimeters more.
+- Under clothes the skin lies half a centimeter deeper, also where it is left uncut because one could look in there.
+
+Counted over all outfits, 1.3.0 and then now: pixels that look into something empty, woman 2,756,649 and 7,741, man 3,121,378 and 8,697. What is left is
+at a kneeling knee, the armpit in a punch and crossed wrists. Skin that comes through cloth: woman 2,787,535 and 236,493, man 374,310 and 89,818.
+The count is a drawing of its own, not the engine: look in the game before saying something is right.
+
+As bought, not faults: the man's T-shirt hem is some 9 cm higher in front than at the sides; the loose end of the jacket's belt hangs at its front corner.
