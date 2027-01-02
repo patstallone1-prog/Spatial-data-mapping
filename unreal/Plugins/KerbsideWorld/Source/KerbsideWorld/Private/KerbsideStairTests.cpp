@@ -6,6 +6,11 @@
 #include "Camera/CameraComponent.h"
 #include "Camera/CameraTypes.h"
 #include "Components/BoxComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "MeshDescription.h"
+#include "PhysicsEngine/BodySetup.h"
+#include "StaticMeshAttributes.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -31,14 +36,51 @@ bool FKerbsideStairsTest::RunTest(const FString& Parameters)
         One->RegisterComponent();
         Actor->SetActorLocation((Low + High) * .5);
     };
-    struct FKind { const TCHAR* Name; double Riser, Tread; int32 Steps; };
-    const FKind Kinds[] = { { TEXT("indoors, new"), 17.5, 28.0, 9 }, { TEXT("indoors, until now"), 17.3, 27.0, 10 }, { TEXT("front steps"), 18.0, 28.0, 4 }, { TEXT("a park's"), 17.0, 33.0, 14 }, { TEXT("the steepest"), 19.5, 25.4, 9 } };
-    Box(FVector(-400, -500, -20), FVector(3000, 3500, 0));
+    // The same of triangles, as every home's stair is: boards two centimetres out over their risers, in one mesh that is its own collision.
+    // (Of boxes alone this test passed, and nobody got up a stair at home.)
+    const auto Boards = [World](const TArray<FBox>& All)
+    {
+        FMeshDescription Mesh; FStaticMeshAttributes Of(Mesh); Of.Register();
+        const FPolygonGroupID Group = Mesh.CreatePolygonGroup(); Of.GetPolygonGroupMaterialSlotNames()[Group] = TEXT("wood");
+        for (const FBox& B : All)
+        {
+            FVertexID V[8];
+            for (int32 I = 0; I < 8; ++I) { V[I] = Mesh.CreateVertex(); Of.GetVertexPositions()[V[I]] = FVector3f(I & 1 ? B.Max.X : B.Min.X, I & 2 ? B.Max.Y : B.Min.Y, I & 4 ? B.Max.Z : B.Min.Z); }
+            static const int32 Sides[6][4] = { { 0, 2, 3, 1 }, { 4, 5, 7, 6 }, { 0, 1, 5, 4 }, { 2, 6, 7, 3 }, { 0, 4, 6, 2 }, { 1, 3, 7, 5 } };
+            for (const auto& S : Sides) for (const int32 Half : { 0, 1 })
+            {
+                FVertexInstanceID C[3] = { Mesh.CreateVertexInstance(V[S[0]]), Mesh.CreateVertexInstance(V[S[1 + Half]]), Mesh.CreateVertexInstance(V[S[2 + Half]]) };
+                Mesh.CreatePolygon(Group, MakeArrayView(C, 3));
+            }
+        }
+        UStaticMesh* Made = NewObject<UStaticMesh>();
+        Made->GetStaticMaterials().Add(FStaticMaterial(nullptr, TEXT("wood"), TEXT("wood")));
+        UStaticMesh::FBuildMeshDescriptionsParams Build; Build.bBuildSimpleCollision = false; Build.bCommitMeshDescription = true; Build.bFastBuild = true; Build.bAllowCpuAccess = true;
+        Made->BuildFromMeshDescriptions({ &Mesh }, Build);
+        Made->CreateBodySetup(); Made->GetBodySetup()->CollisionTraceFlag = CTF_UseComplexAsSimple; Made->GetBodySetup()->bDoubleSidedGeometry = true;
+        Made->GetBodySetup()->InvalidatePhysicsData(); Made->GetBodySetup()->CreatePhysicsMeshes();
+        AActor* Actor = World->SpawnActor<AActor>(); UStaticMeshComponent* One = NewObject<UStaticMeshComponent>(Actor);
+        Actor->SetRootComponent(One); One->SetStaticMesh(Made); One->SetCollisionProfileName(TEXT("BlockAll")); One->RegisterComponent();
+    };
+    struct FKind { const TCHAR* Name; double Riser, Tread; int32 Steps; bool bBoards = false; };
+    const FKind Kinds[] = { { TEXT("indoors, new"), 17.5, 28.0, 9 }, { TEXT("indoors, until now"), 17.3, 27.0, 10 }, { TEXT("front steps"), 18.0, 28.0, 4 }, { TEXT("a park's"), 17.0, 33.0, 14 }, { TEXT("the steepest"), 19.5, 25.4, 9 },
+        { TEXT("a home's, of boards"), 17.5, 27.0, 13, true }, { TEXT("the new homes', of boards"), 17.0, 28.0, 10, true } };
+    Box(FVector(-400, -500, -20), FVector(3000, 4500, 0));
     int32 K = 0;
     for (const FKind& Kind : Kinds)
     {
         const double Y = 600.0 * K++, First = 200.0, Top = First + Kind.Tread * (Kind.Steps - 1);
-        for (int32 I = 0; I < Kind.Steps; ++I) Box(FVector(First + Kind.Tread * I, Y - 45, FMath::Max(0.0, Kind.Riser * (I + 1) - 30.0)), FVector(I + 1 == Kind.Steps ? Top + 400.0 : First + Kind.Tread * (I + 1), Y + 45, Kind.Riser * (I + 1)));
+        if (Kind.bBoards)
+        {
+            TArray<FBox> All;
+            for (int32 I = 0; I < Kind.Steps; ++I)
+            {
+                const double X = First + Kind.Tread * I, Z = Kind.Riser * (I + 1), Far = I + 1 == Kind.Steps ? Top + 400.0 : X + Kind.Tread;
+                All.Add(FBox(FVector(X - 2, Y - 45, Z - 1.6), FVector(Far, Y + 45, Z))); All.Add(FBox(FVector(X, Y - 45, Z - Kind.Riser), FVector(X + 1.6, Y + 45, Z - 1.6)));
+            }
+            Boards(All);
+        }
+        else for (int32 I = 0; I < Kind.Steps; ++I) Box(FVector(First + Kind.Tread * I, Y - 45, FMath::Max(0.0, Kind.Riser * (I + 1) - 30.0)), FVector(I + 1 == Kind.Steps ? Top + 400.0 : First + Kind.Tread * (I + 1), Y + 45, Kind.Riser * (I + 1)));
         for (const double Side : { -48.0, 48.0 }) Box(FVector(First, Y + Side - 2, 0), FVector(Top + 400, Y + Side + 2, Kind.Riser * Kind.Steps + 90));
     }
     AKerbsideWalker* Walker = World->SpawnActor<AKerbsideWalker>(FVector(0, 0, 90), FRotator::ZeroRotator);
