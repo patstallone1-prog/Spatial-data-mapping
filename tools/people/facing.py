@@ -19,7 +19,7 @@ from patches import numbers, read, write
 #: How far out of its face a direction stands at the least (the cosine to the face's own), and how often it is tried.
 OUT, TIMES = .15, 24
 #: What is cloth: hair and lashes are cards, seen from both sides, and have directions of their own.
-CLOTH = ("human_piece", "human_outfit", "human_cloth")
+CLOTH = ("human_piece", "human_cloth", "human_wear")
 
 
 def unit(v: np.ndarray) -> np.ndarray:
