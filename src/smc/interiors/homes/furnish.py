@@ -988,15 +988,19 @@ TILES = [{"size": [0.2, 0.1], "colour": "#f2f0ea", "grout": "#aaa59a"}, {"size":
 
 
 def tiles(s, tub):
-    """Tiles to a hand's rest all round, and up to the ceiling where the water falls."""
+    """One height a room, so that no tile steps in a corner: to the ceiling all round, or where the water falls alone and paint on the
+    other walls; a toilet without a bath has them to a hand's rest all round."""
     look = TILES[int(s.rand("tiles") * len(TILES)) if s.room.get("unit") else int(number_of(s) * len(TILES))]
+    everywhere = tub is not None and s.rand("tiledthrough") < (0.75 if s.floor.area < 5.5 else 0.4)
     for w in s.walls:
-        wet = None
-        if tub is not None:
+        wet = (0.0, w.length) if everywhere else None
+        if tub is not None and not wet:
             t = [(x - w.a[0]) * w.u[0] + (y - w.a[1]) * w.u[1] for x, y in tub.poly.exterior.coords]
             off = min((x - w.a[0]) * w.n[0] + (y - w.a[1]) * w.n[1] for x, y in tub.poly.exterior.coords)
             if off < 0.2 and min(t) < w.length and max(t) > 0:
                 wet = (0.0, w.length)  # to the corners: nowhere does the tile step
+        if tub is not None and not wet:
+            continue
         cuts = sorted({0.0, w.length, *(v for p, q, *_ in w.blocks for v in (p, q)), *(wet or ())})
         cuts = [c for c in cuts if 0 <= c <= w.length]
         for p, q in itertools.pairwise(cuts):

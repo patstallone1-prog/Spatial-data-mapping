@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { colored, drawnTo, editorTourOf, furtherIn, lampsOf, lookName, meshName, placeOf, tourOf } from "../tools/interiors/home_rooms.mjs";
+import { bestView, colored, drawnTo, editorTourOf, furtherIn, lampsOf, lookName, meshName, placeOf, tourOf } from "../tools/interiors/home_rooms.mjs";
 
 test("a model with colors on one part has them on all: Unreal paints the others red", () => {
   const parts = colored([{ pos: [0, 0, 0, 1, 0, 0], col: [0.5, 0.5, 0.5, 1, 1, 1] }, { pos: [0, 0, 0] }]);
@@ -48,4 +48,13 @@ test("the editor is looked at in a home nobody gave you: in, from above, a room,
   const t = editorTourOf({ id: "1", looks: [["1-f0-hallway-hall", 9, 9, 9, 9], ["1-f1-living-R1", 1, 2, 3, 4]] }).split("\n");
   assert.equal(t.filter((l) => l === "!Kerbside.StandIn 1 2 3 4").length, 2);
   assert.ok(t.indexOf("!Kerbside.EditHome") < t.indexOf("!Kerbside.HomeEditor add 0") && t.at(-3).startsWith("1-editor-after"));
+});
+
+test("a picture's spot is free, sees the room, and has nothing tall close ahead", () => {
+  const ring = [[0, 0], [5, 0], [5, 4], [0, 4], [0, 0]], sofa = [2.5, 0.5, 2, 0.9, 0, 0.8], shelf = [4.8, 2, 0.35, 2, 0, 2];
+  const v = bestView(ring, [sofa, shelf]);
+  assert.ok(v.at[0] > 0.3 && v.at[1] > 0.3);
+  const u = [v.to[0] - v.at[0], v.to[1] - v.at[1]], ahead = [v.at[0] + u[0] * 1.45, v.at[1] + u[1] * 1.45];
+  assert.ok(ahead[0] < 4.63 && ahead[0] > 0 && ahead[1] > 0 && ahead[1] < 4);
+  assert.equal(bestView([[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]], []), null);
 });

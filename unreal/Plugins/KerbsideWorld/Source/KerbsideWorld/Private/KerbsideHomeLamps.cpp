@@ -1,6 +1,7 @@
 #include "KerbsideHomeLamps.h"
 
 #include "Components/PointLightComponent.h"
+#include "Components/PostProcessComponent.h"
 #include "EngineUtils.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/PlayerController.h"
@@ -12,6 +13,11 @@
 #include "KerbsideWorldActors.h"
 
 static TAutoConsoleVariable<float> LampCandela(TEXT("Kerbside.HomeLamps"), 55.f, TEXT("How bright a lamp in the new homes is, in candela; 0: none burns"));
+
+static TAutoConsoleVariable<float> RoomBias(TEXT("Kerbside.HomeBias"), 1.15f, TEXT("How much brighter than middle gray the eye sets a room in a home, in stops"));
+static TAutoConsoleVariable<float> RoomFloor(TEXT("Kerbside.HomeFloor"), 3.f, TEXT("The darkest light the eye sets itself to in a home (EV100); the street's own is 9 by day"));
+static TAutoConsoleVariable<float> RoomWhite(TEXT("Kerbside.HomeWhite"), 9000.f, TEXT("What light is white in a home, in kelvin: more is warmer"));
+static TAutoConsoleVariable<float> RoomWindows(TEXT("Kerbside.HomeWindows"), .7f, TEXT("How much of a window's glare is kept in a home: 1 all"));
 
 TStatId UKerbsideHomeLamps::GetStatId() const { RETURN_QUICK_DECLARE_CYCLE_STAT(UKerbsideHomeLamps, STATGROUP_Tickables); }
 
@@ -49,6 +55,33 @@ TArray<int32> UKerbsideHomeLamps::Burning(const TArray<FKerbsideHomeLamp>& Lamps
     return Out;
 }
 
+AActor* UKerbsideHomeLamps::Keep()
+{
+    if (!Keeper.IsValid()) { AActor* A = GetWorld()->SpawnActor<AActor>(); USceneComponent* Root = NewObject<USceneComponent>(A); A->SetRootComponent(Root); Root->RegisterComponent(); Keeper = A; }
+    return Keeper.Get();
+}
+
+// A camera's own measure makes every picture a middle gray: a white room came out as gray as the street (mean 105 of 255, where the
+// page's rooms have 160), and blue, for most of its light by day is the sky's. Indoors the eye is set brighter and warmer.
+void UKerbsideHomeLamps::Eye(float Dt, bool bIn)
+{
+    const float Next = FMath::FInterpConstantTo(Within, bIn ? 1.f : 0.f, Dt, 1.6f);
+    if (!Room.IsValid())
+    {
+        if (!bIn) return;
+        UPostProcessComponent* C = NewObject<UPostProcessComponent>(Keep());
+        C->bUnbound = true; C->Priority = 20.f; C->BlendWeight = 0.f;
+        C->SetupAttachment(Keeper->GetRootComponent()); C->RegisterComponent();
+        Room = C;
+    }
+    Within = Next;
+    FPostProcessSettings& Post = Room->Settings;
+    Post.bOverride_AutoExposureBias = Post.bOverride_AutoExposureMinBrightness = Post.bOverride_WhiteTemp = Post.bOverride_LocalExposureHighlightContrastScale = true;
+    Post.AutoExposureBias = RoomBias.GetValueOnGameThread(); Post.AutoExposureMinBrightness = RoomFloor.GetValueOnGameThread();
+    Post.WhiteTemp = RoomWhite.GetValueOnGameThread(); Post.LocalExposureHighlightContrastScale = RoomWindows.GetValueOnGameThread();
+    Room->BlendWeight = FMath::SmoothStep(0.f, 1.f, Within); Room->bEnabled = Within > 0.f;
+}
+
 void UKerbsideHomeLamps::Tick(float Dt)
 {
     const UKerbsideHomes* Homes = UKerbsideHomes::In(GetWorld());
@@ -71,6 +104,7 @@ void UKerbsideHomeLamps::Tick(float Dt)
         TArray<FKerbsideHomeLamp> Lamps;
         Homes->LampsRound(Feet, FarCm, Lamps);
         const int32 Here = Homes->HomeAt(Feet + FVector(0.0, 0.0, 60.0));
+        bInside = Here != INDEX_NONE;
         const TArray<int32> Burn = Bright > 0.f ? Burning(Lamps, Feet, Here, ShareLit(Hour), Night) : TArray<int32>();
         for (FLight& L : All) L.Goal = 0.f;
         for (const int32 I : Burn)
@@ -80,8 +114,7 @@ void UKerbsideHomeLamps::Tick(float Dt)
             if (!One) One = All.FindByPredicate([](const FLight& L) { return L.Goal <= 0.f && L.Now <= .5f; });
             if (!One && All.Num() < Most * 2)
             {
-                if (!Keeper.IsValid()) { AActor* A = GetWorld()->SpawnActor<AActor>(); USceneComponent* Root = NewObject<USceneComponent>(A); A->SetRootComponent(Root); Root->RegisterComponent(); Keeper = A; }
-                UPointLightComponent* C = NewObject<UPointLightComponent>(Keeper.Get());
+                UPointLightComponent* C = NewObject<UPointLightComponent>(Keep());
                 C->SetMobility(EComponentMobility::Movable);
                 C->SetIntensityUnits(ELightUnits::Candelas);
                 C->SetLightColor(FLinearColor(1.f, .82f, .62f));
@@ -103,6 +136,7 @@ void UKerbsideHomeLamps::Tick(float Dt)
             One->Goal = Bright * (Lamp.Home == Here ? FMath::Lerp(1.6f, 1.f, Night) : Night * FromAfar(FVector::Dist(Lamp.At, Feet)));
         }
     }
+    Eye(Dt, bInside);
     for (FLight& L : All)
         if (UPointLightComponent* C = L.Component.Get())
         {
