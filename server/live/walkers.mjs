@@ -110,9 +110,14 @@ export class Walkers {
   }
 
   //: Whether they are about to step into a street a race comes down, marked crossing or not: corners cut and streets crossed between two
-  //: crossings are on nobody's list. ``to``: where they would be next, else a step ahead. Who is in the street already goes on over it.
+  //: crossings are on nobody's list. ``to``: where they would be next, else a step ahead. Who is in the street already goes on over it,
+  //: but for the last of it: still beside where the racers drive, they let them by.
   steppingOut(at, to = null) {
-    const H = this.host; if (!H.racedAt?.(at.x, at.z, 25) || H.roadAt(at.x, at.z)) return false;
+    const H = this.host; if (!H.racedAt?.(at.x, at.z, 25)) return false;
+    if (H.roadAt(at.x, at.z)) {
+      if (H.racedAt(at.x, at.z, 4)) return false; const dx = to ? to.x - at.x : -Math.sin(at.yaw || 0), dz = to ? to.z - at.z : -Math.cos(at.yaw || 0), L = Math.hypot(dx, dz); if (L < 1e-3) return false;
+      return [0.6, 1.4].some((m) => H.racedAt(at.x + dx / L * m, at.z + dz / L * m, 4));
+    }
     if (to) return H.roadAt(to.x, to.z) && H.racedAt(to.x, to.z, 16);
     const fx = -Math.sin(at.yaw || 0), fz = -Math.cos(at.yaw || 0);
     return [0.5, 1].some((m) => H.roadAt(at.x + fx * m, at.z + fz * m) && H.racedAt(at.x + fx * m, at.z + fz * m, 16));

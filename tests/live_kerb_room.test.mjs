@@ -74,3 +74,10 @@ test("two side by side do not each wait for the other once the way is free (2027
   assert.equal(W.queued(walk, { ...me, x: 0.45, z: -39.1, yaw: 0.4 }, stands(0, -39, -0.4)), false);
   assert.equal(W.queued(walk, { ...me, yaw: 0 }, stands(0, -39.55, 0)), true, "one who stands in front is waited behind");
 });
+
+test("somebody in the street already lets the racers by, beside where they drive, and is not stopped in front of them", () => {
+  // (A street from z 0 to 16, the racers' line along z 8. He walked on into it from 9 m beside it, 2 January 2027.)
+  const W = new Walkers({ walkEnds: at, holdWalk() {}, lagOf: () => 0, wallAt: () => false, roadAt: (x, z) => z > 0 && z < 16, signalAt: () => "red", racedAt: (x, z, side = 12) => Math.abs(z - 8) < side });
+  const s = Math.PI; assert.equal(W.steppingOut({ x: 0, z: 1, yaw: s }), false, "still far beside it: he goes on"); assert.equal(W.steppingOut({ x: 0, z: 3.2, yaw: s }), true, "one step from it: he stands");
+  assert.equal(W.steppingOut({ x: 0, z: 6, yaw: s }), false, "on it: off it, quickly"); assert.equal(W.steppingOut({ x: 0, z: 12.8, yaw: s }), false, "past it"); assert.equal(W.steppingOut({ x: 0, z: 3.2, yaw: 0 }), false, "away from it");
+});
