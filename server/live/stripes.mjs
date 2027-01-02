@@ -15,7 +15,7 @@ export const STRIPES_SCHEMA = "kerbside.live_stripes/1";
 export const DEFAULT_STRIPES = resolve(dirname(fileURLToPath(import.meta.url)), "stripes.json.gz");
 //: How far to one side of their way stripes still count (m: three feet), how close along it the ground is looked at, and how
 //: much roadway without any they may go over: the gutter and the lip of a ramp at either end, a hole worn in the paint.
-export const LOOK = Object.freeze({ side_m: 0.9, step_m: 0.5, bare_m: 2.5 });
+export const LOOK = Object.freeze({ side_m: 0.9, step_m: 0.5, bare_m: 2.5, plan_m: 1.5 });
 
 //: Where to look round a point: itself, half way out and all the way out.
 const ROUND = [[0, 0], ...[0.5, 1].flatMap((r) => Array.from({ length: r < 1 ? 6 : 10 }, (_, k, n = r < 1 ? 6 : 10) => [Math.cos((k / n) * Math.PI * 2) * r, Math.sin((k / n) * Math.PI * 2) * r]))];
