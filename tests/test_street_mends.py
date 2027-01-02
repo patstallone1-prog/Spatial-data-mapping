@@ -238,3 +238,20 @@ def test_what_is_kept_is_the_file_before_the_first_change(tmp_path):
     copy = kept(tmp_path / "Content", tmp_path / "keep", "Tiles/tree_pit_-9.5_x")
     file.write_bytes(b"mended")
     assert kept(tmp_path / "Content", tmp_path / "keep", "Tiles/tree_pit_-9.5_x") == copy and copy.read_bytes() == b"as it was"
+
+
+def test_the_sidewalk_is_cut_out_within_an_openings_edge_and_not_under_one_of_another_shape():
+    flat = lambda *c: np.array([[[x, y, z] for x, y, z in t] for t in c], np.float32)  # noqa: E731
+    a, b, c, d = (0, 1, 0), (1.4, 1, 0), (1.4, 1.1, 1.4), (0, 1.1, 1.4)
+    low, high, *round_ = M.outline(flat((a, b, c), (a, c, d)), 0.16)
+    x, y = round_[::2], round_[1::2]
+    assert len(x) == 4 and (min(x), max(x), min(y), max(y)) == (3, 137, 3, 137)
+    assert (low, high) == (round(100 * (1.16 - M.BELOW_M), 2), round(100 * (1.26 + M.ABOVE_M), 2))
+    far = (1.4, 1, 1.4)
+    assert M.outline(flat((a, b, (0.2, 1, 0.2)), (b, far, (1.2, 1, 0.2))), 0) is None, "a corner piece is no whole opening"
+
+
+def test_only_the_sidewalk_itself_is_cut():
+    for name, is_it in {"walk_-12_-3": True, "walk@-12_-3": True, "walk": True, "walk_narrow": True, "walk_underlay_-12_-3": False, "walk_fill_underlay": False, "front_walk": False}.items():
+        assert bool(mend_streets.SIDEWALK.match(name)) is is_it, name
+    assert mend_streets.PIT.match("tree_pit_hard_ground") and not mend_streets.PIT.match("tree_pit_soil_-12_-3")

@@ -49,4 +49,12 @@ public:
      */
     UFUNCTION(BlueprintCallable, Category = "Kerbside|Mends")
     static int32 RaiseWithin(UStaticMesh* Mesh, const TArray<FVector4>& Boxes, const TArray<float>& UpCm, bool bLook = false);
+
+    /**
+     * A model's triangles cut away within convex outlines seen from above: Corners holds them one after the other (X, Y in cm),
+     * Counts how many corners each has, Heights between what heights (Low, High) each cuts. In how many outlines something was
+     * cut. -1: no such model. bLook: only counted. The model is not saved here.
+     */
+    UFUNCTION(BlueprintCallable, Category = "Kerbside|Mends")
+    static int32 CutWithin(UStaticMesh* Mesh, const TArray<FVector2D>& Corners, const TArray<int32>& Counts, const TArray<FVector2D>& Heights, bool bLook = false);
 };

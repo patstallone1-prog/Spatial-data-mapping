@@ -15,6 +15,7 @@
 #include "KerbsideWorldActors.h"
 #include "Sound/SoundWaveProcedural.h"
 #include "TimerManager.h"
+#include "UObject/UObjectIterator.h"
 
 using namespace KerbsideJson;
 
@@ -399,6 +400,17 @@ void UKerbsideRace::Tick(float Dt)
 
 // ---- he comes up to you -----------------------------------------------------------------------------
 
+bool UKerbsideRace::Hides(const FBox& Of, FBox& OutPart)
+{
+    const FVector Size = Of.GetSize(), Mid = Of.GetCenter();
+    if (!Of.IsValid || Size.Z < 90.0 || (Size.X > 900.0 && Size.Y > 900.0 && Size.Z < 400.0)) return false;
+    const bool bTree = Size.Z > 480.0 && Size.X > 120.0 && Size.Y > 120.0;
+    if (!bTree && FMath::Max(Size.X, Size.Y) > 420.0) return false;
+    const double X = bTree ? 28.0 : FMath::Max(6.0, Size.X * .4), Y = bTree ? 28.0 : FMath::Max(6.0, Size.Y * .4);
+    OutPart = FBox(FVector(Mid.X - X, Mid.Y - Y, Of.Min.Z), FVector(Mid.X + X, Mid.Y + Y, Of.Max.Z));
+    return true;
+}
+
 TArray<FVector2D> UKerbsideRace::SpotsFor(const AKerbsideWalker& Me, float ViewYaw) const
 {
     TArray<FVector2D> Good, Fair;
@@ -406,6 +418,24 @@ TArray<FVector2D> UKerbsideRace::SpotsFor(const AKerbsideWalker& Me, float ViewY
     const FVector At = Me.GetActorLocation();
     const double Feet = At.Z - Me.GetSimpleCollisionHalfHeight();
     FCollisionQueryParams Ask(SCENE_QUERY_STAT(KerbsideRaceSpot), true, &Me);
+    // (Street trees' leaves and parking meters are drawn and not solid: by their bounds. He stood behind both, 2 January 2027.)
+    TArray<FBox> Drawn;
+    const FBox About(At - FVector(560.0, 560.0, 140.0), At + FVector(560.0, 560.0, 200.0));
+    for (TObjectIterator<UStaticMeshComponent> It; It; ++It)
+    {
+        const UStaticMeshComponent* Part = *It;
+        if (Part->GetWorld() != World || !Part->IsRegistered() || !Part->IsVisible() || !Part->GetStaticMesh() || !Part->Bounds.GetBox().Intersect(About)) continue;
+        if (Part->GetOwner() && Part->GetOwner()->IsA<APawn>()) continue;
+        const FBox Own = Part->GetStaticMesh()->GetBoundingBox();
+        FBox Hid(ForceInit);
+        if (const UInstancedStaticMeshComponent* Many = Cast<UInstancedStaticMeshComponent>(Part))
+        {
+            FTransform Where;
+            for (const int32 I : Many->GetInstancesOverlappingBox(About, true)) if (Many->GetInstanceTransform(I, Where, true) && Hides(Own.TransformBy(Where), Hid)) Drawn.Add(Hid);
+        }
+        else if (Hides(Own.TransformBy(Part->GetComponentTransform()), Hid)) Drawn.Add(Hid);
+    }
+    TArray<FVector2D> Poor;
     for (const float Aside : { 30.f, 50.f, 10.f, 70.f, -10.f, 95.f, -35.f, 120.f, -60.f, 150.f, -90.f, -120.f, 180.f, -150.f })
     {
         const float Bearing = ViewYaw + Aside;
@@ -418,10 +448,19 @@ TArray<FVector2D> UKerbsideRace::SpotsFor(const AKerbsideWalker& Me, float ViewY
         const FVector Head = At + FVector(0.0, 0.0, 60.0), Eye = Head + See.RotateVector(FVector(-342.0, 32.0, 14.0)), Face(Spot, Ground + 160.0), Out = Eye + (Face - Eye).GetSafeNormal() * 60.0;
         const auto Shut = [&](const FVector& From, const FVector& To, float R) { return World->SweepTestByChannel(From, To, FQuat::Identity, ECC_Camera, FCollisionShape::MakeSphere(R), Ask) || World->SweepTestByChannel(From, To, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(R), Ask); };
         if (Shut(Head, Eye, 14.f) || Shut(Eye, Face, 10.f)) continue;
+        bool bIn = false, bBehind = false;
+        for (const FBox& B : Drawn)
+        {
+            if (FBox(FVector(B.Min.X, B.Min.Y, 0.0), FVector(B.Max.X, B.Max.Y, 1.0)).ComputeSquaredDistanceToPoint(FVector(Spot, .5)) < FMath::Square(34.0)) { bIn = true; break; }
+            bBehind |= FMath::LineBoxIntersection(B.ExpandBy(20.0), Eye, Face, Face - Eye) || FMath::LineBoxIntersection(B.ExpandBy(6.0), Eye, FVector(Spot, Ground + 95.0), FVector(Spot, Ground + 95.0) - Eye);
+        }
+        if (bIn) continue;
+        if (bBehind) { Poor.Add(Spot); continue; }
         // (A young tree's leaves are round its trunk: better with room on both sides.)
         (Shut(Out, Face - FVector(0.0, 0.0, 30.0), 55.f) ? Fair : Good).Add(Spot);
     }
     Good.Append(Fair);
+    Good.Append(Poor);
     return Good;
 }
 
@@ -537,7 +576,7 @@ void UKerbsideRace::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
         const float T = static_cast<float>(Now - ResultAt), In = FMath::Clamp(T / .35f, 0.f, 1.f) * FMath::Clamp((CardS - T) / .6f, 0.f, 1.f);
         if (In <= 0.f) return;
         const auto With = [In](FLinearColor C) { C.A *= In; return C; };
-        constexpr float Wide = 440.f; const float High = bGaveUp ? 84.f : 226.f + (bRecord ? 30.f : 0.f), X = (W - Wide) * .5f, Y = H * .16f - (1.f - In) * 24.f;
+        constexpr float Wide = 440.f; const float High = bGaveUp ? 84.f : 195.f + (ResultMoney.IsEmpty() ? 0.f : 31.f) + (bRecord ? 30.f : 0.f), X = (W - Wide) * .5f, Y = H * .16f - (1.f - In) * 24.f;
         Pen.Round(X, Y, Wide, High, 18.f, With(FLinearColor(.01f, .012f, .018f, .84f)));
         Pen.Middle(ResultTitle, W * .5f, Y + 18.f, 40.f, With(ResultPlace == 1 && !bGaveUp ? Gold : Ink), true);
         if (bGaveUp) return;

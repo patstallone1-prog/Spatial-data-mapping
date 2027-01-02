@@ -334,7 +334,8 @@ export class LiveRace {
   has(id) { return Boolean(this.race?.rivals.some((e) => e.id === id)); }
   //: (car-crashes.mjs) You ran into one: knocked as a car is, and it catches itself. True: it is ours.
   struck(id, hit) { const e = this.race?.rivals.find((q) => q.id === id); if (!e) return false; const fx = -Math.sin(e.yaw), fz = -Math.cos(e.yaw); this.race.knock(id, hit.vx - fx * e.v, hit.vz - fz * e.v, hit.w || 0); return true; }
-  pushed(id, [x, z, yaw]) { const e = this.race?.rivals.find((q) => q.id === id); if (!e) return false; Object.assign(e, { x, z, yaw }); return true; }
+  //: Unreal says where a car you pushed has come to lie. One you race does not lie anywhere: it was knocked (above), and drives on.
+  pushed(id) { return Boolean(this.race?.rivals.some((q) => q.id === id)); }
 
   // ---- each step --------------------------------------------------------------------------------------------
   //: A fault in here ends the race, never the city: it is said once and everything is put back.

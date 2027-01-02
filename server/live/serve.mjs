@@ -283,7 +283,7 @@ export class LiveSidecar {
       this.economy?.setPosition(p.x, p.z);
       return { status: 200, body: { ok: true } };
     }
-    if (body.act === "race_try" && process.env.KERBSIDE_TRY === "1") return { status: 200, body: await (await import("./race-try.mjs")).raceTry(this, { skip: body.skip === true }) };   // (a tour's save only)
+    if (body.act === "race_try" && process.env.KERBSIDE_TRY === "1") return { status: 200, body: await (await import("./race-try.mjs")).raceTry(this, { skip: body.skip === true, late: Number(body.late) || 0 }) };   // (a tour's save only)
     if (typeof body.act === "string") {
       try { const out = await this.city.play.act(actFrom(body)); this.stepNow(body.act); return { status: 200, body: out?.phone ? { ...out, phone: phoneInUnreal(out.phone) } : out?.map ? { ...out, map: mapInUnreal(out.map) } : out }; } catch (error) { this.faults.note(error, `the act ${body.act.slice(0, 40)}`); return { status: 500, body: { ok: false, error: error.message } }; }
     }

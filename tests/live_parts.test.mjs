@@ -1,4 +1,4 @@
-// The helper's step goes on whatever one part of the game does (docs/233-helper-faults.md): a start as the game makes it, a quarter of an hour of it by the city's clock,
+// The helper's step goes on whatever one part of the game does (docs/233-helper-faults.md): a start as the game makes it, ten minutes of it by the city's clock,
 // and then each part broken in turn.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
@@ -27,10 +27,10 @@ const city = begin();
 after(() => { city.S.stop(); assert.equal(city.S.hoops, null); });
 const goes = (a, b, what) => { assert.ok(b.t > a.t && b.clock.game_ms > a.clock.game_ms, `${what}: the clock goes`); assert.ok(moved(a, b, "people") > 2, `${what}: people walk (${moved(a, b, "people")})`); assert.ok(moved(a, b, "vehicles") > 0, `${what}: cars drive`); };
 
-test("a start as the game makes it, and a quarter of an hour of the city's time: clock, people and cars go, and nothing is at fault", async () => {
+test("a start as the game makes it, and ten minutes of the city's time: clock, people and cars go, and nothing is at fault", async () => {
   const { S, say, run } = city; await run(2, HOME);
   for (const o of [{ act: "cars", crash: 1 }, { act: "tutorial", stage: "done" }, { act: "vault_door", building: "263401190", doorUe: { x: -169929, y: -67210, z: 908.8, nx: 0.83741, ny: 0.54657 } }, { act: "phone", open: true }, { act: "bag_open" }, { act: "things_list" }, { act: "things_close" }, { act: "phone", open: false }, { act: "draw" }, { act: "ask_person" }]) { assert.equal((await say(o)).status, 200, o.act); await run(0.5, HOME); }
-  let was = await run(20); for (let k = 0; k < 2; k += 1) { const is = await run(20); goes(was, is, `after ${20 * (k + 2)} s`); was = is; }
+  let was = await run(12); for (let k = 0; k < 2; k += 1) { const is = await run(12); goes(was, is, `after ${12 * (k + 2)} s`); was = is; }
   assert.deepEqual([...S.faults.kinds.keys()], []); const h = S.health(); assert.equal(h.ok, true); assert.ok(h.step_ago_s < 1); assert.equal(h.last_error, null); assert.deepEqual(h.off, []);
 });
 

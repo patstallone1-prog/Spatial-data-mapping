@@ -7,6 +7,7 @@
 #if !UE_BUILD_SHIPPING
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Containers/Ticker.h"
+#include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
@@ -16,6 +17,8 @@
 #include "KerbsidePlay.h"
 #include "KerbsideWorldActors.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
 
@@ -25,8 +28,10 @@ struct FKerbsideRaceLook
     FString Folder, Thread;
     float Grip = .6f;
     int32 Step = 0, Shots = 0, CountSeen = 0, Backs = 0, Waits = 0;
-    double Began = 0.0, StepAt = 0.0, AskedAt = -10.0, StuckAt = 0.0, TurnedAt = 0.0, Top = 0.0;
-    bool bShot = false, bShot2 = false, bBend = false, bMid = false, bAsking = false, bTried = false;
+    double Was = 0.0, SaidAt = 0.0;
+    double Began = 0.0, StepAt = 0.0, AskedAt = -10.0, StuckAt = 0.0, TurnedAt = 0.0, Top = 0.0, SweptAt = 0.0;
+    bool bShot = false, bShot2 = false, bBend = false, bMid = false, bAsking = false, bTried = false, bLate = false;
+    bool bWhole = false;   // (the whole course, and not only its beginning and its end)
 
     static TSharedPtr<FKerbsideRaceLook>& Now() { static TSharedPtr<FKerbsideRaceLook> Is; return Is; }
 
@@ -41,6 +46,19 @@ struct FKerbsideRaceLook
         if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(TEXT("Kerbside.Drive"))) V->Set(bOff ? TEXT("") : *FString::Printf(TEXT("%.3f %.3f"), Gas, Wheel), ECVF_SetByCode);
     }
 
+    /** What is round the car when it is held up, for the log. */
+    void Around(const AKerbsideCar& Car, const TCHAR* Why, double V) const
+    {
+        const FVector Me = Car.GetActorLocation(); const FVector2D Ahead = FVector2D(Car.GetActorForwardVector()).GetSafeNormal(), Right(-Ahead.Y, Ahead.X);
+        FString Said;
+        TArray<FString> Ids; TArray<FKerbsideBody2D> Bodies;
+        if (const AKerbsidePlay* P = AKerbsidePlay::In(World.Get()); P && P->City) P->City->VehiclesNear(Me, 1200.0, Ids, Bodies, Car.Id);
+        for (int32 I = 0; I < Ids.Num(); ++I) { const FVector2D D = Bodies[I].At - FVector2D(Me); Said += FString::Printf(TEXT("; %s %.1f m ahead, %.1f m right, %.0f km/h"), *Ids[I], FVector2D::DotProduct(D, Ahead) / 100.0, FVector2D::DotProduct(D, Right) / 100.0, Bodies[I].Velocity.Size() * .036); }
+        FHitResult Hit; FCollisionQueryParams Ask(SCENE_QUERY_STAT(KerbsideRaceLook), false, &Car);
+        if (World->SweepSingleByObjectType(Hit, Me, Me + FVector(Ahead, 0.0) * 420.0, FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeSphere(40.f), Ask)) Said += FString::Printf(TEXT("; before it %s, %.1f m, slope %.2f"), *GetNameSafe(Hit.GetComponent() && Hit.GetComponent()->GetOwner() ? static_cast<const UObject*>(Hit.GetComponent()->GetOwner()) : Hit.GetComponent()), Hit.Distance / 100.0, Hit.ImpactNormal.Z);
+        UE_LOG(LogTemp, Display, TEXT("Kerbside race look: %s at %.0f %.0f, %.0f km/h%s"), Why, Me.X, Me.Y, V * .036, *Said);
+    }
+
     /** Along the strip as somebody drives: towards a point ahead of it, no faster than the bends in reach let it. */
     void Drive(const UKerbsideRace& Race, const AKerbsideCar& Car, double T)
     {
@@ -51,7 +69,21 @@ struct FKerbsideRaceLook
         const auto At = [&](int32 I) { return Line[Race.bRing ? I % N : FMath::Min(I, N - 1)]; };
         const FVector2D Me(Car.GetActorLocation()), Ahead = FVector2D(Car.GetActorForwardVector()).GetSafeNormal();
         const double Look = 420.0 + V * .42;
-        const FVector2D To = At(Race.Here + FMath::Max(1, FMath::CeilToInt32(Look / Cm))) - Me;
+        // (Round whoever is before it, on the side with more room, and not into them.)
+        double Slow = 1e9, Aside = 0.0;
+        {
+            TArray<FString> Ids; TArray<FKerbsideBody2D> Bodies; const FVector2D Right(-Ahead.Y, Ahead.X);
+            if (const AKerbsidePlay* P = AKerbsidePlay::In(World.Get()); P && P->City) P->City->VehiclesNear(Car.GetActorLocation(), 4500.0, Ids, Bodies, Car.Id);
+            for (const FKerbsideBody2D& B : Bodies)
+            {
+                const double Far = FVector2D::DotProduct(B.At - Me, Ahead), Side = FVector2D::DotProduct(B.At - Me, Right), Goes = FVector2D::DotProduct(B.Velocity, Ahead);
+                if (Far < 100.0 || FMath::Abs(Side) > 240.0 || Goes > V) continue;
+                if (Far < 2800.0) Aside = Side > 0.0 ? -FMath::Min(260.0, 270.0 - Side) : FMath::Min(260.0, 270.0 + Side);
+                if (FMath::Abs(Side) < 195.0) Slow = FMath::Min(Slow, FMath::Sqrt(FMath::Square(FMath::Max(0.0, Goes)) + 2.0 * 420.0 * FMath::Max(0.0, Far - 620.0)));
+            }
+        }
+        const FVector2D On = At(Race.Here + FMath::Max(1, FMath::CeilToInt32(Look / Cm))), Next2 = At(Race.Here + FMath::Max(1, FMath::CeilToInt32(Look / Cm)) + 2), Way2 = (Next2 - On).GetSafeNormal();
+        const FVector2D To = On + FVector2D(-Way2.Y, Way2.X) * Aside - Me;
         const double Off = FMath::Atan2(FVector2D::CrossProduct(Ahead, To), FVector2D::DotProduct(Ahead, To)), Bend = 2.0 * FMath::Sin(FMath::Clamp(Off, -1.5, 1.5)) / FMath::Max(200.0, To.Size());
         const double Most = FMath::Max(1e-5f, FKerbsideCarHandling::Bend(static_cast<float>(V), 276.f, Car.Drive));
         double Want = 2150.0;
@@ -61,7 +93,11 @@ struct FKerbsideRaceLook
             const double K = FMath::Abs(UKerbsideRace::BendAt(Line, Race.bRing, Race.Here + FMath::RoundToInt32(Far / Cm), Span));
             Want = FMath::Min(Want, FMath::Sqrt(Car.Drive.GripCm * Grip / FMath::Max(K, 1e-5) + 2.0 * 480.0 * FMath::Max(0.0, Far - 250.0)));
         }
+        Want = FMath::Min(Want, Slow);
         Top = FMath::Max(Top, V);
+        if (Was - V > 140.0) Around(Car, TEXT("struck"), V);
+        Was = V;
+        if (V < 250.0 && T - StepAt > 4.0 && T - SaidAt > 1.0) { SaidAt = T; Around(Car, TEXT("slow"), V); }
         double Gas = FMath::Clamp((Want - V) / 160.0, -1.0, 1.0);
         if (V < 120.0) Gas = FMath::Max(Gas, .5);
         Pedals(static_cast<float>(Gas), static_cast<float>(FMath::Clamp(Bend / Most, -1.0, 1.0)));
@@ -80,6 +116,8 @@ struct FKerbsideRaceLook
         if (!P || !P->City) return true;
         UKerbsideChoices* Ask = UKerbsideChoices::In(W);
         AKerbsideCar* Car = P->Driving.Get();
+        // (On a machine with too little room, what has gone is given back soon.)
+        if (T - SweptAt > 20.0) { SweptAt = T; if (GEngine) GEngine->ForceGarbageCollection(true); }
         const bool bClear = Race->Dark < .03f && !Race->bPutting;
         // (How long each may take at the most; then it is over, and the log says where.)
         static const float Longest[] = { 60.f, 55.f, 45.f, 30.f, 45.f, 25.f, 20.f, 195.f, 20.f, 30.f, 20.f };
@@ -153,6 +191,8 @@ struct FKerbsideRaceLook
             if (!bShot && For > .3) { bShot = true; Shot(TEXT("08-go")); }
             if (!bShot2 && For > 9.0) { bShot2 = true; Shot(TEXT("09-on-the-road")); }
             if (!bBend && For > 11.0 && Race->Here >= 0 && Car && FMath::Abs(UKerbsideRace::BendAt(Race->Line, Race->bRing, Race->Here + FMath::RoundToInt32(500.0 / FVector2D::Distance(Race->Line[0], Race->Line[1])), 3)) > 1.0 / 2600.0) { bBend = true; Shot(TEXT("10-in-a-bend")); }
+            // (The road has been seen: the rest of it is left out, and the cars stand 350 m before the finish. A tour of five minutes, on a small machine.)
+            if (!bLate && !bWhole && bBend && For > 30.0 && Race->State == TEXT("race")) { bLate = true; StuckAt = T; P->City->Ask(TEXT("{\"act\":\"race_try\",\"late\":350}"), [](const TSharedPtr<FJsonObject>&) {}); UE_LOG(LogTemp, Display, TEXT("Kerbside race look: on to the last 350 m, after %.1f s"), For); }
             if (!bMid && Race->Done > .55f) { bMid = true; Shot(TEXT("11-past-the-middle")); }
             if (Race->bResult || Race->Phase == TEXT("after"))
             {
@@ -187,12 +227,13 @@ struct FKerbsideRaceLook
     }
 };
 
-static FAutoConsoleCommandWithWorldAndArgs RaceLook(TEXT("Kerbside.RaceLook"), TEXT("Kerbside.RaceLook <folder> [grip, .6]: the club's first race from the founder walking up to the prize, by itself, with its pictures; then the game closes"),
+static FAutoConsoleCommandWithWorldAndArgs RaceLook(TEXT("Kerbside.RaceLook"), TEXT("Kerbside.RaceLook <folder> [grip, .6] [whole]: the club's first race from the founder walking up to the prize, by itself, with its pictures; then the game closes"),
     FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
     {
         if (!World || !Args.Num() || FKerbsideRaceLook::Now().IsValid()) return;
         const TSharedPtr<FKerbsideRaceLook> L = MakeShared<FKerbsideRaceLook>();
         L->World = World; L->Folder = Args[0]; if (Args.Num() > 1) L->Grip = FMath::Clamp(FCString::Atof(*Args[1]), .2f, 1.f);
+        L->bWhole = Args.Contains(TEXT("whole")) || FParse::Param(FCommandLine::Get(), TEXT("KerbsideRaceWhole"));
         L->Began = L->StepAt = World->GetRealTimeSeconds();
         FKerbsideRaceLook::Now() = L;
         FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([L](float) { const bool bOn = L->Tick(); if (!bOn) FKerbsideRaceLook::Now().Reset(); return bOn; }));

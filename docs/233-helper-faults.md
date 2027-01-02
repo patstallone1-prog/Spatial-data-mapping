@@ -14,5 +14,5 @@ it. No release had it. A player would have seen the same with no word why.)
   becomes `helper.log.before`. A promise nobody waited for no longer ends the helper.
 - **`/health`**: `ok` is false when no whole step was done for five seconds; `step_ago_s`, `faults`, `last_error`, `off`.
 
-`tests/live_parts.test.mjs`: a start as the game makes it and a quarter of an hour by the city's clock, in which clock, people and cars must
+`tests/live_parts.test.mjs`: a start as the game makes it and ten minutes by the city's clock, in which clock, people and cars must
 go; each part out in turn; the city's own fault.
