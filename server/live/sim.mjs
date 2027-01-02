@@ -60,7 +60,8 @@ export const START_LONLAT = [-122.4363, 37.8008];
 //: ``people_m`` and ``far_margin_m`` are looked at every ``far_every_ms`` and not every step; past
 //: ``scan_reach_m`` nobody is worked out at all until you come near (their plan says where they are).
 export const LIMITS = Object.freeze({ people: 140, people_m: 150, far_margin_m: 70, far_every_ms: 3000, vehicles: 140, reach_m: 280, scan_reach_m: 330, parked_m: 200, scan_every_ms: 1000, rescan_m: 40 });
-export const WATCHED = Object.freeze({ round_m: 80, ahead_m: 160, half_deg: 75 });
+// (80 and 160 m, and 5 more: somebody let out just past the line was first drawn just inside it.)
+export const WATCHED = Object.freeze({ round_m: 85, ahead_m: 165, half_deg: 75 });
 //: How long a step may spend on a sliced pass (ms).
 //: (Till the first pass is in there is nobody in the street to keep up with: more of each step goes to it.)
 const SCAN_STEP_MS = 40, FIRST_SCAN_MS = 90;
