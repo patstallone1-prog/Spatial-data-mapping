@@ -30,14 +30,14 @@ in place of vanishing when their day has them indoors (`stillWalking`, at most 8
 
 ## The map's mends
 
-`tools/unreal/mend_streets.py` does all of it in one start of the editor, by two plans made from the squares'
-files as they stand in the map:
+`tools/unreal/mend_streets.py` does all of it in one start of the editor, by two plans made from the
+models in the map itself, read out of their own files (`map_pieces.py`):
 
 - **Openings** (`street_mends.py`). A tree's opening is a thin sheet over the sidewalk, which runs on under it;
-  on the page depth offsets tell them apart, Unreal has none. Of 2,804 the sidewalk came through 649; in the middle
-  case they were a millimetre or two apart. 2,298 go up until 8 mm lie between, with their earth, grate and pebbles.
-- **Poles** (`street_mends.py`). Of 3,618 poles 46 reached over the street. 42 go to the nearest place behind a curb, with
-  what hangs on them and the ends of their wires; four bollards and signs with no sidewalk near are taken out.
+  on the page depth offsets tell them apart, Unreal has none. Of 2,824 the sidewalk came through 661; in the middle
+  case they were a millimetre or two apart. 2,320 go up until 8 mm lie between, with their earth, grate and pebbles.
+- **Poles** (`street_mends.py`). Of 3,776 poles 50 reached over the street. 45 go to the nearest place behind a curb, with
+  what hangs on them and the ends of their wires; five with no sidewalk near (three posts, two trolley poles without a wire) are taken out.
 - **Leaves** (`leaves_plan.py`, `leaves_model.py`). Twelve small drifts of scanned leaves (ambientCG, CC0), four kinds by the
   tree, laid 30,800 times under 5,592 trees and along the gutters; drawn to 55 m, no shadow, no collision. None under
   palms and conifers, in houses, on stripes or in the middle of a street.
