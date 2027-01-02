@@ -19,6 +19,8 @@ struct FKerbsideLedge
     float Back = 0.f;
     /** Room for you on its top, and where; and beyond it, and where the ground is there. */
     bool bOnTop = false, bBeyond = false, bWire = false;
+    /** Found out of a jump: ``Feet`` are in the air. */
+    bool bAir = false;
     FVector Top = FVector::ZeroVector, Beyond = FVector::ZeroVector;
     /** Why there is nothing to climb, for the log. */
     const TCHAR* Not = nullptr;
@@ -65,11 +67,15 @@ public:
     static bool IsUp(const UWorld* World);
     /** Space: begun, if there is something to climb. If not, the jump is yours, and what it brings you to in the air is taken hold of. */
     bool Jumped(AKerbsideWalker* Who);
+    /** Each frame after that, for as long as it is wanted: taken hold of, as soon as it is in reach. */
+    void Seek(AKerbsideWalker* Who, float Dt);
+    /** Let go of, whatever it was. */
+    void Forget() { WantFor = 0.f; End(false); }
 
     /** What is within ``ReachCm`` of the walker, on the way it goes or faces. */
-    static bool Look(const AKerbsideWalker* Who, float ReachCm, FKerbsideLedge& Out);
+    static bool Look(const AKerbsideWalker* Who, float ReachCm, FKerbsideLedge& Out, bool bAir = false);
     /** The same from anywhere: feet there, facing ``Ahead``. */
-    static bool LookFrom(const AKerbsideWalker* Who, const FVector& Feet, const FVector2D& Ahead, float ReachCm, FKerbsideLedge& Out);
+    static bool LookFrom(const AKerbsideWalker* Who, const FVector& Feet, const FVector2D& Ahead, float ReachCm, FKerbsideLedge& Out, bool bAir = false);
     /** What is done about it: None where it is too high, or there is nowhere to come down. Pure. */
     static EKerbsideClimb Decide(const FKerbsideLedge& Ledge, float MoreCm = 0.f);   // (``MoreCm``: higher than everybody, once you have learned to)
     /** Where you are ``Seconds`` into it. Pure. */
@@ -81,6 +87,8 @@ public:
 
     /** Lower than this is stepped or hopped on to; so thick is stood on (the page's STAND thin_m). */
     static constexpr float LeastCm = 32.f, StandCm = 22.f;
+    /** In the air: a thin one is gone over by a hand on it, however near its top the feet are; lower, they are clear of it. */
+    static constexpr float AirLeastCm = 3.f;
     /** One this low is gone over in one go, a hand on it. */
     static constexpr float VaultCm = 118.f;
     /** One this low is stepped over, a leg at a time: as high as somebody small still lifts a knee over (docs/213-body.md). */
@@ -106,7 +114,7 @@ private:
     float For = 0.f, WantFor = 0.f;
 public:
     /** Off the ground now: what is there is taken hold of (KerbsideJump.h, whose knees bend between Space and this). */
-    void WantHold() { WantFor = .9f; }
+    void WantHold() { WantFor = 1.2f; }
 private:
     int32 Phase = INDEX_NONE;
     /** The move's own time is given it from here (UKerbsideGaitAnim::bLed). */

@@ -324,6 +324,8 @@ const LANE_SPREAD = [0.55, 1.45];
 //: A pavement narrower than this kerb to wall (m) is a narrow walk: fewer walk it (rules.json
 //: density.narrow_walk_keep, the share of a walk all on one kept), as fewer walk a narrow one.
 const NARROW_WALK_W_M = 2.4;
+//: How long after its time a walk may still be on its way (real minutes: City.stillWalking).
+const LATE_MOST_MIN = 8;
 //: How far in from the edges of a walk as drawn walkers keep (paveFor, docs/137a).
 const WALK_EDGE_M = 0.35;
 //: And no nearer the kerb than this (as near as the old spread came, PAVE_M x LANE_SPREAD[0]): a
@@ -2518,6 +2520,7 @@ export class City {
   }
   personAt(p, t, seg = segAt(this.planOf(p, t).segs, t.minute), focus = null) {
     this._planDeferred = false;
+    seg = this.stillWalking(p, t, seg) || seg;
     let pos = this.placeOnFoot(p, t, seg, focus);
     const last = this._lastOnFoot ??= new Map();
     if (!pos && this._planDeferred) {
@@ -2530,6 +2533,16 @@ export class City {
     if (pos && pos.mode === "walk" && !pos.indoors && !pos.through && !pos.down) this.offStreet(p, pos, t, seg);
     else this._streetStill?.delete(p.id);
     return pos;
+  }
+  //: The walk ``p`` is late on when the stay after it has begun (``seg``): held at a light or behind others, or sent round by a
+  //: crossing with stripes (paveFor), they are still out, and come in when they get there. They were gone from the middle of the
+  //: sidewalk at the minute their day had them inside (docs/226). Null when they are not late, and never into what comes after the stay.
+  stillWalking(p, t, seg) {
+    if (!this.striped || !seg || seg.kind !== "stay" || t.minute - seg.t0 > LATE_MOST_MIN) return null;
+    const segs = this.planOf(p, t).segs, was = segs[segs.indexOf(seg) - 1];
+    if (!was?.pave || was.kind !== "go" || was.thin || was.pave.nowhere || was.mode === "drive" || was.mode === "bus" || was.mode === "wait") return null;
+    const lag = this.walkLags.get(`${p.id}:${was.was ?? was.t0}`)?.lag || 0;
+    return lag > 0.5 && t.minute < was.t1 + lag / 60 ? was : null;
   }
   //: Someone on foot standing still in the roadway, not hurt (``down`` is left where they fell),
   //: for STREET_STILL.wait_ms: nudged to the nearest pavement (pavementBy) at a walk, and stood
@@ -2930,7 +2943,8 @@ export class City {
       // once, with the walk's way, before they are ever drawn).
       if (seg.thin === undefined) {
         const keep = this.R.density?.narrow_walk_keep ?? 0.45, share = pave.narrowShare || 0;
-        seg.thin = share > 0 && hash32(p.id, Math.round((seg.was ?? seg.t0) * 10), "narrow") % 1000 >= 1000 * (1 - (1 - keep) * share);
+        // (Nor is one made that no painted crossing leads to the end of: paveFor.)
+        seg.thin = Boolean(pave.nowhere) || share > 0 && hash32(p.id, Math.round((seg.was ?? seg.t0) * 10), "narrow") % 1000 >= 1000 * (1 - (1 - keep) * share);
       }
       if (seg.thin) return null;
       const key = `${p.id}:${seg.was ?? seg.t0}`, lag = this.walkLags.get(key)?.lag || 0, d = Math.max(0, f * L - lag * pace);
@@ -3133,7 +3147,9 @@ export class City {
       if (where?.len > 0) { all += where.len; if ((o - half) * 2 < NARROW_WALK_W_M) narrow += where.len; }
       return this.walkerLine(half, where, k, o);
     };
-    const pave = this.legalize(pavementRoute(this.streets, route, { ...ends, side: hash32(p.id) % 2 ? 1 : -1, offset }));
+    let pave = this.legalize(pavementRoute(this.streets, route, { ...ends, side: hash32(p.id) % 2 ? 1 : -1, offset }));
+    // (Over a street only where stripes are painted under it: server/live/block-walks.mjs, docs/226. The page has none given it.)
+    if (this.striped && pave) { const was = pave; pave = this.striped.mend(pave, { k: (k - LANE_SPREAD[0]) / (LANE_SPREAD[1] - LANE_SPREAD[0]), from: ends.from, to: ends.to }); if (pave !== was) pave = City.prototype.joinDivided.call(this, pave); }
     if (pave) pave.narrowShare = all > 0 ? narrow / all : 0;
     return pave;
   }
@@ -3264,7 +3280,7 @@ export class City {
       const route = this.streets.route(from, to, mode);
       r0 = route && route.length >= 5 ? { route, drive } : null;
       // On foot: out and back on the pavement, over at the crosswalks.
-      if (r0 && !drive) { r0.home = beat || this.anchor(seg.place, null, { door: false }); r0.pave = this.paveFor(p, route, { from: r0.home }); }
+      if (r0 && !drive) { r0.home = beat || this.anchor(seg.place, null, { door: false }); r0.pave = this.paveFor(p, route, { from: r0.home }); if (r0.pave?.nowhere) r0 = null; }
       if (this.roams.size > 8000) this.roams.delete(this.roams.keys().next().value);
       this.roams.set(key, r0);
     }
@@ -3420,7 +3436,7 @@ export class City {
     for (; S.i < S.P.length && n < budget && !over(); S.i += 1, n += 1) {
       const p = S.P[S.i], t = own ? own(p.id, t0) : t0;
       planned = this.plans.size;
-      const plan = this.planOf(p, t), seg = segAt(plan.segs, t.minute);
+      const plan = this.planOf(p, t), on = segAt(plan.segs, t.minute), seg = this.stillWalking(p, t, on) || on;
       const h = this.harm(p.id, t.ms);
       if (h?.down) { if (near(h.at.x, h.at.z)) people.push({ p, seg: null }); continue; }
       if (!seg || h?.out) continue;
@@ -3727,7 +3743,7 @@ export function laneSide(st) {
     // (``dodge``: swung out so far to go round what stands in the lane.)
     // (Its lane on this segment: on the one it is on, its own; on those before and after it, the
     // lane its own leads from and into -- a turn's way out in the lane for it: laneInto.)
-    const on = laneSync(st, route), dodge = st.dodge || 0;
+    const on = laneSync(st, route), dodge = (st.dodge || 0) + (st.over || 0);   // (``over``: moved aside for a race, server/live/play-race.mjs)
     if (M.route !== route || M.on !== on || M.lane !== st.lane || M.from !== st.from || M.lt !== st.lt || M.dodge !== dodge || M.pl !== st.prevLane || M.pf !== st.prevFrom || M.ps !== st.prevSeg) {
       M.route = route; M.on = on; M.lane = st.lane; M.from = st.from; M.lt = st.lt; M.dodge = dodge; M.pl = st.prevLane; M.pf = st.prevFrom; M.ps = st.prevSeg; M.at.length = 0;
     } else if (M.at[i] !== undefined) return M.at[i];

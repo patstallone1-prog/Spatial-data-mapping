@@ -60,6 +60,8 @@ public:
     static float Top(const UWorld* World);
     /** The arrows go through its answers, and do not walk. */
     static bool TakesArrows(const UWorld* World);
+    /** What is up is a question on the street, which may have come by itself: the fist (X) stays yours, and throwing it is an answer. */
+    bool IsStreet() const { return IsOpen() && bStreet; }
     /** Black words on white, a strip to each line and no wider than it, at the foot in the middle; each line a button. How high up it begins. */
     static float DrawLines(AKerbsideHUD* Hud, UCanvas* Canvas, const TArray<FString>& Heads, const TArray<FKerbsideAskLine>& Rows, float Alpha);
     void Choose(const FString& Id);

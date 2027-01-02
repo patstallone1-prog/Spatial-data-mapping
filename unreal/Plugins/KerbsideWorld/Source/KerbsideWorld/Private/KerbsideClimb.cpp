@@ -124,7 +124,15 @@ namespace
     {
         FThin Thin(L); Thin.Squared = Ease(T / ReachS);
         FKerbsideClimbPose P; P.Yaw = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(-L.Out.Y, -L.Out.X)));
-        if (Thin.Steps())
+        // Out of a jump: a hand on it and the legs over, in the one movement, from where the jump has brought you. (It was begun from the
+        // crouch before a vault, which set somebody in the air half a step back; or a low one was stepped over, with nothing underfoot.)
+        if (L.bAir && -Thin.FarGround <= UKerbsideClimb::DropCm && (-Thin.Ground <= 60.f || (-Thin.Ground <= UKerbsideClimb::VaultCm && Thin.From <= -50.f)))
+        {
+            const float Start = FMath::Clamp(WhenAt(FenceVaultWay, Thin.From), VaultRiseFrom, 13.5f / WayFps); const FClimbWay W = WayAt(FenceVaultWay, Start);
+            OverByVault(Thin, T, Start, Thin.From - W.Ahead, Thin.Ground - W.Feet, .22f, P, false);
+            return P;
+        }
+        if (!L.bAir && Thin.Steps())
         {
             // A leg over it, then the other, a foot on the ground all the while.
             const float As = FMath::Clamp(Thin.From, -78.f, -50.f), Start = WhenAt(StepOverWay, As), Ends = StepOverWay[UE_ARRAY_COUNT(StepOverWay) - 1].Ahead;
@@ -136,7 +144,7 @@ namespace
             if (P.bDone) P.Feet = L.Beyond;
             return P;
         }
-        if (Thin.Vaults())
+        if (!L.bAir && Thin.Vaults())
         {
             // (From the crouch before it, however near: begun later, somebody who stood there was in the air at once.)
             const float As = FMath::Clamp(Thin.From, -125.f, -108.f), Start = WhenAt(FenceVaultWay, As);
@@ -216,15 +224,15 @@ TStatId UKerbsideClimb::GetStatId() const { RETURN_QUICK_DECLARE_CYCLE_STAT(UKer
 
 // ---- what is there ----------------------------------------------------------------------------------
 
-bool UKerbsideClimb::Look(const AKerbsideWalker* Who, float ReachCm, FKerbsideLedge& Out)
+bool UKerbsideClimb::Look(const AKerbsideWalker* Who, float ReachCm, FKerbsideLedge& Out, bool bAir)
 {
     if (!Who) return false;
     const FVector Feet = Who->GetActorLocation() - FVector(0.0, 0.0, Who->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.0);
     const FVector2D Goes(Who->GetVelocity()), Ahead = Goes.Size() > 60.0 ? Goes.GetSafeNormal() : FVector2D(Who->GetActorForwardVector()).GetSafeNormal();
-    return LookFrom(Who, Feet, Ahead, ReachCm, Out);
+    return LookFrom(Who, Feet, Ahead, ReachCm, Out, bAir);
 }
 
-bool UKerbsideClimb::LookFrom(const AKerbsideWalker* Who, const FVector& Feet, const FVector2D& Ahead, float ReachCm, FKerbsideLedge& Out)
+bool UKerbsideClimb::LookFrom(const AKerbsideWalker* Who, const FVector& Feet, const FVector2D& Ahead, float ReachCm, FKerbsideLedge& Out, bool bAir)
 {
     const UWorld* World = Who ? Who->GetWorld() : nullptr;
     if (!World) return false;
@@ -248,8 +256,10 @@ bool UKerbsideClimb::LookFrom(const AKerbsideWalker* Who, const FVector& Feet, c
     for (const float Turn : { 0.f, 13.f, -13.f, 26.f, -26.f })
     {
         const FVector Way(Ahead.GetRotated(Turn), 0.0);
-        for (const float Up : { 26.f, 50.f, 78.f, 108.f, 140.f })
+        // (Off the ground its top may be at your shins: nothing was looked for there, and the body slid over it with the legs in it.)
+        for (const float Up : { 6.f, 15.f, 26.f, 50.f, 78.f, 108.f, 140.f })
         {
+            if (Up < 26.f && !bAir) continue;
             FHitResult Hit;
             const FVector From = Feet + FVector(0.0, 0.0, Up);
             if (!Sweep(Hit, From, From + Way * (ReachCm + 24.f), FCollisionShape::MakeSphere(5.f)) || Hit.bStartPenetrating) continue;
@@ -263,7 +273,7 @@ bool UKerbsideClimb::LookFrom(const AKerbsideWalker* Who, const FVector& Feet, c
     if (const AActor* Of = Face.GetActor(); Of && Of->ActorHasTag(Leaves)) return false;
 
     Out = FKerbsideLedge();
-    Out.Feet = Feet; Out.Of = Face.GetActor();
+    Out.Feet = Feet; Out.Of = Face.GetActor(); Out.bAir = bAir;
     Out.Out = FVector2D(Face.ImpactNormal).GetSafeNormal();
     if (const AActor* Of = Face.GetActor()) for (const FName& Tag : Of->Tags) if (const FString Name = Tag.ToString(); Name.StartsWith(TEXT("kerbside.archetype:")) && (Name.Contains(TEXT("chainlink")) || Name.Contains(TEXT("fence_net")))) Out.bWire = true;
     // (The way its face runs, by where it is a hand to either side: a pale's own corner points anywhere.)
@@ -290,12 +300,12 @@ bool UKerbsideClimb::LookFrom(const AKerbsideWalker* Who, const FVector& Feet, c
     {
         const FVector P = FVector(FVector2D(Face.ImpactPoint), 0.0) + In * Past;
         FHitResult Hit;
-        if (!Sweep(Hit, FVector(P.X, P.Y, Feet.Z + Most + 24.0), FVector(P.X, P.Y, Feet.Z + 16.0), FCollisionShape::MakeSphere(4.f))) continue;
+        if (!Sweep(Hit, FVector(P.X, P.Y, Feet.Z + Most + 24.0), FVector(P.X, P.Y, Feet.Z + (bAir ? -4.0 : 16.0)), FCollisionShape::MakeSphere(4.f))) continue;
         if (Hit.bStartPenetrating) { Out.Not = TEXT("it goes on up"); return false; }
         if (Hit.ImpactPoint.Z > Top) Top = Hit.ImpactPoint.Z;
     }
     Out.Rise = Top - Feet.Z;
-    if (Out.Rise < LeastCm || Out.Rise > Most) { Out.Not = Out.Rise < LeastCm ? TEXT("too low") : TEXT("too high"); return false; }
+    if (const float Least = bAir ? AirLeastCm : LeastCm; Out.Rise < Least || Out.Rise > Most) { Out.Not = Out.Rise < Least ? TEXT("too low") : TEXT("too high"); return false; }
 
     // Nothing over you on the way up, nor over it on the way across (a wall's window sill is no top: the wall goes on).
     FVector Stand = FVector(On, 0.0) - In * Off;
@@ -401,7 +411,8 @@ bool UKerbsideClimb::LookFrom(const AKerbsideWalker* Who, const FVector& Feet, c
 EKerbsideClimb UKerbsideClimb::Decide(const FKerbsideLedge& L, float MoreCm)
 {
     const float Most = Highest(L.bWire) + (L.bWire ? 0.f : MoreCm);
-    if (L.Rise < LeastCm || L.Rise > Most) return EKerbsideClimb::None;
+    // (In the air a thin one that comes to your shins is gone over too; what can be stood on is landed on.)
+    if (L.Rise < (L.bAir && L.Thick < StandCm ? AirLeastCm : LeastCm) || L.Rise > Most) return EKerbsideClimb::None;
     if (L.bOnTop && L.Thick >= StandCm) return EKerbsideClimb::Up;
     // (Not down where it could not be climbed out of again: the same fence, from its other side.)
     if (L.Back <= 0.f && L.bBeyond && L.Edge.Z - L.Beyond.Z <= Most) return EKerbsideClimb::Over;
@@ -513,7 +524,7 @@ bool UKerbsideClimb::Jumped(AKerbsideWalker* By)
     }
     // (Said, so that a fence that is not climbed tells why. Nothing in reach says nothing.)
     if (Found.Not) UE_LOG(LogTemp, Display, TEXT("Kerbside climb: not this, %s: %.0f cm up, %.0f thick, %s"), Found.Not, Found.Rise, Found.Thick, *GetNameSafe(Found.Of.Get()));
-    WantFor = .9f;
+    WantHold();
     return false;
 }
 
@@ -610,14 +621,23 @@ void UKerbsideClimb::Tick(float Dt)
     Super::Tick(Dt);
     if (!GetWorld()->IsGameWorld()) return;
     if (How != EKerbsideClimb::None || WantFor <= 0.f) return;
-    // In the air after a jump at it: whatever that brings you to is taken hold of, for as long as you are going at it.
-    WantFor -= Dt;
+    // After a jump at it: whatever that brings you to is taken hold of, for as long as you are going at it. As the knees bend, in the
+    // air, and where you have come down short of it and run on. (It was forgotten as you landed, and you stood against the fence.)
     const APlayerController* PC = GetWorld()->GetFirstPlayerController();
-    AKerbsideWalker* By = PC ? Cast<AKerbsideWalker>(PC->GetPawn()) : nullptr;
+    // (Nobody playing here: nobody's wish is dropped for it, KerbsideClimbTests.cpp goes at its fences without a player.)
+    if (PC) Seek(Cast<AKerbsideWalker>(PC->GetPawn()), Dt);
+}
+
+void UKerbsideClimb::Seek(AKerbsideWalker* By, float Dt)
+{
+    if (How != EKerbsideClimb::None || WantFor <= 0.f) return;
+    WantFor -= Dt;
     if (!By || By->IsCarried() || By->IsHeldFast() || By->IsSat() || By->IsFlying()) { WantFor = 0.f; return; }
-    if (!By->GetCharacterMovement()->IsFalling()) { if (WantFor < .7f) WantFor = 0.f; return; }
+    const bool bOff = By->GetCharacterMovement()->IsFalling(); const float Speed = By->GetVelocity().Size2D();
+    // (Going at it, or pushing against it: whoever comes down right before a knee-high wall is stopped by it in the same frame.)
+    const bool bAtIt = Speed > 60.f || !By->KeysHeld().IsNearlyZero() || !By->GetCharacterMovement()->GetCurrentAcceleration().IsNearlyZero();
     FKerbsideLedge Found;
-    if ((By->GetVelocity().Size2D() > 60.f || !By->KeysHeld().IsNearlyZero()) && Look(By, 52.f, Found))
+    if (bAtIt && Look(By, bOff ? 52.f + Speed * .04f : 78.f + Speed * .22f, Found, bOff))
         if (const EKerbsideClimb What = Decide(Found, UKerbsideAble::Of(GetWorld()).ReachCm); What != EKerbsideClimb::None) Begin(By, Found, What);
 }
 

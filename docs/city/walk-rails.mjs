@@ -348,14 +348,21 @@ export function createRails(host, P = RAILS) {
       const om = Math.hypot(st.ox, st.oz);
       if (om > 1e-4) { const k = Math.max(0, 1 - (P.join_rate * moved) / om); st.ox *= k; st.oz *= k; }
       const nx0 = st.x, nz0 = st.z;
-      const q = on(w, d1, dir), lat = st.side + st.bias;
-      let nx = q.x - q.uz * lat + st.ox, nz = q.z + q.ux * lat + st.oz;
+      const q = on(w, d1, dir);
+      let lat = st.side + st.bias, nx = q.x - q.uz * lat + st.ox, nz = q.z + q.ux * lat + st.oz;
       // Never into a wall or a car's side: stood short of it (the way goes on when it is clear).
       // (Through a thin wall across their own line -- a fence's corner, a building's edge the way
       // was drawn over -- once found: on through it to its far side, ``thruTo`` along. docs/133.)
       const thru = st.thruTo !== undefined && (st.thruTo - d1) * dir > -0.05;
       if (st.thruTo !== undefined && !thru) st.thruTo = undefined;
-      const gk = q.through || thru ? 0 : host.ground(nx, nz);
+      let gk = q.through || thru ? 0 : host.ground(nx, nz);
+      // (A step to a side that would take them off the sidewalk into the street -- it was clear where
+      // it was chosen, and the curb has come in since: back toward their line, where that is on the sidewalk. docs/226.)
+      if (gk === 1 && Math.abs(st.side) > 0.05 && !crossingAt(w, d1, 0) && host.ground(q.x - q.uz * st.bias + st.ox, q.z + q.ux * st.bias + st.oz) === 0) {
+        st.side = side0 - Math.sign(side0) * Math.min(Math.abs(side0), P.side_rate_round * moved);
+        if (Math.sign(st.want) === Math.sign(side0)) st.want = st.side;
+        lat = st.side + st.bias; nx = q.x - q.uz * lat + st.ox; nz = q.z + q.ux * lat + st.oz; gk = host.ground(nx, nz);
+      }
       if (gk >= 2 && (gk === 2 || now >= (st.pushOn || 0)) && host.ground(nx0, nz0) < 2) {
         st.v = 0; st.mode = STAND; moved = 0; why = "waiting for the way to clear"; st.side = side0; st.bias = bias0;
         // (Not for long, and in a roadway hardly at all: then on past it -- the car that stands

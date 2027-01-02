@@ -121,6 +121,29 @@ bool UKerbsideMovement::IsGroundLedge(const UWorld* World, const AActor* Who, co
         && !On.bStartPenetrating && On.ImpactNormal.Z > .7071 && On.ImpactPoint.Z - FeetZ <= GroundStepCm && AKerbsideLiveCity::IsGround(On.GetActor());
 }
 
+bool UKerbsideMovement::IsWalkable(const FHitResult& Hit) const
+{
+    return Super::IsWalkable(Hit) || (CharacterOwner && IsTreadEdge(GetWorld(), CharacterOwner, Hit));
+}
+
+bool UKerbsideMovement::IsTreadEdge(const UWorld* World, const AActor* Who, const FHitResult& Hit)
+{
+    if (!World || !Hit.IsValidBlockingHit() || Hit.ImpactPoint.Z > Hit.Location.Z - 40.0) return false;
+    const FVector In = (Hit.ImpactPoint - Hit.Location).GetSafeNormal2D();
+    if (In.IsNearlyZero()) return false;
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(KerbsideTreadEdge), false, Who);
+    double Top = 0.0;
+    // (Just past the edge, and deep enough to put a foot on: no rail, no skirting. A tread's board is up to three centimetres thick.)
+    for (const double Past : { 1.5, 9.0 })
+    {
+        const FVector At = Hit.ImpactPoint + In * Past; FHitResult On;
+        if (!World->LineTraceSingleByChannel(On, At + FVector(0, 0, 5), At - FVector(0, 0, 1.5), ECC_Pawn, Params) || On.bStartPenetrating || On.ImpactNormal.Z < .9) return false;
+        if (Past > 2.0 && FMath::Abs(On.ImpactPoint.Z - Top) > 1.0) return false;
+        Top = On.ImpactPoint.Z;
+    }
+    return true;
+}
+
 bool UKerbsideMovement::StepUp(const FVector& GravDir, const FVector& Delta, const FHitResult& Hit, FStepDownResult* OutStepDownResult)
 {
     if (Super::StepUp(GravDir, Delta, Hit, OutStepDownResult)) return true;

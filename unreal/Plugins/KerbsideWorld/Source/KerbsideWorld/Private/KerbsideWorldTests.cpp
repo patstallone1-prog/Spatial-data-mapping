@@ -14,6 +14,7 @@
 #include "KerbsideTrim.h"
 #include "KerbsideFar.h"
 #include "KerbsideWorldActors.h"
+#include "KerbsideVault.h"
 #include "KerbsideMenu.h"
 #include "KerbsidePerson.h"
 #include "KerbsideWho.h"
@@ -25,6 +26,7 @@
 #include "KerbsideGlass.h"
 #include "KerbsideCornerMap.h"
 #include "KerbsideClimb.h"
+#include "KerbsideBreakInBar.h"
 #include "KerbsideCrime.h"
 #include "KerbsideBike.h"
 #include "KerbsideMoves.h"
@@ -742,56 +744,34 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideTakenCar, "Kerbside.World.TakenCar",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FKerbsideTakenCar::RunTest(const FString& Parameters)
 {
-    // Forward is the gas pedal, back the brake (the owner, 31 December 2026). What is held for so long, and what comes of it.
+    // Forward is the gas pedal, back the brake (the owner, 31 December 2026). What is held for so long, and what comes of it; each car of the table by
+    // its own figures, drifts and all, is tests/test_unreal_car_handling.py, which builds the same file.
     struct FDrive
     {
-        float Speed = 0.f, Wheel = 0.f, Yaw = 0.f, Gone = 0.f; FKerbsidePedals P;
-        FKerbsideCarDrive D;
+        FKerbsideCarGoing Is; FKerbsideCarDrive D; float Yaw = 0.f, Gone = 0.f;
         void Hold(float W, float S, float Steer, bool bHand, float Seconds)
         {
-            for (float T = 0.f; T < Seconds - .001f; T += .02f)
-            {
-                Wheel = AKerbsideCar::NextWheel(Wheel, Steer, Speed, .02f, D);
-                const float Rate = AKerbsideCar::TurnRate(Speed, Wheel, 276.f, D);
-                AKerbsideCar::Pedals(P, Speed, W, S, bHand, Rate * Speed, .02f, D);
-                Yaw += FMath::RadiansToDegrees(Rate) * .02f; Gone += Speed * .02f;
-            }
+            FKerbsideHands Do; Do.Forward = W; Do.Back = S; Do.Steer = Steer; Do.bHandbrake = bHand;
+            for (float T = 0.f; T < Seconds - .001f; T += .02f) { FKerbsideCarHandling::Step(Is, Do, 276.f, .02f, D); Yaw += FMath::RadiansToDegrees(Is.Turn) * .02f; Gone += Is.Speed * .02f; }
         }
     };
     constexpr float Fifty = 1389.f;
-    { FDrive C; C.Hold(0.f, 0.f, 0.f, false, 2.f); TestEqual(TEXT("Left alone it stands"), C.Speed, 0.f); }
-    { FDrive C; C.Hold(1.f, 0.f, 0.f, false, 4.f); TestTrue(TEXT("Forward held: not at fifty km/h after four seconds"), C.Speed < Fifty);
-      C.Hold(1.f, 0.f, 0.f, false, 2.f); TestTrue(TEXT("but after six"), C.Speed > Fifty);
-      C.Hold(1.f, 0.f, 0.f, false, 60.f); TestTrue(TEXT("and no further than its top, a street's"), C.Speed > 1900.f && C.Speed <= FKerbsideCarDrive().TopCm); }
-    { FDrive C; C.Speed = Fifty; C.Hold(0.f, 0.f, 0.f, false, 5.f); TestTrue(TEXT("Let go, it rolls on, slower and slower"), C.Speed > 900.f && C.Speed < 1200.f);
-      C.Hold(0.f, 0.f, 0.f, false, 30.f); TestEqual(TEXT("to a stand"), C.Speed, 0.f); }
-    { FDrive C; C.Speed = Fifty; C.Hold(0.f, 1.f, 0.f, false, 2.f); TestEqual(TEXT("Back brakes it from fifty to a stand"), C.Speed, 0.f);
-      TestTrue(TEXT("within sixteen metres"), C.Gone < 1600.f); C.Hold(0.f, 1.f, 0.f, false, 2.f); TestTrue(TEXT("and held on after that, it backs away"), C.Speed < -100.f);
-      C.Hold(0.f, 1.f, 0.f, false, 20.f); TestTrue(TEXT("no faster than one backs"), C.Speed >= -AKerbsideCar::ReverseCm);
-      C.Hold(1.f, 0.f, 0.f, false, 3.f); TestTrue(TEXT("Forward brakes that, and goes on"), C.Speed > 200.f); }
-    { FDrive C; C.Speed = 833.f; C.Hold(1.f, 1.f, 0.f, false, 6.f); TestEqual(TEXT("Both at once: the brake has it, and it does not creep"), C.Speed, 0.f); }
-    { FDrive C; C.Speed = Fifty; C.Hold(1.f, 0.f, 0.f, true, 1.7f); TestEqual(TEXT("The hand brake holds it, whatever the pedal says"), C.Speed, 0.f); }
-    TestEqual(TEXT("It does not turn where it stands"), AKerbsideCar::TurnRate(0.f, 1.f, 276.f), 0.f);
-    TestTrue(TEXT("Backing, it turns the other way"), AKerbsideCar::TurnRate(300.f, 1.f, 276.f) > 0.f && AKerbsideCar::TurnRate(-300.f, 1.f, 276.f) < 0.f);
-    TestTrue(TEXT("At speed no more than its tyres hold"), AKerbsideCar::TurnRate(FKerbsideCarDrive().TopCm, 1.f, 276.f) * FKerbsideCarDrive().TopCm < 551.f);
-    // (Half the wheel was the whole of the bend already, from 30 km/h up: every tap was a swing.)
-    TestTrue(TEXT("Half the wheel is half the bend at any speed"), FMath::IsNearlyEqual(AKerbsideCar::TurnRate(Fifty, .5f, 276.f) * 2.f, AKerbsideCar::TurnRate(Fifty, 1.f, 276.f), .001f));
-    { FDrive C; C.Speed = Fifty; C.Hold(0.f, 0.f, 1.f, false, .1f); C.Hold(0.f, 0.f, 0.f, false, 1.5f); TestTrue(TEXT("A tap at fifty is a touch, not a swing"), C.Yaw > .1f && C.Yaw < 2.f); TestEqual(TEXT("and the wheel comes back to the middle"), C.Wheel, 0.f); }
-    { FDrive C; C.Speed = 280.f; C.Hold(0.f, 0.f, 1.f, false, .4f); TestTrue(TEXT("At a crawl the wheel is quick"), C.Wheel > .9f); }
-    { FDrive C; C.Hold(1.f, 0.f, 0.f, false, 1.f); C.Hold(1.f, 0.f, 1.f, false, 4.f); TestTrue(TEXT("Round a corner on the gas it keeps to a speed the bend can take"), C.Yaw > 90.f && C.Speed < 600.f); }
-    // Each car by its own figures (docs/220-cars.md): a little hatchback, a sports car and a truck do what the table says of them.
-    FKerbsideCarDrive Small, Fast, Truck;
-    Small.TopCm = 2414.f; Small.PushCm = 250.f; Small.PowerCm = 210000.f; Small.BrakeCm = 730.f; Small.GripCm = 490.f; Small.Lock = .635f; Small.Wheel = 1.12f;
-    Fast.TopCm = 3666.f; Fast.PushCm = 690.f; Fast.PowerCm = 990000.f; Fast.BrakeCm = 1040.f; Fast.GripCm = 870.f; Fast.Lock = .57f; Fast.Wheel = 1.38f;
-    Truck.TopCm = 2056.f; Truck.PushCm = 190.f; Truck.PowerCm = 150000.f; Truck.BrakeCm = 570.f; Truck.GripCm = 360.f; Truck.Lock = .47f; Truck.Wheel = .6f;
-    for (const FKerbsideCarDrive& D : { Small, Fast, Truck })
-    { FDrive C; C.D = D; C.Hold(1.f, 0.f, 0.f, false, 60.f); TestTrue(TEXT("It gets to its own top and no further"), C.Speed > D.TopCm - 30.f && C.Speed <= D.TopCm); }
-    { FDrive A, B, C; A.D = Small; B.D = Fast; C.D = Truck; for (FDrive* Of : { &A, &B, &C }) Of->Hold(1.f, 0.f, 0.f, false, 3.f);
-      TestTrue(TEXT("The sports car pulls away from the hatchback, and that from the truck"), B.Speed > A.Speed * 2.f && A.Speed > C.Speed * 1.15f);
-      for (FDrive* Of : { &A, &B, &C }) { Of->Speed = Fifty; Of->Gone = 0.f; Of->P = FKerbsidePedals(); Of->Hold(0.f, 1.f, 0.f, false, 1.4f); Of->Hold(0.f, 1.f, 0.f, false, 2.1f); }
-      TestTrue(TEXT("and stops in less road"), B.Gone < A.Gone && A.Gone < C.Gone);
-      TestTrue(TEXT("The truck turns widest at a crawl"), AKerbsideCar::TurnRate(250.f, 1.f, 426.f, Truck) < AKerbsideCar::TurnRate(250.f, 1.f, 218.f, Small) * .5f);
-      TestTrue(TEXT("The sports car takes a bend fastest"), AKerbsideCar::TurnRate(Fifty, 1.f, 271.f, Fast) > AKerbsideCar::TurnRate(Fifty, 1.f, 218.f, Small) * 1.5f); }
+    { FDrive C; C.Hold(0.f, 0.f, 0.f, false, 2.f); TestEqual(TEXT("Left alone it stands"), C.Is.Speed, 0.f); }
+    { FDrive C; C.Hold(1.f, 0.f, 0.f, false, 4.f); TestTrue(TEXT("Forward held: not at fifty km/h after four seconds"), C.Is.Speed < Fifty);
+      C.Hold(1.f, 0.f, 0.f, false, 2.f); TestTrue(TEXT("but after six"), C.Is.Speed > Fifty);
+      C.Hold(1.f, 0.f, 0.f, false, 60.f); TestTrue(TEXT("and no further than its top, a street's"), C.Is.Speed > 1900.f && C.Is.Speed <= FKerbsideCarDrive().TopCm); }
+    { FDrive C; C.Is.Speed = Fifty; C.Hold(0.f, 1.f, 0.f, false, 2.f); TestEqual(TEXT("Back brakes it from fifty to a stand"), C.Is.Speed, 0.f);
+      TestTrue(TEXT("within sixteen metres"), C.Gone < 1600.f); C.Hold(0.f, 1.f, 0.f, false, 2.f); TestTrue(TEXT("and held on after that, it backs away"), C.Is.Speed < -100.f);
+      C.Hold(0.f, 1.f, 0.f, false, 20.f); TestTrue(TEXT("no faster than one backs"), C.Is.Speed >= -FKerbsideCarHandling::ReverseCm);
+      C.Hold(1.f, 0.f, 0.f, false, 3.f); TestTrue(TEXT("Forward brakes that, and goes on"), C.Is.Speed > 200.f); }
+    { FDrive C; C.Is.Speed = 833.f; C.Hold(1.f, 1.f, 0.f, false, 6.f); TestEqual(TEXT("Both at once: the brake has it, and it does not creep"), C.Is.Speed, 0.f); }
+    { FDrive C; C.Is.Speed = 1800.f; C.Hold(0.f, 0.f, 1.f, true, .8f); TestTrue(TEXT("The hand brake in a bend lets its back go"), C.Is.SkidBack > .9f && C.Yaw > 45.f); }
+    { FDrive C; C.Hold(0.f, 0.f, 1.f, false, 1.f); TestEqual(TEXT("It does not turn where it stands"), C.Yaw, 0.f); }
+    { FDrive C; C.Is.Speed = Fifty; C.Hold(0.f, 0.f, 1.f, false, .1f); C.Hold(0.f, 0.f, 0.f, false, 1.5f); TestTrue(TEXT("A tap at fifty is a touch, not a swing"), C.Yaw > .1f && C.Yaw < 2.f); TestEqual(TEXT("and the wheel comes back to the middle"), C.Is.Wheel, 0.f); }
+    // Looked at from over its roof: a little higher than it was behind a car, clearly higher behind what is tall.
+    const FVector2D Sedan = AKerbsideCar::SeenFrom(243.f, 146.f), Van = AKerbsideCar::SeenFrom(309.f, 255.f), Box = AKerbsideCar::SeenFrom(355.f, 320.f);
+    TestTrue(TEXT("A car from about three meters up"), Sedan.Y > 285.0 && Sedan.Y < 320.0);
+    TestTrue(TEXT("a van and a truck from a meter and a half over their roofs"), Van.Y > 255.0 + 150.0 && Box.Y > 320.0 + 150.0 && Box.Y > Van.Y && Box.X > Van.X && Van.X > Sedan.X);
     // In the street (the owner, 31 December 2026): up and down the steepest hill at full speed, over a kerb, and with wheels over nothing.
     for (const float Slope : { .31f, -.31f })
         for (const float Dt : { .016f, .05f })
@@ -863,6 +843,20 @@ bool FKerbsideCarBlows::RunTest(const FString& Parameters)
             }
             TestTrue(FString::Printf(TEXT("%s: never further in than bumpers touch (%.0f cm between their middles)"), bWall ? TEXT("A wall") : TEXT("A car"), Nearest), Nearest > Reach - FKerbsideContact::Let - 2.0 && Nearest < Reach + 60.0);
             if (!bWall) TestTrue(TEXT("It is pushed on ahead"), Other->GetActorLocation().X > 700.0);
+            // A blow is on it in the tick it is felt, goes in, stays when nobody has answered yet, and is not for ever this one's word.
+            if (UKerbsideCarMarks* Marks = bWall ? UKerbsideCarMarks::In(World) : nullptr)
+            {
+                FKerbsideCarShell Shell; Shell.Wide = 1.9;
+                FKerbsideMeeting M; M.At = FVector2D(2.4, 0.0); M.Way = FVector2D(-1.0, 0.0); M.Hard = 15.0;
+                FKerbsideLanded Mine2, Theirs;
+                TestTrue(TEXT("Fifteen meters a second into a wall leaves something"), FKerbsideCarCrush::Meet(M, Shell, nullptr, Mine2, Theirs) && Mine2.Zone == 0 && Mine2.Depth > .2);
+                TestTrue(TEXT("It is this car's first blow"), Marks->Blow(TEXT("t"), Shell, Mine2, M.Hard) == 1 && Marks->IsFresh(TEXT("t")));
+                TestTrue(TEXT("not all of it at once"), Marks->HarmOf(TEXT("t")) && !Marks->HarmOf(TEXT("t"))->Marks.Num());
+                World->TimeSeconds += .4; Marks->Grow();
+                TestTrue(TEXT("but before half a second is over"), Marks->HarmOf(TEXT("t"))->Marks.Num() > 0 && Marks->IsFresh(TEXT("t")));
+                World->TimeSeconds += 5.0;
+                TestFalse(TEXT("and never confirmed it is not kept"), Marks->IsFresh(TEXT("t")));
+            }
         }
         GEngine->DestroyWorldContext(World); World->DestroyWorld(false);
     }
@@ -1403,6 +1397,8 @@ bool FKerbsideBreakIn::RunTest(const FString& Parameters)
     const TArray<FVector4> Pieces = UKerbsideCrime::Pieces({ FVector2D(.1, .3) }, { FVector2D(.2, .4) }, .5f);
     TestEqual(TEXT("Black, white missed, white held, black held, black"), Pieces.Num(), 5);
     TestTrue(TEXT("White held is green"), Pieces[2].Z > 0.0 && Pieces[2].W > 0.0 && UKerbsideCrime::ColourOf(true, true).G > .5f);
+    const TArray<FVector2D> Late = FKerbsideBreakInBar::Corrected({ FVector2D(.1, .3) }, { FVector2D(.13, .33) }, .04);
+    TestTrue(TEXT("A little late at both ends is on it"), Late.Num() == 1 && Late[0].X == .1 && Late[0].Y == .3);
     TestTrue(TEXT("Black held is red"), Pieces[3].Z == 0.0 && Pieces[3].W > 0.0 && UKerbsideCrime::ColourOf(false, true).R > .5f);
     return true;
 }
@@ -1717,6 +1713,43 @@ bool FKerbsideMenuTest::RunTest(const FString&)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideVaultTest, "Kerbside.Vault", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FKerbsideVaultTest::RunTest(const FString&)
+{
+    const auto Thing = [](const TCHAR* Id, int32 N, bool bReal) { FKerbsideThing T; T.Id = Id; T.N = N; T.bReal = bReal; return T; };
+    const TArray<FKerbsideThing> Eight = { Thing(TEXT("hammer"), 1, true), FKerbsideThing() }, Else = { Thing(TEXT("nails"), 3, false) }, Kept = { Thing(TEXT("saw"), 2, true), Thing(TEXT("lamp"), 1, false) };
+    FString F;
+    const auto For = [&](const TCHAR* From, const TCHAR* To, bool bVault) { return UKerbsideVault::AskFor(From, To, bVault, Eight, Else, Kept, F); };
+    TestTrue(TEXT("Dragged to another place, it is there"), For(TEXT("p0"), TEXT("p1"), false) == TEXT("things_move") && F == TEXT("\"from\":0,\"to\":1"));
+    TestTrue(TEXT("Clicked in the street, it is taken in the hand"), For(TEXT("p0"), TEXT("p0"), false) == TEXT("things_hold") && F == TEXT("\"at\":0"));
+    TestTrue(TEXT("Clicked at the vault, it is put away"), For(TEXT("p0"), TEXT("p0"), true) == TEXT("things_put"));
+    TestTrue(TEXT("An empty place is nothing to take"), For(TEXT("p1"), TEXT("p0"), true).IsEmpty());
+    TestTrue(TEXT("Dragged onto a place, it goes in that one"), For(TEXT("s0"), TEXT("p1"), true) == TEXT("things_take") && F.Contains(TEXT("\"at\":1")));
+    TestTrue(TEXT("What is no real thing goes in no place"), For(TEXT("s1"), TEXT("p1"), true) == TEXT("things_take") && !F.Contains(TEXT("\"at\"")));
+    TestTrue(TEXT("A stack is put away whole"), For(TEXT("k0"), TEXT("S"), true) == TEXT("things_put") && F.Contains(TEXT("\"n\":3")));
+    TestTrue(TEXT("Nothing of the vault from the street"), For(TEXT("s0"), TEXT("p1"), false).IsEmpty() && For(TEXT("p0"), TEXT("S"), false).IsEmpty());
+    TestTrue(TEXT("Let go beside the window, it stays where it was"), For(TEXT("s0"), TEXT(""), true).IsEmpty());
+
+    double Face = 0.0;
+    TestTrue(TEXT("A flat wall where it should be"), UKerbsideVault::IsWall({ 74.0, 75.0, 76.0 }, 75.0, Face) && Face == 74.0);
+    TestFalse(TEXT("No wall with a hole in it"), UKerbsideVault::IsWall({ 74.0, -1.0, 76.0 }, 75.0, Face));
+    TestFalse(TEXT("Nor with a cupboard before it"), UKerbsideVault::IsWall({ 74.0, 30.0, 76.0 }, 75.0, Face));
+
+    // A front door to the east, hinged at its north end, its leaf running south; hung on a wall one looks at from the south.
+    for (const float Yaw : { 90.f, -90.f })
+    {
+        FKerbsideDoorLeaf Front; Front.Yaw = Yaw; Front.WidthCm = 100.f;
+        const FVector2D Into(1.0, 0.0), Out(0.0, 1.0);
+        const FKerbsideDoorLeaf L = UKerbsideVault::LeafOn(Front, Into, FVector(500.0, 300.0, 10.0), Out, 86.f);
+        const double Was = FMath::DegreesToRadians(Front.Yaw), Is = FMath::DegreesToRadians(L.Yaw);
+        const FVector2D A(FMath::Cos(Was), FMath::Sin(Was)), B(FMath::Cos(Is), FMath::Sin(Is));
+        TestTrue(TEXT("It runs along the wall"), FMath::Abs(B | Out) < .01);
+        TestTrue(TEXT("Its middle is the spot's"), (FVector2D(L.Hinge) + B * 43.0).Equals(FVector2D(500.0, 300.0), .1));
+        TestTrue(TEXT("Its outer face is the one seen"), FMath::IsNearlyEqual(FVector2D::CrossProduct(A, Into), FVector2D::CrossProduct(B, -Out), .01));
+    }
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideChoicesTest, "Kerbside.Choices", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 bool FKerbsideChoicesTest::RunTest(const FString&)
 {
@@ -1725,6 +1758,10 @@ bool FKerbsideChoicesTest::RunTest(const FString&)
     TestEqual(TEXT("A short click shows no ring"), AKerbsideHUD::Held(.1), 0.f);
     TestTrue(TEXT("Held, it fills"), AKerbsideHUD::Held(.35) > .2f && AKerbsideHUD::Held(.35) < .8f);
     TestEqual(TEXT("and is whole as the pointer comes"), AKerbsideHUD::Held(AKerbsideHUD::HoldS), 1.f);
+    TestEqual(TEXT("With a question up W still walks"), AKerbsideWalker::Steps(1.f, true, false, true), 1.f);
+    TestEqual(TEXT("and S walks back"), AKerbsideWalker::Steps(-1.f, false, true, true), -1.f);
+    TestEqual(TEXT("and an arrow goes through its answers, and does not walk"), AKerbsideWalker::Steps(1.f, false, false, true), 0.f);
+    TestEqual(TEXT("With none up an arrow walks"), AKerbsideWalker::Steps(1.f, false, false, false), 1.f);
     TestEqual(TEXT("Down from none is the first"), UKerbsideChoices::Next(Can, INDEX_NONE, 1), 0);
     TestEqual(TEXT("A greyed one is passed over"), UKerbsideChoices::Next(Can, 0, 1), 2);
     TestEqual(TEXT("The way out is last"), UKerbsideChoices::Next(Can, 2, 1), 3);

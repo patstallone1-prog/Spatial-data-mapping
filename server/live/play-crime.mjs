@@ -2,7 +2,7 @@
 // beside it. LivePlay (play.mjs) makes one, asks it to ``act`` and ``step``, and sends what
 // ``snapshot`` gives under ``play.crime``:
 //
-//   bar   {n, name, stripes [[from, to]], cross_s, lead_s, count, left, state, marks, end} -- ``count``: so many seconds
+//   bar   {n, name, stripes [[from, to]], cross_s, grace_s, need [white, black], lead_s, count, left, state, marks, end} -- ``count``: so many seconds
 //         counted down before this one starts (the first try), ``end``: what the last miss comes to; state "run" while the
 //         line crosses (Unreal runs it from when it first sees ``n``, and sends the holds), "done" with
 //         its marks {pieces, words, ok} while they are read, then the next bar, or "in" / "alarm"
@@ -11,7 +11,7 @@
 //
 // Acts: {act: "break_in", kind: "car"|"cycle"|"door", id, name, lock, x, z}, {act: "bar", n, holds},
 // {act: "bar_off"}.
-import { barOf, carValue, judge, lockOf } from "../../docs/city/break-in.mjs";
+import { barOf, carValue, graceS, judge, lockOf } from "../../docs/city/break-in.mjs";
 import { LiveGlass } from "./play-glass.mjs";
 import { HOMES_WITH_VALUABLES, shutHomes } from "./home.mjs";
 import { LiveRobbery } from "./play-robbery.mjs";
@@ -95,7 +95,7 @@ export class LiveCrime {
     if (!b || b.n !== n || b.state !== "run") return { ok: false, error: "that bar has gone" };
     // (Sooner than the line can have crossed is no try at all.)
     if (P.now() - b.at < (b.count + b.cross_s) * 1000 * 0.8) return { ok: false, error: "the line is still crossing" };
-    const m = judge(this.R, b.stripes, holds, b.cross_s, b.ease);
+    const m = judge(this.R, b.stripes, holds, b.cross_s, graceS(this.R, b.value, b.ease));
     b.marks = { ok: m.ok, words: m.words, pieces: m.pieces.map((p) => [Math.round(p.from * 1e4) / 1e4, Math.round(p.to * 1e4) / 1e4, p.white ? 1 : 0, p.held ? 1 : 0]) };
     b.state = "done"; b.until = P.now() + READ_MS;
     if (m.ok) { b.won = true; P.sounds.hear(b.what.kind === "door" ? "door" : "keys", b.what); }
@@ -134,7 +134,7 @@ export class LiveCrime {
 
   snapshot() {
     const b = this.bar;
-    return { bar: b ? { n: b.n, name: b.what.name, stripes: b.stripes, cross_s: b.cross_s, lead_s: b.lead_s, count: b.count, left: b.tries, state: b.state, marks: b.marks, end: b.end } : null, open: this.open, shut: this.shut(), home: String(this.play.home()?.building ?? ""), ...this.glass.snapshot(), ...this.robbery.snapshot() };
+    return { bar: b ? { n: b.n, name: b.what.name, stripes: b.stripes, cross_s: b.cross_s, grace_s: graceS(this.R, b.value, b.ease), need: [this.R.crime.break_in.white, this.R.crime.break_in.black], lead_s: b.lead_s, count: b.count, left: b.tries, state: b.state, marks: b.marks, end: b.end } : null, open: this.open, shut: this.shut(), home: String(this.play.home()?.building ?? ""), ...this.glass.snapshot(), ...this.robbery.snapshot() };
   }
 }
 const P_SEED = (play) => Math.floor(play.now() / 1000);

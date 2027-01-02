@@ -229,3 +229,19 @@ test("a thin wall across their own line (a fence's corner) is gone through after
   assert.ok(stood < RAILS.thin_s + 0.5, `stood ${stood.toFixed(1)} s at it`);
   assert.ok(rails.stats.thin_walls >= 1 && rails.stats.wall_let_go === 0);
 });
+
+test("a step aside is taken back where the curb comes in: not carried on into the street", () => {
+  // The sidewalk is 3.2 m wide up to x = 7 and 0.7 m after it; someone stands at x = 6.
+  const ground = (x, z) => (Math.abs(z) > (x < 7 ? 1.6 : 0.35) ? 1 : 0), rails = createRails({ at, ground });
+  const p = walker("a", way([[0, 0], [20, 0]])), log = [];
+  let now = 1000, off = 0, side = 0;
+  for (let f = 0; f < 600; f += 1) {
+    now += DT * 1000;
+    const b = rails.step("a", p.walk, { pace: 1.35, slow: 0, others: [{ id: "s", x: 6, z: 0, yaw: 0, moving: false, speed: 0 }], wait: false, fresh: true }, DT, now), was = log.at(-1);
+    p.walk.d = Math.min(20, p.walk.d + 1.35 * DT); side = Math.max(side, Math.abs(b.z));
+    if (was && ground(b.x, b.z) === 1) off += Math.hypot(b.x - was.x, b.z - was.z);
+    log.push({ x: b.x, z: b.z });
+  }
+  assert.ok(side > 0.45, `they went round (${side})`); assert.ok(log.at(-1).x > 18, "and on");
+  assert.ok(off < 0.9, `${off.toFixed(2)} m in the street`);
+});

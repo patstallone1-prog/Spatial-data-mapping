@@ -203,7 +203,7 @@ export class LiveAsks {
   person(id = null, auto = false) {
     const P = this.play, near = whoIsNear(P); if (id === null && !near) return { ok: false, error: "nobody is near" };
     const e = id === null ? near.e : P.whoCalled(id); id ??= near.id;
-    if (auto && (P.counter.is(id) || P.bar.talkingTo || P.menus.open || (P.choices.open && !P.choices.is("person")))) return { ok: false };
+    if (auto && (P.counter.is(id) || P.bar.talkingTo || P.menus.open || P.vault?.open || (P.choices.open && !P.choices.is("person")))) return { ok: false };
     if (P.counter.is(id) && !P.bar.talkingTo) { const r = this.counter(); if (r.ok) return r; }
     // (Already talking: the answers are up. Too far, busy or gone: speakTo says which.)
     if (P.bar.talkingTo === id) return { ok: true };
@@ -273,6 +273,7 @@ export class LiveAsks {
 
   // ---- what a click does ---------------------------------------------------------------------------
   use(id) {
+    if (id === "vault") return this.play.vault.openVault();
     if (id === "clerk" || id === "till") return this.counter();
     if (id === "drawer") return this.play.crime.act({ act: "r" });
     if (id === "meal") { const m = this.meal(); return m ? this.play.crime.act({ act: "r" }) : { ok: false, error: "it is gone" }; }
@@ -285,6 +286,7 @@ export class LiveAsks {
     const d = P.crime.robbery.drawer; if (d && P.crime.robbery.prompt()?.id === "take") out.push({ id: "drawer", kind: "drawer", name: "Open till", does: "Take the money", x: d.x, z: d.z, y: floor, up: 1, r: 0.45 });
     const H = d || P.crime.robbery.armed() ? null : this.here(), b = H && this.basket();
     if (H && (H.c || b?.n || H.free)) out.push({ id: H.c ? "clerk" : "till", kind: "clerk", name: H.c ? first(H.c.person.name) : "Till", does: b?.n ? `Pay ${b.total}` : H.c ? "Order or ask" : "See what they have", x: H.t.x, z: H.t.z, y: floor, up: 1.25, r: 0.5, ...(H.c ? { who: H.c.person.id } : {}) });
+    const V = this.play.vault?.use(); if (V && !this.seat) out.push(V);
     if (this.seat) { const m = this.meal(); if (m) { const f = forward(this.seat.yaw); out.push({ id: "meal", kind: "meal", name: this.R.items[m.item].name, does: "Eat it", x: this.seat.x + f.x * 0.5, z: this.seat.z + f.z * 0.5, y: this.seat.floor, up: 0.8, r: 0.3 }); } return out; }
     const sitters = this.sitters();
     for (const s of this.near(SEAT_M).filter((q) => !sitters.some((p) => Math.hypot(p.x - q.x, p.z - q.z) < 0.5)).sort((a, b2) => Math.hypot(a.x - P.at.x, a.z - P.at.z) - Math.hypot(b2.x - P.at.x, b2.z - P.at.z)).slice(0, SEATS_MOST)) out.push({ id: s.id, kind: "seat", name: s.name, does: s.bed ? "Sit down and rest" : "Sit down", x: s.x, z: s.z, y: s.floor, up: s.h, r: 0.34, yaw: s.yaw, h: s.h });
@@ -295,7 +297,7 @@ export class LiveAsks {
     const P = this.play, now = P.now(), due = (this.due || []).filter((q) => q.t <= now); if (due.length) { this.due = this.due.filter((q) => q.t > now); for (const q of due) q.run(); }
     if (this.seat && (P.hold || P.car.active || P.moment || (now - this.seat.t > 3000 && Math.hypot(P.at.x - this.seat.x, P.at.z - this.seat.z) > 2.5))) this.stand();
     this.list = this.uses();
-    const busy = P.choices.open || P.menus.open || P.kitchen?.open || P.screen || P.shopping.now?.card || P.bar.talkingTo || P.crime.bar || P.crime.busyWith() || P.crime.robbery.busy || P.crime.robbery.armed() || P.police.chase?.on || P.crime.work.busyHands() || P.car.active || P.hold || P.moment; if (busy) return;
+    const busy = P.choices.open || P.menus.open || P.vault?.open || P.kitchen?.open || P.screen || P.shopping.now?.card || P.bar.talkingTo || P.crime.bar || P.crime.busyWith() || P.crime.robbery.busy || P.crime.robbery.armed() || P.police.chase?.on || P.crime.work.busyHands() || P.car.active || P.hold || P.moment; if (busy) return;
     const m = this.meal(); if (m && !m.told) { this.eats.served(m); return; }
     if (this.seat) return;
     // Come up to whoever serves, and stood there: asked once a visit, and again each time you come back with something to pay for.

@@ -139,4 +139,5 @@ private:
     void Clear();
     FTransform Stands(const FGood& Good) const;
     UTexture2D* Picture(const FString& Sku);
+    friend class UKerbsideVault;   // (a garment's picture on its tile)
 };

@@ -8,6 +8,7 @@
 #include "Kismet/BlueprintFunctionLibrary.h"
 #include "KerbsideJump.h"
 #include "KerbsideSeat.h"
+#include "KerbsideStairWalk.h"
 #include "KerbsideWorldActors.generated.h"
 
 /** One native atmosphere rig. Does not alter city geometry or surveyed elevations. */
@@ -115,6 +116,8 @@ public:
     static FVector Behind(const FVector& Was, const FVector& Moved, float Dt, float Rate);
     /** The body put on what is under it, after each frame's walk (UKerbsideMovement). */
     void SetOnGround(float DeltaSeconds);
+    /** How they are on a flight of steps. */
+    const FKerbsideStairWalk& OnStairs() const { return Stairs; }
     /** Wear roster entry Index; false if it is missing or will not load. */
     UFUNCTION(BlueprintCallable, Category="Kerbside|Character") bool WearCharacter(int32 Index);
     /** A body with its own clips on a mesh, so many times its size. */
@@ -178,6 +181,8 @@ public:
     void StandAtBall(const FVector& Feet, float BodyYaw, float Scale);
     bool IsFlying() const { return bFlying; }
     /** The code's next place once ``Pressed`` (0 up, 1 down, 2 left, 3 right) at place ``At``: 8 is the whole of it. Pure. */
+    /** How far one way the keys ask to go: ``Value`` of all of them, or of the letters alone while a question has the arrows. */
+    static float Steps(float Value, bool bOn, bool bBack, bool bArrowsTaken);
     static int32 CodeNext(int32 At, int32 Pressed)
     {
         static constexpr int32 Code[8] = {0, 0, 1, 1, 2, 3, 2, 3};
@@ -302,6 +307,8 @@ private:
     float SatYaw = 0.f, SatFor = 0.f, EyesWere = 0.f;
     bool bSat = false, bKeysUp = false, bCarried = false;
     FKerbsideJump Jumping;
+    /** On a flight of steps. */
+    FKerbsideStairWalk Stairs;
     virtual void OnJumped_Implementation() override;
     FKerbsideSeating Seating;
     float BaseGroundFriction = 8.f;

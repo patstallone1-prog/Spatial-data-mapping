@@ -49,12 +49,12 @@ test("hit twice in a row, they cry out twice: nobody waits for a turn", async ()
   const c = await street(); c.bar.did("punch", { id: "lee", x: 0, z: -1.4 }); c.run(1.2);
   const at = c.t; c.bar.did("punch", { id: "lee", x: 0, z: -1.4 }); c.run(0.1); cutIn(c, "lee", at, "the second blow");
 });
-test("a choice by its number: off the screen in the same frame, not back till they answer, and nobody finishes first", async () => {
+test("a choice by its number: off the screen in the same frame, not back till you have said it, and nobody finishes first", async () => {
   const c = await street(); c.bar.start(c.people[0], "work"); c.run(2.8); assert.ok(c.shown.hints.length >= 3);
   const at = c.t, theirs = c.by("lee").at(-1); assert.equal(c.bar.pickNth(1), true);
   assert.equal(c.shown.hints.length, 0, "gone at once, before the next frame"); assert.equal(theirs.cut, at); assert.equal(c.by("!you").at(-1).t, at, "you speak at once");
-  for (const until = at + 4.2; c.t < until;) { c.run(FRAME); assert.equal(c.shown.hints.length, 0, `back at ${c.t - at}`); }
-  c.run(4); assert.ok(c.shown.hints.length, "and there are more once they have answered");
+  for (const until = at + 3.9; c.t < until;) { c.run(FRAME); assert.equal(c.shown.hints.length, 0, `back at ${c.t - at}`); }
+  c.run(0.3); assert.ok(c.shown.hints.length, "and there are more as you finish"); c.run(3.9);
   // (Over your own line, too: picked again before it is done.)
   c.bar.pickNth(1); c.run(0.5); const mine = c.by("!you").at(-1); c.bar.state.until = 0; c.run(FRAME); const n = c.t; if (c.bar.pickNth(2)) { assert.equal(mine.cut, n); assert.equal(c.by("!you").at(-1).t, n); }
   assert.equal(c.bar.pickNth(6 + 3), false);

@@ -13,6 +13,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { storesAt } from "../../docs/city/core.mjs";
+import { turnOn } from "../../docs/city/eight.mjs";
 import { CityAuthority } from "../city/authority.mjs";
 import { LIMITS } from "../city/guard.mjs";
 import { FileStore, MemoryStore } from "../city/storage.mjs";
@@ -49,7 +50,7 @@ export class LiveEconomy {
   //: the tests run it). ``now``: the real clock.
   constructor({ R, canon, state = DEFAULT_STATE, now = () => Date.now(), name = PLAYER_NAME }) {
     const id = state ? identity(state) : { secret: randomBytes(16).toString("hex"), key: `unreal-test-${randomBytes(12).toString("hex")}` };
-    this.R = R; this.canon = canon; this.now = now; this.name = name; this.key = id.key;
+    this.R = turnOn(R); this.canon = canon; this.now = now; this.name = name; this.key = id.key;
     this.store = state ? new FileStore(resolve(state, "world.json")) : new MemoryStore();
     this.authority = new CityAuthority({ R, canon, store: this.store, secret: id.secret, worldId: WORLD_ID, now });
     this.token = null; this.pid = null; this.exp = 0; this.req = 0;

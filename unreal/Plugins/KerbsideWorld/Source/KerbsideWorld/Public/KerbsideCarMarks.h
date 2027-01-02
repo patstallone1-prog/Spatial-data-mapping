@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "KerbsideCarCrush.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "KerbsideCarMarks.generated.h"
 
@@ -43,8 +44,20 @@ public:
     void Show(AKerbsideLiveCity* City, const FString& Id, int32 Dmg, TArrayView<const TObjectPtr<UStaticMeshComponent>> Parts, TFunctionRef<bool(int32)> IsWheel, int32& Shown);
     /** The parts are somebody else's now. */
     static void Undress(TArrayView<const TObjectPtr<UStaticMeshComponent>> Parts, int32& Shown);
-    /** What the sidecar answered a crash with: this car's line, there and then. */
-    void Take(const FString& Id, int32 Dmg, const FString& Row);
+    /** A blow, in the tick it is felt: what it does to this car goes in from now on, as long as the two press on each other (KerbsideCarCrush.h).
+     *  Returns which blow to it this is, for Take. */
+    int32 Blow(const FString& Id, const FKerbsideCarShell& Shell, const FKerbsideLanded& Landed, double ClosingMs);
+    /** Every tick: what is going in goes in further. */
+    void Grow();
+    /** Struck so lately that the sidecar may not have said so yet: it is drawn by what was worked out here. */
+    bool IsFresh(const FString& Id) const;
+    /** What is on it once all of it is in; null: nothing is known of it. */
+    const FKerbsideHarm* HarmOf(const FString& Id) const { const FLine* L = Lines.FindByPredicate([&Id](const FLine& Q) { return Q.Id == Id; }); return L ? &L->Harm : nullptr; }
+    /** What the sidecar has on this car: its line, and the same in words (``harm``), which the next blow is added to. ``ForBlow``: the blow it answers;
+     *  one that has been struck again since keeps what it has till that is answered too. */
+    void Take(const FString& Id, int32 Dmg, const TSharedPtr<FJsonObject>& Told, int32 ForBlow = -1);
+    /** ``harm`` read. Pure. */
+    static FKerbsideHarm ReadHarm(const TSharedPtr<FJsonObject>& Told);
     /** Smoke from under a bonnet: ``Amount`` 0 (none) to 1. Made when it is first needed. */
     void Smoke(USceneComponent* Root, const FTransform& At, float Amount, TArray<TObjectPtr<USceneComponent>>& Puffs);
 
@@ -52,7 +65,19 @@ public:
     static bool ReadRow(const FString& Text, TArray<FFloat16>& Out);
 
 private:
-    struct FLine { FString Id; int32 Has = 0, Asked = 0; double AskedAt = -1e9, Used = -1e9; };
+    struct FLine
+    {
+        /** ``Has``: the sidecar's number for what is drawn; Own: what was worked out here, and it has not said yet. */
+        FString Id; int32 Has = 0, Asked = 0; double AskedAt = -1e9, Used = -1e9;
+        FKerbsideHarm Harm; FKerbsideCarShell Shell; FKerbsideLanded Landed;
+        double BlowAt = -1e9, Takes = 0.0; int32 Blows = 0; bool bGrows = false, bUnsure = false;
+        /** What the sidecar said meanwhile. */
+        TArray<FFloat16> NextRow; FKerbsideHarm NextHarm; int32 Next = 0;
+    };
+    static constexpr int32 Own = -1;
+    static constexpr double Trust = 4.0;
+    void PutHarm(int32 Row, const FKerbsideHarm& Harm, const FKerbsideCarShell& Shell);
+    TArray<float> Work; TArray<FFloat16> WorkHalves;
     FLine* LineOf(const FString& Id, bool bMake, int32& OutRow);
     void Put(int32 Row, const TArray<FFloat16>& Halves);
     bool MakeTable();

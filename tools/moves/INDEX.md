@@ -1,8 +1,16 @@
 # Captured moves
 
-174 moves, made by `tools/moves/build.py` from `tools/moves/takes.py` (do not edit). In Unreal a move is asked for by its id: `Walker->PlayAct(TEXT("ClimbUp"))`, once, or `HoldAct` for one that goes round; for two people, `UKerbsideMoves`. Metres are for a body 1.75 m tall; `goes` is how far it takes the body: to its left, up, ahead, and its turn in degrees (left is positive).
+177 moves, made by `tools/moves/build.py` from `tools/moves/takes.py` (do not edit). In Unreal a move is asked for by its id: `Walker->PlayAct(TEXT("ClimbUp"))`, once, or `HoldAct` for one that goes round; for two people, `UKerbsideMoves`. Metres are for a body 1.75 m tall; `goes` is how far it takes the body: to its left, up, ahead, and its turn in degrees (left is positive).
 
 "In Unreal": in the pack `moves.bin`, which `tools/unreal/moves_setup.py` brings in once for every body; `file only`: not in the pack (the basketball court plays its own copies: tools/basketball/clips.py).
+
+## On stairs
+
+| id | what it shows | people | seconds | moment | reach, or how they stand | goes | in Unreal | file, stretch |
+|---|---|---|---|---|---|---|---|---|
+| `StairsUp` | walking up a flight of steps, a foot on each | 1 | 1.77 | goes round |  | stays | yes | cmu/13_35.bvh, 1.95-3.7 s |
+| `StairsDown` | walking down a flight of steps, a foot on each | 1 | 1.97 | goes round |  | stays | yes | cmu/13_35.bvh, 7.5-9.48 s |
+| `StairsLeap` | long strides up a flight of steps | 1 | 1.73 | goes round |  | stays | yes | cmu/83_34.bvh, 4.55-6.27 s |
 
 ## Blows
 

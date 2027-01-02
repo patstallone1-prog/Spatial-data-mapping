@@ -1,6 +1,7 @@
 // The mouse pointer, what it can press, and the phone (docs/167-unreal-systems.md): the page's phone
 // (docs/city/phone.mjs) drawn on the HUD from what server/live/phone.mjs says is on its screen.
 #include "GameFramework/PlayerInput.h"
+#include "KerbsideGapLog.h"
 #include "KerbsideArms.h"
 #include "KerbsideChoices.h"
 #include "KerbsideCornerMap.h"
@@ -26,6 +27,7 @@
 #include "KerbsideMapPicture.h"
 #include "KerbsideKitchen.h"
 #include "KerbsideMenu.h"
+#include "KerbsideVault.h"
 #include "KerbsidePen.h"
 #include "KerbsidePolygon.h"
 #include "KerbsideHomeEditor.h"
@@ -200,6 +202,7 @@ void AKerbsideHUD::Click()
     if (UKerbsideWho* Who = UKerbsideWho::In(GetWorld()); Who && Who->IsAsking()) { if (On && On->Act == TEXT("who")) { const FString Id = On->Id; Who->Pressed(Id); } return; }
     if (UKerbsideKitchen* Kitchen = UKerbsideKitchen::In(GetWorld()); Kitchen && Kitchen->IsOpen() && !(Play && Play->IsCard())) { if (On && On->Act == TEXT("kitchen")) { const FString Id = On->Id; Kitchen->Pressed(Id); } return; }
     if (UKerbsideMenu* Menu = UKerbsideMenu::In(GetWorld()); Menu && Menu->IsOpen()) { if (On && On->Act == TEXT("menu")) { const FString Id = On->Id; Menu->Pressed(Id); } return; }
+    if (UKerbsideVault* Vault = UKerbsideVault::In(GetWorld()); Vault && Vault->IsOpen()) { if (On && On->Act == TEXT("things")) { const FString Id = On->Id; Vault->Pressed(Id); } return; }
     if (UKerbsideHomeEditor* Home = UKerbsideHomeEditor::In(GetWorld()); Home && Home->IsUp()) { const FString Act = On ? On->Act : FString(), Id = On ? On->Id : FString(); Home->Pressed(Act, Id, Pointer); return; }
     UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld());
     if (On && Choices && On->Act == TEXT("choose")) { const FString Id = On->Id; Choices->Choose(Id); return; }
@@ -322,6 +325,7 @@ void AKerbsidePlay::Pressed(const FString& What, const FString& Id)
     PressedId = Id; PressedAt = Now;
     if (What == TEXT("pick"))
     {
+        FKerbsideGapLog::Key(TEXT("a choice"));
         const int32 Spoken = SayMine(Id);      // (in your own voice, now: the city hears that it has been said)
         // Picked: off the screen now, not when the city has answered.
         PickedFrom.Reset(); for (const FHint& H : Hints) PickedFrom.Add(H.Id);

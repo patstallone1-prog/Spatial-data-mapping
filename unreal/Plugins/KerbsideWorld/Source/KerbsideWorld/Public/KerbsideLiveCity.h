@@ -234,11 +234,17 @@ public:
     bool WhereIs(const FString& Id, FVector& At, FRotator& Facing, float& SpeedCm) const;
     /** The city's vehicles within ``Cm`` of a place and on its level, as bodies to run into (KerbsideCarContact.h), but for ``Not``. */
     void VehiclesNear(const FVector& At, double Cm, TArray<FString>& Ids, TArray<FKerbsideBody2D>& Bodies, const FString& Not = FString()) const;
+    /** What a crash finds of one of the city's cars; null: none is known of it (a bicycle). */
+    const FKerbsideCarShell* ShellOf(const FString& Id) const;
+    /** Struck in this tick: it wears what shows it at once, not when the sidecar next speaks of it. */
+    void DressNow(const FString& Id);
     /** It was pushed: it goes off so, and is Unreal's to place till the sidecar, which is told, has it there too. */
     void Shove(const FString& Id, const FKerbsideBody2D& After);
     /** It stands there now: your car had no room to stand clear of it. */
     void Put(const FString& Id, const FVector2D& At);
     static constexpr double NearCarsCm = 1400.0;
+    /** A car by its number: the one that stands there, or else one of this model, ``Row`` of the city's table, paint and plate. False: no such model. */
+    bool CarOf(const FString& Id, FName Model, FName Row, const FLinearColor& Paint, const FString& Plate, FTaken& Out) const;
 #if !UE_BUILD_SHIPPING
     /** A car of this model and paint, as one taken from the street would be (pictures only: Kerbside.Hurt). */
     bool ExampleOf(FName Model, const FLinearColor& Paint, FTaken& Out) const;

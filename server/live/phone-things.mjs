@@ -1,6 +1,8 @@
 // The phone's Home & things, Money and Help in Unreal: your home and its rent, your cars and where they stand, all you
 // own and your bag (docs/city/phone/app-assets.mjs); your money, bills and loans (app-finances.mjs); how to
 // do the common things, the sound and the keys.
+import { placeOf } from "../../docs/city/clothes.mjs";
+import { PLACES, isReal, placesOf, pocketsOf } from "../../docs/city/eight.mjs";
 import { yourHomes } from "../../docs/city/homes.mjs";
 import { assetBook } from "../../docs/city/phone/assets-book.mjs";
 import { billsSummary, dayOf, debtSummary, monthSummary, netWorth } from "../../docs/city/phone/figures.mjs";
@@ -9,6 +11,7 @@ import { keyGroups } from "./keys.mjs";
 import { carsOf } from "./phone-maps.mjs";
 import { away, cap, clip, far, link, money, pic, plural, when } from "./phone-parts.mjs";
 import { useLine } from "./phone-shop.mjs";
+import { iconFor, inHand } from "./vault.mjs";
 
 const SETTING = { title: "", rows: [{ text: "Setting up your place in the city", sub: "A moment more." }] };
 //: What you own that is worth something, and the rest of your bag.
@@ -17,8 +20,15 @@ export function bookOf(o) {
   if (!st || !o.player) return [];
   try { return assetBook(o.R, st, { chain: o.chain, year: new Date(o.now).getUTCFullYear(), laws: o.world?.laws || {}, now: o.now }); } catch { return []; /* (nothing of value yet) */ }
 }
-const bagOf = (o) => Object.entries(o.player?.inventory || {}).filter(([id, n]) => n > 0 && o.R.items[id]).map(([id, n]) => ({ id, n, it: o.R.items[id] })).sort((a, b) => a.it.name.localeCompare(b.it.name));
-const iconFor = (it) => (it.wear ? "clothes" : it.tool || it.strike ? "tools" : it.material ? "building" : (it.use?.health || 0) > (it.use?.stamina || 0) ? "health" : it.use?.stamina ? "food" : "everyday");
+//: What is on you and has no place in your inventory: food, clothes, medicine, materials.
+const bagOf = (o) => Object.entries(pocketsOf(o.R, o.player || {})).map(([id, n]) => ({ id, n, it: o.R.items[id] })).sort((a, b) => a.it.name.localeCompare(b.it.name));
+//: Your inventory, and your home changed whenever you like: the two at the head of the app (the owner, 2 January 2027).
+function inventoryRow(o) { const q = placesOf(o.R, o.player).places.filter(Boolean); return { id: "inventory", ...pic("bag"), text: "Open your inventory", sub: q.length ? "Rearrange it, or take something in your hand" : "Empty. Tools and other real things go here", value: `${q.length} of ${PLACES}` }; }
+function editRow(o) {
+  const E = o.play?.homeEdit; if (!o.home || !E) return null; E.plan?.(o.home.building);
+  if (E.without === String(o.home.building)) return { ...pic("home"), text: "Edit your home", sub: "This home cannot be changed" };
+  return E.near() ? { id: "furnish", ...pic("home"), text: "Edit your home", sub: "Move the furniture, take it out, choose other pieces" } : { id: "to|home", ...pic("home"), text: "Edit your home", sub: "Go home first. Press for the way", value: far(away(o, o.home)) };
+}
 export const homesOf = (o) => { try { return o.player && o.world?.registry ? yourHomes(o.R, o.world, o.player, o.now) : []; } catch { return []; } };
 
 export function thingsPage(s, o) {
@@ -26,7 +36,7 @@ export function thingsPage(s, o) {
   if (s.home) return homePage(s, o);
   if (s.car) return carPage(s, o);
   if (s.item) return itemPage(s, o);
-  const { R } = o, homes = homesOf(o), cars = carsOf(o), book = bookOf(o), bag = bagOf(o), rows = [];
+  const { R } = o, homes = homesOf(o), cars = carsOf(o), book = bookOf(o), bag = bagOf(o), edit = editRow(o), rows = [inventoryRow(o), ...(edit ? [edit] : [])];
   rows.push({ head: true, text: "Your home" });
   for (const h of homes) rows.push({ id: link("things", { home: h.id }), ...pic("home"), text: h.title, sub: h.sub.split(" · ").slice(0, 2).join(". "), ...(h.warn ? { tone: "bad" } : {}), value: h.here && o.home ? far(away(o, o.home)) : "" });
   if (!homes.length) rows.push({ id: link("shop", { cat: "homes" }), ...pic("home"), text: "You have no home", sub: "Find one to rent or buy" });
@@ -35,7 +45,7 @@ export function thingsPage(s, o) {
   if (!cars.length) rows.push({ id: link("shop", { cat: "cars" }), ...pic("car"), text: "No car yet", sub: "See what the cars cost" });
   const other = book.filter((a) => a.kind === "building" || a.kind === "business");
   if (other.length) rows.push({ head: true, text: "Also yours" }, ...other.map((a) => ({ ...(a.at ? { id: `to|at:${Math.round(a.at.x)}:${Math.round(a.at.z)}:${clip(a.name, 30)}` } : {}), ...pic("work"), text: a.name, sub: a.under || "", value: money(R, a.value) })));
-  rows.push({ head: true, text: `In your bag${bag.length ? `: ${plural(bag.reduce((t, b) => t + b.n, 0), "thing")}` : ""}` }, ...(bag.length ? bag.slice(0, 40).map(({ id, n, it }) => ({ id: link("things", { item: id }), ...pic(iconFor(it)), text: `${n > 1 ? `${n} x ` : ""}${it.name}`, sub: useLine(it), value: o.player.worn?.[it.wear] === id ? "On" : "" })) : [{ id: link("shop"), ...pic("bag"), text: "Your bag is empty", sub: "The Shop brings things to you" }]));
+  rows.push({ head: true, text: `In your pockets${bag.length ? `: ${plural(bag.reduce((t, b) => t + b.n, 0), "thing")}` : ""}` }, ...(bag.length ? bag.slice(0, 40).map(({ id, n, it }) => ({ id: link("things", { item: id }), ...pic(iconFor(it)), text: `${n > 1 ? `${n} x ` : ""}${it.name}`, sub: useLine(it), value: o.player.outfit?.[placeOf(id)]?.id === id ? "On" : "" })) : [{ id: link("shop"), ...pic("bag"), text: "Your pockets are empty", sub: "Food, medicine and clothes you buy are kept here" }]));
   return { title: "Home & things", rows };
 }
 function homePage(s, o) {
@@ -44,8 +54,10 @@ function homePage(s, o) {
   if (!h.here || !o.home) rows.shift();
   for (const line of h.sub.split(" · ")) rows.push({ ...pic(/rent|month|mortgage/i.test(line) ? "money" : "home"), text: line, ...(h.warn && /late|due/i.test(line) ? { tone: "bad" } : {}) });
   if (o.resting && h.here) rows.push({ id: "rest", ...pic("rest"), text: "Lie down and rest", sub: "Walk on to get up" });
-  if (h.here && o.play?.homeEdit?.near()) rows.push({ id: "furnish", ...pic("home"), text: "Change the furniture", sub: "Move it, take it out, choose other pieces" });
-  if (h.here) rows.push({ head: true, text: "Kept at home" }, ...(stored.length ? stored.slice(0, 20).map(([id, n]) => ({ ...pic(iconFor(o.R.items[id])), text: `${n > 1 ? `${n} x ` : ""}${o.R.items[id].name}` })) : [{ text: "Nothing yet", sub: "What you leave at home is safe there." }]));
+  const edit = h.here && editRow(o); if (edit) rows.push(edit);
+  // (A home the vault has found no wall in: it is opened from here.)
+  if (h.here && o.play?.vault?.stood() === null && o.play.vault.atHome()) rows.push({ id: "vault", ...pic("key"), text: "Open your vault", sub: "All that you keep at home" });
+  if (h.here) rows.push({ head: true, text: "In your vault" }, ...(stored.length ? stored.slice(0, 20).map(([id, n]) => ({ ...pic(iconFor(o.R.items[id])), text: `${n > 1 ? `${n} x ` : ""}${o.R.items[id].name}` })) : [{ text: "Nothing yet", sub: "Find its door in your home. What is in it is safe." }]));
   return { title: h.title, rows, buttons: h.acts.map((a) => ({ id: `${a.confirm ? "sure|" : ""}act|${encodeURIComponent(h.id)}|${a.cmd}`, word: a.label, primary: Boolean(a.primary) })) };
 }
 function carPage(s, o) {
@@ -54,12 +66,13 @@ function carPage(s, o) {
   return { title: c.name, card: { small: "Worth now", big: money(o.R, a?.value ?? c.a.attrs?.value ?? 0), sub: c.a.custody === "impounded" ? "Taken by the city: pay its tickets to get it back" : Number.isFinite(c.x) ? `${far(away(o, c))} away` : "", tint: pic("car").tint, icon: "car" }, rows, buttons: Number.isFinite(c.x) ? [{ id: `to|car:${c.id}`, word: "Show me the way to it", primary: true }] : [] };
 }
 function itemPage(s, o) {
-  const it = o.R.items[s.item], n = o.player.inventory?.[s.item] || 0, on = it?.wear && o.player.worn?.[it.wear] === s.item; if (!it) return { title: "Your bag", rows: [{ text: "That is gone" }] };
+  const it = o.R.items[s.item], n = o.player.inventory?.[s.item] || 0, where = placeOf(s.item), on = Boolean(where) && o.player.outfit?.[where]?.id === s.item, real = isReal(o.R, s.item), title = real ? "Your inventory" : "Your pockets"; if (!it) return { title, rows: [{ text: "That is gone" }] };
   const buttons = [], sold = Object.values(o.R.stores.kinds).some((k) => k.items?.includes(s.item)) && !it.service && !it.parcel;
-  if (n && it.wear) buttons.push({ id: `wear|${s.item}`, word: on ? "Take it off" : "Put it on", primary: true });
+  if (n && real && placesOf(o.R, o.player).places.includes(s.item) && inHand(o.R, s.item)) buttons.push({ id: `hold|${s.item}`, word: o.player.hands === s.item ? "Put it back" : "Take it in your hand", primary: true });
+  else if (n && where) buttons.push({ id: on ? `off|${where}` : `wear|${s.item}`, word: on ? "Take it off" : "Put it on", primary: true });
   else if (n && it.use) buttons.push({ id: `use|${s.item}`, word: it.use.stamina && !it.use.health ? "Eat or drink it" : "Use it", primary: true });
   if (sold) buttons.push({ id: link("shop", { item: s.item }), word: n ? "Buy another" : "Buy one" });
-  return { title: "Your bag", card: { small: n ? `You have ${n}` : "You have none left", big: it.name, sub: useLine(it) || (it.tool ? "A tool" : ""), tint: pic(iconFor(it)).tint, icon: iconFor(it) }, rows: [...(it.kg ? [{ ...pic("bag"), text: "Weight", value: `${it.kg} kg` }] : []), { ...pic("money"), text: "New in the shops", value: money(o.R, it.price) }, ...(it.tool || it.strike ? [{ note: true, text: "It works from your hand when you are at what it is for." }] : [])], buttons };
+  return { title, card: { small: n ? `You have ${n}` : "You have none left", big: it.name, sub: useLine(it) || (it.tool ? "A tool" : ""), tint: pic(iconFor(it)).tint, icon: iconFor(it) }, rows: [...(it.kg ? [{ ...pic("bag"), text: "Weight", value: `${it.kg} kg` }] : []), { ...pic("money"), text: "New in the shops", value: money(o.R, it.price) }, ...(real ? [{ note: true, text: "It is in your inventory. Q takes out the next thing in it." }] : [])], buttons };
 }
 
 // ---- money ------------------------------------------------------------------------------------------
@@ -102,7 +115,7 @@ export function helpPage(s, o) {
   const p = o.player, vol = o.volume ?? 8;
   return { title: "Help & sound", chips: [{ id: "volume|-1", word: "Quieter", ...pic("sound") }, { id: "volume|1", word: "Louder", ...pic("sound") }],
     rows: [{ ...pic("sound"), text: "Volume", value: `${vol} of 10` }, { head: true, text: "How do I..." },
-      { id: link("jobs"), ...pic("jobs"), text: "find work?" }, { id: link("shop", { cat: "food" }), ...pic("food"), text: "get food?" }, { id: "to|home", ...pic("home"), text: "find my home?" }, { id: link("shop", { cat: "cars" }), ...pic("car"), text: "get a car?" }, { id: link("legal"), ...pic("legal"), text: "deal with a fine?" }, { id: link("tired"), ...pic("rest"), text: "get my strength back?" },
+      { id: link("jobs"), ...pic("jobs"), text: "find work?" }, { id: link("shop", { cat: "food" }), ...pic("food"), text: "get food?" }, { id: "to|home", ...pic("home"), text: "find my home?" }, { id: link("things"), ...pic("bag"), text: "take out what I own?" }, { id: link("shop", { cat: "cars" }), ...pic("car"), text: "get a car?" }, { id: link("legal"), ...pic("legal"), text: "deal with a fine?" }, { id: link("tired"), ...pic("rest"), text: "get my strength back?" },
       { id: link("help", { keys: 1 }), ...pic("key"), text: "know the keys?" },
       { head: true, text: "You" }, { text: "Name", value: p?.name || "" }, { id: link("health"), ...pic("health"), text: "How you are", sub: "Health, stamina, energy and what you can do" }] };
 }

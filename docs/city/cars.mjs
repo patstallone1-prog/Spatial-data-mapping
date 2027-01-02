@@ -38,8 +38,8 @@ export function driveOf(car, D) {
   const wheel = car.wheel ?? 1;
   return { ...D, accel0: car.push, power: car.power, brakeMax: car.brake, grip: car.grip, maxWheel: car.lock, steerRate: D.steerRate * wheel, steerReturn: D.steerReturn * Math.sqrt(wheel) };
 }
-//: The same for Unreal (KerbsidePlay.h FKerbsideCarDrive): [{id, name, top, push, power, brake, grip, lock, wheel, kg, mph}] in metres and seconds.
-export const drivenBy = (R) => Object.values(R.vehicles.cars).map((c) => ({ id: c.id, name: c.name, top: Math.round(c.top_kmh / 3.6 * 1000) / 1000, push: c.push, power: c.power, brake: c.brake, grip: c.grip, lock: c.lock, wheel: c.wheel ?? 1, kg: c.kg, mph: topMph(c) }));
+//: The same for Unreal (KerbsidePlay.h FKerbsideCarDrive): [{id, name, top, push, power, brake, grip, lock, wheel, back, nose, high, kg, mph}] in metres and seconds.
+export const drivenBy = (R) => Object.values(R.vehicles.cars).map((c) => ({ id: c.id, name: c.name, top: Math.round(c.top_kmh / 3.6 * 1000) / 1000, push: c.push, power: c.power, brake: c.brake, grip: c.grip, lock: c.lock, wheel: c.wheel ?? 1, back: c.back ?? 0, nose: c.nose ?? 0.58, high: c.high ?? 0.54, kg: c.kg, mph: topMph(c) }));
 //: How hard it pulls at ``v`` m/s, on the level with the pedal down: the same law as Unreal's (KerbsidePlay.cpp Pedals).
 export function pullAt(car, v, D = { rolling: 0.12, drag: 0.00042 }) {
   const top = car.top_kmh / 3.6;

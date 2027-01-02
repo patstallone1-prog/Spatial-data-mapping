@@ -192,6 +192,8 @@ public:
     bool IsActing(const AActor* Who) const;
     /** Whether the keys are to be let be: in a move that has not got to where it may be left. ``bMoves``: a key is down, and where it may, it ends. */
     bool HoldsKeys(const AActor* Who, bool bMoves);
+    /** A move whose body is its own again is let go of, for something else that takes it (a jump). */
+    void GiveWay(const AActor* Who);
 
     // ---- a fight ----------------------------------------------------------------------------------------
     /** X: a blow at whoever is in front, or at the air. False where the body has no moves: it is struck as it was before. */
@@ -199,7 +201,8 @@ public:
     /** What the city says of the people about (play.fight). */
     void Read(const TSharedPtr<FJsonObject>& Fight);
     /** Someone of the city in a move: where they are, instead of where the city has them. False: they are not. */
-    bool Leads(const FString& Person, FName Act, float Lift, FVector2D& At, float& Yaw);
+    /** ``Sent``: where the city has them. Once they are over what struck them and it has them elsewhere, they are its again. */
+    bool Leads(const FString& Person, FName Act, float Lift, const FVector2D& Sent, FVector2D& At, float& Yaw);
     /** Someone in a move is drawn to its end, though the city has just let go of them. */
     bool Keeps(const FString& Person) const { return Acting.ContainsByPredicate([&Person](const FActing& P) { return !P.bYou && !P.bFallen && P.Person == Person; }); }
     /** Room is kept round two who fight, or one who is taken down: the middle of them, and how far from it whoever is not one of them stays (cm). */
@@ -241,7 +244,7 @@ public:
     /** How high the strike has to be lifted for the other's height (m). */
     static float LiftFor(const FKerbsideMoves& Book, const FKerbsideMovePair& Pair, float SizeA, float SizeB);
     /** The furthest anybody steps up for a blow, how long they may take over it. */
-    static constexpr float StepMostM = 1.25f, StepMostS = .5f;
+    static constexpr float StepMostM = 1.25f, StepMostS = .3f;
     /** Nobody else comes nearer to two who fight than this (cm). */
     static constexpr float RoomCm = 150.f;
 
@@ -267,6 +270,14 @@ private:
          *  long the pose they were in takes to go over into it. */
         FVector2D Thrown = FVector2D::ZeroVector;
         float ThrownFor = 0.f, Spun = 0.f, InFor = 0.f;
+        /** From when on whoever it is may do something else (0: not before its end), from when on a move has you that left you your legs till
+         *  then, and how much quicker it is played up to where (KerbsideBlowTime.h). */
+        double Free = 0.0, Takes = 0.0;
+        float Rate = 1.f, RateTo = 0.f;
+        /** It is only shown: the body goes where its keys have it, the legs are the walk's, and the arms finish what they began. */
+        bool bRides = false;
+        float Into(double When) const;
+        bool IsFree(double When) const { return bRides || (Takes > 0.0 && When < Takes) || (Free > 0.0 && When >= Free && !bFallen && !bGotUp); }
     };
     struct FBout
     {
@@ -284,6 +295,8 @@ private:
         /** What it lands on, kept from then on. */
         FVector Mark[2] = { FVector::ZeroVector, FVector::ZeroVector };
         bool bMarked = false;
+        /** Where it was to be thrown from, and where the other was to stand: whoever walks off is gone after, so far. */
+        FVector2D FromAt = FVector2D::ZeroVector, ToAt = FVector2D::ZeroVector;
     };
     struct FNear { float Block = 0.f, Dodge = 0.f, Strength = 50.f; bool bChild = false; };
     struct FFoe { FString Id; bool bPush = false; double Next = 0.0; };
@@ -307,6 +320,10 @@ private:
     /** At the air: what is there to be hit is the city's to find (play-blows.mjs). */
     void Air(AKerbsideWalker* You, bool bTool);
     void Drive(FActing& P, double Now, float Dt);
+    /** One who is struck at somebody who walks off: after them, or past them. */
+    void Follow(FBout& Bout, double Now);
+    /** The furthest a blow goes after one who walks out of it (cm). */
+    static constexpr double FollowCm = 60.0;
     void Touches(double Now);
     void Finish(FActing& P);
     void ComeAtYou(double Now);
@@ -339,6 +356,8 @@ private:
     TArray<FFoe> Foes;
     TArray<FName> Recent;
     FScene Scene;
+    /** What of this blow the log has been told (KerbsideGapLog.h). */
+    int32 GapSaid = 0;
     int32 Numbers = 0, AskedLast = 0, SceneDone = 0, KnockedLast = 0;
     double PressedAt = -10.0;
     bool bPressedTool = false;

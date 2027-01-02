@@ -40,6 +40,7 @@ import { HomeEditor } from "./home-editor.mjs";
 import { streetDoor } from "./home-plan.mjs";
 import { HomeSave } from "./home-save.mjs";
 import { HomePlans } from "./seats.mjs";
+import { LiveVault } from "./vault.mjs";
 import { Tutorial } from "./tutorial.mjs";
 import { LiveHoops } from "./hoops.mjs";
 import { LivePlay } from "./play.mjs";
@@ -48,6 +49,9 @@ import { LiveCity } from "./sim.mjs";
 export const DEFAULT_PORT = 8791;
 //: How often the street is stepped (ms) and the wallet read again for the snapshot (ms).
 export const STEP_MS = 100, WALLET_MS = 2000;
+//: What you do to somebody is in the very next snapshot, not in the one of the next tenth of a second: the city steps at once after it, but
+//: for what only asks for something (a list, a page), and never twice within so long (ms).
+export const STEP_LEAST_MS = 25, ASKS_ONLY = /^(cars|crash|map|phone|look|scene|sounds?|shop_look)$/;
 //: A step's allowance for working out new routes (ms; the page's is 4 a 16 ms frame).
 export const PLAN_MS = 15;
 //: Recorded lines' samples a second (KerbsidePlay.cpp VoiceHz).
@@ -83,7 +87,7 @@ export function playInUnreal(p) {
     boxes: p.boxes.map((b) => ({ ...at(b), yaw: r1((-b.yaw * 180) / Math.PI), sx: r1(b.sx * 100), sy: r1(b.sz * 100), sz: r1(b.sy * 100) })),
     ...(p.phone?.map ? { phone: phoneInUnreal(p.phone) } : {}), ...(p.way ? { way: wayInUnreal(p.way) } : {}), ...(p.map ? { map: mapInUnreal(p.map) } : {}),
     ...(p.crime ? { crime: crimeInUnreal(p.crime) } : {}), ...(p.work ? { work: workInUnreal(p.work) } : {}),
-    ...(p.asks ? { asks: asksInUnreal(p.asks) } : {}), sounds: { steady: p.sounds.steady.map(at), once: p.sounds.once.map(at) }, say: p.say.map(at) };
+    ...(p.asks ? { asks: asksInUnreal(p.asks) } : {}), ...(p.race ? { race: { ...p.race, ...(p.race.put ? { put: placed(p.race.put) } : {}), ...(p.race.by ? { by: placed(p.race.by) } : {}) } } : {}), sounds: { steady: p.sounds.steady.map(at), once: p.sounds.once.map(at) }, say: p.say.map(at) };
 }
 //: The courthouse: where it stands, your chair in it, and its doors and lamps from its own corner (cm; play-court.mjs).
 export function courtInUnreal(c) {
@@ -182,6 +186,7 @@ export class LiveSidecar {
     //: What stands in your home and how a new player is shown to it (home-editor.mjs, tutorial.mjs), kept beside the save.
     { const play = this.city.play, save = (this.homeSave = new HomeSave(this.state, this.log)), home = () => this.homeSpot(), city = this.city.city, road = city.kerbside?.onRoad;
       play.homeEdit = new HomeEditor(play, { save, home, door: (b) => this.homeDoor(b), log: this.log, plans: new HomePlans({ log: this.log, whole: true }), found: (b, door) => { const s = this.homeSave, was = s.all.doors?.[b]; if (was && Math.hypot(was.x - door.x, was.z - door.z) < 0.2) return; (s.all.doors ||= {})[b] = door; s.keep(); this.homeOf = null; } });
+      play.vault = new LiveVault(play, { save, home, plan: (b) => play.homeEdit.plan(b) });
       play.tutorial = new Tutorial(play, { save, home, edit: play.homeEdit, door: (b) => this.homeDoor(b), plan: (b) => play.homeEdit.plan(b), free: (x, z) => !city.footprintAt(x, z) && !(road && road.call(city.kerbside, x, z) === true) }); }
     //: The world's own record of a place, which its rules go by (a job's trade: play-work.mjs).
     this.city.play.record = (id) => canon.place(id);
@@ -191,8 +196,8 @@ export class LiveSidecar {
   }
   step() {
     if (!this.ready) return null;
-    const t0 = performance.now();
-    const snap = this.city.step(this.now());
+    const t0 = performance.now(); this.steppedAt = this.now();
+    const snap = this.city.step(this.steppedAt);
     // (While its plan is being read nobody is told where to stand: they would be put at the wrong side of the house.)
     snap.home = this.homeSpot(); if (snap.home) snap.home = this.doors?.get(String(snap.home.building))?.wait > this.now() ? null : this.city.play.tutorial?.spot(snap.home) ?? snap.home; this.hoops?.keepOff(snap.people); this.city.play.tutorial?.keepOff(snap.people);
     if (this.hoops && this.now() - (this.hoopsAt ?? -Infinity) > 1000) { this.hoopsAt = this.now(); this.hoops.tell(this.hoopsClock(), this.city.play.weather?.rain ? 0.65 : 0, this.city.play.able.ball()); }
@@ -204,6 +209,7 @@ export class LiveSidecar {
     if (this.economy && this.now() - this.walletAt > WALLET_MS) { this.walletAt = this.now(); this.refreshWallet(); }
     return snap;
   }
+  stepNow(act) { if (!ASKS_ONLY.test(act) && this.now() - (this.steppedAt ?? -Infinity) >= STEP_LEAST_MS) try { this.step(); } catch (error) { this.log(`kerbside live city skipped a step: ${error.message}`); } }
   //: The game's hour and day as the courts keep them (view.mjs createHoops clock).
   hoopsClock() {
     const t = this.city.fleetAt(this.now()), day = new Date(t.gameMs).getUTCDay(), crowd = process.env.KERBSIDE_HOOPS_CROWD;
@@ -261,8 +267,9 @@ export class LiveSidecar {
       this.economy?.setPosition(p.x, p.z);
       return { status: 200, body: { ok: true } };
     }
+    if (body.act === "race_try" && process.env.KERBSIDE_TRY === "1") return { status: 200, body: await (await import("./race-try.mjs")).raceTry(this) };   // (a tour's save only)
     if (typeof body.act === "string") {
-      try { const out = await this.city.play.act(actFrom(body)); return { status: 200, body: out?.phone ? { ...out, phone: phoneInUnreal(out.phone) } : out?.map ? { ...out, map: mapInUnreal(out.map) } : out }; } catch (error) { return { status: 500, body: { ok: false, error: error.message } }; }
+      try { const out = await this.city.play.act(actFrom(body)); this.stepNow(body.act); return { status: 200, body: out?.phone ? { ...out, phone: phoneInUnreal(out.phone) } : out?.map ? { ...out, map: mapInUnreal(out.map) } : out }; } catch (error) { return { status: 500, body: { ok: false, error: error.message } }; }
     }
     if (!this.economy) return { status: 404, body: { ok: false, error: "the economy is off (KERBSIDE_LIVE_ECONOMY=off)" } };
     if (body.op === "who") { const out = await this.economy.setName(body.name); this.walletAt = -Infinity; return { status: out.ok ? 200 : 400, body: out }; }

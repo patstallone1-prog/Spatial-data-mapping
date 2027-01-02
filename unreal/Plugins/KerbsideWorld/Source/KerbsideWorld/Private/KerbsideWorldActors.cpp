@@ -12,6 +12,7 @@
 #include "KerbsideKeys.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsidePlay.h"
+#include "KerbsideRace.h"
 #include "KerbsideTraffic.h"
 #include "KerbsideWater.h"
 #include "KerbsideHomeEditor.h"
@@ -21,6 +22,7 @@
 #include "KerbsideShopFloor.h"
 #include "KerbsideKitchen.h"
 #include "KerbsideMenu.h"
+#include "KerbsideVault.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
@@ -702,6 +704,10 @@ void AKerbsideWalker::FollowView(float Dt)
     ViewBehind = Moved.SizeSquared() > FMath::Square(300.0) ? FVector::ZeroVector : Behind(ViewBehind, Moved, Dt, 10.f);
     FollowedAt = Here;
     Boom->TargetOffset = FVector(0.0, 0.0, SetDown) - ViewBehind;
+    // And through your own eyes: they hang on what the engine carries, which goes up a step in one frame, and the view jerked up a hand's
+    // breadth six times a second on a stair (2 January 2027).
+    Camera->ClearAdditiveOffset();
+    if (FMath::Abs(SetDown) > .01f) Camera->AddAdditiveOffset(FTransform((Controller && Camera->bUsePawnControlRotation ? Controller->GetControlRotation() : Camera->GetComponentRotation()).UnrotateVector(FVector(0.0, 0.0, SetDown))), 0.f);
 }
 
 void AKerbsideWalker::SetOnGround(float Dt)
@@ -711,7 +717,7 @@ void AKerbsideWalker::SetOnGround(float Dt)
     // the air, a hand's breadth on a steep street (the owner, 28 December 2026). The body is let down on to what is under it
     // here, after the walk of this frame, so it neither hangs nor trembles with the engine's own holding off.
     USkeletalMeshComponent* Own = GetMesh();
-    if (!Own || Dt <= 0.f || bAtBall) { bStood = false; if (bAtBall) SetDown = 0.f; return; }
+    if (!Own || Dt <= 0.f || bAtBall) { bStood = false; if (bAtBall) { SetDown = 0.f; if (Own) Stairs.Step(this, 0.f, 0.f, false, false, Dt); } return; }
     const UCharacterMovementComponent* Move = GetCharacterMovement();
     const FVector Here = GetActorLocation();
     const float Foot = static_cast<float>(Here.Z) - GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
@@ -748,6 +754,9 @@ void AKerbsideWalker::SetOnGround(float Dt)
         // (To a seat and on it, and over a fence: the soles are where the move has them, not where the engine would hold a walker.)
         bStood = false; StepLeft = 0.f; SetDown = FMath::FInterpTo(SetDown, (bSat && Seating.IsOn()) || (bCarried && UKerbsideClimb::IsUp(GetWorld())) ? -2.f : 0.f, Dt, 10.f);
     }
+    // On a flight of steps, along the line of its treads in the stair's own stride (KerbsideStairWalk.h).
+    SetDown = Stairs.Step(this, Foot, SetDown, bOn && !bHeldFast && !bSat && !bCarried && !Jumping.IsOn(), bSprint, Dt);
+    ON_SCOPE_EXIT { Stairs.Hold(this); };
     FVector Rel = Own->GetRelativeLocation();
     if (!FMath::IsNearlyEqual(Rel.Z, static_cast<double>(WornZ + SetDown), .005)) { Rel.Z = WornZ + SetDown; Own->SetRelativeLocation(Rel); }
 #if !UE_BUILD_SHIPPING
@@ -823,6 +832,7 @@ bool AKerbsideWalker::IsBusy()
     const bool bMoves = FMath::Abs(ForwardHeld) > .1f || FMath::Abs(RightHeld) > .1f || Down(EKeys::W) || Down(EKeys::A) || Down(EKeys::S) || Down(EKeys::D);
     if (UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld()); Moves && Moves->HoldsKeys(this, bMoves)) return true;
     const UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(GetMesh()->GetAnimInstance());
+    if (bMoves && Gait && UKerbsideGaitAnim::LeavesLegs(Gait->DoingName)) return false;
     return Gait && Gait->Doing && GetWorld()->GetTimeSeconds() < Gait->OnceUntil - .18 && GetCharacterMovement()->IsMovingOnGround();
 }
 
@@ -1304,7 +1314,7 @@ void AKerbsideWalker::Steer(float Dt)
     const AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
     const float Fresh = Play && Play->IsSpent() ? WalkCmPerSecond * Able.Run * Play->SlowShare() : Pace * (Pace > WalkCmPerSecond ? Able.Sprint : Able.Run);
     Move->MaxWalkSpeed = Fresh * FMath::Max(Share, .06f);
-    if (const float Most = Jumping.PaceMost(); Most > 0.f) Move->MaxWalkSpeed = FMath::Min(Move->MaxWalkSpeed, Most);
+    for (const float Most : { Jumping.PaceMost(), Stairs.PaceMost(bSprint) }) if (Most > 0.f) Move->MaxWalkSpeed = FMath::Min(Move->MaxWalkSpeed, Most);
     const bool bUnder = UKerbsideAble::IsUnder(this);
     Move->MaxSwimSpeed = Pace * .5f * (bUnder ? Able.Dive : Able.Swim);
     Move->MaxAcceleration = SprintCmPerSecond / .55f * Able.Start;
@@ -1515,6 +1525,8 @@ void AKerbsideWalker::JumpUp()
     if (bCarried) return;
     if (UKerbsideClimb* Climbs = GetWorld()->GetSubsystem<UKerbsideClimb>(); Climbs && Climbs->Jumped(this)) return;
     // (The knees first, KerbsideJump.h; a body without that move is off at once.)
+    // (Out of the end of a blow as out of anything: KerbsideMoves.h.)
+    if (UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld())) Moves->GiveWay(this);
     if (Jumping.Press(this)) return;
     Jump();
 }
@@ -1553,9 +1565,20 @@ void AKerbsideWalker::KerbsideWind()
     for (TActorIterator<AKerbsideCelestialSky> It(GetWorld()); It; ++It) It->CycleWind();
 }
 
+// (A question up takes the arrows, never W A S D: with one that came by itself you could neither walk nor leave, from
+// 30 December 2026 to 2 January 2027.)
+float AKerbsideWalker::Steps(float Value, bool bOn, bool bBack, bool bArrowsTaken)
+{
+    return bArrowsTaken ? (bOn ? 1.f : 0.f) - (bBack ? 1.f : 0.f) : Value;
+}
+static float StepsOf(const AController* Of, UWorld* World, float Value, const FKey& On, const FKey& Back)
+{
+    const APlayerController* PC = Cast<APlayerController>(Of);
+    return AKerbsideWalker::Steps(Value, PC && PC->IsInputKeyDown(On), PC && PC->IsInputKeyDown(Back), UKerbsideChoices::TakesArrows(World));
+}
 // (On a tour nobody is at the keys, which say 0 every frame: the walk of it was never taken.)
-void AKerbsideWalker::MoveForward(float Value) { ForwardHeld = Tour.Num() && FMath::Abs(Value) < .1f ? TourWalk : UKerbsideChoices::TakesArrows(GetWorld()) ? 0.f : Value; }
-void AKerbsideWalker::MoveRight(float Value) { RightHeld = UKerbsideChoices::TakesArrows(GetWorld()) ? 0.f : Value; }
+void AKerbsideWalker::MoveForward(float Value) { ForwardHeld = Tour.Num() && FMath::Abs(Value) < .1f ? TourWalk : StepsOf(Controller, GetWorld(), Value, EKeys::W, EKeys::S); }
+void AKerbsideWalker::MoveRight(float Value) { RightHeld = StepsOf(Controller, GetWorld(), Value, EKeys::D, EKeys::A); }
 void AKerbsideWalker::LookYaw(float Value)
 {
     if (IsMouseFree() || FMath::IsNearlyZero(Value)) return;
@@ -1637,8 +1660,10 @@ void AKerbsideHUD::DrawHUD()
     // (At work in a kitchen the screen is the kitchen's.)
     if (UKerbsideKitchen* Kitchen = UKerbsideKitchen::In(GetWorld()); Kitchen && Kitchen->IsOpen() && !(Play && Play->IsCard())) { Kitchen->DrawOn(this, Canvas); return; }
     if (Play) Play->DrawOn(this, Canvas);
+    if (const UKerbsideRace* Race = UKerbsideRace::In(GetWorld())) Race->DrawDark(this, Canvas);
     // (The menu at a counter has the middle of the screen, and the pointer.)
     if (UKerbsideMenu* Menu = UKerbsideMenu::In(GetWorld()); Menu && Menu->IsOpen() && Play && !Play->IsPhoneOut() && !Play->IsCard()) { Menu->DrawOn(this, Canvas); return; }
+    if (UKerbsideVault* Vault = UKerbsideVault::In(GetWorld()); Vault && Vault->IsOpen() && Play && !Play->IsPhoneOut() && !Play->IsCard()) { Vault->DrawOn(this, Canvas); return; }
     // Last, over all of it: what you are asked, and the dot.
     ON_SCOPE_EXIT { if (UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld()); Choices && Play && !Play->IsPhoneOut() && !Play->IsCard()) Choices->DrawOn(this, Canvas); DrawPointer(); };
     if (!Walker) return;

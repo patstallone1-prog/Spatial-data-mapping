@@ -19,6 +19,8 @@ export const NEAR_M = 82;
 //: view.mjs waitsAtKerb: the gap wanted in the traffic (s), the pace over a crossing (m/s), the time in
 //: hand past a car's line (s), how long a driver or a walker is patient (s), how far back they stand (m).
 const CROSS_GAP_S = 4, WALK_OVER_MS = 1.35, CROSS_MARGIN_S = 2, CAR_TURN_S = 6, WALKER_PATIENCE_S = 18, KERB_BACK_M = [1.2, 0.5, 5], KERB_CLEAR_M = 0.8;
+//: A car over a crossing is walked round once it has stood so long, by who has waited so long: at a driveway's mouth, at a street (s).
+const ROUND_CAR_S = [4, 5, 20], LANE_NEAR_M = 10, BEHIND_M = 0.3;
 //: Those who wait to cross stand this far from one another (m), and look for it from so far before the kerb.
 const ROOM_M = 0.76, QUEUE_M = 14;
 //: Whoever is not on rails turns no quicker than this, and from this rate their legs step (rad/s).
@@ -32,7 +34,7 @@ const wrap = (a) => { let y = (a + Math.PI) % (Math.PI * 2); if (y < 0) y += Mat
 
 export class Walkers {
   constructor(host) {
-    this.host = host; this.drawn = new Map(); this.cells = new Map(); this.boxes = new Map(); this.ends = new WeakMap(); this.traffic = []; this.sweptAt = 0;
+    this.host = host; this.drawn = new Map(); this.cells = new Map(); this.boxes = new Map(); this.ends = new WeakMap(); this.traffic = []; this.sweptAt = 0; this.stood = new Map(); this.now = 0;
     this.stats = { railed: 0, off: 0, jumps: 0, step_turns: 0, walked_to: 0 };
     this.rails = createRails({
       at: (w, d) => host.walkEnds(w.pave, d, 0, w.a0 || null, w.a1 || null, w.reach ?? 8, null),
@@ -40,9 +42,15 @@ export class Walkers {
     });
   }
 
+  //: How long a car has stood where it is (s). (Its own ``held`` is only the wait behind other cars, not for people.)
+  stoodFor(v) { const q = this.stood.get(v.id); return q ? (this.now - q.t) / 1000 : 0; }
+
   //: The cars' bodies as last placed: ``cars`` [{x, z, yaw, speed, model, parked, ...}].
   setCars(cars) {
     this.traffic = cars; this.boxes.clear();
+    const stood = new Map();
+    for (const v of cars) if ((v.speed || 0) < 0.3) { const q = this.stood.get(v.id); stood.set(v.id, q && Math.abs(q.x - v.x) + Math.abs(q.z - v.z) < 1 ? q : { x: v.x, z: v.z, t: this.now }); }
+    this.stood = stood;
     for (const v of cars) {
       if (v.model === "bike" || !Number.isFinite(v.x)) continue;
       const [w, , l] = VEHICLE_DIMS[v.model] || VEHICLE_DIMS.sedan, hl = l / 2 + CAR_PAD_M, hw = w / 2 + CAR_PAD_M, reach = Math.hypot(hl, hw);
@@ -81,6 +89,11 @@ export class Walkers {
       for (const v of this.traffic) {
         if (v.parked || Math.abs(v.x - mx) > 60 || Math.abs(v.z - mz) > 60) continue;
         const vl = (VEHICLE_DIMS[v.model] || VEHICLE_DIMS.sedan)[2], sp = v.speed || 0, near = distToSegment(v.x, v.z, a.x, a.z, b.x, b.z);
+        // (One that stands over the crossing and does not go: round it, as the rails go round whatever stands. Waiting for it, forty
+        // people stood at one driveway behind a car that waited for them, 2027-01-02.)
+        if (sp < 0.3 && waited > (cr.lane ? ROUND_CAR_S[1] : ROUND_CAR_S[2]) && this.stoodFor(v) > ROUND_CAR_S[0]) continue;
+        // (A driveway: whoever turns in or out of it, not the street's traffic that goes by along it.)
+        if (cr.lane && near > LANE_NEAR_M) continue;
         if (near < (sp < 0.3 ? vl / 2 - 0.6 : vl / 2 + 1.2)) return true;
         const gone = hesitated >= RAILS.hesitate_s && !cr.signal;
         if (!gone && sp < 0.3 && v.held > CAR_TURN_S && waited < WALKER_PATIENCE_S && near < vl / 2 + 8) return true;
@@ -105,6 +118,8 @@ export class Walkers {
     const v = at.v || 0, look = 0.2 + v * 0.1 + v * v / (2 * RAILS.brake), yaw = at.yaw || 0, hx = -Math.sin(yaw), hz = -Math.cos(yaw);
     for (const q of others) {
       if (!q.kerb || q.moving || Math.cos((q.yaw || 0) - yaw) < 0.5) continue;
+      // (Behind, not beside: two who came side by side each waited for the other when the way had long been free, 2027-01-02.)
+      if ((q.x - at.x) * hx + (q.z - at.z) * hz < BEHIND_M) continue;
       const dx = q.x - at.x, dz = q.z - at.z, now = Math.hypot(dx, dz), next = Math.hypot(dx - hx * Math.min(look, Math.max(0, dx * hx + dz * hz)), dz - hz * Math.min(look, Math.max(0, dx * hx + dz * hz)));
       if (next < ROOM_M && next < now) return true;
     }
@@ -132,7 +147,7 @@ export class Walkers {
   //: round) and ``why`` they stand.
   step(people, you, focus, dt, now, tsec) {
     const out = [], me = you ? { id: "!you", x: you.x, z: you.z, yaw: you.yaw || 0, moving: (you.speed || 0) > 0.3, speed: you.speed || 0 } : null;
-    this.stats.railed = 0; this.stats.off = 0; this.come = [];
+    this.now = now; this.stats.railed = 0; this.stats.off = 0; this.come = [];
     for (const { e, pos } of people) {
       const id = e.p.id, was = this.drawn.get(id), fresh = !was || now - was.t > 1500;
       if (Math.abs(pos.x - focus.x) > NEAR_M || Math.abs(pos.z - focus.z) > NEAR_M || !(dt > 0)) {

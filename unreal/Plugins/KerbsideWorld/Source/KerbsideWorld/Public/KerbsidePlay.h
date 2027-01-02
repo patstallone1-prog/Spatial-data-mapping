@@ -4,7 +4,7 @@
 #include "Engine/StreamableManager.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/Pawn.h"
-#include "KerbsideCarDrive.h"
+#include "KerbsideCarHandling.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsideMapPicture.h"
 #include "KerbsidePolygon.h"
@@ -24,11 +24,8 @@ class USoundWaveProcedural;
 class UStaticMesh;
 class UStaticMeshComponent;
 
-/** The player's feet in a car: how far each pedal is down (0..1), and how long it has stood (s). */
-struct FKerbsidePedals { float Gas = 0.f, Brake = 0.f, Stood = 0.f; };
-
 /** One of the city's own cars, taken by the player (docs/167-unreal-systems.md): its body as the
- *  traffic wears it, driven as a car steers -- about its back axle, less at speed -- stood on the
+ *  traffic wears it, driven as its tires let it (KerbsideCarHandling.h), stood on the
  *  street under its four wheels, and stopped by whatever is solid. */
 UCLASS(NotPlaceable, Transient)
 class KERBSIDEWORLD_API AKerbsideCar : public APawn
@@ -40,50 +37,65 @@ public:
     UPROPERTY() TObjectPtr<class USpringArmComponent> Boom;
     UPROPERTY() TObjectPtr<class UCameraComponent> Camera;
     FString Id;
-    float Speed = 0.f, Steering = 0.f;
+    /** How it goes: its speed, its slide, its turning, its wheel and its pedals. */
+    FKerbsideCarGoing Going;
 
     void Wear(const AKerbsideLiveCity::FTaken& Of, UMaterialInterface* LetterMaterial);
     virtual void Tick(float DeltaSeconds) override;
+    /** Stood still on a place, facing ``Yaw`` (KerbsideRace.cpp: at the line of a race). */
+    void PutAt(const FVector& Feet, float Yaw);
     /** How fast it goes. It has no movement component, which is where a pawn's own answer comes from
      *  (always nothing here): the city took the driven car for a standing one. */
     virtual FVector GetVelocity() const override;
 
-    /** What holding forward, back, both or neither, or the hand brake, does to the pedals and the speed (cm/s) in ``Dt``. ``Side``:
-     *  how hard it is going round a bend (cm/s2). Pure. */
-    static void Pedals(FKerbsidePedals& P, float& Speed, float Forward, float Back, bool bHandbrake, float Side, float Dt, const FKerbsideCarDrive& D = FKerbsideCarDrive());
-    /** The wheel (-1..1) a moment later, turned towards ``Steer`` by the hands, or back to the middle by itself. Pure. */
-    static float NextWheel(float Wheel, float Steer, float Speed, float Dt, const FKerbsideCarDrive& D = FKerbsideCarDrive());
-    /** How fast it turns (rad/s) with the wheel over by ``Steer`` (-1..1) at a speed. Pure. */
-    static float TurnRate(float Speed, float Steer, float WheelbaseCm, const FKerbsideCarDrive& D = FKerbsideCarDrive());
+    /** Where it is looked at from: so far behind its middle, and so high over the street (cm), by its size. Pure. */
+    static FVector2D SeenFrom(float HalfLongCm, float HighCm);
 
     /** What four wheels stand on, front, back, right, left: a wheel over nothing (a gap, a lawn's edge) has the height the street
      *  under the others goes on with, ``Rise`` and ``Tilt`` being what it rose and tilted by (cm from back to front, right to left)
      *  a moment ago. False when there is nothing under any of them. Pure. */
     static bool StandOn(const TOptional<float>& F, const TOptional<float>& B, const TOptional<float>& R, const TOptional<float>& L, float Rise, float Tilt, float (&Out)[4]);
 
-    /** Backwards 15 km/h, all of them. What each does forward, in a bend and to a stand is its own (KerbsideCarDrive.h). */
-    static constexpr float ReverseCm = 420.f;
+    /** What each does forward, in a bend and to a stand is its own. */
     FKerbsideCarDrive Drive;
     /** What it has been through (KerbsideCarMarks.h): how much of its speed is left, which way it pulls (-1 left .. 1 right), and its smoke. */
-    void Ail(int32 InDmg, float Pace, float Pull, float Smoke);
+#if !UE_BUILD_SHIPPING
+    /** Told of every blow to a car you drive, in its tick (the picture tour: KerbsideRam.cpp). */
+    static TFunction<void(AKerbsideCar*)> OnBlow;
+#endif
+    void Ail(int32 InDmg, float Pace, float Pull, float Smoke, float InLoud = -1.f);
     /** Run into by another car: how that leaves it. */
     void Struck(const struct FKerbsideBody2D& After);
     struct FKerbsideBody2D Lies() const;
 private:
     /** It met something: both go off as their weights have it, and the city is told (server/live/car-crashes.mjs). */
-    void Met(const FHitResult& Hit, const FVector2D& Going);
+    void Met(const FHitResult& Hit, const FVector2D& Came);
     /** The cars round it are driven into by their weights and never through (KerbsideCarContact.h): on to ``At``, facing ``Ahead``, as far as they let it. */
     void AmongCars(FVector2D& At, FVector2D& Ahead, float Dt);
     /** The city is told of a blow, where it is a new one. ``Which``: the car it was; empty: something that stands. */
-    void Say(const TCHAR* What, const FString& Which, const AKerbsideCar* Other, const FVector2D& Where, float High, const FVector2D& Into, double Closing, const FVector2D& Slip, const FVector2D& Going);
+    void Say(const TCHAR* What, const FString& Which, const AKerbsideCar* Other, const FVector2D& Where, float High, const FVector2D& Into, double Closing, const FVector2D& Slip, const FVector2D& Came);
     void Dress();
-    float Pace = 1.f, Pull = 0.f, Smoking = 0.f;
+    /** What that does to both bodies, in the tick of it (KerbsideCarCrush.h). True: and its sound is played. ``OutBlow``: which blow to this car it is. */
+    bool Bend(bool bPost, const FString& Which, const AKerbsideCar* Other, const FVector2D& Where, double Up, const FVector2D& Into, double Closing, const FVector2D& Slip, int32& OutBlow);
+    /** While metal gives, the car goes on that far into what it met, as it is drawn: its crushed end stays on it. Then it comes off it. */
+    void Press(float Dt);
+    UPROPERTY() TObjectPtr<USceneComponent> Pressed;
+    FVector PressBy = FVector::ZeroVector, PressFrom = FVector::ZeroVector;
+    double PressFor = 0.0, PressTakes = 0.0;
+    float Loud = .25f, Pace = 1.f, Pull = 0.f, Smoking = 0.f;
     int32 Dmg = 0, Shown = 0, Blows = 0;
     UPROPERTY() TArray<TObjectPtr<USceneComponent>> Puffs;
     FTransform Bonnet;
-    /** Shoved sideways (cm/s) and turned (rad/s) by a blow, till its tires have hold of the street again. */
-    FVector2D Knocked = FVector2D::ZeroVector;
-    double Spinning = 0.0, MetAt = -1e9, ToldAt = -1e9;
+    /** Which way it goes, and how fast, over the street (cm/s), faced ``Ahead``; and the other way round. */
+    FVector2D Over(const FVector2D& Ahead) const { return Ahead * Going.Speed + FVector2D(-Ahead.Y, Ahead.X) * Going.Slide; }
+    void Goes(const FVector2D& V, const FVector2D& Ahead) { Going.Speed = static_cast<float>(FVector2D::DotProduct(V, Ahead)); Going.Slide = static_cast<float>(FVector2D::DotProduct(V, FVector2D(-Ahead.Y, Ahead.X))); }
+    /** Its tires heard while they slide. */
+    void Squeal();
+    UPROPERTY() TObjectPtr<UAudioComponent> Tires;
+    float Howl = 0.f;
+    /** What of it leans on its springs: all but its wheels. */
+    UPROPERTY() TObjectPtr<USceneComponent> Sprung;
+    double MetAt = -1e9, ToldAt = -1e9;
     TWeakObjectPtr<const UPrimitiveComponent> MetWhat;
     FString MetCar;
     UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Parts;
@@ -91,7 +103,6 @@ private:
     UPROPERTY() TArray<FKerbsideWheel> Wheels;
     /** Where the model's frame is in the car's, and how far it has gone (cm). */
     FTransform Stands;
-    FKerbsidePedals Foot;
     float Rolled = 0.f;
     float HalfLong = 220.f, HalfWide = 90.f, Pitch = 0.f, Roll = 0.f, SinceLook = 0.f;
     bool bStood = false, bAfterCity = false;
@@ -109,6 +120,8 @@ UCLASS(NotPlaceable, Transient)
 class KERBSIDEWORLD_API AKerbsidePlay : public AActor
 {
     GENERATED_BODY()
+    friend class UKerbsideRace;   // (puts you in your car at the line: KerbsideRace.cpp)
+    friend struct FKerbsideRaceLook;
 public:
     AKerbsidePlay();
     static AKerbsidePlay* In(const UWorld* World);
@@ -155,6 +168,7 @@ public:
     TArray<FHint> Hints;
     FString HintsWere;
     double HintsAt = -100.0;
+    USoundWave* Wave(const FString& File);
     int32 SoundsPlaying() const { return Steady.Num(); }
 
     /** A line cut to a square of half-side ``Reach`` about nought; false if none of it is in there. */
@@ -241,6 +255,7 @@ private:
     friend class FKerbsideCornerMap;
     friend class UKerbsideWho;      // (its panel is drawn with the same pictures)
     friend class UKerbsideMenu;     // (and this one's)
+    friend class UKerbsideVault;
     friend class UKerbsideTutorial;
     friend class UKerbsideHomeEditor;
     friend class UKerbsideKitchen;
@@ -320,7 +335,6 @@ private:
     void ReadMail(const TSharedPtr<FJsonObject>& Told);
     void DrawMail(UCanvas* Canvas);
     void OfferPeople(AKerbsideHUD* Hud) const;
-    USoundWave* Wave(const FString& File);
     UAudioComponent* PlayAt(USoundWave* Sound, const TSharedPtr<FJsonObject>& O, float Gain, float Rate, bool bPlaced, const FVector& At);
     /** One line broken off, whether it is being heard or still on its way. */
     void Hush(int32 Number, float Seconds = .05f);

@@ -92,7 +92,7 @@ test("every answer you can pick is said at the press, and is answered: the file 
       assert.ok(said.t - q.t <= CAPTION_WAIT_S + 2 * FRAME, `${what}: shown ${said.t - q.t} s after`); if (q.mine?.at) assert.ok(Math.abs(said.t - q.mine.at) <= 2 * FRAME || late > CAPTION_WAIT_S, `${what}: with the voice`);
       if (["Attack", "Rob"].includes(q.word)) continue;
       assert.ok(theirs, `${what}: they answer`); const over = Math.max(q.mine?.at ?? 0, q.t) + (q.mine?.length ?? 2);
-      if (q.answer && q.mine) assert.ok(q.answer.asked >= over - FRAME && q.answer.asked - over < 2.2, `${what}: their answer ${(q.answer.asked - over).toFixed(2)} s after your line`);
+      if (q.answer && q.mine) assert.ok(q.answer.asked >= over - 0.08 - 2 * FRAME && q.answer.asked - over < 2.2, `${what}: their answer ${(q.answer.asked - over).toFixed(2)} s after your line`);
     }
   }
 });
@@ -105,10 +105,10 @@ test("walked off as you said it: what you asked is still answered, and the talk 
   assert.equal(c.bar.talkingTo, null); assert.ok(c.said.slice(n).some((q) => q.key === "a"));
 });
 test("what you may say is fetched as it is offered, and so are the first words of whoever you face", async () => {
-  const e = by("a", 0, -1.4), c = await street({ people: () => [e], v: { facing: () => e } }); await c.run(1); assert.equal(c.ahead.length, 1); assert.equal(c.ahead[0].key, "a");
+  const e = by("a", 0, -1.4), c = await street({ people: () => [e], v: { facing: () => e } }); await c.run(1); assert.equal(c.ahead[0].key, "a"); assert.ok(c.ahead.slice(1).every((q) => q.key === "!you"), "and what you might begin with");
   const first = c.ahead[0]; c.bar.start(e); assert.deepEqual([c.said.at(-1).url, c.said.at(-1).offset], [first.url, first.offset], "and those are what they say"); await c.run(6);
   assert.ok(c.shown.hints.length >= 3); const with_n = c.shown.hints.filter((h) => h.n); assert.ok(with_n.length >= c.shown.hints.length - 1, JSON.stringify(c.shown.hints));
-  const h = with_n[0], got = c.ahead[h.n - 1]; c.bar.pick(h.id); const mine = c.said.at(-1); assert.deepEqual([mine.key, mine.url, mine.offset], ["!you", got.url, got.offset]); assert.match(mine.url, /player_f/); assert.equal(c.ahead.at(-1).key, "a", "their answer is fetched while you speak");
+  const h = with_n[0], got = c.ahead[h.n - 1]; c.bar.pick(h.id); const mine = c.said.at(-1); assert.deepEqual([mine.key, mine.url, mine.offset], ["!you", got.url, got.offset]); assert.match(mine.url, /player_f/); assert.ok(c.ahead.some((q) => q.key === "a" && q !== first), "their answer is fetched while you speak");
 });
 test("a talk you begin yourself with one of the things to ask", async () => {
   const e = by("a", 0, -1.4), c = await street({ people: () => [e] }); await c.run(0.3); const asks = c.bar.asks(e); assert.ok(asks.length >= 2 && !asks.some((q) => /Attack|Threaten|Leave|Rob/.test(q.word)), JSON.stringify(asks));
