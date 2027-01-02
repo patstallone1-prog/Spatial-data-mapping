@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import itertools
 import math
 
+import shapely
 from shapely.affinity import affine_transform
+from shapely.errors import GEOSException
 from shapely.geometry import MultiPolygon, Polygon
 
 INSET = 0.145  # from the house's outline to the inner face of its outer wall
@@ -16,7 +19,7 @@ class Frame:
 
     def __init__(self, ring, turn=0):
         bins: dict[int, list[float]] = {}
-        for (x0, y0), (x1, y1) in zip(ring, ring[1:]):
+        for (x0, y0), (x1, y1) in itertools.pairwise(ring):
             length = math.hypot(x1 - x0, y1 - y0)
             a = math.degrees(math.atan2(y1 - y0, x1 - x0)) % 90
             got = bins.setdefault(round(a / 3) % 30, [0.0, 0.0])
@@ -46,6 +49,22 @@ def biggest(shape):
     return max(parts, key=lambda g: g.area) if parts else None
 
 
+def less(a, b):
+    """``a`` without ``b``, also where their edges all but lie on one another."""
+    try:
+        return a.difference(b)
+    except GEOSException:
+        return shapely.difference(a.buffer(0), b.buffer(0), grid_size=1e-4)
+
+
+def both(a, b):
+    """What two shapes have in common, by the same care."""
+    try:
+        return a.intersection(b)
+    except GEOSException:
+        return shapely.intersection(a if a.is_valid else a.buffer(0), b if b.is_valid else b.buffer(0), grid_size=1e-4)
+
+
 def pieces(shape):
     return [g for g in getattr(shape, "geoms", [shape]) if isinstance(g, Polygon) and g.area > 1e-6]
 
@@ -54,7 +73,10 @@ def tidy(poly, by=0.02):
     """Slits closed and hairs taken off, corners kept."""
     out = poly.buffer(by, join_style=2).buffer(-2 * by, join_style=2).buffer(by, join_style=2)
     out = biggest(out) if isinstance(out, MultiPolygon) else out
-    return Polygon(out.exterior.coords).simplify(0.01) if out and not out.is_empty else poly
+    if not out or out.is_empty:
+        return poly
+    out = Polygon(out.exterior.coords).simplify(0.01)
+    return out if out.is_valid else biggest(out.buffer(0)) or poly
 
 
 def inside_of(footprint):
@@ -76,11 +98,11 @@ class Lot:
 
     def cut(self, u):
         vs = []
-        for (a, b), (c, d) in zip(self.ring, self.ring[1:]):
+        for (a, b), (c, d) in zip(self.ring, self.ring[1:], strict=False):
             if (a <= u) != (c <= u):
                 vs.append(b + (d - b) * (u - a) / (c - a))
         vs.sort()
-        return list(zip(vs[::2], vs[1::2]))
+        return list(zip(vs[::2], vs[1::2], strict=False))
 
     def at(self, i):
         return self.u0 + i * self.step

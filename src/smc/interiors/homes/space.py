@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
 import math
 from dataclasses import dataclass, field
@@ -133,7 +134,7 @@ class Space:
         if not self.floor.exterior.is_ccw:
             ring.reverse()
         self.walls = []
-        for a, b in zip(ring, ring[1:], strict=False):
+        for a, b in itertools.pairwise(ring):
             length = math.dist(a, b)
             if length < 0.28:
                 continue
@@ -158,7 +159,7 @@ class Space:
         for w in self.walls:
             self._open_sides(w, storey, room)
         door = storey.get("door")
-        self.door = None
+        self.door = self.car = None
         if door and Point(door["at"]).distance(poly) < 0.2:
             self.door = door
             a, b = ([door["at"][i] + door["along"][i] * 0.5 * s for i in (0, 1)] for s in (-1, 1))
@@ -168,6 +169,11 @@ class Space:
         if gate and room["kind"] == "garage":
             a, b = ([gate["at"][i] + gate["along"][i] * gate["w"] / 2 * s for i in (0, 1)] for s in (-1, 1))
             self._cut(a, b, 0.0, 9.9, 0.05)
+            wide, way = max(2.5, gate["w"]), gate["way"]  # where the car stands
+            n = way if poly.contains(Point(gate["at"][0] + way[0], gate["at"][1] + way[1])) else (-way[0], -way[1])
+            c = [(gate["at"][0] + gate["along"][0] * wide / 2 * s + n[0] * d, gate["at"][1] + gate["along"][1] * wide / 2 * s + n[1] * d) for s, d in ((-1, 0), (1, 0), (1, 5.0), (-1, 5.0))]
+            self.car = Polygon(c)
+            keep.append(self.car)
         self.windows = []
         for w in storey["windows"]:
             mid = ((w["a"][0] + w["b"][0]) / 2 - w["normal"][0] * 0.3, (w["a"][1] + w["b"][1]) / 2 - w["normal"][1] * 0.3)
@@ -183,6 +189,7 @@ class Space:
         self.shut_keep = unary_union([k for k in keep if not any(k is o for o in self.open_keep)] or [Polygon()])
         self.all_round = unary_union([self.floor, *self.beyond])
         self.items: list[Item] = []
+        self.hung = look.setdefault("hung", {}).setdefault(room.get("unit"), {})  # no picture or rug twice in a home while there are others
         self.tone = look["wood"]  # the wood of the room's first large piece: the others go with it
         self.solid = []
         self.tiles = []
@@ -264,8 +271,16 @@ class Space:
         if not self.floor.buffer(0.02).contains(it.poly) or (keep and self.keep.intersects(it.poly)):
             return False
         # nothing tall right beside a way through: one would walk in past its side
-        if it.role in ("bookshelf", "wardrobe") and self.floor.area > 7.5 and any(it.poly.distance(Point(e)) < 0.55 for o in self.ways if not o["bare"] for e in (o["a"], o["b"])):
-            return False
+        if it.role in ("bookshelf", "wardrobe") and self.floor.area > 7.5:
+            front = it.world(0, 1)
+            for o in self.ways:
+                if o["bare"]:
+                    continue
+                away = (o["mid"][0] - it.at[0], o["mid"][1] - it.at[1])
+                far = math.hypot(*away) or 1
+                # nor one whose bare side is what one sees first
+                if any(it.poly.distance(Point(e)) < 0.55 for e in (o["a"], o["b"])) or (far < 4.5 and ((front[0] - it.at[0]) * away[0] + (front[1] - it.at[1]) * away[1]) / far < 0.17):
+                    return False
         return not any(s.poly.intersects(poly) for s in self.solid)
 
     def put(self, *items):
@@ -311,5 +326,5 @@ class Space:
     def choose(self, role, tone=None, where=None, weight=1.0, words=""):
         """The pieces of a role, best liked first: near the home's color, and no two homes the same."""
         keys = [k for k in BY_ROLE.get(role, []) if where is None or where(PIECES[k])]
-        hung = self.look.setdefault("hung", {})  # no picture twice in a home while there are others
+        hung = self.hung
         return sorted(keys, key=lambda k: hung.get(k, 0) * 9 + (apart(PIECES[k]["color"], tone) * weight if tone else 0) + number(f"{self.id}:{role}:{words}:{k}") * (0.5 if weight < 2 else 0.22))

@@ -8,7 +8,7 @@ import math
 from shapely.geometry import LineString, MultiLineString, box
 from shapely.ops import linemerge, unary_union
 
-from .lot import biggest, pieces, tidy
+from .lot import biggest, both, pieces, tidy
 
 PUBLIC = ("living", "dining", "kitchen", "family")
 SERVICE = ("full_bathroom", "toilet", "utility", "closet")
@@ -16,7 +16,7 @@ SERVICE = ("full_bathroom", "toilet", "utility", "closet")
 
 def shared(a, b):
     """The straight stretches two rooms have in common, longest first."""
-    line = a["poly"].buffer(0.012, join_style=2).intersection(b["poly"].exterior)
+    line = both(a["poly"].buffer(0.012, join_style=2), b["poly"].exterior)
     lines = [g for g in getattr(line, "geoms", [line]) if isinstance(g, LineString) and g.length > 0.05]
     if not lines:
         return []
@@ -24,7 +24,7 @@ def shared(a, b):
     out = []
     for g in getattr(merged, "geoms", [merged]):
         pts = list(g.simplify(0.012).coords)
-        out += [(p, q) for p, q in zip(pts, pts[1:]) if math.dist(p, q) > 0.06]
+        out += [(p, q) for p, q in itertools.pairwise(pts) if math.dist(p, q) > 0.06]
     return sorted(out, key=lambda s: -math.dist(*s))
 
 
@@ -80,7 +80,7 @@ def join_rest(region, rooms, hall, stair):
             taken.append(bit)
             continue
         # a nook: to the room it makes the least crooked
-        def crooked(r):
+        def crooked(r, bit=bit):
             u = r["poly"].union(bit)
             return 1 - u.area / u.envelope.area
 
@@ -161,7 +161,7 @@ def zones(rooms, windows, street, hall=None):
     for pick in itertools.permutations(range(n), min(3, n)):
         names = ("living", "kitchen", "dining")[: len(pick)]
         c = 0.0
-        for k, name in zip(pick, names):
+        for k, name in zip(pick, names, strict=False):
             c += abs(area[k] - want[name]) / want[name] * (2.0 if name == "living" else 1.4)
             c += {"living": 5.0, "dining": 0.8, "kitchen": 0.6}[name] * (lit[k] < 0.8)
         if len(pick) > 1:  # a kitchen needs a straight wall for its counter
@@ -171,7 +171,7 @@ def zones(rooms, windows, street, hall=None):
             c += 2.6 * (touch.get((kit, din), 0) < 1.3) + 0.8 * (touch.get((liv, din), 0) < 1.3)
         c += 0.03 * far[pick[0]]
         if best is None or c < best[0]:
-            best = (c, dict(zip(pick, names)))
+            best = (c, dict(zip(pick, names, strict=False)))
     names = best[1]
     spare = ["family", "library", "office", "music", "games"]
     for i, r in sorted(enumerate(rooms), key=lambda t: -t[1]["poly"].area):

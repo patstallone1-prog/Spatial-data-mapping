@@ -164,7 +164,7 @@ def kitchen(s):
 
 def build(s, group, how, spots, fin):
     out = []
-    for (wall, _, q), row in zip(group, spots, strict=False):
+    for (wall, _, _), row in zip(group, spots, strict=False):
         for u, a, b in row:
             key = {"fridge": "spawn_home_fridge", "cook": "objaverse:9a4b89d7ff5c482dae835df596fdcc2f", "sink": f"kit_{fin}_sink80", "dish": f"kit_{fin}_dish60"}.get(u) or f"kit_{fin}_base{u[1:]}"
             role = {"fridge": "refrigerator", "cook": "cooker", "sink": "kitchen_sink", "dish": "dishwasher"}.get(u, "counter")
