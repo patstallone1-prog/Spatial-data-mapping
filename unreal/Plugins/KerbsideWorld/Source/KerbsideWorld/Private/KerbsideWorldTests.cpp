@@ -296,6 +296,15 @@ bool FKerbsideCollisionAcceptance::RunTest(const FString& Parameters)
     float Up = -1.f;
     Rooms->AddBuilding({ 9000.f, 0.f, 82.f, 120.f, 80.f, 74.f, 12000.f, 500.f, 50.f, 120.f, 80.f, 74.f }, 0.f);
     TestTrue(TEXT("In the floor under a table: up on to the floor"), AKerbsideWalker::FloorThrough(World, nullptr, FVector(House, 7.0), true, Up) && FMath::IsNearlyEqual(Up, 45.f, 1.f));
+    // Your own home's furniture is the home editor's: the same boxes on a plain actor, in no list of the map's.
+    AActor* Own = World->SpawnActor<AActor>(); Own->SetRootComponent(NewObject<USceneComponent>(Own)); Own->GetRootComponent()->RegisterComponent();
+    for (const float Yaw : { 0.f, 30.f })
+    {
+        UKerbsideSolidsComponent* Table = NewObject<UKerbsideSolidsComponent>(Own);
+        Table->Boxes = { 9000.f, 0.f, 82.f, 130.f, 90.f, 74.f }; Table->Yaw = Yaw; Table->SetupAttachment(Own->GetRootComponent()); Table->RegisterComponent();
+    }
+    TestTrue(TEXT("And in the floor of a home you furnished"), AKerbsideWalker::FloorThrough(World, nullptr, FVector(House, 7.0), true, Up) && FMath::IsNearlyEqual(Up, 45.f, 1.f));
+    TestTrue(TEXT("Against that furniture you are indoors too"), UKerbsideDoorways::IsOfRooms(Own));
     TestFalse(TEXT("A table alone is no floor"), AKerbsideWalker::FloorThrough(World, nullptr, FVector(12000.0, 500.0, -25.0), false, Up));
     TestFalse(TEXT("It is not seen or aimed at"), Stops(0.0, 0.0, 90.0, ECC_Visibility) || Stops(0.0, 0.0, 90.0, ECC_Camera));
     TestTrue(TEXT("The street at your chest is"), AKerbsideWalker::StreetOver(World, Feet, Z) && FMath::IsNearlyEqual(Z, 140.f, 1.f));

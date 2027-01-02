@@ -319,8 +319,8 @@ bool UKerbsideDoorways::Use(bool bAnswered)
 
 bool UKerbsideDoorways::IsOfRooms(const AActor* Under)
 {
-    static const FName SolidsTag(TEXT("kerbside.room_solids"));
-    return Under && (Under->ActorHasTag(RoomsTag) || Under->ActorHasTag(SolidsTag) || Under->IsA<AKerbsideRoomSolids>());
+    // (By what it is, not by who made it: your own home's furniture belongs to the home editor's plain actor.)
+    return Under && (Under->ActorHasTag(RoomsTag) || Under->FindComponentByClass<UKerbsideSolidsComponent>());
 }
 
 void UKerbsideDoorways::Tick(float Dt)
