@@ -15,10 +15,10 @@ renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;r
 const loader=new GLTFLoader();loader.setMeshoptDecoder(MeshoptDecoder);const cache=new Map();
 const loadAsset=url=>{if(!cache.has(url))cache.set(url,loader.loadAsync(url).then(g=>g.scene));return cache.get(url);};
 const scene=new THREE.Scene();scene.background=new THREE.Color('#bcd3e6');
-const hemi=new THREE.HemisphereLight('#fffaf0','#b9a48a',1.15);scene.add(hemi);
+const hemi=new THREE.HemisphereLight("#fffdf8","#d9d3c8",1.25);scene.add(hemi);
 const sun=new THREE.DirectionalLight('#fff1d6',2.2);sun.position.set(14,16,-9);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0006;sun.shadow.normalBias=.02;Object.assign(sun.shadow.camera,{left:-22,right:22,top:22,bottom:-22,near:1,far:60});scene.add(sun,sun.target);
 // The lamp of the room one is in, with a shadow: what stands in the room is darker where it meets the floor.
-const lamp=new THREE.PointLight('#ffe8c8',9,14,1.6);lamp.castShadow=true;lamp.shadow.mapSize.set(1024,1024);lamp.shadow.bias=-.002;lamp.shadow.normalBias=.03;scene.add(lamp);
+const lamp=new THREE.PointLight("#fff1dc",4.2,14,1.5);lamp.castShadow=true;lamp.shadow.mapSize.set(1024,1024);lamp.shadow.bias=-.002;lamp.shadow.normalBias=.03;scene.add(lamp);
 const camera=new THREE.PerspectiveCamera(66,W/H,.05,80);
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(160,160),new THREE.MeshStandardMaterial({color:'#8f9a84'}));ground.rotation.x=-Math.PI/2;ground.position.y=-.2;scene.add(ground);
 let built=null,house=null,world=null;
@@ -28,7 +28,9 @@ window.look={
   if(built){scene.remove(built.group);built.group.traverse(n=>{if(n.isMesh&&!n.userData.sharedInteriorAsset)n.geometry.dispose();});}
   const made=h.engine==='kerbside-homes/2';house=rules&&!made?applyLayoutRules(h):h;if(swap&&!made)house=withSpawnFurniture(house);
   built=buildInferredHouse(THREE,house,{loadAsset,assetBase:new URL('../interior-assets/',location.href),wallHeight:7,ceilings:true});
-  scene.add(built.group);await built.ready;world=new TourWorld(house,[]);
+  scene.add(built.group);await built.ready;
+  // (The look's one light hangs where the ceiling lamps do: they must not shade it.)
+  built.group.traverse(n=>{if(n.userData?.support?.kind==='ceiling')n.traverse(m=>{m.castShadow=false;});});world=new TourWorld(house,[]);
   const c=house.storeys[0].footprint.coordinates[0];sun.target.position.set(c[0][0],0,c[0][1]);
   return {rooms:house.storeys.flatMap(f=>f.rooms.map(r=>({level:f.level,id:r.id,kind:r.kind,area:r.area_m2}))),errors:built.assetErrors,report:house.layout_rules};
  },
@@ -42,12 +44,13 @@ window.look={
   if(!pts.length)return {y,stuck:true,looks:[{at:[w[0]*1.02-c[0]*.02,w[1]*1.02-c[1]*.02],to:c}]};
   const a=near(w),far=pts.reduce((m,p)=>d(p,a)>d(m,a)?p:m,pts[0]),out=[];
   // Backed into the corner behind, as one does to see a room.
-  for(const p of [a,far])out.push({at:p,to:d(p,c)>.9?c:(p===a?far:a)});
+  const seen=(p,yaw)=>{let s=0;for(let k=-3;k<=3;k++){const q=yaw+k*.17;let t=.2;for(;t<7;t+=.15)if(!inPolygon(p[0]-Math.sin(q)*t,p[1]-Math.cos(q)*t,r.polygon))break;s+=Math.min(t,6);}return s;};
+  for(const p of [a,far]){const toC=Math.atan2(p[0]-c[0],p[1]-c[1]);let best=[-1,toC];for(let k=0;k<32;k++){const y=k*Math.PI/16,s=seen(p,y)+2.5*Math.cos(y-toC);if(s>best[0])best=[s,y];}out.push({at:p,to:[p[0]-Math.sin(best[1])*2,p[1]-Math.cos(best[1])*2]});}
   return {y,stuck:false,looks:out};
  },
  shot({at,to,y,pitch=-.16,fov=66}){
   camera.fov=fov;camera.updateProjectionMatrix();camera.position.set(at[0],y+1.62,at[1]);camera.rotation.set(pitch,Math.atan2(at[0]-to[0],at[1]-to[1]),0,'YXZ');
-  const f=house.storeys.filter(s=>s.elevation_m<=y+.3).at(-1);lamp.position.set((at[0]+to[0]*2)/3,f.elevation_m+f.height_m-.45,(at[1]+to[1]*2)/3);
+  const f=house.storeys.filter(s=>s.elevation_m<=y+.3).at(-1);lamp.position.set((at[0]+to[0]*2)/3,f.elevation_m+Math.min(2.05,f.height_m-.45),(at[1]+to[1]*2)/3);
   renderer.render(scene,camera);return renderer.domElement.toDataURL('image/jpeg',.86);
  },
  plan(level){const f=house.storeys.find(s=>s.level===level);return {f,house};},
