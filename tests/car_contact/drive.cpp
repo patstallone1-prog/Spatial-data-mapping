@@ -1,14 +1,11 @@
 // A car driven into another with the foot down all the way, tick by tick, and how far the two are in each other at the end of every one.
-// The law is the game's own file; the pedals are the game's own text (pedals.inc, cut out of KerbsidePlay.cpp by the test).
+// The law is the game's own file, and so is how it drives (KerbsideCarHandling.cpp).
 //   drive <law: now | before | 1.3.0>   ->  one line a case: kind way mph fps mine theirs | deepest cm, went through, shoved cm, how much faster the faster is .3 s after than before (cm/s), met
 #include "KerbsideCarContact.h"
-#include "KerbsideCarDrive.h"
+#include "KerbsideCarHandling.h"
 #include <cstdio>
 #include <cstring>
 #include <deque>
-struct FKerbsidePedals { float Gas = 0.f, Brake = 0.f, Stood = 0.f; };
-struct AKerbsideCar { static constexpr float ReverseCm = 420.f; static void Pedals(FKerbsidePedals&, float&, float, float, bool, float, float, const FKerbsideCarDrive&); };
-#include "pedals.inc"
 
 using C = FKerbsideContact; using B2 = FKerbsideBody2D;
 static FVector2D Turned(const FVector2D& V, double A) { const double c = std::cos(A), s = std::sin(A); return { V.X * c - V.Y * s, V.X * s + V.Y * c }; }
@@ -28,16 +25,16 @@ static double Overlap(const B2& A, const B2& B)
 //: Yours, and one you left: what AKerbsideCar::Tick does between its pedals and its wheels.
 struct Car
 {
-    B2 Body; float Speed = 0.f; FVector2D Knocked; double Spin = 0.0; FKerbsidePedals Foot; FKerbsideCarDrive Does;
-    void Struck(const B2& A) { Speed = float(FVector2D::DotProduct(A.Velocity, Body.Ahead)); Knocked = A.Velocity - Body.Ahead * Speed; Spin = FMath::Clamp(A.Spin, -3.2, 3.2); }
-    B2 Lies() const { B2 O = Body; O.Velocity = Body.Ahead * Speed + Knocked; O.Spin = Spin; return O; }
+    B2 Body; FKerbsideCarGoing Is; FKerbsideCarDrive Does;
+    FVector2D V(const FVector2D& Ahead) const { return Ahead * Is.Speed + Aside(Ahead) * Is.Slide; }
+    void Struck(const B2& A) { Is.Speed = float(FVector2D::DotProduct(A.Velocity, Body.Ahead)); Is.Slide = float(FVector2D::DotProduct(A.Velocity, Aside(Body.Ahead))); Is.Turn = float(FMath::Clamp(A.Spin, -3.2, 3.2)); }
+    B2 Lies() const { B2 O = Body; O.Velocity = V(Body.Ahead); O.Spin = Is.Turn; return O; }
     void Plan(bool bGas, double Dt, FVector2D& At, FVector2D& Ahead)
     {
-        AKerbsideCar::Pedals(Foot, Speed, bGas ? 1.f : 0.f, 0.f, !bGas, 0.f, float(Dt), Does);
-        Ahead = Turned(Body.Ahead, Spin * Dt);
-        if (const double K = Knocked.Size(); K > 0.0) Knocked *= FMath::Max(0.0, K - 780.0 * Dt) / K;
-        Spin = FMath::Sign(Spin) * FMath::Max(0.0, FMath::Abs(Spin) - 4.5 * Dt);
-        At = Body.At - Body.Ahead * (Body.HalfLong * .6) + Ahead * (Body.HalfLong * .6) + (Ahead * Speed + Knocked) * Dt;
+        FKerbsideHands Do; Do.Forward = bGas ? 1.f : 0.f; Do.bHold = !bGas;
+        FKerbsideCarHandling::Step(Is, Do, float(Body.HalfLong * 1.2), float(Dt), Does);
+        Ahead = Turned(Body.Ahead, Is.Turn * Dt);
+        At = Body.At + V(Ahead) * Dt;
     }
 };
 //: One of the city's: where the helper has it (and had it a moment ago, which is what is drawn), and Unreal's own count of it once it is pushed.
@@ -70,7 +67,7 @@ int main(int argc, char** argv)
         for (const int Mph : { 15, 30, 60 }) for (const int Fps : { 20, 30, 60 }) for (const double Mine : { 1100.0, 1500.0, 2900.0 }) for (const double Weight : { 1000.0, 1500.0, 2600.0 })
         {
             const double Dt = 1.0 / Fps, V = Mph * 44.704; const bool bLeft = !std::strcmp(Kind, "left"), bMoves = !std::strcmp(Kind, "moving"), bThey = !std::strcmp(Way, "theyhit"), bSide = !std::strcmp(Way, "side"), bFront = !std::strcmp(Way, "front"), bCorner = !std::strcmp(Way, "corner");
-            Car Me; Me.Body.Kg = Mine; Me.Body.HalfWide = 84.0; Me.Does.TopCm = float(std::max(2000.0, V)); Me.Does.PowerCm = 600000.f; Me.Does.Kg = float(Mine); Me.Foot.Gas = 1.f; Me.Speed = bThey ? 0.f : float(V);
+            Car Me; Me.Body.Kg = Mine; Me.Body.HalfWide = 84.0; Me.Does.TopCm = float(std::max(2000.0, V)); Me.Does.PowerCm = 600000.f; Me.Does.Kg = float(Mine); Me.Is.Foot.Gas = 1.f; Me.Is.Speed = bThey ? 0.f : float(V);
             Agent It; B2& T = It.Theirs; T.Kg = Weight; T.HalfWide = 84.0; const double U = bMoves ? (bThey ? V : bFront ? V : V * .4) : 0.0;
             // Yours stands at nought facing along X. Theirs: nose to nose, ahead of you, or across, met .6 s from now.
             const double T0 = .6;
@@ -108,8 +105,8 @@ int main(int argc, char** argv)
                 B2 Them = bLeft ? Left.Lies() : It.Drawn;
                 if (bNow)
                 {
-                    B2 M = Me.Lies(); M.Velocity = Ahead * Me.Speed + Me.Knocked; TArray<B2> Others; Others.Add(Them); TArray<FKerbsideMet> Met; C::Go(M, Ahead, At - Me.Body.At, Dt, Others, Met);
-                    Me.Body.At = M.At; Me.Body.Ahead = M.Ahead; if (Met.Num()) { Me.Struck(M); if (Met[0].Closing > 60.0) Me.Foot.Gas *= .3f; bMet = true; }
+                    B2 M = Me.Lies(); M.Velocity = Me.V(Ahead); TArray<B2> Others; Others.Add(Them); TArray<FKerbsideMet> Met; C::Go(M, Ahead, At - Me.Body.At, Dt, Others, Met);
+                    Me.Body.At = M.At; Me.Body.Ahead = M.Ahead; if (Met.Num()) { Me.Struck(M); if (Met[0].Closing > 60.0) Me.Is.Foot.Gas *= .3f; bMet = true; }
                     if (Others[0].bPushed && Met.Num()) { if (bLeft) Left.Struck(Others[0]); else { It.Loose.bOn = true; It.Loose.Body = Others[0]; It.Loose.MovedAt = Now; } }
                     if (!bLeft && C::Give(Me.Body, Others[0])) It.Drawn.At = Others[0].At;
                 }
@@ -122,15 +119,15 @@ int main(int argc, char** argv)
                     Me.Body.At = M.At; Me.Body.Ahead = M.Ahead;
                     if (bHit)
                     {
-                        bMet = true; if (bOld) { Me.Speed *= std::fabs(FVector2D::DotProduct(Out, Ahead)) > .5 ? -.12f : .7f; Me.Foot.Gas *= .3f; }
-                        else { B2 A = Me.Lies(), B = Them; if (Now - It.HitAt < .9) B.Velocity = FVector2D(); const bool bSame = Now - MetAt < .5; if (C::Blow(A, B, C::Between(M, Them), Out, Closing) && !(bSame && Closing < 350.0)) { Me.Struck(A); Me.Foot.Gas *= .3f; MetAt = Now; if (Closing > 60.0) { if (bLeft) Left.Struck(B); else { It.HitAt = Now; It.HitFrom = It.Drawn.At; It.HitV = B.Velocity; It.bStruck = true; It.PathFrom = T.At; It.PathV = B.Velocity; It.PathAt = Now + Post; T.Velocity = FVector2D(); } } } }
+                        bMet = true; if (bOld) { Me.Is.Speed *= std::fabs(FVector2D::DotProduct(Out, Ahead)) > .5 ? -.12f : .7f; Me.Is.Foot.Gas *= .3f; }
+                        else { B2 A = Me.Lies(), B = Them; if (Now - It.HitAt < .9) B.Velocity = FVector2D(); const bool bSame = Now - MetAt < .5; if (C::Blow(A, B, C::Between(M, Them), Out, Closing) && !(bSame && Closing < 350.0)) { Me.Struck(A); Me.Is.Foot.Gas *= .3f; MetAt = Now; if (Closing > 60.0) { if (bLeft) Left.Struck(B); else { It.HitAt = Now; It.HitFrom = It.Drawn.At; It.HitV = B.Velocity; It.bStruck = true; It.PathFrom = T.At; It.PathV = B.Velocity; It.PathAt = Now + Post; T.Velocity = FVector2D(); } } } }
                     }
                 }
                 // ---- one you left
-                if (bLeft && (std::fabs(Left.Speed) > 0.f || Left.Knocked.Size() > 1.0 || std::fabs(Left.Spin) > .02))
+                if (bLeft && (std::fabs(Left.Is.Speed) > 0.f || std::fabs(Left.Is.Slide) > 1.f || std::fabs(Left.Is.Turn) > .02))
                 {
                     FVector2D LAt, LAhead; Left.Plan(false, Dt, LAt, LAhead);
-                    if (bNow) { B2 M = Left.Lies(); M.Velocity = LAhead * Left.Speed + Left.Knocked; TArray<B2> Others; B2 Y = Me.Lies(); Y.bFixed = true; Others.Add(Y); TArray<FKerbsideMet> Met; C::Go(M, LAhead, LAt - Left.Body.At, Dt, Others, Met); Left.Body.At = M.At; Left.Body.Ahead = M.Ahead; if (Met.Num()) Left.Struck(M); }
+                    if (bNow) { B2 M = Left.Lies(); M.Velocity = Left.V(LAhead); TArray<B2> Others; B2 Y = Me.Lies(); Y.bFixed = true; Others.Add(Y); TArray<FKerbsideMet> Met; C::Go(M, LAhead, LAt - Left.Body.At, Dt, Others, Met); Left.Body.At = M.At; Left.Body.Ahead = M.Ahead; if (Met.Num()) Left.Struck(M); }
                     else { Left.Body.At = LAt; Left.Body.Ahead = LAhead; }
                 }
                 const B2 End = bLeft ? Left.Lies() : It.Drawn; const double In = Overlap(Me.Body, End); Deepest = std::max(Deepest, In);

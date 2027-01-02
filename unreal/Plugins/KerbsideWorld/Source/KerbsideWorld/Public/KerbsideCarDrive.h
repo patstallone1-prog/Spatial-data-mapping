@@ -10,9 +10,12 @@ struct FKerbsideCarDrive
     /** The most it does, its pull from a stand (cm/s2), and what is left of that at speed: its power for its weight (cm2/s3). */
     float TopCm = 2000.f, PushCm = 340.f, PowerCm = 340000.f;
     /** What its tires hold, braking and round a bend (cm/s2). */
-    float BrakeCm = 830.f, GripCm = 550.f;
+    float BrakeCm = 830.f, GripCm = 850.f;
     /** How far its front wheels turn (rad), and how quickly (1: everybody's). */
     float Lock = .6f, Wheel = 1.f;
+    /** How much of its pull is its back wheels' (0: front wheels, 1: back), how much of its weight is on the front ones, and how high that
+     *  weight is (cm): which end lets go first, and when (KerbsideCarHandling.h). */
+    float Back = 0.f, Nose = .58f, HighCm = 54.f;
     float Kg = 1500.f;
     int32 Mph = 45;
 };

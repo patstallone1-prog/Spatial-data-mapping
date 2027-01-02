@@ -39,6 +39,12 @@ struct FMath
     template <class T> static T Clamp(T v, T lo, T hi) { return v < lo ? lo : v > hi ? hi : v; }
     template <class T> static T Sign(T v) { return v > T(0) ? T(1) : v < T(0) ? T(-1) : T(0); }
     static float Sqrt(float v) { return std::sqrt(v); }
+    static float Sin(float v) { return std::sin(v); }
+    static float Cos(float v) { return std::cos(v); }
+    static float Tan(float v) { return std::tan(v); }
+    static float Atan(float v) { return std::atan(v); }
+    static float Asin(float v) { return std::asin(v); }
+    static float Atan2(float y, float x) { return std::atan2(y, x); }
     static int32 CeilToInt32(double v) { return static_cast<int32>(std::ceil(v)); }
 };
 template <class T> struct TArray : std::vector<T>

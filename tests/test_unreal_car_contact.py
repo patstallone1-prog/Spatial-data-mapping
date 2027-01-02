@@ -21,9 +21,7 @@ def drive(tmp_path_factory):
     if not CXX:
         pytest.skip("no C++ compiler here")
     at = tmp_path_factory.mktemp("contact")
-    text = (PLUGIN / "Private/KerbsidePlay.cpp").read_text()
-    (at / "pedals.inc").write_text(re.search(r"^void AKerbsideCar::Pedals\(.*?^}$", text, re.S | re.M).group(0))
-    subprocess.run([CXX, "-std=c++20", "-O2", "-I", HERE / "shim", "-I", PLUGIN / "Public", "-I", at, HERE / "drive.cpp", PLUGIN / "Private/KerbsideCarContact.cpp", "-o", at / "drive"], check=True)
+    subprocess.run([CXX, "-std=c++20", "-O2", "-I", HERE / "shim", "-I", PLUGIN / "Public", HERE / "drive.cpp", PLUGIN / "Private/KerbsideCarContact.cpp", PLUGIN / "Private/KerbsideCarHandling.cpp", "-o", at / "drive"], check=True)
 
     def run(law):
         rows, said = [], subprocess.run([at / "drive", law], check=True, capture_output=True, text=True).stdout.splitlines()

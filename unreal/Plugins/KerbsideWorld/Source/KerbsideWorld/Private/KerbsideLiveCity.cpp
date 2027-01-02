@@ -984,6 +984,7 @@ void AKerbsideLiveCity::AskCars(double Now)
             D.TopCm = Float(O, TEXT("top"), D.TopCm / 100.f) * 100.f; D.PushCm = Float(O, TEXT("push"), D.PushCm / 100.f) * 100.f; D.PowerCm = Float(O, TEXT("power"), D.PowerCm / 1e4f) * 1e4f;
             D.BrakeCm = Float(O, TEXT("brake"), D.BrakeCm / 100.f) * 100.f; D.GripCm = Float(O, TEXT("grip"), D.GripCm / 100.f) * 100.f;
             D.Lock = Float(O, TEXT("lock"), D.Lock); D.Wheel = Float(O, TEXT("wheel"), D.Wheel); D.Kg = Float(O, TEXT("kg"), D.Kg);
+            D.Back = Float(O, TEXT("back"), D.Back); D.Nose = Float(O, TEXT("nose"), D.Nose); D.HighCm = Float(O, TEXT("high"), D.HighCm / 100.f) * 100.f;
             Self->Cars.Add(Str(O, TEXT("id")), D);
         }
     });
