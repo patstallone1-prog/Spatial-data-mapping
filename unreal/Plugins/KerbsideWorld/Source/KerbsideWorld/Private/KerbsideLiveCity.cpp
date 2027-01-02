@@ -627,10 +627,12 @@ void AKerbsideLiveCity::SendPlayer(double Now)
     float Yaw = Pawn->GetActorRotation().Yaw;
     // (At a kitchen's counter you are still in the room you went to work from.)
     if (const UKerbsideKitchen* Kitchen = UKerbsideKitchen::In(GetWorld()); Kitchen && Kitchen->RoomPlace(At, Yaw)) V = FVector::ZeroVector;
+    // (Which way you look, not which way you stand: nobody is gone from the street before your eyes. sim.mjs watched.)
+    const float Look = PC->PlayerCameraManager ? PC->PlayerCameraManager->GetCameraRotation().Yaw : Yaw;
     const bool bDriving = !Pawn->IsA<ACharacter>();
     const UKerbsideAble* Able = UKerbsideAble::In(GetWorld());
-    Post(FString::Printf(TEXT("{\"op\":\"player\",\"ue\":{\"x\":%.1f,\"y\":%.1f,\"z\":%.1f,\"yaw\":%.2f,\"speed\":%.1f,\"vx\":%.1f,\"vy\":%.1f%s},\"driving\":%s}"),
-                         At.X, At.Y, At.Z, Yaw, V.Size2D(), V.X, V.Y, Able ? *Able->Telling(Pawn) : TEXT(""), bDriving ? TEXT("true") : TEXT("false")), FString());
+    Post(FString::Printf(TEXT("{\"op\":\"player\",\"ue\":{\"x\":%.1f,\"y\":%.1f,\"z\":%.1f,\"yaw\":%.2f,\"look\":%.2f,\"speed\":%.1f,\"vx\":%.1f,\"vy\":%.1f%s},\"driving\":%s}"),
+                         At.X, At.Y, At.Z, Yaw, Look, V.Size2D(), V.X, V.Y, Able ? *Able->Telling(Pawn) : TEXT(""), bDriving ? TEXT("true") : TEXT("false")), FString());
 }
 
 void AKerbsideLiveCity::SendCommand(const FString& Command, const FString& ArgsJson)

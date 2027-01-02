@@ -2946,15 +2946,15 @@ export class City {
       if (seg.thin === undefined) {
         const keep = this.R.density?.narrow_walk_keep ?? 0.45, share = pave.narrowShare || 0;
         // (Nor is one made that no painted crossing leads to the end of: paveFor.)
-        seg.thin = Boolean(pave.nowhere) || share > 0 && hash32(p.id, Math.round((seg.was ?? seg.t0) * 10), "narrow") % 1000 >= 1000 * (1 - (1 - keep) * share) || Boolean(this.tooFull?.(p.id, pave, Math.max(0, Math.min(1, f)) * L));
+        seg.thin = Boolean(pave.nowhere) || !this.inSight(p.id) && (share > 0 && hash32(p.id, Math.round((seg.was ?? seg.t0) * 10), "narrow") % 1000 >= 1000 * (1 - (1 - keep) * share) || Boolean(this.tooFull?.(p.id, pave, Math.max(0, Math.min(1, f)) * L)));
       }
-      if (seg.thin) return null;
+      if (seg.thin) return this.staysPut(p.id);
       // From one door to another at the same corner there is no way to go along (walkEnds: straight across): walked at their own
       // pace, as they set out (from a car, a stop) or so as to be there in time, not crept over the whole time planned for it --
       // somebody "on the way to work" stood at the corner for minutes. (2 January 2027)
       if (L < 1 && a0 && a1) {
         const far = Math.hypot(a1.x - a0.x, a1.z - a0.z), own = p.pace || 1.3, need = far / own / 60, began = seg.fromXZ ? seg.t0 : Math.max(seg.t0, seg.t1 - need);
-        if (t.minute < began) return null;
+        if (t.minute < began) return this.staysPut(p.id);
         if (t.minute > began + need) return seg.toXZ ? { x: a1.x, z: a1.z, yaw: Math.atan2(-(a1.x - a0.x), -(a1.z - a0.z)), moving: false, mode: "walk", activity: seg.label || "waiting" } : null;
         const key = `${p.id}:${seg.was ?? seg.t0}`;
         return { ...this.walkEnds(pave, 0, 0, a0, a1, 2, need > 0 ? (t.minute - began) / need : 1), moving: true, mode: "walk", speed: own, walk: { key, pave, d: 0, pace: own, dir: 1, a0, a1, reach: 2 },
@@ -3430,7 +3430,9 @@ export class City {
       cars = cars.filter((v) => !this.roster.people.has(v.owner) || kept.has(v.owner));
     }
     this._scan = { t: this.timeAt(ms), focus: { x: focus.x, z: focus.z }, reach, parkedReach, people: [], vehicles: [],
-      P: [...residents, ...this.roster.visitors.values(), ...this.roster.commuters.values()], V: cars, i: 0, j: 0, garaged: [], courts: new Map(), waits: new Map() };
+      P: [...residents, ...this.roster.visitors.values(), ...this.roster.commuters.values()], V: cars, i: 0, j: 0, garaged: [], courts: new Map(), waits: new Map(), hid: new Set(),
+      // (Whether the last look was from about here.)
+      goesOn: Boolean(this.watched && this.lookedFrom && Math.hypot(this.lookedFrom.x - focus.x, this.lookedFrom.z - focus.z) < 60) };
   }
   scanMore(budget = 2500, whole = false) {
     const S = this._scan;
@@ -3458,9 +3460,11 @@ export class City {
       const h = this.harm(p.id, t.ms);
       if (h?.down) { if (near(h.at.x, h.at.z)) people.push({ p, seg: null }); continue; }
       if (!seg || h?.out) continue;
+      // (Out already, and looked at for the first time: their home has come within reach. They stood there all at once:
+      // not near you. Further out, before you, they still come so: kept back from there too, a fifth of the people were missing.)
       // (A walk not seen: on the game's clock a day's walking is done in its 72 minutes, so most
       // of it is out of sight -- residentPlan, visitorPlan.)
-      if (seg.unseen) continue;
+      if (seg.unseen ? !this.walkedInSight(p, seg, plan, t) : !this.drawnPerson?.(p.id) && ((this.keptBack(p.id) && this.standsInView(p, seg, t)) || (S.goesOn && !this.lookedAt?.has(p.id) && t.minute - seg.t0 > 0.1 && this.standsInView(p, seg, t, true)))) { S.hid.add(p.id); continue; }
       if (seg.kind === "go") {
         // A taxi on its way in or away while its fare walks, and the cab the fare is riding.
         for (const L of seg.cabLegs || []) if (L.t0 <= t.minute && t.minute < L.t1) this.cabNear(vehicles, L, t, focus, reach, p.id);
@@ -3505,17 +3509,64 @@ export class City {
         // cars in sight of you, one in eight of them moving: measured 2026-11-19). So many of
         // the visitors' trips are driven where you can see them (``through``: view.mjs), the
         // same ones every time; the residents' own are all driven.
-        if (leg.unseen || (leg.unseen === undefined && v.visitor && this.through < 1 && hash32(v.id, Math.round(leg.t0)) % 1000 >= this.through * 1000)) continue;
-        if (P0 && P1 && distToSegment(focus.x, focus.z, P0.x, P0.z, P1.x, P1.z) < reach + 250) vehicles.push({ v, s });
-      } else if (Math.abs(s.x - focus.x) < parkedReach && Math.abs(s.z - focus.z) < parkedReach) vehicles.push({ v, s });
+        const away = leg.unseen || (leg.unseen === undefined && v.visitor && this.through < 1 && hash32(v.id, Math.round(leg.t0)) % 1000 >= this.through * 1000);
+        if (away ? !this.drivenInSight(v, s, t) : this.keptBack(v.id) && !this.drawnCar?.(v.id) && this.onLegInView(leg, s.f)) { S.hid.add(v.id); continue; }
+        if ((P0 && P1 && distToSegment(focus.x, focus.z, P0.x, P0.z, P1.x, P1.z) < reach + 250) || this.drawnCar?.(v.id)) vehicles.push({ v, s });   // (or on a long way round, past you)
+      // (One whose owner is looked at for the first time, their home having come within reach, stood there all at once as well.)
+      } else if (this.watched && (S.goesOn || this.hidden?.has(v.id)) && !this.drawnCar(v.id) && this.watched(s.x, s.z)) S.hid.add(v.id);
+      else if (Math.abs(s.x - focus.x) < parkedReach && Math.abs(s.z - focus.z) < parkedReach) vehicles.push({ v, s });
     }
     if (S.i < S.P.length || S.j < S.V.length) return null;
     for (const [id, list] of S.courts) list.sort((a, b) => hash32(a, id) - hash32(b, id) || (a < b ? -1 : 1));
     this.courtNow = S.courts;
     this.lookedAt = new Set(); for (const e of S.people) this.lookedAt.add(e.p.id); for (const e of S.vehicles) if (e.v.owner) this.lookedAt.add(e.v.owner);
+    this.hidden = S.hid; if (this.watched) this.lookedFrom = S.focus;
     this._scan = null;
     return { time: t0, people, vehicles, garaged: S.garaged };
   }
+  // ---- trips out of sight, near you ----------------------------------------------------------------
+  // Most walks and a part of the visitors' trips are out of sight (``unseen``: the game's day is 72 minutes). Whoever began one was
+  // gone where they stood, and a visitor's car came to its spot, and went from it, in one moment (2 January 2027: 6 walkers within
+  // 40 m of somebody who drove 2.5 km, one of them 5 m off). Where you look -- ``watched(x, z, near)``, set by whoever draws the street; no
+  // such thing without it -- a trip out of sight is made in sight: from its start, if they or their car stand there drawn
+  // (``drawnPerson``, ``drawnCar``: id -> {x, z}, or nothing), or from further out, when it ends there. What could not be brought in
+  // from further out in time is kept back till you look elsewhere (``hidden``: those out of sight at the last look).
+  //: Whether they are drawn where you look; and where they stand on, when they have no way to go that can be shown.
+  inSight(id) { const at = this.watched && this.drawnPerson?.(id); return at && this.watched(at.x, at.z) ? at : null; }
+  staysPut(id) { const at = this.inSight(id); return at ? { x: at.x, z: at.z, yaw: at.yaw || 0, moving: false, mode: "walk", activity: "waiting" } : null; }
+  keptBack(id) { return Boolean(this.watched && this.hidden?.has(id)); }
+  madeInSight(key, seen) { const M = this.tripsSeen ??= new Map(); if (M.size > 6000) for (const k of [...M.keys()].slice(0, 2000)) M.delete(k); M.set(key, seen); return seen; }
+  //: Whether ``g``, a walk or a wait of theirs out of sight, is made in sight after all.
+  walkedInSight(p, g, plan, t) {
+    if (!this.watched) return false;
+    const key = `${p.id}:${t.day}:${g.t0}`, had = this.tripsSeen?.get(key); if (had) return true;
+    if (had === undefined) {
+      this.madeInSight(key, false);
+      const at = this.drawnPerson?.(p.id) || (g.fromCar && this.drawnCar?.(g.fromCar)); if (at && this.watched(at.x, at.z)) return this.madeInSight(key, true);
+    }
+    if (g.mode !== "walk") return false;
+    const end = g.toXZ ? { x: g.toXZ[0], z: g.toXZ[1] } : this.roster.places.get(g.to); if (!end || !this.watched(end.x, end.z)) return false;
+    if (!(g.toCar ? this.drawnCar?.(g.toCar) : this.isInOpen(p, plan.segs[plan.segs.indexOf(g) + 1], t))) return false;
+    // (Out of a door is where people come from.)
+    const pos = this.personAt(p, t, g), door = !g.fromXZ && t.minute - g.t0 < 0.05; if (!pos || (!door && this.watched(pos.x, pos.z))) return false;
+    return this.madeInSight(key, true);
+  }
+  //: Whether they are out of doors in ``g``, for anybody to see.
+  isInOpen(p, g, t) {
+    if (!g) return false; if (g.kind === "go") return (g.mode === "walk" || g.mode === "wait") && !g.unseen; if (g.kind === "roam") return !g.drive;
+    return Boolean(this.roster.places.get(g.place)?.event || ["event", "sport"].includes(g.act?.kind) || (g.act?.kind === "break" && g.act.outside && !this.wet && this.breakOutside(p, t)));
+  }
+  standsInView(p, g, t, near = false) { if (g.kind === "go" && g.mode !== "walk" && g.mode !== "wait") return false; if (g.kind !== "go" && !this.isInOpen(p, g, t)) return false; const q = this.personAt(p, t, g); return q ? !q.indoors && this.watched(q.x, q.z, near) : !near; }
+  //: The same of a car: ``s`` is where its day has it (vehicleAt), on a drive out of sight.
+  drivenInSight(v, s, t) {
+    if (!this.watched) return false;
+    const leg = s.leg, key = `${v.id}:${t.day}:${leg.t0}`, had = this.tripsSeen?.get(key); if (had) return true;
+    if (had === undefined) { this.madeInSight(key, false); const at = this.drawnCar?.(v.id); if (at && this.watched(at.x, at.z)) return this.madeInSight(key, true); }
+    const end = this.spotOf(v, leg.to); if (!end || end.garage || end.gateway || end.indoors || !this.watched(end.x, end.z)) return false;
+    const q = this.whereOnLeg(leg, s.f); return q && !this.watched(q.x, q.z) ? this.madeInSight(key, true) : false;
+  }
+  onLegInView(leg, f) { const q = this.whereOnLeg(leg, f); return !q || this.watched(q.x, q.z); }
+  whereOnLeg(leg, f) { let route = null; try { route = this.legRoute(leg); } catch { /* no way there */ } return route?.length > 1 ? alongRoute(route, Math.max(0, Math.min(1, f || 0)) * route.length) : null; }
   //: A cab on ``leg`` listed with the traffic when its way passes near ``focus``.
   cabNear(out, leg, t, focus, reach, who = undefined) {
     const P0 = this.endOf(leg.cab, leg.from), P1 = this.endOf(leg.cab, leg.to);
