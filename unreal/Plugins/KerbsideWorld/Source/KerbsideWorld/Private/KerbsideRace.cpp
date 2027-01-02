@@ -76,6 +76,17 @@ int32 UKerbsideRace::Nearest(const TArray<FVector2D>& Line, bool bRing, const FV
     return Best;
 }
 
+double UKerbsideRace::BendAt(const TArray<FVector2D>& Line, bool bRing, int32 I, int32 Span)
+{
+    const int32 N = Line.Num();
+    const auto At = [&](int32 K) { return Line[bRing ? ((K % N) + N) % N : FMath::Clamp(K, 0, N - 1)]; };
+    if (N < 3 || Span < 1) return 0.0;
+    const FVector2D A = At(I) - At(I - Span), B = At(I + Span) - At(I);
+    const double La = A.Size(), Lb = B.Size();
+    if (La < 1.0 || Lb < 1.0) return 0.0;
+    return FMath::Atan2(FVector2D::CrossProduct(A, B), FVector2D::DotProduct(A, B)) / ((La + Lb) * .5);
+}
+
 // ---- what the city tells -------------------------------------------------------------------------
 
 void UKerbsideRace::Read(const TSharedPtr<FJsonObject>& Told)
@@ -105,6 +116,7 @@ void UKerbsideRace::Read(const TSharedPtr<FJsonObject>& Told)
     CountWas = Count;
     if (State == TEXT("race") && StateWas == TEXT("count")) { GoAt = Now; Beep(784.f, .75f, .55f); }
     // ---- the dark, and where the car goes
+    if (const TSharedPtr<FJsonObject> Who = Obj(Told, TEXT("by")); Who.IsValid()) { By = Str(Who, TEXT("id")); ByAt = FVector2D(Num(Who, TEXT("x")), Num(Who, TEXT("y"))); } else By.Reset();
     bCut = Cut.IsValid();
     if (bCut) { CutTitle = Str(Cut, TEXT("title")); CutSub = Str(Cut, TEXT("sub")); }
     if (const int32 N = static_cast<int32>(Num(To, TEXT("n"))); N > 0 && N != Put.N && N != PutDone)

@@ -21,6 +21,7 @@ UCLASS()
 class KERBSIDEWORLD_API UKerbsideRace : public UTickableWorldSubsystem
 {
     GENERATED_BODY()
+    friend struct FKerbsideRaceLook;   // (the picture tour of it: KerbsideRaceLook.cpp)
 public:
     static UKerbsideRace* In(const UWorld* World) { return World ? World->GetSubsystem<UKerbsideRace>() : nullptr; }
     virtual void Tick(float DeltaTime) override;
@@ -47,6 +48,9 @@ public:
     static FString Place(int32 N);
     /** The point of ``Line`` (a ring, or from one end to the other) nearest ``At``, looked for from ``Near`` on, ``Back`` points behind it and ``Ahead`` before it; all of it where ``Near`` < 0. Pure. */
     static int32 Nearest(const TArray<FVector2D>& Line, bool bRing, const FVector2D& At, int32 Near, int32 Back, int32 Ahead);
+
+    /** The bend at ``I`` of ``Line`` (1/cm, to the right positive), over ``Span`` points to each side. Pure. */
+    static double BendAt(const TArray<FVector2D>& Line, bool bRing, int32 I, int32 Span);
 
     /** The strip: how wide, how long a piece of it is, how many lie at a time, and how far over the street (cm). */
     static constexpr float WideCm = 62.f, PieceCm = 200.f, OverCm = 2.2f;
@@ -95,5 +99,7 @@ private:
     bool bPutting = false;
     // ---- the dark
     bool bCut = false; FString CutTitle, CutSub; float Dark = 0.f;
+    /** Who walks up to you, and where (told while they do). */
+    FString By; FVector2D ByAt = FVector2D::ZeroVector;
     TWeakObjectPtr<AKerbsideCar> Kicked; float FovWas = 0.f;
 };

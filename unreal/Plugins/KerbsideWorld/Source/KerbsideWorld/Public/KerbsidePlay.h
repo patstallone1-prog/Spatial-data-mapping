@@ -107,6 +107,7 @@ class KERBSIDEWORLD_API AKerbsidePlay : public AActor
 {
     GENERATED_BODY()
     friend class UKerbsideRace;   // (puts you in your car at the line: KerbsideRace.cpp)
+    friend struct FKerbsideRaceLook;
 public:
     AKerbsidePlay();
     static AKerbsidePlay* In(const UWorld* World);

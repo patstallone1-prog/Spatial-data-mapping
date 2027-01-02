@@ -83,7 +83,7 @@ export function playInUnreal(p) {
     boxes: p.boxes.map((b) => ({ ...at(b), yaw: r1((-b.yaw * 180) / Math.PI), sx: r1(b.sx * 100), sy: r1(b.sz * 100), sz: r1(b.sy * 100) })),
     ...(p.phone?.map ? { phone: phoneInUnreal(p.phone) } : {}), ...(p.way ? { way: wayInUnreal(p.way) } : {}), ...(p.map ? { map: mapInUnreal(p.map) } : {}),
     ...(p.crime ? { crime: crimeInUnreal(p.crime) } : {}), ...(p.work ? { work: workInUnreal(p.work) } : {}),
-    ...(p.asks ? { asks: asksInUnreal(p.asks) } : {}), ...(p.race?.put ? { race: { ...p.race, put: placed(p.race.put) } } : {}), sounds: { steady: p.sounds.steady.map(at), once: p.sounds.once.map(at) }, say: p.say.map(at) };
+    ...(p.asks ? { asks: asksInUnreal(p.asks) } : {}), ...(p.race ? { race: { ...p.race, ...(p.race.put ? { put: placed(p.race.put) } : {}), ...(p.race.by ? { by: placed(p.race.by) } : {}) } } : {}), sounds: { steady: p.sounds.steady.map(at), once: p.sounds.once.map(at) }, say: p.say.map(at) };
 }
 //: The courthouse: where it stands, your chair in it, and its doors and lamps from its own corner (cm; play-court.mjs).
 export function courtInUnreal(c) {
@@ -261,6 +261,7 @@ export class LiveSidecar {
       this.economy?.setPosition(p.x, p.z);
       return { status: 200, body: { ok: true } };
     }
+    if (body.act === "race_try" && process.env.KERBSIDE_TRY === "1") return { status: 200, body: await (await import("./race-try.mjs")).raceTry(this) };   // (a tour's save only)
     if (typeof body.act === "string") {
       try { const out = await this.city.play.act(actFrom(body)); return { status: 200, body: out?.phone ? { ...out, phone: phoneInUnreal(out.phone) } : out?.map ? { ...out, map: mapInUnreal(out.map) } : out }; } catch (error) { return { status: 500, body: { ok: false, error: error.message } }; }
     }
