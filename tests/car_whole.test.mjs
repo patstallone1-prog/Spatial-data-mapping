@@ -46,12 +46,14 @@ test("no lamp we made is pierced by the body", async (t) => {
   const { LAMPS } = await import("../docs/city/vehicles.mjs"), { outermost } = await import("../tools/unreal/car_lamps.mjs");
   for (const [id, end, name] of [["jeep", -1, "head"], ["cuore", -1, "head"], ["porsche", -1, "head"], ["jeep", 1, "tail"], ["glk", 1, "tail"], ["e450", 1, "tail"]]) {
     const lamp = [], rest = [], [out, up, wide, tall] = LAMPS[id][name], { P, of } = sides.allOf(cars.get(id).doc);
-    for (const [i, [part]] of of.entries()) { const q = [0, 1, 2].map((j) => [P[i * 9 + j * 3], P[i * 9 + j * 3 + 1], P[i * 9 + j * 3 + 2]]); if (q.every((p) => p[2] * end < 0)) continue; (part.getMaterial()?.getName() === "lamp" ? lamp : rest).push(q); }
+    for (const [i, [part]] of of.entries()) { const q = [0, 1, 2].map((j) => [P[i * 9 + j * 3], P[i * 9 + j * 3 + 1], P[i * 9 + j * 3 + 2]]); if (q.every((p) => p[2] * end < 0)) continue; if ([-1, 1].every((c) => q.every((p) => p[0] < c * out - wide) || q.every((p) => p[0] > c * out + wide)) || q.every((p) => p[1] < up - tall) || q.every((p) => p[1] > up + tall)) continue; (part.getMaterial()?.getName() === "lamp" ? lamp : rest).push(q); }
     let through = 0, all = 0;
     for (const side of [-1, 1]) for (let a = -0.66; a <= 0.67; a += 0.04) for (let b = -0.66; b <= 0.67; b += 0.04) { const x = side * out + a * wide / 2, y = up + b * tall / 2, l = outermost(lamp, x, y, end), r = outermost(rest, x, y, end); if (l === null) continue; all += 1; if (r !== null && r * end > l * end + 1e-4) through += 1; }
     // (Nor has it teeth: all of the round it is meant to fill is there.)
     let gaps = 0, whole = 0; for (const side of [-1, 1]) for (let a = -0.9; a <= 0.91; a += 0.05) for (let b = -0.9; b <= 0.91; b += 0.05) { if (Math.hypot(a, b) > 0.9) continue; const x = side * out + a * wide / 2, y = up + b * tall / 2; if (outermost(rest, x, y, end) === null) continue; whole += 1; if (outermost(lamp, x, y, end) === null) gaps += 1; }
-    assert.ok(gaps / whole < 0.02, `${id} ${name}: ${gaps} of ${whole} places of it are missing`);
+    assert.ok(gaps / whole < 0.006, `${id} ${name}: ${gaps} of ${whole} places of it are missing`);
+    // (The Jeep's is round: no corner of it stands out, below and towards the middle of the car. The other way is its side marker.)
+    if (id === "jeep" && name === "head") for (let k = 9; k < 36; k += 1) for (let q = 1.1; q < 1.6; q += 0.02) assert.equal(outermost(lamp, out + q * Math.cos(k * Math.PI / 18) * wide / 2, up + q * Math.sin(k * Math.PI / 18) * tall / 2, end), null, `the Jeep's lamp stands out at ${k * 10} degrees`);
     assert.ok(all > 1000, `${id} ${name}: a lamp is there (${all})`); assert.ok(through / all < 0.01, `${id} ${name}: the body comes through at ${through} of ${all}`);
   }
 });
