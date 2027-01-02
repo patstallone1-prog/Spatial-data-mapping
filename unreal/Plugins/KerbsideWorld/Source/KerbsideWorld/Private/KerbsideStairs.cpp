@@ -1,3 +1,5 @@
+#include "KerbsideStairs.h"
+
 // Walking on steps: the walker's side of it (KerbsideStairWalk.h; the rule itself is KerbsideStairs.h), and a log of what a flight does to
 // the walker, one line a step, and what stops them on it. (The owner, 2 January 2027: stairs cannot be walked normally.)
 #include "KerbsideStairWalk.h"

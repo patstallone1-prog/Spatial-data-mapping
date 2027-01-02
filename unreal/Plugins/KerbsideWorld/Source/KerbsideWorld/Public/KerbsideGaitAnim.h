@@ -78,6 +78,8 @@ private:
     const UAnimSequence* ActAsked = nullptr;
     int32 ActNumber = 0;
     float ActTime = 0.f, ActFrom = 0.f, ActShown = 0.f, ActRate = 1.f, Mouth = 0.f;
+    /** Whether what they do is the arms' alone, and how much of the legs is the walk's under it. */
+    bool bActArms = false, bArmsAsked = false; float ActWalks = 0.f;
     bool bActOnce = false, bActHolds = false, bOnceAsked = false, bHoldsAsked = false;
     float Turning = 0.f, TurnShown = 0.f, TurnTime = 0.f;
     bool bTurnRight = false;
@@ -90,6 +92,7 @@ private:
     TArray<FKerbsideTouch, TInlineAllocator<4>> Holds;
     FKerbsideSeatWarp Seat;
     FKerbsideClimbFit Climb;
+    float LegShare = 1.f;
     float MoveTime = 0.f, MoveShare = 0.f, Mix = 1.f, MixFor = .16f, Curl = .3f;
     int32 MoveNumber = 0;
     bool bPosed = false;
@@ -142,6 +145,8 @@ public:
     FKerbsideLimbs Limbs;
     /** Played through once and not round again; and of those, held at its end (a fall). */
     static bool PlaysOnce(FName Act, bool& bHolds);
+    /** Of those, what only the arms do: with a key held the legs walk on under it, and it takes no key from you. Pure. */
+    static bool LeavesLegs(FName Act);
     /** How far in a captured move is begun (s). Pure. */
     static float StartsAt(FName Act);
 
@@ -170,6 +175,9 @@ public:
     float MoveTime = 0.f, MoveShare = 0.f, MixFor = .16f;
     /** The pose it comes out of is seen from a body turned so far to the left since, its hips over the new one's. */
     float MoveTurned = 0.f;
+    /** How much of the legs is the move's (1), or the walk's under it (0). */
+    float LegShare = 1.f;
+    uint64 LegsToldAt = 0;
     bool bMoveJoined = false;
     int32 MoveNumber = 0;
     FKerbsideTouch Touch;

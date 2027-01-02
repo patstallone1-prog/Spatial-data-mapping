@@ -3,7 +3,10 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "KerbsideWorldActors.h"
 
+#include "Camera/CameraComponent.h"
+#include "Camera/CameraTypes.h"
 #include "Components/BoxComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -57,12 +60,18 @@ bool FKerbsideStairsTest::RunTest(const FString& Parameters)
             {
                 Walker->SetActorLocation(FVector(bUp ? 60.0 : End, Y, (bUp ? 0.0 : High) + 90.0), false, nullptr, ETeleportType::TeleportPhysics);
                 Move->StopMovementImmediately(); Move->SetMovementMode(MOVE_Walking); Move->MaxWalkSpeed = Pace;
+                // What is seen of it: the body as it is drawn, the view from behind, and the view through the eyes.
+                const auto Seen = [Walker](double (&Z)[3]) { FMinimalViewInfo Eyes; Walker->Camera->GetCameraView(1.f / 60.f, Eyes); Z[0] = Walker->GetMesh()->GetComponentLocation().Z; Z[1] = Walker->ShoulderCamera->GetComponentLocation().Z; Z[2] = Eyes.Location.Z; };
+                double Was[3], Is[3], Jerks[3] = { 0.0, 0.0, 0.0 };
+                for (int32 Settle = 0; Settle < 20; ++Settle) Tick();
+                Seen(Was);
                 int32 Frames = 0, Fell = 0, Worn = 0; double Stuck = 0.0, Most = 0.0, Last = Walker->GetActorLocation().X, LastZ = Walker->GetActorLocation().Z;
                 for (; Frames < 900 && (bUp ? Walker->GetActorLocation().X < End : Walker->GetActorLocation().X > 60.0); ++Frames)
                 {
                     Walker->AddMovementInput(bUp ? FVector::ForwardVector : FVector::BackwardVector, 1.f, true);
                     Tick();
                     const FVector At = Walker->GetActorLocation();
+                    Seen(Is); for (int32 V = 0; V < 3; ++V) { Jerks[V] = FMath::Max(Jerks[V], FMath::Abs(Is[V] - Was[V])); Was[V] = Is[V]; }
                     if (!Move->IsMovingOnGround()) ++Fell;
                     if (Frames > 30 && FMath::Abs(At.X - Last) < Pace / 60.0 * .25) Stuck += 1.0;
                     if (Walker->OnStairs().IsOn()) ++Worn;
@@ -70,7 +79,12 @@ bool FKerbsideStairsTest::RunTest(const FString& Parameters)
                 }
                 const double Feet = Walker->GetActorLocation().Z - 87.5;
                 const FString What = FString::Printf(TEXT("%s, %s at %.0f cm/s"), Kind.Name, bUp ? TEXT("up") : TEXT("down"), Pace);
-                AddInfo(FString::Printf(TEXT("%s: %.1f s, feet at %.0f of %.0f cm, %d frames in the air, %.0f frames stood still, most %.1f cm in a frame, %d frames in the stair's stride"), *What, Frames / 60.f, Feet, bUp ? High : 0.0, Fell, Stuck, Most, Worn));
+                AddInfo(FString::Printf(TEXT("%s: %.1f s, feet at %.0f of %.0f cm, %d frames in the air, %.0f frames stood still, most %.1f cm in a frame (the body %.1f, from behind %.1f, through the eyes %.1f), %d frames in the stair's stride"), *What, Frames / 60.f, Feet, bUp ? High : 0.0, Fell, Stuck, Most, Jerks[0], Jerks[1], Jerks[2], Worn));
+                // (Along the slope, and no faster than it goes up at this pace.)
+                const double Even = 1.4 * Kind.Riser / Kind.Tread * Pace / 60.0 + 1.0;
+                TestTrue(*(What + TEXT(": the body goes up evenly")), Jerks[0] <= Even);
+                TestTrue(*(What + TEXT(": and the view from behind")), Jerks[1] <= Even);
+                TestTrue(*(What + TEXT(": and through the eyes")), Jerks[2] <= Even);
                 TestTrue(*(What + TEXT(": gets there")), FMath::Abs(Feet - (bUp ? High : 0.0)) < 5.0 && Frames < 900);
                 TestTrue(*(What + TEXT(": never in the air")), Fell == 0);
                 TestTrue(*(What + TEXT(": never held up")), Stuck < 3.0);

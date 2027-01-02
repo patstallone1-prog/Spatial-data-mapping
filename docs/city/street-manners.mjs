@@ -32,9 +32,10 @@ export const HOLD = { block: 1.3, stare: 5, too_close: 3, follow: 14, doorway: 3
 //:   armed_s     so long between two people crying out at what is in your hand
 //:   others_...  talk between others: how loud (dB at 1 m), so long between two of them, and whether it is written on the screen too
 //:   your_db     how loud your own voice is to you
+//:   after_you_s how long after you are done their answer is sent off: in Unreal it is two steps of a tenth of a second on its way
 export const UNASKED = Object.freeze({
-  page: Object.freeze({ stand_s: 0.55, go_up_s: 3, near_m: 1.9, same_s: 45, between_s: 0, passing_s: 6, armed_s: 0, others_db: 62, others_between_s: 0, others_words: true, your_db: 66 }),
-  unreal: Object.freeze({ stand_s: 6, go_up_s: null, near_m: 2.2, same_s: 900, between_s: 240, passing_s: 14, armed_s: 10, others_db: 58, others_between_s: 25, others_words: false, your_db: 70 }),
+  page: Object.freeze({ stand_s: 0.55, go_up_s: 3, near_m: 1.9, same_s: 45, between_s: 0, passing_s: 6, armed_s: 0, others_db: 62, others_between_s: 0, others_words: true, your_db: 66, after_you_s: 0.05 }),
+  unreal: Object.freeze({ stand_s: 6, go_up_s: null, near_m: 2.2, same_s: 900, between_s: 240, passing_s: 14, armed_s: 10, others_db: 58, others_between_s: 25, others_words: false, your_db: 70, after_you_s: -0.08 }),
 });
 //: Things you did to them: these are always answered.
 export const DID = new Set(["bump", "bump_again", "shove", "fist", "punched", "shot", "after_shot", "gun_out", "weapon_out", "ran_over", "near_miss", "splash", "sidewalk_car", "crash", "fight", "window",

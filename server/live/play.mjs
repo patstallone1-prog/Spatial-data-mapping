@@ -433,7 +433,7 @@ export class LivePlay {
   fetchAhead({ url, offset, length, rate = 1, db = 67, at }) {
     const { pack, key } = this.clipKey({ url, offset, rate }), had = this.ahead.get(key); if (had) { had.t = this.now(); return had.n; }
     this.n += 1; this.ahead.set(key, { n: this.n, pack, offset: round(offset, 1000), length: round(length, 1000), rate, t: this.now(), gain: this.gainAt(db, at || this.at) });
-    if (this.ahead.size > 24) this.ahead.delete(this.ahead.keys().next().value);
+    if (this.ahead.size > 32) this.ahead.delete(this.ahead.keys().next().value);
     this.voices?.loading?.(pack); return this.n;
   }
   gainAt(db, at) { return round(Math.min(1, SPEECH_OVER * gainOf(notchesOf(levelAt(db, Math.hypot(at.x - this.at.x, at.z - this.at.z)), this.volume))), 1000); }
@@ -911,7 +911,7 @@ export class LivePlay {
       caption: this.caption ? { ...this.caption, ...(this.exhibit ? { exhibit: this.exhibit.title } : {}) } : null, moment: m ? { n: m.n, kind: m.kind, title: m.title, lines: m.lines } : null, choice: m ? null : this.choices.snapshot(), menu: m ? null : this.menus.snapshot(), things: m ? null : this.vault.snapshot(), vault: this.vault.told(), kitchen: this.kitchen.snapshot(), asks: this.asks.snapshot(), ...(this.tutorial ? { tutorial: this.tutorial.told() } : {}), ...(this.homeEdit ? { rooms: this.homeEdit.told() } : {}),
       // (What each officer makes of you, for the script that leads a picture tour. Never on the screen.)
       ...(process.env.KERBSIDE_SENSES_SHOW ? { senses: this.police.minds() } : {}), fight: this.fight.snapshot(), crime: this.crime.snapshot(), work: this.crime.work.snapshot(), boxes: this.boxes || [], court: courtTold(this), sounds: this.heard, // (A line is told of till it has been said: one that began while the game stood still is taken up where it has got to, ``late`` s on.)
-      ahead: [...this.ahead.values()].filter((s) => now - s.t < 30_000).slice(-12).map((s) => s.n), say: this.says.filter((s) => now - s.t < Math.max(KEEP_MS, s.length / (s.rate || 1) * 1000)).map((s) => ({ late: round((now - s.t) / 1000), n: s.n, key: s.key, pack: s.pack, offset: s.offset, length: round(s.length / (s.rate || 1), 1000), x: round(s.x), z: round(s.z), gain: this.gainAt(s.db, s), stop: Boolean(s.stop) })) };
+      ahead: [...this.ahead.values()].filter((s) => now - s.t < 30_000).slice(-16).map((s) => s.n), say: this.says.filter((s) => now - s.t < Math.max(KEEP_MS, s.length / (s.rate || 1) * 1000)).map((s) => ({ late: round((now - s.t) / 1000), n: s.n, key: s.key, pack: s.pack, offset: s.offset, length: round(s.length / (s.rate || 1), 1000), x: round(s.x), z: round(s.z), gain: this.gainAt(s.db, s), stop: Boolean(s.stop) })) };
   }
 }
 //: Whether two cars' bodies meet (each a box {x, z, yaw}, its length and width): by the axes of both.

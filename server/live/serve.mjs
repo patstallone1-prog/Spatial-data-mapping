@@ -49,6 +49,9 @@ import { LiveCity } from "./sim.mjs";
 export const DEFAULT_PORT = 8791;
 //: How often the street is stepped (ms) and the wallet read again for the snapshot (ms).
 export const STEP_MS = 100, WALLET_MS = 2000;
+//: What you do to somebody is in the very next snapshot, not in the one of the next tenth of a second: the city steps at once after it, but
+//: for what only asks for something (a list, a page), and never twice within so long (ms).
+export const STEP_LEAST_MS = 25, ASKS_ONLY = /^(cars|crash|map|phone|look|scene|sounds?|shop_look)$/;
 //: A step's allowance for working out new routes (ms; the page's is 4 a 16 ms frame).
 export const PLAN_MS = 15;
 //: Recorded lines' samples a second (KerbsidePlay.cpp VoiceHz).
@@ -193,8 +196,8 @@ export class LiveSidecar {
   }
   step() {
     if (!this.ready) return null;
-    const t0 = performance.now();
-    const snap = this.city.step(this.now());
+    const t0 = performance.now(); this.steppedAt = this.now();
+    const snap = this.city.step(this.steppedAt);
     // (While its plan is being read nobody is told where to stand: they would be put at the wrong side of the house.)
     snap.home = this.homeSpot(); if (snap.home) snap.home = this.doors?.get(String(snap.home.building))?.wait > this.now() ? null : this.city.play.tutorial?.spot(snap.home) ?? snap.home; this.hoops?.keepOff(snap.people); this.city.play.tutorial?.keepOff(snap.people);
     if (this.hoops && this.now() - (this.hoopsAt ?? -Infinity) > 1000) { this.hoopsAt = this.now(); this.hoops.tell(this.hoopsClock(), this.city.play.weather?.rain ? 0.65 : 0, this.city.play.able.ball()); }
@@ -206,6 +209,7 @@ export class LiveSidecar {
     if (this.economy && this.now() - this.walletAt > WALLET_MS) { this.walletAt = this.now(); this.refreshWallet(); }
     return snap;
   }
+  stepNow(act) { if (!ASKS_ONLY.test(act) && this.now() - (this.steppedAt ?? -Infinity) >= STEP_LEAST_MS) try { this.step(); } catch (error) { this.log(`kerbside live city skipped a step: ${error.message}`); } }
   //: The game's hour and day as the courts keep them (view.mjs createHoops clock).
   hoopsClock() {
     const t = this.city.fleetAt(this.now()), day = new Date(t.gameMs).getUTCDay(), crowd = process.env.KERBSIDE_HOOPS_CROWD;
@@ -264,7 +268,7 @@ export class LiveSidecar {
       return { status: 200, body: { ok: true } };
     }
     if (typeof body.act === "string") {
-      try { const out = await this.city.play.act(actFrom(body)); return { status: 200, body: out?.phone ? { ...out, phone: phoneInUnreal(out.phone) } : out?.map ? { ...out, map: mapInUnreal(out.map) } : out }; } catch (error) { return { status: 500, body: { ok: false, error: error.message } }; }
+      try { const out = await this.city.play.act(actFrom(body)); this.stepNow(body.act); return { status: 200, body: out?.phone ? { ...out, phone: phoneInUnreal(out.phone) } : out?.map ? { ...out, map: mapInUnreal(out.map) } : out }; } catch (error) { return { status: 500, body: { ok: false, error: error.message } }; }
     }
     if (!this.economy) return { status: 404, body: { ok: false, error: "the economy is off (KERBSIDE_LIVE_ECONOMY=off)" } };
     if (body.op === "who") { const out = await this.economy.setName(body.name); this.walletAt = -Infinity; return { status: out.ok ? 200 : 400, body: out }; }
