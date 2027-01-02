@@ -1,4 +1,4 @@
-"""What is known of every home one can go into, before any room is laid out in it (docs/221-homes.md).
+"""What is known of every home one can go into, before any room is laid out in it (docs/230-homes.md).
 
     python tools/interiors/home_inputs.py --out DIR
 

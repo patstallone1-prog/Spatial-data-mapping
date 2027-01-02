@@ -1,4 +1,4 @@
-"""Five homes at random that are all different, for looking round them (the owner's test, docs/221-homes.md).
+"""Five homes at random that are all different, for looking round them (the owner's test, docs/230-homes.md).
 
     python tools/interiors/pick_homes.py --inputs DIR/inputs.json --seed N [--not ID,ID...]
 
