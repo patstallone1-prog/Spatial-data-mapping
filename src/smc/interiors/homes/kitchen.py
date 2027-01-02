@@ -218,16 +218,16 @@ def on_top(s, items):
 def island(s, lead, fin):
     """An island before the longest run, with a metre to walk all round and stools on its far side."""
     found = []
-    for key in (f"kit_{fin}_island200", f"kit_{fin}_island150"):
+    for key in (f"kit_{fin}_island200", f"kit_{fin}_island150", f"kit_{fin}_island120"):
         w, _, d = _size(key)
         stool = s.choose("bar_stool", s.look["wood"], lambda p: 0.55 < p["size"][1] < 1.1, 0.4)[0]
         for t in [lead.length * k / 16 for k in range(2, 15)]:
-            for off in (0.645 + 1.0 + d / 2, 0.645 + 1.15 + d / 2):
+            for off in (0.645 + 1.1 + d / 2, 0.645 + 0.95 + d / 2):
                 it = Item(key, "kitchen_island", lead.at(t, off), facing(lead.n))
-                if not s.ok(it, 0.0) or s.keep.intersects(it.rect(-0.05)):
+                if not s.ok(it, 0.0, keep=False) or s.shut_keep.intersects(it.rect(-0.05)):
                     continue
-                round_ = it.rect(0.84)
-                if round_.intersection(s.floor).area < round_.area * 0.985 or any(o.poly.intersects(round_) for o in s.solid if o.role not in ("dining_chair",)):
+                round_ = it.rect(0.8)
+                if round_.intersection(s.all_round).area < round_.area * 0.985 or any(o.poly.intersects(round_) for o in s.solid if o.role not in ("dining_chair",)):
                     continue
                 found.append((w * 2 - abs(t - lead.length / 2), it, stool))
         if found:
@@ -236,7 +236,7 @@ def island(s, lead, fin):
         if not s.walks([it]):
             continue
         s.put(it)
-        n = 3 if it.size[0] > 1.8 else 2
+        n = 3 if it.size[0] > 1.8 else 2 if it.size[2] > 0.8 else 0
         for k in range(n):
             s.try_put(Item(stool, "bar_stool", it.world((k - (n - 1) / 2) * 0.6, it.size[2] / 2 + 0.06), it.rot + 180), pad=-0.16)
         from .furnish import lights, set_on, small
@@ -309,7 +309,9 @@ def laundry(s):
 
     wash = best_place(s, "spawn_home_washer", lambda w, t, it: -corner(w, t, it.size[0]), None, 0.6, 0.0)
     if wash:
-        best_place(s, "kiln:clothes_dryer", lambda w, t, it: 2 - 4 * it.poly.distance(wash.poly), None, 0.6, 0.0)
+        dry = best_place(s, "kiln:clothes_dryer", lambda w, t, it: 2 - 4 * it.poly.distance(wash.poly), None, 0.6, 0.0)
+        for it in [i for i in (wash, dry) if i]:  # cupboards over the machines
+            s.put(Item(f"kit_{s.look['kitchen']}_upper60", "kitchen_upper", it.world(0, -it.size[2] / 2 + _size(f"kit_{s.look['kitchen']}_upper60")[2] / 2 + 0.005), it.rot, 1.45, "wall"))
     fin = s.look["kitchen"]
     sink = best_place(s, f"kit_{fin}_sink80", lambda w, t, it: -corner(w, t, it.size[0]), None, 0.6, 0.0, role="kitchen_sink") if s.floor.area > 5.5 else None
     if sink:

@@ -46,7 +46,7 @@ async function measure(file, frame = false) {
   return { ...(frame ? { foot: +foot.toFixed(3) } : {}), low: lo.map((v) => +v.toFixed(3)), size: lo.map((v, i) => +(hi[i] - v).toFixed(3)), top: flat, color: `#${r.map((v) => Math.min(255, v).toString(16).padStart(2, "0")).join("")}`, tris: n };
 }
 const out = arg("out"), list = {}; fs.mkdirSync(out, { recursive: true });
-const add = async (id, role, file, more) => { const m = await measure(file, role === "bed"), name = `${id.replace(/[^a-zA-Z0-9_]/g, "_")}.glb`; fs.copyFileSync(file, path.join(out, name)); list[id] = { role, file: name, ...m, ...more }; };
+const add = async (id, role, file, more) => { const m = await measure(file, role === "bed" || role === "single_bed"), name = `${id.replace(/[^a-zA-Z0-9_]/g, "_")}.glb`; fs.copyFileSync(file, path.join(out, name)); list[id] = { role, file: name, ...m, ...more }; };
 const abo = read(path.join(arg("abo"), "pieces.json")), index = read(path.join(arg("abo"), "../abo/models.json"));
 for (const [id, p] of Object.entries(abo)) if (!UNFIT.has(id)) await add(id, p.kind, path.join(arg("abo"), `${id}.glb`), { tint: index[id]?.color || "", source: "abo" });
 for (const [id, p] of Object.entries(read(path.join(arg("kit"), "pieces.json")))) await add(id, p.kind, path.join(arg("kit"), `${id}.glb`), { finish: p.finish, source: "kit", ...(p.top ? { rim: p.top } : {}), ...(p.drop ? { drop: p.drop } : {}) });

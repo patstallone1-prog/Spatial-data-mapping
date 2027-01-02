@@ -58,16 +58,16 @@ def garage_door(env, outline):
     return None
 
 
-def programs(count, garage, area):
-    """What each storey is for, from the ground up."""
+def programs(count, low, area):
+    """What each storey is for, from the ground up. ``low``: the cars stand on the ground floor, or it has no windows: one lives above."""
     if units(area, count):
         return ["flats"] * count
     if count == 1:
         return ["flat"]
     if count == 2:
-        return ["ground", "flat"] if garage else ["public", "private"]
+        return ["ground", "flat"] if low else ["public", "private"]
     rest = ["public", "private"] + ["private"] * (count - 3)
-    return ["ground", *rest] if garage else ["public", *(["private"] * (count - 1))]
+    return ["ground", *rest] if low else ["public", *(["private"] * (count - 1))]
 
 
 def program(name, area):
@@ -422,7 +422,8 @@ def plan_house(home):
     seed = int(str(home["osm_id"]).strip("-")) % 997
     windows = [storey_windows(env, i, heights) for i in range(n)]
     door, gate = street_door(home, region), garage_door(env, outline) if n > 1 else None
-    names = programs(n, bool(gate), region.area)
+    dark = n > 1 and not windows[0] and bool(windows[1])
+    names = programs(n, bool(gate) or dark, region.area)
     doors = [(door["at"], door["way"], 0)] if door else []
     car = (gate["at"], gate["way"], gate["w"]) if gate else None
     parts = [(region, doors)]

@@ -15,10 +15,10 @@ renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;r
 const loader=new GLTFLoader();loader.setMeshoptDecoder(MeshoptDecoder);const cache=new Map();
 const loadAsset=url=>{if(!cache.has(url))cache.set(url,loader.loadAsync(url).then(g=>g.scene));return cache.get(url);};
 const scene=new THREE.Scene();scene.background=new THREE.Color('#bcd3e6');
-const hemi=new THREE.HemisphereLight("#fffdf8","#e9e4da",1.75);scene.add(hemi);
+const hemi=new THREE.HemisphereLight("#fffdf8","#d9d3c8",1.25);scene.add(hemi);
 const sun=new THREE.DirectionalLight('#fff1d6',2.2);sun.position.set(14,16,-9);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0006;sun.shadow.normalBias=.02;Object.assign(sun.shadow.camera,{left:-22,right:22,top:22,bottom:-22,near:1,far:60});scene.add(sun,sun.target);
 // The lamp of the room one is in, with a shadow: what stands in the room is darker where it meets the floor.
-const lamp=new THREE.PointLight("#fff1dc",5,14,1.5);lamp.castShadow=true;lamp.shadow.mapSize.set(1024,1024);lamp.shadow.bias=-.002;lamp.shadow.normalBias=.03;scene.add(lamp);
+const lamp=new THREE.PointLight("#fff1dc",4.2,14,1.5);lamp.castShadow=true;lamp.shadow.mapSize.set(1024,1024);lamp.shadow.bias=-.002;lamp.shadow.normalBias=.03;scene.add(lamp);
 const camera=new THREE.PerspectiveCamera(66,W/H,.05,80);
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(160,160),new THREE.MeshStandardMaterial({color:'#8f9a84'}));ground.rotation.x=-Math.PI/2;ground.position.y=-.2;scene.add(ground);
 let built=null,house=null,world=null;

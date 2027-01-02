@@ -102,6 +102,11 @@ def tenants(rooms, plan, level):
     left = [r for r in rooms if r["cls"] == "room" and r.get("kind") in ("utility", "garage", "storage")]
     for r in sorted(left, key=lambda r: -r["poly"].area):
         lit = P.within(plan["windows"][level], r["poly"])
+        hall = next(q for q in rooms if q["cls"] == "hall")
+        if F.narrowest(r["poly"]) < 2.2 and r["poly"].area > 5 and F.shared(r, hall):  # a strip by the stair: a wider landing
+            hall["poly"] = tidy(biggest(hall["poly"].union(r["poly"].buffer(0.006, join_style=2)).intersection(plan["region"])), 0.008)
+            rooms[:] = [q for q in rooms if q is not r]
+            continue
         if lit and r["poly"].area > 21 and F.narrowest(r["poly"]) > 3.0:
             r["cls"], r["kind"] = "flat", None
         elif level or lit:

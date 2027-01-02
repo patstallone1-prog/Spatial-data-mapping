@@ -139,7 +139,7 @@ class Space:
                 continue
             n = (-(b[1] - a[1]) / length, (b[0] - a[0]) / length)
             self.walls.append(Wall(a, b, n))
-        keep = []
+        keep, self.beyond, self.open_keep = [], [], []
         for o in self.ways:
             self._cut(o["a"], o["b"], 0.0, 9.9, 0.11 if not o["bare"] else 0.0)
             mid, width = o["mid"], o["width"]
@@ -147,6 +147,13 @@ class Space:
             half = min(width, 1.15 if width > 1.5 else width) / 2 + 0.04
             deep = 0.75 if width > 1.5 else 0.85
             keep.append(LineString([(mid[0] - u[0] * half, mid[1] - u[1] * half), (mid[0] + u[0] * half, mid[1] + u[1] * half)]).buffer(deep, cap_style=2))
+            if o["bare"] and width > 2:  # two parts of one open space
+                line = LineString([o["a"], o["b"]])
+                self.beyond.append(line.buffer(0.45, cap_style=2))
+                if any(q["kind"] == "kitchen" for q in o["rooms"]) and room["kind"] == "kitchen":
+                    self.open_keep.append(keep[-1])
+                elif any(q["kind"] == "kitchen" for q in o["rooms"]):
+                    keep.append(line.buffer(0.45, cap_style=2))  # the way round an island
         # an open side without a wall, where the hall simply runs on or the stair begins
         for w in self.walls:
             self._open_sides(w, storey, room)
@@ -173,6 +180,8 @@ class Space:
         if storey["stair"] is not None and storey["stair"].distance(poly) < 0.1:
             keep.append(storey["stair"].buffer(0.95, join_style=2) if room["cls"] == "hall" else storey["stair"])
         self.keep = unary_union(keep) if keep else Polygon()
+        self.shut_keep = unary_union([k for k in keep if not any(k is o for o in self.open_keep)] or [Polygon()])
+        self.all_round = unary_union([self.floor, *self.beyond])
         self.items: list[Item] = []
         self.tone = look["wood"]  # the wood of the room's first large piece: the others go with it
         self.solid = []
@@ -253,6 +262,9 @@ class Space:
         """Whether a thing can stand there: on the floor, off the ways, in nothing else."""
         poly = it.rect(pad) if pad else it.poly
         if not self.floor.buffer(0.02).contains(it.poly) or (keep and self.keep.intersects(it.poly)):
+            return False
+        # nothing tall right beside a way through: one would walk in past its side
+        if it.role in ("bookshelf", "wardrobe") and self.floor.area > 7.5 and any(it.poly.distance(Point(e)) < 0.55 for o in self.ways if not o["bare"] for e in (o["a"], o["b"])):
             return False
         return not any(s.poly.intersects(poly) for s in self.solid)
 

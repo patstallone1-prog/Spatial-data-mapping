@@ -457,11 +457,12 @@ def living(s):
     seating(s, big=s.room["kind"] in ("family", "media"), tv=True)
     if s.room["kind"] == "living" and s.rand("piano") < 0.16 and area > 24:
         best_place(s, small(s, "piano"), lambda w, t, it: -corner(w, t, it.size[0]), None, 0.8)
+    if area > 26:
+        zones(s, "living")
     if s.rand("shelf") < 0.7:
         shelf(s, "living", low=s.rand("low") < 0.3, most=2 if area > 20 else 1)
     if area > 19:
         wall_piece(s, "console_table" if s.rand("con") < 0.5 else "sideboard", "livingwall", prefer=lambda w, t, it: min((it.poly.distance(o.poly) for o in s.solid), default=2) * 0.2)
-    zones(s, "living")
     plant(s)
     if area > 15:
         plant(s, "second")
@@ -489,7 +490,7 @@ def zones(s, words, most=2):
     for n, kind in enumerate(kinds[:most]):
         pts = [Point(x, y) for x, y, yes in zip(s.X.ravel()[::9], s.Y.ravel()[::9], s.open.ravel()[::9], strict=True) if yes]
         room = sorted(((min([s.floor.exterior.distance(p), *[o.poly.distance(p) for o in s.solid], 3 if s.keep.is_empty else s.keep.distance(p) + 0.45]), k) for k, p in enumerate(pts)), reverse=True)
-        if not room or room[0][0] < 1.25:
+        if not room or room[0][0] < 1.0:
             return
         for _, k in room[:: max(1, len(room) // 60)][:12]:
             p = pts[k]
@@ -498,7 +499,10 @@ def zones(s, words, most=2):
             if kind == "pair":
                 away = (s.floor.centroid.x - p.x, s.floor.centroid.y - p.y)
                 turn = base + round((facing(away) - base) / 90) * 90 if math.hypot(*away) > 0.2 else base
-                group, hub = pair(s, (p.x, p.y), turn, f"{words}{n}")
+                for turn in (turn, turn + 90, turn - 90):  # noqa: PLW2901, B020
+                    group, hub = pair(s, (p.x, p.y), turn, f"{words}{n}")
+                    if all(s.ok(i, 0.0) and all(o.poly.distance(i.poly) > 0.55 for o in s.solid) for i in group):
+                        break
             else:
                 key = next(q for q in wood(s, "dining_table", lambda q: abs(q["size"][0] - q["size"][2]) < 0.05 and q["size"][0] < 1.25, words))
                 chair = s.choose("dining_chair", s.tone, None, 0.6, words)[0]
@@ -727,7 +731,7 @@ def dress_bed(s, bed):
     if not top or PIECES[bed.key]["size"][0] > PIECES[bed.key]["size"][2]:
         return
     cloth = s.choose("throw", s.look["fabric"] if s.rand("throwtone") < 0.5 else s.look["deep"], None, 0.5)[0].rsplit("_", 1)[0]
-    wide = min((k for k in BY_ROLE["throw"] if k.startswith(cloth + "_")), key=lambda k: abs(size(k)[0] - top[1] - 0.04))
+    wide = min((k for k in BY_ROLE["throw"] if k.startswith(cloth + "_")), key=lambda k: abs(size(k)[0] - top[1] - 0.09))
     if abs(size(wide)[0] - top[1]) < 0.12:
         s.put(Item(wide, "throw", bed.world(0, bed.size[2] / 2 - 0.62), bed.rot, PIECES[bed.key].get("foot", top[0]) - PIECES[wide]["drop"] + 0.002, bed, tags={"lie": True}))
     if top[1] > 1.3:
@@ -783,7 +787,10 @@ def office(s):
         best_place(s, small(s, "filing_cabinet"), lambda w, t, it: -it.poly.distance(d.poly) if d else 0, None, 0.5)
     if area > 13:
         reading(s, True)
-    rug_under(s, centre(s), d.rot if d else facing(s.walls[0].n), 2.5, 1.9, "office")
+    if area > 18:
+        zones(s, "office", 1)
+    else:
+        rug_under(s, centre(s), d.rot if d else facing(s.walls[0].n), 2.5, 1.9, "office")
     plant(s, "office")
     pictures(s, 2, "office")
     lights(s, at=centre(s))
@@ -901,6 +908,14 @@ def bathroom(s):
             if hang(s, wall, t, towel, 1.25, "towel"):
                 break
     tiles(s, tub)
+    if s.floor.area > 4.2:
+        in_corner(s, small(s, "laundry_basket", "bath"), "bathbasket")
+    if s.floor.area > 4.8:  # one small picture, away from the water
+        arts = s.choose("wall_art", None, lambda p: 0.3 < p["size"][0] < 0.62 and p["size"][1] < 0.72, 1, "bath")
+        spots = [((q - p) / 2, wall, (p + q) / 2) for wall in s.walls for p, q in wall.free(1.95, 0.08, 1.1) if q - p > 0.9 and (not tub or LineString([wall.at(p), wall.at(q)]).distance(tub.poly) > 0.5)]
+        if arts and spots:
+            _, wall, t = max(spots, key=lambda q: q[0])
+            hang(s, wall, t, arts[0])
     for it in (tub, vanity):  # a mat where one steps out
         if it:
             key = s.choose("bath_mat", None, None, 1)[0]
@@ -912,7 +927,7 @@ def bathroom(s):
     in_corner(s, small(s, "laundry_basket"), "bath") if s.floor.area > 6 else None
 
 
-TILES = [{"size": [0.2, 0.1], "colour": "#f2f0ea", "grout": "#c9c5bc"}, {"size": [0.6, 0.3], "colour": "#dcd9d2", "grout": "#bdb9b0"}, {"size": [0.2, 0.1], "colour": "#c7d3ce", "grout": "#e6e4dc"}, {"size": [0.1, 0.1], "colour": "#eef0ee", "grout": "#b9bdbb", "stack": True}, {"size": [0.6, 0.3], "colour": "#c4c7c5", "grout": "#aaa8a2"}]
+TILES = [{"size": [0.2, 0.1], "colour": "#f2f0ea", "grout": "#aaa59a"}, {"size": [0.6, 0.3], "colour": "#cdc8bd", "grout": "#a09b90"}, {"size": [0.2, 0.1], "colour": "#b2c6be", "grout": "#e6e4dc"}, {"size": [0.1, 0.1], "colour": "#eef0ee", "grout": "#98a09d", "stack": True}, {"size": [0.6, 0.3], "colour": "#c4c7c5", "grout": "#aaa8a2"}]
 
 
 def tiles(s, tub):
