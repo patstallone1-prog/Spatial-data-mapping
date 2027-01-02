@@ -2,7 +2,7 @@
 //
 //   Kerbside.Ram <model> <mph> [none | wall | <model>] [meters ahead] [turned, degrees]   you, in a car there and already going, at what stands ahead
 //   Kerbside.Ram off                                                                      out of it, on foot, all of it gone
-//   Kerbside.BlowShots <folder> <name>                                                    at each blow from now on (four at most) time all but stands still,
+//   Kerbside.BlowShots <folder> <name> [blows]                                            at each of so many blows from now on (one) time all but stands still,
 //                                                                                         and pictures are taken 0, 50, 100, 200 and 400 ms after it
 //   Kerbside.RamView <yaw> <pitch> <cm> | off                                             seen from there round the car's nose, and not as you see it
 //
@@ -35,7 +35,7 @@ constexpr double At[] = { 0.0, .05, .1, .2, .4 };
 struct FRam
 {
     TWeakObjectPtr<AKerbsideWalker> OnFoot; TWeakObjectPtr<AKerbsideCar> Car; TArray<TWeakObjectPtr<AActor>> Ahead; TWeakObjectPtr<ACameraActor> Eye;
-    FVector View = FVector::ZeroVector; FString Folder, Name; int32 Blow = 0, Shot = UE_ARRAY_COUNT(At); double BlowAt = 0.0, Real = 0.0; FTSTicker::FDelegateHandle Ticks;
+    FVector View = FVector::ZeroVector; FString Folder, Name; int32 Blow = 0, Most = 1, Shot = UE_ARRAY_COUNT(At); double BlowAt = 0.0, Real = 0.0; FTSTicker::FDelegateHandle Ticks;
 } Ram;
 
 void Look(UWorld* World)
@@ -130,10 +130,10 @@ void Start(const TArray<FString>& Args, UWorld* World)
 void Shots(const TArray<FString>& Args, UWorld* World)
 {
     if (!World || Args.Num() < 2) return;
-    Ram.Folder = Args[0]; Ram.Name = Args[1]; Ram.Blow = 0;
+    Ram.Folder = Args[0]; Ram.Name = Args[1]; Ram.Blow = 0; Ram.Most = Args.Num() > 2 ? FMath::Clamp(FCString::Atoi(*Args[2]), 1, 4) : 1;
     AKerbsideCar::OnBlow = [](AKerbsideCar* Car)
     {
-        if (Car != Ram.Car.Get() || Ram.Blow >= 4 || Ram.Shot < UE_ARRAY_COUNT(At)) return;
+        if (Car != Ram.Car.Get() || Ram.Blow >= Ram.Most || Ram.Shot < UE_ARRAY_COUNT(At)) return;
         ++Ram.Blow; Ram.Shot = 0; Ram.BlowAt = Car->GetWorld()->GetTimeSeconds(); Ram.Real = FPlatformTime::Seconds();
         UGameplayStatics::SetGlobalTimeDilation(Car->GetWorld(), .05f);
     };

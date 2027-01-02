@@ -77,6 +77,9 @@ cut finer than the middle; all eleven cars together go from 617,000 to 1,327,000
 
 To look at it without Unreal: `node tools/dev/car_damage.mjs --out build/cars/dmg --cases nudge,wall,pole,side,rear,shot --ids civic`.
 
+For pictures of a crash there is `KerbsideRam.cpp` (never in the shipped game): `Kerbside.Ram sonata 30 wall 20` puts you in a car at 30 mph with a wall 20 m ahead, and
+`Kerbside.BlowShots <folder> <name>` takes pictures 0, 50, 100, 200 and 400 ms after the blow. Its cars are unknown to the helper: what they show is Unreal's own work.
+
 ## A whole car to begin with
 
 The models come from several makers, and `tools/unreal/unpack_models.mjs` mends for Unreal what is wrong with them (the files the page draws are as they

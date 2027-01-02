@@ -265,7 +265,8 @@ def test_black_rubber_in_a_cars_metal_part_is_not_drawn_as_metal(monkeypatch, tm
         return found
 
     before, after = parts(files[0]), parts(tmp_path / files[0].name)
-    assert after["tyre-black"] > 4000 and after["metal"] + after["tyre-black"] == before["metal"]
+    # (None is lost; a sheet seen from both sides has a second one since 2 January 2027: tools/unreal/car_sides.mjs.)
+    assert after["tyre-black"] > 4000 and before["metal"] <= after["metal"] + after["tyre-black"] < before["metal"] * 1.05
     # (A car with tyres of its own keeps them: what is black in its metal is trim.)
     civic = parts(tmp_path / files[1].name)
     assert "tyre-black" not in civic and civic["trim-black"] > 0 and civic["tyre"] == parts(files[1])["tyre"]
