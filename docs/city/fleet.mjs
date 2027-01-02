@@ -3413,6 +3413,8 @@ export class City {
   //: held up by the whole district at once: null until the pass is done.
   scanBegin(ms, focus, reach, parkedReach = 180) {
     this.through ??= 1;
+    // (Somewhere else at once -- the tour, home from the hospital: nobody is held back there for having been out of sight here.)
+    if (this.lookedFrom && Math.hypot(this.lookedFrom.x - focus.x, this.lookedFrom.z - focus.z) >= 60) this.lookAfresh();
     // Over the whole of City mode's area (docs/127) the residents are many times one district's:
     // only those whose home or work is within ``scan_ring_m`` past the reach are looked at -- the
     // rest are at home, at work or on their way in another neighbourhood, and their days are not
@@ -3534,6 +3536,8 @@ export class City {
   //: Whether they are drawn where you look; and where they stand on, when they have no way to go that can be shown.
   inSight(id) { const at = this.watched && this.drawnPerson?.(id); return at && this.watched(at.x, at.z) ? at : null; }
   staysPut(id) { const at = this.inSight(id); return at ? { x: at.x, z: at.z, yaw: at.yaw || 0, moving: false, mode: "walk", activity: "waiting" } : null; }
+  //: After a gap in the clock: whoever is there now is there, as at the first look.
+  lookAfresh() { this.hidden = null; this.lookedFrom = null; if (this._scan) this._scan.goesOn = false; }
   keptBack(id) { return Boolean(this.watched && this.hidden?.has(id)); }
   madeInSight(key, seen) { const M = this.tripsSeen ??= new Map(); if (M.size > 6000) for (const k of [...M.keys()].slice(0, 2000)) M.delete(k); M.set(key, seen); return seen; }
   //: Whether ``g``, a walk or a wait of theirs out of sight, is made in sight after all.

@@ -36,3 +36,10 @@ test("before you is the way you look, not the way you stand", () => {
   assert.equal(see([0, 120]), true, "120 m, where you look"); assert.equal(see([0, -120]), false, "120 m behind your eyes, though you stand that way"); assert.equal(see([0, -70]), true); assert.equal(see([0, 170]), false);
   const ue = playerFrom({ op: "player", ue: { x: 0, y: 0, yaw: 10, look: 100 } }); assert.equal(ue.look, yawFromUe(100)); assert.equal(playerFrom({ op: "player", ue: { x: 0, y: 0, yaw: 10 } }).look, null, "an older game does not say: the way you stand");
 });
+test("the game stood still for a minute, or for three seconds: the cars parked round you are still there", () => {
+  for (const gap of [3000, 60_000]) {
+    let ms = T0; const live = new LiveCity({ R, district, now: () => ms, transit: false }), me = { x: -1491.4, z: -332.1, yaw: 0.6 }; live.sliced = false;
+    const run = (n) => { for (let k = 0; k < n; k += 1) { live.setPlayer(me); live.step(ms); ms += 100; } }, parked = () => live.vehicles.filter((v) => v.parked && Math.hypot(v.x - me.x, v.z - me.z) < 75).length;
+    run(60); const before = parked(); ms += gap; run(40); const after = parked(); assert.ok(before > 5, `${before} parked near`); assert.ok(after >= before * 0.8, `after ${gap / 1000} s: ${before} parked, then ${after}`);
+  }
+});
