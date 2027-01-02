@@ -275,6 +275,26 @@ bool UKerbsideChoices::TakesArrows(const UWorld* World)
     return C && C->IsOpen();
 }
 
+bool UKerbsideChoices::IsItsOwn(const FKey& Key, bool bOnTheStreet, bool bChosen)
+{
+    if (!bOnTheStreet) return Key != EKeys::W && Key != EKeys::A && Key != EKeys::S && Key != EKeys::D;
+    if (Key == EKeys::Enter) return bChosen;
+    static const FKey Own[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Up, EKeys::Down, EKeys::Left, EKeys::Right, EKeys::LeftMouseButton, EKeys::Escape };
+    for (const FKey& K : Own) if (K == Key) return true;
+    return false;
+}
+
+bool UKerbsideChoices::Takes(const UWorld* World, const FKey& Key)
+{
+    const UKerbsideChoices* C = In(World);
+    return C && C->IsOpen() && IsItsOwn(Key, C->bStreet, C->On != INDEX_NONE);
+}
+
+void UKerbsideChoices::PutAway(const UWorld* World)
+{
+    if (UKerbsideChoices* C = In(World); C && C->IsOpen() && C->bStreet) C->Leave();
+}
+
 void UKerbsideChoices::Choose(const FString& Id)
 {
     const double Now = GetWorld()->GetRealTimeSeconds();

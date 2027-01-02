@@ -1539,7 +1539,11 @@ void AKerbsideWalker::UseVehicle()
     if (const AKerbsidePlay* Phone = AKerbsidePlay::In(GetWorld()); Phone && Phone->IsPhoneOut()) return;
     // Enter is the pop-up's while one is up; and what the dot is on, where the city has something there.
     UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld());
-    if (Choices && (Choices->IsOpen() || Choices->UseAimed())) return;
+    if (UKerbsideChoices::Takes(GetWorld(), EKeys::Enter)) return;
+    // (Beside somebody who was asked about: the door, the car, and not them over again.)
+    const bool bAsked = Choices && Choices->IsOpen();
+    UKerbsideChoices::PutAway(GetWorld());
+    if (Choices && !(bAsked && Choices->AimedAt().Kind == FName(TEXT("person"))) && Choices->UseAimed()) return;
     if (bSat) { StandUp(); return; }
     // On a bicycle: off it; beside one, nearer than any car or door: it.
     if (UKerbsideClimb::IsUp(GetWorld())) return;
