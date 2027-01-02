@@ -50,10 +50,11 @@ export function bestView(ring, things, { free = 0.32, near = 1.5, half = 42 } = 
   return best && { at: best.at, to: best.to };
 }
 
-//: Where a piece of the plan stands, from the home's origin: [x, y, z cm, yaw, mirrored].
+//: Where a piece of the plan stands, from the home's origin: [x, y, z cm, yaw, mirrored]. The plan is drawn as in a mirror (y north), and
+//: that mirror is in the models themselves (mirrored(), below; what is read has none): by a negative scale their fronts came out unlit.
 export function placeOf(o) {
-  const [x, y, z] = o.position_m, yaw = -(o.rotation_deg || 0), read = READ.has(o.role), a = ((read ? yaw + 180 : yaw) % 360 + 540) % 360 - 180;
-  return [cm(x), cm(-z), cm(y), r1(a), read ? 0 : 1];
+  const [x, y, z] = o.position_m, a = ((180 - (o.rotation_deg || 0)) % 360 + 540) % 360 - 180;
+  return [cm(x), cm(-z), cm(y), r1(a), 0];
 }
 //: What stands in a walker's way as boxes by their turn: [[yaw, [x, y, z, wide, deep, high, ...]], ...].
 export function boxesOf(house) {
@@ -72,21 +73,59 @@ const BURNS = { living: 1.5, kitchen: 1.4, dining: 1.2, family: 1.3, media: 1.3,
 export function lampsOf(house) {
   const out = [];
   for (const f of house.storeys) for (const r of f.rooms) {
-    const all = f.objects.filter((o) => o.role === "ceiling_lamp" && o.room_id === r.id); if (!all.length) continue;
+    const own_ = (k) => f.objects.filter((o) => o.role === k && o.room_id === r.id), all = own_("ceiling_lamp").length ? own_("ceiling_lamp") : own_("vanity_light"); if (!all.length) continue;
     const mid = (k) => all.reduce((s, o) => s + o.position_m[k], 0) / all.length, ring = r.polygon.coordinates[0], wide = (k) => Math.max(...ring.map((p) => p[k])) - Math.min(...ring.map((p) => p[k]));
     const reach = Math.min(6.5, Math.max(2.6, Math.hypot(wide(0), wide(1)) / 2 + 0.9)), own = parseInt(createHash("sha256").update(`${r.id}:lamp`).digest("hex").slice(0, 8), 16) / 2 ** 32;
     out.push([cm(mid(0)), cm(-mid(2)), cm(Math.min(...all.map((o) => o.position_m[1])) - 0.06), cm(reach), Math.round(own / (BURNS[r.kind] || 0.6) * 1000) / 1000]);
   }
   return out;
 }
+//: The home as its light sees it: the walls with their windows, the walls inside with their ways through, the floors and ceilings with the
+//: stairs' holes, each a plain box [x, y, z, along, thick, high, yaw, 1 for a floor] in cm. Unreal's indirect light knows nothing of a home's
+//: own model (no distance field), so the sky's blue came through every wall; these are never drawn (KerbsideHomeLamps.cpp).
+export function shadesOf(house) {
+  const out = [], ring = house.envelope.footprint.coordinates[0], top = house.storeys.at(-1), high = top.elevation_m + (top.ceiling_m ?? top.height_m - 0.15) + 0.15, area = ring.slice(0, -1).reduce((t, p, i) => t + p[0] * ring[i + 1][1] - ring[i + 1][0] * p[1], 0);
+  const put = (p, u, from, to, off, thick, lo, hi, floor = 0) => { if (to - from < 0.06 || hi - lo < 0.06) return; const m = (from + to) / 2, n = [-u[1], u[0]]; out.push([cm(p[0] + u[0] * m + n[0] * off), cm(-(p[1] + u[1] * m + n[1] * off)), cm((lo + hi) / 2), cm(to - from), cm(thick), cm(hi - lo), r1((Math.atan2(-u[1], u[0]) * 180) / Math.PI), floor]); };
+  //: One wall with holes [from, to, low, high] in it.
+  const wall = (a, b, holes, off, thick, lo, hi) => {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.06) return; const u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], cuts = [...new Set([0, L, ...holes.flatMap((h) => [h[0], h[1]])].map((v) => Math.min(L, Math.max(0, v))))].sort((p, q) => p - q);
+    for (let i = 0; i + 1 < cuts.length; i += 1) { const m = (cuts[i] + cuts[i + 1]) / 2, over = holes.filter((h) => h[0] < m && h[1] > m).sort((p, q) => p[2] - q[2]), spans = []; let y = lo; for (const h of over) { if (h[2] > y) spans.push([y, Math.min(h[2], hi)]); y = Math.max(y, h[3]); } if (y < hi) spans.push([y, hi]);
+      for (const [p, q] of spans) put(a, u, cuts[i], cuts[i + 1], off, thick, p, q); }
+  };
+  for (let i = 0; i + 1 < ring.length; i += 1) { const a = ring[i], b = ring[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / (L || 1), (b[1] - a[1]) / (L || 1)];
+    const holes = house.envelope.windows.filter((w) => w.edge === i).map((w) => { const d = (w.a[0] - a[0]) * u[0] + (w.a[1] - a[1]) * u[1], way = Math.sign((w.b[0] - w.a[0]) * u[0] + (w.b[1] - w.a[1]) * u[1]) || 1, p = d + way * w.u, q = d + way * (w.u + w.w); return [Math.min(p, q), Math.max(p, q), w.v, w.v + w.h]; });
+    wall(a, b, holes, (area > 0 ? 1 : -1) * 0.15, 0.26, -0.2, high); }
+  for (const f of house.storeys) {
+    const lo = f.elevation_m, hi = lo + (f.ceiling_m ?? f.height_m - 0.15);
+    for (const w of f.walls) { const [a, b] = w.segment.coordinates; wall(a, b, [], 0, 0.14, lo, hi); }
+    // (Floor and ceiling in strips along the longest wall.)
+    const P = f.inside.coordinates[0], e = P.slice(0, -1).map((p, i) => [Math.hypot(P[i + 1][0] - p[0], P[i + 1][1] - p[1]), p, P[i + 1]]).sort((p, q) => q[0] - p[0])[0], u = [(e[2][0] - e[1][0]) / e[0], (e[2][1] - e[1][1]) / e[0]], n = [-u[1], u[0]], flat = (r) => r.map((p) => [(p[0] - e[1][0]) * u[0] + (p[1] - e[1][1]) * u[1], (p[0] - e[1][0]) * n[0] + (p[1] - e[1][1]) * n[1]]);
+    const strips = (rings) => { const R = rings.map(flat), ys = R[0].map((p) => p[1]), all = [], y0 = Math.min(...ys), y1 = Math.max(...ys), step = (y1 - y0) / Math.ceil((y1 - y0) / 0.5); for (let y = y0; y < y1 - 1e-6; y += step) { const m = y + step / 2, xs = []; for (const q of R) for (let i = 0; i + 1 < q.length; i += 1) if (q[i][1] > m !== q[i + 1][1] > m) xs.push(q[i][0] + ((m - q[i][1]) / (q[i + 1][1] - q[i][1])) * (q[i + 1][0] - q[i][0])); xs.sort((p, q) => p - q); for (let i = 0; i + 1 < xs.length; i += 2) all.push([xs[i], xs[i + 1], m, step]); } return all; };
+    const holes = house.stairs.map((q) => [q, q.slab_opening?.coordinates[0]]).filter((q) => q[1]), through = (k) => holes.filter((q) => q[0].to_level === k).map((q) => q[1]);
+    for (const [p, q, m, step] of strips([P, ...through(f.level)])) put(e[1], u, p, q, m, step + 0.02, lo - 0.1, lo - 0.02, 1);
+    for (const [p, q, m, step] of strips([P, ...through(f.level + 1)])) put(e[1], u, p, q, m, step + 0.02, hi + 0.02, hi + 0.2);
+  }
+  return out;
+}
+//: A model's left and right exchanged, its faces still turned outwards.
+export function mirrored(doc) {
+  const had = new Set();
+  for (const p of doc.getRoot().listMeshes().flatMap((q) => q.listPrimitives())) {
+    for (const k of ["POSITION", "NORMAL"]) { const a = p.getAttribute(k); if (!a || had.has(a)) continue; had.add(a); const v = a.getArray().slice(); for (let i = 0; i < v.length; i += 3) v[i] = -v[i]; a.setArray(v); }
+    const n = p.getAttribute("POSITION").getCount(), idx = p.getIndices();
+    if (!idx) { p.setIndices(doc.createAccessor().setType("SCALAR").setArray(Uint32Array.from({ length: n }, (_, i) => (i % 3 ? i - (i % 3) + (3 - (i % 3)) : i))).setBuffer(doc.getRoot().listBuffers()[0])); continue; }
+    if (had.has(idx)) continue; had.add(idx); const v = idx.getArray().slice(); for (let i = 0; i + 2 < v.length; i += 3) [v[i + 1], v[i + 2]] = [v[i + 2], v[i + 1]]; idx.setArray(v);
+  }
+  return doc;
+}
 export function homeOf(house, { origin, floor, frame }) {
   const [x, z] = frame.fromLonLat(...origin), id = house.id.replace(/^osm-/, ""), models = [], at = new Map(), pieces = [], ring = house.storeys[0].footprint.coordinates[0];
   for (const f of house.storeys) for (const o of f.objects) {
-    const key = meshName(o.asset.id); if (!at.has(key)) { at.set(key, models.length); models.push({ mesh: key, asset: o.asset.id, model: o.asset.model, drawn_cm: drawnTo(o.size_m) }); }
+    const key = meshName(o.asset.id); if (!at.has(key)) { at.set(key, models.length); models.push({ mesh: key, asset: o.asset.id, read: READ.has(o.role), model: o.asset.model, drawn_cm: drawnTo(o.size_m) }); }
     pieces.push([at.get(key), ...placeOf(o)]);
   }
   const lamps = lampsOf(house), top = Math.max(...house.storeys.map((f) => f.elevation_m + f.height_m));
-  return { schema: "kerbside.home-rooms/1", id, at: [cm(x), cm(z), cm(floor)], foot: ring.slice(0, -1).map((p) => [cm(p[0]), cm(-p[1])]), high: cm(top), shell: `SM_home_${id}`, hold: `SM_home_${id}_hold`, models: models.map((m) => ({ mesh: m.mesh, drawn_cm: m.drawn_cm })), pieces, boxes: boxesOf(house), lamps, _models: models };
+  return { schema: "kerbside.home-rooms/1", id, at: [cm(x), cm(z), cm(floor)], foot: ring.slice(0, -1).map((p) => [cm(p[0]), cm(-p[1])]), high: cm(top), shell: `SM_home_${id}`, hold: `SM_home_${id}_hold`, models: models.map((m) => ({ mesh: m.mesh, drawn_cm: m.drawn_cm })), pieces, boxes: boxesOf(house), lamps, shades: shadesOf(house), _models: models };
 }
 
 //: The pictures of one home as the game's own tour has them: (AKerbsideWalker::LoadTour): from the street and up at it, in every room
@@ -173,7 +212,7 @@ async function main() {
     }
     for (const node of root.listNodes()) if (node.getMesh()) { F.transformMesh(node.getMesh(), node.getWorldMatrix()); node.setMatrix([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]); }
     const meshes = root.listMeshes(), first = meshes[0]; for (const q of meshes.slice(1)) { for (const p of q.listPrimitives()) { q.removePrimitive(p); first.addPrimitive(p); } for (const node of root.listNodes()) if (node.getMesh() === q) node.dispose(); q.dispose(); }
-    first.setName(m.mesh); for (const e of root.listExtensionsUsed()) if (/webp|meshopt|quantization|basisu/i.test(e.extensionName)) e.dispose();
+    if (!m.read) mirrored(doc); first.setName(m.mesh); for (const e of root.listExtensionsUsed()) if (/webp|meshopt|quantization|basisu/i.test(e.extensionName)) e.dispose();
     await io.write(to, doc); const b = F.getBounds(root.listScenes()[0]), t = first.listPrimitives().reduce((s, p) => s + (p.getIndices()?.getCount() ?? p.getAttribute("POSITION").getCount()) / 3, 0); tris += t; n += 1;
     pieces.push({ mesh: m.mesh, sha, triangles: Math.round(t), box: [cm(b.min[0]), cm(b.min[2]), cm(b.min[1]), cm(b.max[0]), cm(b.max[2]), cm(b.max[1])] });
   }

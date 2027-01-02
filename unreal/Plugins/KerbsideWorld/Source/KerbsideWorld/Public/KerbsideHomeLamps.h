@@ -20,6 +20,8 @@ class KERBSIDEWORLD_API UKerbsideHomeLamps : public UTickableWorldSubsystem
     GENERATED_BODY()
 public:
     static constexpr int32 Most = 10;
+    /** From how far before a home its light knows its walls, and from how far it forgets them. */
+    static constexpr double ShadeCm = 1800.0, UnshadeCm = 2600.0;
     static constexpr double FarCm = 5500.0, FullCm = 3800.0, RoomsCm = 900.0;
     virtual void Tick(float Dt) override;
     virtual TStatId GetStatId() const override;
@@ -42,7 +44,12 @@ private:
     float Within = 0.f;
     AActor* Keep();
     /** The eye in a home's rooms: brighter and warmer than the street's. */
-    void Eye(float Dt, bool bIn);
+    void Eye(float Dt, bool bIn, float Night);
+    /** Walls, floors and ceilings that only the indirect light sees: of the home you are in or before, one home at a time. */
+    void Shade(int32 Home);
+    TArray<TWeakObjectPtr<class UInstancedStaticMeshComponent>> Shading;
+    int32 Shaded = INDEX_NONE;
+    float NightNow = 0.f;
     TWeakObjectPtr<class AKerbsideStreetLights> Street;
     TWeakObjectPtr<class AKerbsideCelestialSky> Sky;
     float Until = 0.f;

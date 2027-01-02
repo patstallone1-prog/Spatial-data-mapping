@@ -290,17 +290,36 @@ class Space:
         if len(spots) < 1 or not free.any():
             return not spots
         cells = []
-        for p in spots:
+        for n, p in enumerate(spots):
             d = (self.X - p[0]) ** 2 + (self.Y - p[1]) ** 2
             d[~free] = 1e9
             k = int(d.argmin())
             if d.flat[k] > 0.5**2:
+                if n and n < len(self.spots) and not self._near_empty(p):
+                    continue  # (nor was it to be got to when the room was empty)
                 return False
             cells.append(k)
         parts, _ = ndimage.label(free)
         mine = parts.flat[cells[0]]
         # (and to the better part of the floor: a bed across a narrow room left half of it to nobody)
-        return all(parts.flat[k] == mine for k in cells) and (parts == mine).sum() > MOST * free.sum()
+        return all(parts.flat[k] == mine for k in cells) and (parts == mine).sum() > min(MOST, 0.93 * self._bare_share()) * free.sum()
+
+    def _near_empty(self, p):
+        d = (self.X - p[0]) ** 2 + (self.Y - p[1]) ** 2
+        return bool(self.empty.any()) and d[self.empty].min() <= 0.5**2
+
+    def _bare_share(self):
+        """How much of the empty room one gets to from its first way in: a niche splits some, and then nothing was let stand in them."""
+        key = (id(self.empty), tuple(self.spots[:1]))
+        if getattr(self, "_bare", (None,))[0] != key:
+            d = (self.X - self.spots[0][0]) ** 2 + (self.Y - self.spots[0][1]) ** 2 if self.spots else None
+            share = 1.0
+            if d is not None and self.empty.any():
+                parts, _ = ndimage.label(self.empty)
+                d[~self.empty] = 1e9
+                share = float((parts == parts.flat[int(d.argmin())]).sum() / self.empty.sum())
+            self._bare = (key, share)
+        return self._bare[1]
 
     def ok(self, it, pad=0.0, keep=True):
         """Whether a thing can stand there: on the floor, off the ways, in nothing else."""

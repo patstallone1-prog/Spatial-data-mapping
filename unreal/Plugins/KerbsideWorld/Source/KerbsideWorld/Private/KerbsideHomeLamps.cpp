@@ -1,16 +1,19 @@
 #include "KerbsideHomeLamps.h"
 
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/PostProcessComponent.h"
 #include "EngineUtils.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/PlayerController.h"
+#include "Engine/StaticMesh.h"
 #include "HAL/IConsoleManager.h"
 #include "KerbsideCelestialSky.h"
 #include "KerbsideHomes.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsidePlay.h"
 #include "KerbsideWorldActors.h"
+#include "Materials/MaterialInstanceDynamic.h"
 
 static TAutoConsoleVariable<float> LampCandela(TEXT("Kerbside.HomeLamps"), 55.f, TEXT("How bright a lamp in the new homes is, in candela; 0: none burns"));
 
@@ -18,6 +21,8 @@ static TAutoConsoleVariable<float> RoomBias(TEXT("Kerbside.HomeBias"), 1.15f, TE
 static TAutoConsoleVariable<float> RoomFloor(TEXT("Kerbside.HomeFloor"), 3.f, TEXT("The darkest light the eye sets itself to in a home (EV100); the street's own is 9 by day"));
 static TAutoConsoleVariable<float> RoomWhite(TEXT("Kerbside.HomeWhite"), 9000.f, TEXT("What light is white in a home, in kelvin: more is warmer"));
 static TAutoConsoleVariable<float> RoomWindows(TEXT("Kerbside.HomeWindows"), .7f, TEXT("How much of a window's glare is kept in a home: 1 all"));
+
+static TAutoConsoleVariable<int32> RoomShade(TEXT("Kerbside.HomeShade"), 1, TEXT("Whether the indirect light knows the walls of the home you are in: 0 no"));
 
 TStatId UKerbsideHomeLamps::GetStatId() const { RETURN_QUICK_DECLARE_CYCLE_STAT(UKerbsideHomeLamps, STATGROUP_Tickables); }
 
@@ -63,7 +68,7 @@ AActor* UKerbsideHomeLamps::Keep()
 
 // A camera's own measure makes every picture a middle gray: a white room came out as gray as the street (mean 105 of 255, where the
 // page's rooms have 160), and blue, for most of its light by day is the sky's. Indoors the eye is set brighter and warmer.
-void UKerbsideHomeLamps::Eye(float Dt, bool bIn)
+void UKerbsideHomeLamps::Eye(float Dt, bool bIn, float Night)
 {
     const float Next = FMath::FInterpConstantTo(Within, bIn ? 1.f : 0.f, Dt, 1.6f);
     if (!Room.IsValid())
@@ -78,8 +83,40 @@ void UKerbsideHomeLamps::Eye(float Dt, bool bIn)
     FPostProcessSettings& Post = Room->Settings;
     Post.bOverride_AutoExposureBias = Post.bOverride_AutoExposureMinBrightness = Post.bOverride_WhiteTemp = Post.bOverride_LocalExposureHighlightContrastScale = true;
     Post.AutoExposureBias = RoomBias.GetValueOnGameThread(); Post.AutoExposureMinBrightness = RoomFloor.GetValueOnGameThread();
-    Post.WhiteTemp = RoomWhite.GetValueOnGameThread(); Post.LocalExposureHighlightContrastScale = RoomWindows.GetValueOnGameThread();
+    Post.WhiteTemp = FMath::Lerp(RoomWhite.GetValueOnGameThread(), 6500.f, Night);  // (by its lamps a room is warm enough)
+    Post.LocalExposureHighlightContrastScale = RoomWindows.GetValueOnGameThread();
     Room->BlendWeight = FMath::SmoothStep(0.f, 1.f, Within); Room->bEnabled = Within > 0.f;
+}
+
+// Lumen without ray tracing in hardware sees distance fields alone, and a home's own model has none: to the light there was no house,
+// and the sky's blue (by dusk its purple) stood in every room. One cube, drawn by nobody, gives it the walls for next to nothing.
+void UKerbsideHomeLamps::Shade(int32 Home)
+{
+    if (Home == Shaded) return;
+    TArray<FTransform> Boxes[2];
+    const UKerbsideHomes* Homes = UKerbsideHomes::In(GetWorld());
+    if (Home != INDEX_NONE && (!Homes || !Homes->ShadesOf(Home, Boxes[0], Boxes[1]))) return;
+    Shaded = Home;
+    if (Shading.Num() == 0 || !Shading[0].IsValid())
+    {
+        if (Home == INDEX_NONE) return;
+        Shading.Reset();
+        UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+        UMaterialInterface* Paint = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+        for (const FLinearColor& Tone : { FLinearColor(.72f, .69f, .64f), FLinearColor(.33f, .24f, .16f) })
+        {
+            UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(Keep());
+            C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Cube);
+            UMaterialInstanceDynamic* Look = UMaterialInstanceDynamic::Create(Paint, C);
+            Look->SetVectorParameterValue(TEXT("Color"), Tone); C->SetMaterial(0, Look);
+            C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCanEverAffectNavigation(false); C->SetCastShadow(false);
+            C->SetHiddenInGame(true); C->SetAffectIndirectLightingWhileHidden(true); C->SetAffectDynamicIndirectLighting(true); C->SetAffectDistanceFieldLighting(true);
+            C->SetupAttachment(Keeper->GetRootComponent()); C->RegisterComponent();
+            Shading.Add(C);
+        }
+    }
+    for (int32 I = 0; I < 2; ++I)
+        if (UInstancedStaticMeshComponent* C = Shading.IsValidIndex(I) ? Shading[I].Get() : nullptr) { C->ClearInstances(); if (Boxes[I].Num()) C->AddInstances(Boxes[I], false, true, false); }
 }
 
 void UKerbsideHomeLamps::Tick(float Dt)
@@ -104,7 +141,11 @@ void UKerbsideHomeLamps::Tick(float Dt)
         TArray<FKerbsideHomeLamp> Lamps;
         Homes->LampsRound(Feet, FarCm, Lamps);
         const int32 Here = Homes->HomeAt(Feet + FVector(0.0, 0.0, 60.0));
-        bInside = Here != INDEX_NONE;
+        bInside = Here != INDEX_NONE; NightNow = Night;
+        double Cm = 0.0;
+        const int32 Next = Here != INDEX_NONE ? Here : Homes->Nearest(Feet, Cm);
+        if (RoomShade.GetValueOnGameThread() == 0 || Next == INDEX_NONE || Cm > UnshadeCm) Shade(INDEX_NONE);
+        else if (Cm < ShadeCm) Shade(Next);
         const TArray<int32> Burn = Bright > 0.f ? Burning(Lamps, Feet, Here, ShareLit(Hour), Night) : TArray<int32>();
         for (FLight& L : All) L.Goal = 0.f;
         for (const int32 I : Burn)
@@ -117,7 +158,7 @@ void UKerbsideHomeLamps::Tick(float Dt)
                 UPointLightComponent* C = NewObject<UPointLightComponent>(Keep());
                 C->SetMobility(EComponentMobility::Movable);
                 C->SetIntensityUnits(ELightUnits::Candelas);
-                C->SetLightColor(FLinearColor(1.f, .82f, .62f));
+                C->SetLightColor(FLinearColor(1.f, .87f, .72f));
                 C->SetSourceRadius(14.f); C->SetSoftSourceRadius(30.f);
                 C->SetSpecularScale(.35f);
                 C->SetCastShadows(false);
@@ -136,7 +177,7 @@ void UKerbsideHomeLamps::Tick(float Dt)
             One->Goal = Bright * (Lamp.Home == Here ? FMath::Lerp(1.6f, 1.f, Night) : Night * FromAfar(FVector::Dist(Lamp.At, Feet)));
         }
     }
-    Eye(Dt, bInside);
+    Eye(Dt, bInside, NightNow);
     for (FLight& L : All)
         if (UPointLightComponent* C = L.Component.Get())
         {

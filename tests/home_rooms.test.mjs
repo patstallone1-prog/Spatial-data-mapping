@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { bestView, colored, drawnTo, editorTourOf, furtherIn, lampsOf, lookName, memoryTourOf, meshName, placeOf, tourOf } from "../tools/interiors/home_rooms.mjs";
+import { bestView, colored, drawnTo, editorTourOf, furtherIn, lampsOf, lookName, memoryTourOf, meshName, mirrored, placeOf, shadesOf, tourOf } from "../tools/interiors/home_rooms.mjs";
 
 test("a model with colors on one part has them on all: Unreal paints the others red", () => {
   const parts = colored([{ pos: [0, 0, 0, 1, 0, 0], col: [0.5, 0.5, 0.5, 1, 1, 1] }, { pos: [0, 0, 0] }]);
@@ -21,7 +21,7 @@ test("a picture is taken from inside the room, not from the door's casing", () =
 });
 test("pieces stand where the plan has them, y to the south, words the right way round", () => {
   const o = { role: "sofa", position_m: [1, 0.5, 2], rotation_deg: 90 };
-  assert.deepEqual(placeOf(o), [100, -200, 50, -90, 1]);
+  assert.deepEqual(placeOf(o), [100, -200, 50, 90, 0]);
   assert.deepEqual(placeOf({ ...o, role: "wall_art" }), [100, -200, 50, 90, 0]);
 });
 test("a piece is drawn as long as it is seen, within what rooms are", () => {
@@ -64,4 +64,23 @@ test("what a home costs is asked at one place, before, with it, inside, and afte
   assert.equal(t.filter((l) => l === "!memreport -full").length, 5);
   assert.ok(t.indexOf("!Kerbside.Homes 0") < t.indexOf("!memreport -full") && t.indexOf("!Kerbside.Homes 1") > t.indexOf("!stat dumphitches"));
   assert.equal(new Set(t.filter((l) => /-memory-(none|comes|there|gone)/.test(l)).map((l) => l.split(",").slice(1, 4).join())).size, 1);
+});
+
+test("the light sees walls with their windows, and floors with the stairs' holes", () => {
+  const ring = [[0, 0], [6, 0], [6, 4], [0, 4], [0, 0]], storey = (level) => ({ level, elevation_m: level * 3, height_m: 3, ceiling_m: 2.7, inside: { coordinates: [ring] }, walls: [{ segment: { coordinates: [[3, 0], [3, 3]] } }] });
+  const house = { envelope: { footprint: { coordinates: [ring] }, windows: [{ edge: 0, a: [0, 0], b: [6, 0], u: 1, v: 1, w: 2, h: 1 }] }, storeys: [storey(0), storey(1)], stairs: [{ from_level: 0, to_level: 1, slab_opening: { coordinates: [[[1, 1], [2, 1], [2, 3], [1, 3], [1, 1]]] } }] }, all = shadesOf(house);
+  const inBox = (x, y, z) => all.filter((b) => { const a = (-b[6] * Math.PI) / 180, dx = x * 100 - b[0], dy = -y * 100 - b[1], u = dx * Math.cos(a) - dy * Math.sin(a), v = dx * Math.sin(a) + dy * Math.cos(a); return Math.abs(u) < b[3] / 2 && Math.abs(v) < b[4] / 2 && Math.abs(z * 100 - b[2]) < b[5] / 2; }).length;
+  assert.equal(inBox(2, 0.15, 1.5), 0); // the window
+  assert.ok(inBox(2, 0.15, 0.5) && inBox(2, 0.15, 2.5) && inBox(5, 0.15, 1.5) && inBox(3, 3.85, 1) && inBox(3, 1, 1));
+  assert.equal(inBox(1.5, 2, 2.8), 0); // the stair's hole in the ceiling, and in the floor over it
+  assert.equal(inBox(1.5, 2, 2.95), 0);
+  assert.ok(inBox(4, 2, 2.8) && inBox(1.5, 2, 5.8) && inBox(1.5, 2, -0.05));
+});
+
+test("the plan's mirror is in the model, and its faces still look outwards", () => {
+  const part = (v) => ({ getArray: () => v, setArray: (q) => (v = q), getCount: () => v.length / 3 }), all = { POSITION: part(new Float32Array([0, 0, 0, 2, 0, 0, 0, 1, 0])), NORMAL: part(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1])) }, idx = part(new Uint16Array([0, 1, 2]));
+  mirrored({ getRoot: () => ({ listMeshes: () => [{ listPrimitives: () => [{ getAttribute: (k) => all[k], getIndices: () => idx }] }] }) });
+  const P = all.POSITION.getArray(), I = idx.getArray(), at = (k) => P.slice(I[k] * 3, I[k] * 3 + 3), [p, q, r] = [at(0), at(1), at(2)];
+  assert.ok((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]) > 0); // still turned to +z, as its normal says
+  assert.equal(Math.min(...P), -2);
 });

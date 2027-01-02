@@ -882,7 +882,9 @@ void UKerbsideHomeEditor::Show()
     for (const FPiece& P : Pieces)
     {
         UStaticMesh* Mesh = ModelOf(P.Mesh);
-        FTransform To = Stand(P.At, P.Yaw, P.Scale, ImportYaw);
+        // (The new homes' models have the plan's mirror in them already, home_rooms.mjs: placed by a negative scale their fronts took
+        // no light from the lamp before them.)
+        FTransform To = P.Mesh.StartsWith(TEXT("piece_")) ? Stand(P.At, P.Yaw + 180.f - 2.f * ImportYaw, P.Scale.GetAbs(), ImportYaw) : Stand(P.At, P.Yaw, P.Scale, ImportYaw);
         if (!Mesh)
         {
             // (Its model is not in the game: a plain block of its size, so that it is there to be seen and moved.)

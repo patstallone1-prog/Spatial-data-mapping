@@ -784,7 +784,7 @@ def sitting(s):
     lights(s, at=centre(s))
 
 
-def desk(s, small_=False):
+def desk(s, small_=False, front=0.95):
     """A desk, its chair drawn up to it: by the window, or on a wall."""
     chair = s.choose("office_chair", None, None, 1)[0]
 
@@ -801,7 +801,7 @@ def desk(s, small_=False):
             return -0.4 * min(window, 3) - 0.2 * corner(wall, t, it.size[0])
 
         before = s.kept()
-        it = best_place(s, key, score, 0.8, 0.95)
+        it = best_place(s, key, score, 0.8, front)
         if not it:
             continue
         seat = seat_at(it)
@@ -823,7 +823,7 @@ def desk(s, small_=False):
 
 def office(s):
     area = s.floor.area
-    d = desk(s)
+    d = desk(s) or desk(s, True, 0.7) or desk(s, True, 0.45)
     shelf(s, "office", most=3 if area > 14 else 2)
     if area > 9:
         best_place(s, small(s, "filing_cabinet"), lambda w, t, it: -it.poly.distance(d.poly) if d else 0, None, 0.5)
@@ -965,6 +965,7 @@ def bath(s, least):
             if hang(s, wall, t, towel, 1.25, "towel"):
                 break
     tiles(s, tub)
+    lights(s, at=centre(s))
     if s.floor.area > 4.2:
         in_corner(s, small(s, "laundry_basket", "bath"), "bathbasket")
     if s.floor.area > 4.8:  # one small picture, away from the water
@@ -1105,6 +1106,8 @@ def dressing(s):
     for key in wood(s, "wardrobe")[:2]:
         for _ in range(2):
             best_place(s, key, lambda w, t, it: -corner(w, t, it.size[0]), None, 0.75, 0.0)
+    if not any(i.role == "wardrobe" for i in s.items):  # too narrow for doors that open: rails and shelves along it
+        closet(s)
     best_place(s, "kiln:clothes_rack", lambda w, t, it: -corner(w, t, it.size[0]), None, 0.6)
     best_place(s, small(s, "floor_mirror"), lambda w, t, it: 0, None, 0.7)
     rug_under(s, centre(s), facing(s.walls[0].n), 2.5, 1.7, "dressing")
