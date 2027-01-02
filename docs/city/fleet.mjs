@@ -1305,7 +1305,7 @@ export class City {
         x = k.x - k.nx * (width / 2 + P.kerb_gap_m); z = k.z - k.nz * (width / 2 + P.kerb_gap_m);
         if (this.kerbside.kerbParking?.(k.x, k.z, ax, az, halfLen, kind)) continue;
       } else if (this.kerbside && P.need_kerb && this.kerbside.covers?.(px, pz) !== false) continue;   // (past the ground that was drawn, no kerb is known: by the street's width)
-      if (this.atGarage(x, z, ax, az, halfLen, rx, rz) || this.atStop(x, z, ax, az, halfLen)) continue;
+      if (this.atGarage(x, z, ax, az, halfLen, rx, rz) || this.atStop(x, z, ax, az, halfLen) || this.onStripes?.(x, z, ax, az, halfLen, width)) continue;
       if (this.clashes(x, z, ax, az, halfLen, hold, vehicle.id)) continue;
       if (legal++ < pickOf) continue;
       if (resident || win) this.take(x, z, ax, az, halfLen, hold, vehicle.id);

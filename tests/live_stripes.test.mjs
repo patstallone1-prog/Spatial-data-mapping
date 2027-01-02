@@ -94,6 +94,10 @@ test("every way worked out between two blocks is over stripes, wherever on the s
   assert.ok(found > 400, `${found} ways`);
 });
 
+test("a car at the kerb stands on no stripes: not with its end, not with its corner; a hand's breadth of them is let go", () => {
+  const at = (x) => STRIPES.under(x, 109, 1, 0, 2.2, 1.8); assert.equal(at(202), true); assert.equal(at(198.3), true, "its nose on them"); assert.equal(at(197.4), false, "before them"); assert.equal(at(206.6), false, "behind them"); assert.equal(STRIPES.under(900, 109, 1, 0, 2.2, 1.8), false);
+});
+
 test("the living city: everybody's way on foot round Chestnut and Fillmore is over stripes", () => {
   const cachePath = join(mkdtempSync(join(tmpdir(), "kerbside-stripes-")), "district.json"), T0 = Date.UTC(2026, 11, 17, 19, 0);
   let ms = T0;
@@ -101,6 +105,9 @@ test("the living city: everybody's way on foot round Chestnut and Fillmore is ov
   for (let i = 0; i < 30; i += 1, ms += 100) city.step(ms);
   const W = city.city.striped, ways = [...new Set(city.people.map(({ pos }) => pos.walk?.pave).filter(Boolean))];
   assert.ok(ways.length > 20, `${ways.length} ways`); assert.ok(W.stats.changed > 10, JSON.stringify(W.stats));
+  // (Eight of 343 parked on a crossing as it is painted, one of them in every picture of the corner of Chestnut and Fillmore, 2 January 2027.)
+  const Z = readStripes(), parked = city.vehicles.filter((v) => v.parked && !v.inStall), on = parked.filter((v) => Z.under(v.x, v.z, -Math.sin(v.yaw), -Math.cos(v.yaw), 1.9, 1.6));
+  assert.ok(parked.length > 40, `${parked.length} parked`); assert.deepEqual(on.map((v) => v.id), []);
   for (const pave of ways) assert.ok(W.bare(pave.pts) <= LOOK.bare_m, `${W.bare(pave.pts)} m from ${pave.pts[0]} to ${pave.pts.at(-1)}`);
 });
 
