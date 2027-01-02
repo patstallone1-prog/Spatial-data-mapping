@@ -160,6 +160,8 @@ export class Walkers {
     this.now = now; this.stats.railed = 0; this.stats.off = 0; this.come = [];
     for (const { e, pos } of people) {
       const id = e.p.id, was = this.drawn.get(id), fresh = !was || now - was.t > 1500;
+      // (Coming into sight in the middle of a street racers are about to come down: seen once they are over it. There was no time to get out of it.)
+      if (fresh && this.host.racedAt?.(pos.x, pos.z, 16) && this.host.roadAt(pos.x, pos.z)) continue;
       // (In a race you are where they are in under four seconds: along the course ahead they wait at the curb from further off.)
       const far = Math.abs(pos.x - focus.x) > NEAR_M || Math.abs(pos.z - focus.z) > NEAR_M;
       if ((far && !this.host.racedAt?.(pos.x, pos.z, 25)) || !(dt > 0)) {
