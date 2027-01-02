@@ -943,7 +943,7 @@ vec3 kbRmRoom(vec3 o, vec3 d, float w, float h, vec4 hs, vec3 light, vec3 lamp) 
 vec4 kbRmDress(float x, float y, float w, float h, float n) {
   int cloth = int(mod(n, 16.0)), step_ = int(floor(n / 16.0));
   if (cloth > ${W.cloths.length - 1} || step_ > ${W.opens.length - 1}) return vec4(0.0);
-  float open = KB_RM_OPENS[step_], cw = open > 0.99 ? 0.035 : w * (1.0 - open) * 0.5 + (open < 0.01 ? 0.01 : 0.0);
+  float open = KB_RM_OPENS[step_], cw = open > 0.99 ? clamp(w * 0.06, 0.04, 0.12) : w * (1.0 - open) * 0.5 + (open < 0.01 ? 0.01 : 0.0);
   if (min(x, w - x) > cw || y > h - ${W.hem_m.toFixed(4)}) return vec4(0.0);
   // Folds, closer together the further it is drawn aside; stripes and checks where the cloth has them.
   float fold = 0.74 + 0.26 * cos(6.2831853 * (x / mix(0.14, 0.075, open) + 0.25 * sin(y * 2.3 + x * 9.0)));

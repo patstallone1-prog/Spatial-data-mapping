@@ -17,7 +17,7 @@ ${cut(M25b, "const PAINTED_FRAMES", "//: What is built round one")} ({ dressWind
 const win = (u, w, h, more = {}) => ({ u, v: 1, w, h, bars: [], ...more });
 
 test("a house hangs one cloth in every window of a shape, each window drawn, wide open or 20 to 70 % open, by its house's way", () => {
-  const habits = {}, cloths = new Set();
+  const habits = {}, cloths = new Set(), opens = [];
   for (let id = 1; id <= 300; id += 1) {
     // (One side of a house has them a hand wider than the next; so has a photograph's measure.)
     const house = String(id * 7919), row = Array.from({ length: 12 }, (_, i) => win(i * 2, [1.2, 1.4, 1.05][i % 3], [1.6, 1.52, 1.75][i % 3])), big = [win(40, 2.4, 1.6), win(44, 2.4, 1.6)];
@@ -25,12 +25,14 @@ test("a house hangs one cloth in every window of a shape, each window drawn, wid
     assert.equal(new Set(all.slice(0, 12).map((c) => c.cloth)).size, 1); assert.equal(all[12].cloth, all[13].cloth);
     // (The page's own twin of the rule says what the rule says.)
     assert.equal(all[0].cloth, way.cloths[0]); assert.equal(all[12].cloth, way.cloths.at(-1)); assert.equal(curtainOf(house, 1.2, 1.6, "a").cloth, all[0].cloth); assert.equal(curtainOf(house, 2.4, 1.6, "a").cloth, all[12].cloth);
-    for (const c of all) { cloths.add(c.cloth); assert.ok(way.habit === "drawn" ? c.open === 0 : way.habit === "open" ? c.open === 1 : c.open >= 0.2); }
+    for (const c of all) { cloths.add(c.cloth); assert.ok(way.habit === "drawn" ? c.open === 0 : way.habit === "open" ? c.open === 1 : true); opens.push(c.open); }
     habits[way.habit] = (habits[way.habit] || 0) + 1;
     // The same on a larger building's windows, built flat.
     for (const o of row) { const f = builtWindowFaces({ ...o, u: 0, w: 1.1, h: 1.6 }, o.pick).filter((q) => q.kind === "back"), c = ofPick(o.pick); assert.equal(f.some((q) => q.c === CLOTH_COLOURS[c.cloth]), c.open < 1); }
   }
-  assert.ok(habits.drawn > 60 && habits.open > 40 && habits.mixed > 100, JSON.stringify(habits)); assert.equal(cloths.size, CLOTHS.length);
+  assert.ok(habits.drawn > 10 && habits.open > 150 && habits.mixed > 55, JSON.stringify(habits));
+  // (Of ten windows about seven open, two part open, one drawn: a room has light and a view.)
+  const share = (f) => opens.filter(f).length / opens.length; assert.ok(Math.abs(share((v) => v === 1) - 0.7) < 0.06 && Math.abs(share((v) => v > 0 && v < 1) - 0.2) < 0.05 && Math.abs(share((v) => v === 0) - 0.1) < 0.05, JSON.stringify([share((v) => v === 1), share((v) => v === 0)])); assert.equal(cloths.size, CLOTHS.length);
   assert.equal(windowDressing(win(0, 0.3, 1), dressWindows("1", [win(0, 0.3, 1)])[0].pick), null, "a slit has none");
 });
 

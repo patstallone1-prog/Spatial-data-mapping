@@ -321,8 +321,8 @@ function random(seed) {
 //: Alike goes on from one to the next: 1.0, 1.3 and 1.7 m wide in one house are one shape, whichever comes first.
 function curtainWay(house, cloths = 15) {
   const hash = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0; h = Math.imul(h ^ (h >>> 13), 3266489917) >>> 0; return ((h ^ (h >>> 16)) >>> 0) / 2 ** 32; };
-  const id = String(house).replace(/^osm-/, ""), h = hash(`${id}:habit`), a = Math.floor(hash(`${id}:cloth`) * cloths), b = Math.floor(hash(`${id}:cloth2`) * cloths), two = h >= 0.3 && hash(`${id}:one`) >= 0.55;
-  return (wide, key) => { const k = hash(`${id}:${key}`); return ((wide && two ? b : a) + 16 * (h < 0.3 ? 0 : h < 0.52 || k < 0.34 ? 5 : 1 + Math.floor(((k - 0.34) / 0.66) * 3.999))) / 1024; };
+  const id = String(house).replace(/^osm-/, ""), h = hash(`${id}:habit`), a = Math.floor(hash(`${id}:cloth`) * cloths), b = Math.floor(hash(`${id}:cloth2`) * cloths), two = h >= 0.08 && hash(`${id}:one`) >= 0.55;
+  return (wide, key, w) => { const k = hash(`${id}:${key}`), n = w < 0.85 ? 0.1 : 0.3; return ((wide && two ? b : a) + 16 * (h < 0.08 ? 0 : h < 0.7 || k < n ? 5 : k > 0.94 ? 0 : 1 + Math.floor(((k - n) / (0.94 - n)) * 3.999))) / 1024; };
 }
 function dressWindows(house, windows, near = 1.4) {
   const alike = (a, b) => Math.max(a, b) <= Math.min(a, b) * near;
@@ -339,7 +339,7 @@ function dressWindows(house, windows, near = 1.4) {
   });
   const way = curtainWay(house), wide = new Map();
   windows.forEach((o, i) => { const k = root(own[i]); wide.set(k, Math.max(wide.get(k) || 0, o.w)); });
-  windows.forEach((o, i) => { o.pick = o.w < 0.35 || o.h < 0.5 ? 1023 / 1024 : way(wide.get(root(own[i])) >= 1.75, `${Math.round(o.u * 10)}:${Math.round(o.v * 10)}:${i}`); });
+  windows.forEach((o, i) => { o.pick = o.w < 0.35 || o.h < 0.5 ? 1023 / 1024 : way(wide.get(root(own[i])) >= 1.75, `${Math.round(o.u * 10)}:${Math.round(o.v * 10)}:${i}`, o.w); });
   return windows;
 }
 

@@ -130,7 +130,7 @@ export function buildInferredHouse(THREE, house, options = {}) {
   const laidFloors=new Map();
   function laidFloor(color,finish){
     if(!assetBase||!['timber','tile'].includes(finish))return floorMaterial(color,finish);
-    const name=finish==='tile'?['inlay','salonChip','hallLime'][Math.abs([...String(house.id||'')].reduce((h,c)=>(h*31+c.charCodeAt(0))|0,7))%3]:nearestSet(color,'boards');
+    const name=finish==='tile'?house.engine==='kerbside-homes/2'?nearestSet(color,'tiles'):['inlay','salonChip','hallLime'][Math.abs([...String(house.id||'')].reduce((h,c)=>(h*31+c.charCodeAt(0))|0,7))%3]:nearestSet(color,'boards');
     const key=name+color;if(laidFloors.has(key))return laidFloors.get(key);
     const mat=layFloor(THREE,material('#ffffff',{side:THREE.DoubleSide}),name,new URL('floors/',assetBase).href,{tint:finish==='tile'?null:color});
     laidFloors.set(key,mat);return mat;

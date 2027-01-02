@@ -16,7 +16,7 @@ const loadImage=src=>new Promise((done,fail)=>{const i=new Image();i.onload=()=>
 //: A stone floor laid in its tiles, each its own part of the stone with grout round it, as the page lays it per pixel: four by four.
 async function tiled(name){
   if(PICTURED.has(name))return PICTURED.get(name);
-  const set=FLOOR_SETS[name],image=await loadImage(new URL(`../interior-assets/floors/${name}/basecolor.jpg`,import.meta.url).href),c=document.createElement('canvas'),g=c.getContext('2d'),n=4,px=256,gap=Math.max(1.5,px*.004/set.tile);
+  const set=FLOOR_SETS[name],image=await loadImage(new URL(`../interior-assets/floors/${set.from||name}/basecolor.jpg`,import.meta.url).href),c=document.createElement('canvas'),g=c.getContext('2d'),n=4,px=256,gap=Math.max(1.5,px*.004/set.tile);
   c.width=c.height=n*px;g.fillStyle=set.grout;g.fillRect(0,0,c.width,c.height);
   for(let i=0;i<n;i++)for(let j=0;j<n;j++){const q=(i*7+j*13)%16,s=image.width*.5,x=(q%4)/4*(image.width-s),y=Math.floor(q/4)/4*(image.height-s);g.save();g.translate((i+.5)*px,(j+.5)*px);g.rotate(((i+j*3)%4)*Math.PI/2);g.drawImage(image,x,y,s,s,-px/2+gap,-px/2+gap,px-2*gap,px-2*gap);g.restore();}
   const made={jpeg:c.toDataURL('image/jpeg',.9),metres:n*set.tile};PICTURED.set(name,made);return made;

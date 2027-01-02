@@ -331,10 +331,20 @@ def strips(rooms, narrow=1.9, least=9.0):
     for r in [r for r in rooms if r["cls"] == "room" and r.get("kind") in ("dining", "living")]:
         if r["poly"].area >= least or F.narrowest(r["poly"]) >= narrow:
             continue
-        near = [(max(math.dist(*t) for t in F.shared(r, q)), k, q) for k, q in enumerate(rooms) if q is not r and q["cls"] == "room" and q.get("unit") == r.get("unit") and q.get("kind") in ("kitchen", "dining", "living") and F.shared(r, q)]
-        side, _, q = max(near, default=(0, 0, None))
-        one = biggest(unary_union([q["poly"].buffer(0.006, join_style=2), r["poly"].buffer(0.006, join_style=2)]).buffer(-0.006, join_style=2)) if side > 2.4 else None
-        if one is not None and one.area > 0.99 * (q["poly"].area + r["poly"].area):
+        best = None
+        for q in rooms:
+            sides = F.shared(r, q) if q is not r and q["cls"] == "room" and q.get("unit") == r.get("unit") and q.get("kind") in ("kitchen", "dining", "living") else ()
+            if not sides or max(math.dist(*t) for t in sides) < 1.6:
+                continue
+            one = biggest(unary_union([q["poly"].buffer(0.006, join_style=2), r["poly"].buffer(0.006, join_style=2)]).buffer(-0.006, join_style=2))
+            if one is None or one.area < 0.99 * (q["poly"].area + r["poly"].area):
+                continue
+            # (to the one it makes wider, not the one it hangs on as an alley)
+            gain = one.buffer(-0.9, join_style=2).area - q["poly"].buffer(-0.9, join_style=2).area
+            if best is None or gain > best[0]:
+                best = (gain, one, q)
+        if best:
+            _, one, q = best
             q["poly"] = tidy(one, 0.008)
             for x in rooms:
                 if (x.get("extra") or {}).get("ensuite") is r:

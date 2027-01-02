@@ -95,6 +95,8 @@ def arrange(run, names, corner_end, corner_start, s, first=None):
                     d = _size("spawn_home_fridge")[2]
                     free[k] = s.ok(Item("spawn_home_fridge", "refrigerator", wall.at((a + b) / 2, d / 2 + 0.006), facing(wall.n)))
                 c += 12 * (not free[k])
+                at = wall.at((a + b) / 2, 0.36)  # (its bare side is not the first one sees coming in)
+                c += 5 * max(0.0, 1.1 - min((math.dist(at, e) for o in s.ways if not o["bare"] for e in (o["a"], o["b"])), default=9))
                 c += 30 * bool(lit)
             elif u == "cook":
                 c += 9 * bool(lit) + 2.5 * ("fridge" in (before, after)) + 1.5 * (k == 0 or k == len(spots) - 1) + 1.2 * ("sink" in (before, after))

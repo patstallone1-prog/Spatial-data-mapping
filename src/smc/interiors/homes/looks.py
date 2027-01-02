@@ -15,7 +15,8 @@ LOOKS = {
 #: Oak, walnut or gray boards, one a home.
 FLOORS = {"modern": ["#b79f7f", "#98918a", "#a58158"], "classic": ["#a58158", "#745a46", "#5e3f2a"], "midcentury": ["#a58158", "#745a46", "#b79f7f"], "coastal": ["#b79f7f", "#98918a", "#a58158"], "city": ["#745a46", "#98918a", "#5e3f2a"]}
 TILE_ROOMS = {"full_bathroom", "toilet"}
-TILES = ["#d9d6ce", "#c9ccca", "#b9b4aa", "#e3dfd6"]
+#: A bath's floor, one a home: marble, limestone, terrazzo, small marble, gray stone (docs/floor-finish.mjs knows each by its tone).
+TILES = ["#e9e9e6", "#ece3d0", "#e2d6c2", "#e4e5e4", "#8d9498"]
 
 
 def pick(seed: str, options):

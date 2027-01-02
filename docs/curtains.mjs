@@ -1,6 +1,7 @@
 // The curtains of every home (docs/230-homes.md): hanging cloth, never blinds. One rule for the windows near by, the far ones and
 // the rooms behind them, worked out from the house's and the window's own ids, so that nothing changes as one comes nearer.
-// A house keeps to one way: all drawn, all open, or some open and the rest part open. Drawn to, they still show a hand's
+// A house keeps to one way: nearly two in three have all open, one in twelve all drawn, the rest some open and some part open; so
+// of ten windows about seven stand open, two part open and one is drawn. Drawn to, they still show a hand's
 // breadth less than the whole window: HEM_M of glass stays free at its very foot.
 export const CLOTHS = ["linen_white", "linen_sand", "linen_grey", "linen_sage", "linen_rust", "herringbone_grey", "weave_oat", "weave_ochre", "gingham_blue", "stripe_blue", "stripe_sand", "damask_cream", "floral_green", "velvet_green", "velvet_navy"];
 //: What each reads as from across the street.
@@ -13,19 +14,20 @@ const hash = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.im
 //: A house's way with its curtains: {habit: "drawn"|"open"|"mixed", cloths: [one or two]}.
 export function habitOf(house) {
   const id = String(house).replace(/^osm-/, ""), h = hash(`${id}:habit`), a = Math.floor(hash(`${id}:cloth`) * CLOTHS.length), b = Math.floor(hash(`${id}:cloth2`) * CLOTHS.length);
-  const habit = h < 0.3 ? "drawn" : h < 0.52 ? "open" : "mixed";
+  const habit = h < 0.08 ? "drawn" : h < 0.7 ? "open" : "mixed";
   return { habit, cloths: habit === "drawn" || hash(`${id}:one`) < 0.55 || a === b ? [CLOTHS[a]] : [CLOTHS[a], CLOTHS[b]] };
 }
 //: One window's: {cloth, open}: ``open`` 0 drawn, 1 wide open, else one of STEPS. Windows of one shape in a house hang the same
 //: cloth; in a house with two, the wide ones have the second.
-export const WIDE_M = 1.75;
+export const WIDE_M = 1.75, SMALL_M = 0.85;
 export function curtainOf(house, w, h, key) {
   if (w < 0.35 || h < 0.5) return null;
   const { habit, cloths } = habitOf(house), cloth = cloths[w >= WIDE_M ? cloths.length - 1 : 0];
   if (habit === "drawn") return { cloth, open: 0 };
   if (habit === "open") return { cloth, open: 1 };
   const k = hash(`${String(house).replace(/^osm-/, "")}:${String(key).replace(/^osm-/, "")}`);
-  return { cloth, open: k < 0.34 ? 1 : STEPS[Math.floor(((k - 0.34) / 0.66) * 3.999)] };
+  const n = w < SMALL_M ? 0.1 : 0.3; // (a small window is a bath's or a bedroom's: more often part drawn)
+  return { cloth, open: k < n ? 1 : k > 0.94 ? 0 : STEPS[Math.floor(((k - n) / (0.94 - n)) * 3.999)] };
 }
 //: The same as one number from 0 to 1, in 1024ths, as the page's windows carry it (module 07 dressWindows, the far windows'
 //: shader in module 02): the cloth, and sixteen times how far it is open; NOTHING where nothing hangs.
@@ -34,8 +36,9 @@ export const pickOf = (c) => (c ? (CLOTHS.indexOf(c.cloth) + 16 * OPENS.indexOf(
 export function ofPick(pick) { const n = Math.floor(pick * 1024 + 0.5), cloth = CLOTHS[n % 16], open = OPENS[Math.floor(n / 16)]; return cloth && open !== undefined ? { cloth, open } : null; }
 //: The two lengths over a window ``w`` wide, in its own u from its left side: [from, to] each.
 export function lengths(w, open) {
-  const aside = Math.min(0.3, 0.1 + w * 0.13); // gathered up beside the glass
-  if (open >= 1) return [[-aside, 0.02], [w - 0.02, w + aside]];
+  // Wide open: two bundles of a sixth of the width each, two thirds of it beside the glass.
+  const aside = Math.min(0.3, Math.max(0.12, w * 0.11)), over = Math.min(0.12, Math.max(0.04, w * 0.06));
+  if (open >= 1) return [[-aside, over], [w - over, w + aside]];
   const each = (w * (1 - open)) / 2 + (open ? 0 : 0.03);
   return [[-0.09, each], [w - each, w + 0.09]];
 }

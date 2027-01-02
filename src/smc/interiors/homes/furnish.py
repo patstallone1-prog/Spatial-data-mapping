@@ -1116,7 +1116,8 @@ def hallway(s):
     best = []
     n = (-u[1], u[0])
     c = s.floor.centroid
-    for a in [k * 0.3 for k in range(-40, 41)]:
+    reach = max(40, round(long_[0] / 0.6))
+    for a in [k * 0.3 for k in range(-reach, reach + 1)]:
         for b in [k * 0.15 for k in range(-16, 17)]:
             it = Item(key, "rug", (c.x + u[0] * a + n[0] * b, c.y + u[1] * a + n[1] * b), rot, soft=True)
             if s.floor.buffer(-0.08).contains(it.poly):
@@ -1126,7 +1127,7 @@ def hallway(s):
     for _, _, it in sorted(best, key=lambda t: t[:2]):
         if all(it.poly.distance(o.poly) > 0.5 for o in laid):
             laid.append(s.put(it))
-        if len(laid) > 2:
+        if len(laid) > max(2, long_[0] / 4.5):
             break
     shared = s.storey.get("name") == "flats" and s.room.get("unit") is None
     if shared:
@@ -1144,7 +1145,19 @@ def hallway(s):
         plant(s, "hall")
     if s.door and s.floor.area > 9 and not shared:
         best_place(s, "kiln:shoe_rack", lambda w, t, it: -Point(it.at).distance(Point(s.door["at"])), None, 0.7)
-    pictures(s, 2 + int(s.floor.area / 5), "hall", 1.0)
+    for k in range(1, int(long_[0] / 6.5)):  # a long way has something to come to every few meters
+        here = (long_[1][0] + (long_[2][0] - long_[1][0]) * k * 6.5 / long_[0], long_[1][1] + (long_[2][1] - long_[1][1]) * k * 6.5 / long_[0])
+        if any(o.role in ("console_table", "plant", "bench") and math.dist(o.at, here) < 3 for o in s.solid):
+            continue
+        close = lambda w, t, it, here=here: -abs((it.at[0] - here[0]) * u[0] + (it.at[1] - here[1]) * u[1])  # noqa: E731
+        green = small(s, "plant", f"hall{k}", lambda p: p["size"][0] < 0.6 and p["size"][2] < 0.6)
+        if k % 2 and green and best_place(s, green, close, None, 0.8):
+            continue
+        it = next((i for key in s.choose("console_table", s.look["wood"], lambda p: p["size"][2] < 0.4 and p["size"][0] < 1.3)[:2] if (i := best_place(s, key, close, None, 0.85))), None)
+        if it:
+            lamp = small(s, "table_lamp", f"hall{k}", lambda p: p["size"][2] < 0.34)
+            set_on(s, it, lamp, 0, 0) if lamp else None
+    pictures(s, 2 + int(long_[0] / 2.5), "hall", 1.0)
     long_way(s, (u, n), sides[0][0])
 
 
@@ -1183,10 +1196,18 @@ def closet(s):
 
 
 def dressing(s):
-    for key in wood(s, "wardrobe")[:2]:
-        for _ in range(2):
-            best_place(s, key, lambda w, t, it: -corner(w, t, it.size[0]), None, 0.75, 0.0)
-    if not any(i.role == "wardrobe" for i in s.items):  # too narrow for doors that open: rails and shelves along it
+    """Clothes one sees: open rails and shelves along the walls, one wardrobe at most."""
+    near = lambda w, t, it: -corner(w, t, it.size[0])  # noqa: E731
+    for _ in range(2 + (s.floor.area > 6)):
+        best_place(s, "kit_rail100", near, 1.0, 0.6, 0.0)
+    for key in s.choose("bookshelf", s.look["wood"], lambda p: p.get("filled") == "store" and p["size"][0] < 0.95 and p["size"][1] > 1.3)[:3]:
+        if best_place(s, key, near, None, 0.6, 0.0):
+            break
+    if s.floor.area > 5.5:
+        for key in wood(s, "wardrobe", lambda p: p["size"][0] < 1.3)[:3]:
+            if best_place(s, key, near, None, 0.75, 0.0):
+                break
+    if len(s.solid) < 2:  # too narrow to stand before them
         closet(s)
     best_place(s, "kiln:clothes_rack", lambda w, t, it: -corner(w, t, it.size[0]), None, 0.6)
     best_place(s, small(s, "floor_mirror"), lambda w, t, it: 0, None, 0.7)

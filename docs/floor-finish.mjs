@@ -22,6 +22,9 @@ export const FLOOR_SETS = {
   inlay: { kind: "tiles", tone: "#e9e9e6", tile: 0.6, grout: "#cfcfc9", label: "Carrara marble" },
   salonChip: { kind: "tiles", tone: "#e2d6c2", tile: 1.0, grout: "#b9ad97", label: "terrazzo" },
   hallLime: { kind: "tiles", tone: "#ece3d0", tile: 0.5, grout: "#cdbfa5", label: "limestone" },
+  // Two more for the homes' baths, out of the same stones: ``from`` names the surface, ``wash`` colors it.
+  marbleSmall: { kind: "tiles", tone: "#e4e5e4", tile: 0.3, grout: "#c4c6c6", label: "small marble", from: "inlay", asked: true },
+  slateGrey: { kind: "tiles", tone: "#8d9498", tile: 0.45, grout: "#b4b6b4", label: "gray stone", from: "hallLime", wash: "#8f989e", asked: true },
 };
 export const WOODS = ["oak", "walnut", "mahogany", "beamwood"];
 export const STONES = ["inlay", "salonChip", "hallLime"];
@@ -89,7 +92,7 @@ export function layFloor(THREE, material, name, base, { tint = null, loader = nu
   const set = FLOOR_SETS[name];
   if (!set) return material;
   const load = loader || new THREE.TextureLoader();
-  const at = (map) => new URL(`${name}/${map}.jpg`, base).href;
+  const at = (map) => new URL(`${set.from || name}/${map}.jpg`, base).href;
   material.map = texture(THREE, load, at("basecolor"), true);
   material.normalMap = texture(THREE, load, at("normal"), false);
   material.roughnessMap = texture(THREE, load, at("roughness"), false);
@@ -97,6 +100,7 @@ export function layFloor(THREE, material, name, base, { tint = null, loader = nu
   material.roughness = set.kind === "tiles" ? 0.55 : 0.8;
   material.metalness = 0;
   material.color = new THREE.Color(0xffffff);
+  if (set.wash) material.color.set(set.wash);
   if (tint) material.color.lerp(new THREE.Color(tint), 0.18);
   const size = set.kind === "boards" ? [set.board[0], set.board[1], set.grain, 0] : [set.tile, set.tile, 1, 1];
   const uniforms = { kLaySize: { value: new THREE.Vector4(...size) }, kGrout: { value: new THREE.Color(set.grout || "#2a1d14") } };
