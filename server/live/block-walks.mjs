@@ -104,7 +104,9 @@ export class BlockWalks {
       const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / L2)), at = lerp(a, b, t), m = dist(p, at), was = found.get(ring.id);
       if (m <= reach && (!was || m < was.m)) found.set(ring.id, { ring: ring.id, s: ring.s[k] + Math.sqrt(L2) * t, at, m });
     }
-    for (const q of [...found.values()].sort((a, b) => a.m - b.m)) if (this.stripes.bare([p, q.at], (x, z) => this.street(x, z)) < 1) return q;
+    // (Out of a car by the curb one is in the street already: the sidewalk beside it.)
+    const most = this.street(p[0], p[1]) === true ? LOOK.bare_m : 1;
+    for (const q of [...found.values()].sort((a, b) => a.m - b.m)) if (this.stripes.bare([p, q.at], (x, z) => this.street(x, z)) < most) return q;
     return null;
   }
 
@@ -177,7 +179,24 @@ export class BlockWalks {
 
   //: ``pave`` (fleet.mjs paveFor: {pts, s, length, crossings}) as it may be walked: itself where there are stripes under it wherever it
   //: crosses a street; else worked out again by the painted crossings; else {...pave, nowhere: true}. ``k``: whereabouts on the sidewalk they keep (0..1).
-  mend(pave, { k = 0.5 } = {}) {
+  //: ``from``, ``to``: where the way is drawn in from and to (fleet.mjs walkEnds: a parked car, a stop's pole), which may lie across a street from it.
+  mend(pave, { k = 0.5, from = null, to = null } = {}) {
+    const whole = this.withEnds(pave, from, to);
+    if (whole === pave) return this.mended(pave, k);
+    const out = this.mended(whole, k);
+    return out === whole ? pave : out;
+  }
+  withEnds(pave, from, to) {
+    const P = pave?.pts;
+    if (!P?.length) return pave;
+    const off = (a, q) => (a && Number.isFinite(a.x) ? dist([a.x, a.z], q) : 0), A = off(from, P[0]) > LOOK.side_m, B = off(to, P[P.length - 1]) > LOOK.side_m && !pave.blocked;
+    if (!A && !B) return pave;
+    const pts = [...(A ? [[from.x, from.z]] : []), ...P, ...(B ? [[to.x, to.z]] : [])], s = [0];
+    for (let i = 1; i < pts.length; i += 1) s.push(s[i - 1] + dist(pts[i - 1], pts[i]));
+    const on = A ? s[1] : 0;
+    return { ...pave, pts, s, length: s[s.length - 1], halves: pts.map(() => 0), classes: pts.map(() => null), crossings: (pave.crossings || []).map((c) => ({ ...c, s0: c.s0 + on, s1: c.s1 + on })) };
+  }
+  mended(pave, k) {
     if (!pave?.pts || pave.pts.length < 2 || !(pave.length > 1)) return pave;
     this.stats.looked += 1;
     const street = (x, z) => this.street(x, z), P = pave.pts, S = pave.s;

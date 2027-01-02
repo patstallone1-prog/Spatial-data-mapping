@@ -22,13 +22,15 @@ const AT = arg("at", "-1457:-357,-880:-620,-620:620,-330:-870").split(",").map((
 const { R, canon } = loadCity(), ground = readGround(GROUND_DIR, frameOf(canon.projection)), stripes = readStripes(), ways = readWalks(undefined, { stripes, onRoad: ground.onRoad }), clock = clockOf(R);
 //: Who stands on their way this long without a step is stuck (s).
 const STUCK_S = 75;
+//: How far from the nearest sidewalk a place in a street is, up to 3 m: one who brushes the curb's edge in passing is not one who crosses.
+const deep = (x, z) => { for (let r = 0.25; r < 3; r += 0.25) for (let a = 0; a < 16; a += 1) if (ways.street(x + Math.cos(a * Math.PI / 8) * r, z + Math.sin(a * Math.PI / 8) * r) !== true) return r; return 3; };
 const rows = [];
 for (const hour of HOURS) for (const [x, z] of AT) {
   const noon = clock.game(Date.UTC(2026, 11, 17, 19, 0)), day = new Date(noon - 8 * 3_600_000); day.setUTCHours(0, 0, 0, 0);
   let ms = clock.real(day.getTime() + 8 * 3_600_000 + hour * 3_600_000);
   const city = new LiveCity({ R, district: loadDistrict({ R, canon, area: "built", ground }), now: () => ms, ground, log: () => {} });
   city.setPlayer({ x, z });
-  const row = { hour, x, z, people: 0, crossed: 0, bare: 0, worst: 0, stuck: 0, cut: 0, arrived: 0, walked_km: 0, step_ms: 0, slow_ms: 0, who: [] }, on = new Map(), seen = new Set(), took = [];
+  const row = { hour, x, z, people: 0, crossed: 0, bare: 0, edge: 0, worst: 0, stuck: 0, cut: 0, arrived: 0, walked_km: 0, step_ms: 0, slow_ms: 0, who: [] }, on = new Map(), seen = new Set(), took = [];
   for (let n = 0; n < MINUTES * 600; n += 1, ms += 100) {
     const t0 = performance.now();
     city.step(ms);
@@ -54,10 +56,10 @@ for (const hour of HOURS) for (const [x, z] of AT) {
       if (q.still > STUCK_S && !q.told) { q.told = true; row.stuck += 1; row.who.push({ id, stuck: [Math.round(pos.x), Math.round(pos.z)], why: pos.activity }); }
       if (road) {
         q.in += d; q.out = 0;
-        if (stripes.near(pos.x, pos.z) === false) { q.run += d; if (q.run > q.worst) { q.worst = q.run; q.at = [Math.round(pos.x * 10) / 10, Math.round(pos.z * 10) / 10]; } } else q.run = 0;
+        if (stripes.near(pos.x, pos.z) === false) { q.run += d; q.deep = Math.max(q.deep || 0, deep(pos.x, pos.z)); if (q.run > q.worst) { q.worst = q.run; q.at = [Math.round(pos.x * 10) / 10, Math.round(pos.z * 10) / 10]; } } else q.run = 0;
       } else if (q.in > 0 && (q.out = (q.out || 0) + d) > 0.5) {
-        if (q.in > 2.5) { row.crossed += 1; if (q.worst > LOOK.bare_m) { row.bare += 1; row.worst = Math.max(row.worst, q.worst); row.who.push({ id, at: q.at, m: Math.round(q.worst * 10) / 10, of: Math.round(q.in * 10) / 10, why: pos.activity, off: pos.offStreet || undefined, walk: Boolean(pos.walk) }); } }
-        q.in = 0; q.run = 0; q.worst = 0;
+        if (q.in > 2.5) { row.crossed += 1; if (q.worst > LOOK.bare_m) { row.bare += 1; if (q.deep < 1) row.edge += 1; row.worst = Math.max(row.worst, q.worst); row.who.push({ id, at: q.at, deep: q.deep, m: Math.round(q.worst * 10) / 10, of: Math.round(q.in * 10) / 10, why: pos.activity, off: pos.offStreet || undefined, walk: Boolean(pos.walk) }); } }
+        q.in = 0; q.run = 0; q.worst = 0; q.deep = 0;
       }
       q.x = pos.x; q.z = pos.z; q.ms = ms; q.walk = pos.walk || null; q.why = pos.activity;
     }
@@ -65,8 +67,8 @@ for (const hour of HOURS) for (const [x, z] of AT) {
   took.sort((a, b) => a - b);
   row.people = seen.size; row.step_ms = Math.round(took.reduce((s, v) => s + v, 0) / took.length * 10) / 10; row.slow_ms = Math.round(took[Math.floor(took.length * 0.99)] * 10) / 10; row.walked_km = Math.round(row.walked_km * 10) / 10;
   rows.push(row);
-  console.log(`${String(hour).padStart(5)} h at ${x}:${z}: ${row.people} people, ${row.walked_km} km; ${row.crossed} crossings, ${row.bare} without stripes (worst ${row.worst.toFixed(1)} m); ${row.stuck} stuck; ${row.arrived} arrived, ${row.cut} gone on the way; step ${row.step_ms} ms, 1 in 100 over ${row.slow_ms}`);
+  console.log(`${String(hour).padStart(5)} h at ${x}:${z}: ${row.people} people, ${row.walked_km} km; ${row.crossed} crossings, ${row.bare} without stripes (${row.edge} of them only brushed the curb, worst ${row.worst.toFixed(1)} m); ${row.stuck} stuck; ${row.arrived} arrived, ${row.cut} gone on the way; step ${row.step_ms} ms, 1 in 100 over ${row.slow_ms}`);
 }
 const sum = (k) => rows.reduce((s, r) => s + r[k], 0);
-console.log(`in all: ${sum("crossed")} crossings, ${sum("bare")} without stripes; ${sum("stuck")} stuck; ${sum("arrived")} arrived, ${sum("cut")} gone on the way; ${sum("walked_km").toFixed(1)} km`);
+console.log(`in all: ${sum("crossed")} crossings, ${sum("bare")} without stripes (${sum("edge")} only brushed the curb); ${sum("stuck")} stuck; ${sum("arrived")} arrived, ${sum("cut")} gone on the way; ${sum("walked_km").toFixed(1)} km`);
 if (OUT) writeFileSync(OUT, JSON.stringify(rows, null, 1));

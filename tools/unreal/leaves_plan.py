@@ -1,6 +1,6 @@
 """Where fallen leaves lie in the finished map (docs/226): under the trees, in their openings, in the parks and along the gutters.
 
-    python tools/unreal/leaves_plan.py <tiles/*.glb as they stand in the map> --extras <folder> [<folder> ...] --out <leaves.json.gz> [--walks <folder>]
+    python tools/unreal/leaves_plan.py <the map's models, or tiles/*.glb: street_mends.py> --extras <folder> [<folder> ...] --out <leaves.json.gz>
 
 A tree drops what its kind drops (``KIND_OF``), and as much as it does at the turn of the year in San Francisco: a plane, a
 ginkgo or a pear has just lost its leaves, an evergreen loses a few all year, a palm or a conifer none. They lie thick near the
@@ -23,7 +23,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tools.unreal.street_mends import FIRM, OVER, SHEET, STREET, WALK, Ground, surfaces  # noqa: E402
+from tools.unreal.street_mends import FIRM, OVER, SHEET, STREET, WALK, Ground, squares, surfaces  # noqa: E402
 
 CELL_M, BLOCK_M = 0.1, 125
 #: A drift's middle is at most so far from the curb, on the street's side.
@@ -150,16 +150,13 @@ def under(tree: list, top: np.ndarray, kind: np.ndarray, x0: float, z0: float) -
     return out
 
 
-def layers_of(path: Path, later: list[Path], ups: list | None = None) -> dict[str, Ground]:
+def layers_of(path) -> dict[str, Ground]:
     """A tile's ground by what it is to a leaf: ``firm`` and ``soft`` it lies on, ``street`` along its edge, ``stripes`` never."""
     rows: dict[str, list] = {"firm": [], "soft": [], "street": [], "stripes": []}
-    for f in later:
-        rows["firm"].append(np.frombuffer(gzip.decompress(f.read_bytes()), "<f4").reshape(-1, 3, 3) + np.array([0, LIFT_M, 0], np.float32))
     for name, at, idx in surfaces(path):
         tris = at[idx].reshape(-1, 3, 3)
         if WALK.match(name):
-            if not later:
-                rows["firm"].append(tris + np.array([0, LIFT_M, 0], np.float32))
+            rows["firm"].append(tris + np.array([0, LIFT_M, 0], np.float32))
         elif SHEET.match(name) or (OVER.match(name) and not name.startswith("pebbles")):
             rows["firm"].append(tris + np.array([0, LIFT_M + 0.008, 0], np.float32))
         elif name.startswith("crossing") or name.startswith("tactile"):
@@ -193,17 +190,15 @@ def main() -> None:
     p.add_argument("tiles", nargs="+", type=Path)
     p.add_argument("--extras", nargs="+", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
-    p.add_argument("--walks", type=Path)
     a = p.parse_args()
     houses = [np.array(h) for h in mapped()[0]]
     boxes = np.array([[*h.min(0), *h.max(0)] for h in houses])
     blocks: dict[str, dict[str, list]] = {}
     count: Counter = Counter()
-    for path in a.tiles:
-        key = re.search(r"tile_(-?\d+_-?\d+)\.glb$", path.name)[1]
+    for key, path in squares(a.tiles):
         extras = next((f for d in a.extras for f in [d / f"tile_{key}.json"] if f.exists()), None)
         trees = json.loads(extras.read_text()).get("trees", []) if extras else []
-        ground = layers_of(path, sorted(a.walks.glob(f"{key}.*.gz")) if a.walks else [])
+        ground = layers_of(path)
         here = 0
         for t in trees:
             reach = 1.7 * crown_of(t) + 1.5
