@@ -65,13 +65,17 @@ def one(rooms, mine, windows, split, whole=True):
             for big in sorted((r for r in mine if r["cls"] == "room" and r["poly"].area > 10.5), key=lambda r: -r["poly"].area):
                 if any(part(big, "full_bathroom", max(0.16, min(0.45, want / big["poly"].area)), 3.2) for want in (4.6, 5.6, 7.0)):
                     break
+    if mine[0].get("unit") and not has("full_bathroom"):
+        for r in mine:  # too small for a flat of its own: nobody lives there, and walls stand about it
+            r["cls"], r["kind"] = "closed", "closed"
+        return
     if not has("living", "family"):
         fit = [r for r in has(*SPARE) if r["poly"].area > 9 and F.narrowest(r["poly"]) > 2.5]
         if fit:
             turn(max(fit, key=lambda r: (lit(r), r["poly"].area)), "living")
     living = max(has("living", "family"), key=lambda r: r["poly"].area, default=None)
     if not has("kitchen"):
-        fit = [r for r in has(*SPARE) if 6 <= r["poly"].area <= 26 and F.narrowest(r["poly"]) > 1.9]
+        fit = [r for r in has(*SPARE) if 6 <= r["poly"].area <= 26 and F.narrowest(r["poly"]) > 1.75]
         near = [r for r in fit if living is None or touch(r, living) > 1.3] or fit
         if near and (len([r for r in fit if r["poly"].area > 8.5]) > 1 or has(*BEDS)):
             turn(min(near, key=lambda r: (r["kind"] != "dining", abs(r["poly"].area - 12))), "kitchen")

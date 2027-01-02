@@ -530,11 +530,21 @@ def one_room(s, also):
             break
         if order[0] == "kitchen" and len(also) > 1:
             s.back(first)
-    seating(s, tv=True)
-    if not any(i.role in ("sofa", "sectional") for i in s.items):
-        reading(s, True)
-    if "kitchen" in also or not eats(s):
-        breakfast(s)
+    def sits():
+        seating(s, tv=True)
+        if not any(i.role in ("sofa", "sectional") for i in s.items):
+            reading(s, True)
+
+    table = "kitchen" in also or not eats(s)
+    before = s.kept()
+    sits()
+    if table and not breakfast(s) and not bistro(s):  # the table first, if something to sit on still fits then
+        so_far = s.kept()
+        s.back(before)
+        if breakfast(s) or bistro(s):
+            sits()
+        if not any(i.role in EATS for i in s.items) or not any(i.role in ("sofa", "sectional", "armchair") for i in s.items):
+            s.back(so_far)
     if "bed" in also:
         for key in wood(s, "wardrobe")[:3]:
             if best_place(s, key, lambda w, t, it: -corner(w, t, it.size[0]), None, 0.6):
@@ -1402,6 +1412,8 @@ def whole(filled, house, out):
                     break
         if not has("refrigerator"):
             next((True for f in of("kitchen", "dining", "utility", "living") if best_place(f, "spawn_home_fridge", lambda w, t, it, f=f: -corner(w, t, it.size[0]), None, 0.5, 0.0, role="refrigerator")), None)
+        if not has("refrigerator"):
+            next((True for f in of("kitchen", "living", "dining") if best_place(f, f"kit_{f.look['kitchen']}_tall60", lambda w, t, it: 0, None, 0.35, 0.0, reach=False, role="refrigerator")), None)
         if not has("sofa", "sectional", "armchair") and not any(again(f, "library", "armchair") for f in of("office", "library", "dining") if f.floor.area > 8):
             next((True for f in of("living", "family", "library", "office", "dining", "kitchen", "primary_bedroom") if reading(f, True)), None)
         if not has(*EATS):
