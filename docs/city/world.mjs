@@ -12,18 +12,21 @@
 // strength, what you carry, the shops' wares and services, things on the pavement to pick up, bus
 // and taxi rides and delivery gigs.
 
+import { installAbilities } from "./abilities.mjs";
 import {
   Billing, Ledger, LedgerError, PropertyError, Registry, applyExertion, applyUse, carriedKg, carryCapacity, cityTime, expressPrice,
   fuelPrice, incomeTax, itemTax, jurisdictionAt, newVitals, payrollTax, propertyTax, salesRate, salesTax, storesAt, strikeEnergy,
   strikeWear, tollAmount, transferTax, vehicleFees, vitalsStep, withholding,
 } from "./core.mjs";
 import { clockOf } from "./clock.mjs";
+import { shadeFor } from "./cars.mjs";
 import { homePrices, mortgageTerms, neighbourhoodAt } from "./market.mjs";
 import { hash32 as hash, rng } from "./people.mjs";
 import { injuryFor, vehicleDamage, vehicleState } from "./fleet.mjs";
 import { RESPONSE, injuryAt, instinct } from "./hit-reaction.mjs";
 import { temperamentOf } from "./temperament.mjs";
 import { CRASH, PANES, damageLevel, impactOn } from "./crash.mjs";
+import { damaged, repairOf, shotAt } from "./car-crash.mjs";
 import { canLift, swingOf, throwOf } from "./handling.mjs";
 import { canTake, carried, carriedText } from "./inventory.mjs";
 import { ENTERPRISE_COMMANDS, chargeClass, installEnterprise } from "./enterprise.mjs";
@@ -35,7 +38,7 @@ import { ANIMAL_COMMANDS, installAnimals } from "./animals.mjs";
 import { installTrials } from "./trial.mjs";
 import { LAW_COMMANDS, installLaw } from "./law.mjs";
 import { chargesOf } from "./joined-case.mjs";
-import { WORKSHOP_COMMANDS, installWorkshop } from "./workshop.mjs";
+import { WORKSHOP_COMMANDS, installWorkshop, isWorkshop } from "./workshop.mjs";
 import { KITCHEN_COMMANDS, installKitchen } from "./kitchen.mjs";
 import { REFUSE_COMMANDS, installRefuse } from "./refuse.mjs";
 import { Things } from "./things.mjs";
@@ -79,6 +82,8 @@ export const AUTHORITIES = {
   "authority:edd": "Employment Development Department",
   "authority:court": "Superior Court",
 };
+//: How much of a car's own change of speed in a crash its engine and gear feel (its body gives for the rest).
+const WEAR = 0.62;
 const DAY = 86_400_000;
 //: The most one backend grant may put in a wallet (cents): the same ceiling a saved self brings in.
 export const ACCOUNT_GRANT_MAX = 5_000_000_00;
@@ -749,9 +754,10 @@ export class CityWorld {
   }
 
   // ---- vehicles -------------------------------------------------------------------------------
-  cmd_buy_vehicle(pid, { model, used_years = 0 }) {
-    const spec = this.R.vehicles.models[model];
-    if (!spec || ["bus", "patrol"].includes(model)) throw new CityError("the dealership does not sell that");
+  //: ``model``: a kind (its first car), or one car of the table by its own name ("sedan.civic": cars.mjs).
+  cmd_buy_vehicle(pid, { model: which, used_years = 0, paint = null }) {
+    const id = this.R.vehicles.models[which]?.car ?? which, spec = this.R.vehicles.cars[id], model = String(id).split(".")[0];
+    if (!spec || spec.sold === false) throw new CityError("the dealership does not sell that");
     const p = this.player(pid);
     const here = this.where(p);
     let share = 1;
@@ -761,7 +767,7 @@ export class CityWorld {
     const fees = vehicleFees(this.R, price);
     const vid = this.id(`vehicle:${model}`);
     this.registry.register(vid, "vehicle", "business:dealership", { model, value: price, year: this.time.year - used_years,
-      plate: plate(vid), odometer_km: used_years * 14000, fuel_l: 30, registered_until: this.now + 365 * DAY, x: p.x, z: p.z }, this.now);
+      plate: plate(vid), shade: shadeFor(id, Number.isFinite(paint) ? paint : rng(vid, "paint")()), odometer_km: used_years * 14000, fuel_l: 30, registered_until: this.now + 365 * DAY, x: p.x, z: p.z }, this.now);
     let paid;
     try {
       paid = this.planPay(p, price + tax + fees.total);
@@ -1136,7 +1142,7 @@ export class CityWorld {
       const v = p.driving ? this.registry.get(p.driving.vehicle) : null;
       if (!v) throw new CityError("not driving");
       const model = this.R.vehicles.models[v.attrs.model];
-      const cap = 0.5 * (VEHICLE_KG[model.kind] || 1500) * (model.top_kmh / 3.6) ** 2;
+      const cap = 0.5 * (model.kg || VEHICLE_KG[model.kind] || 1500) * (model.top_kmh / 3.6) ** 2;
       tool = "vehicle"; joules = Math.min(Number(energy) || 0, cap);
     } else {
       const blow = this.blowWith(p);
@@ -1239,10 +1245,10 @@ export class CityWorld {
   //: it was struck (``where``: crash.mjs impactZone -- scraped, dented, or that end pushed in).
   //: Broken or wrecked, it stands where it stopped until it is towed (clearCrash: the page's
   //: scene, when the truck has it or nobody is there to watch; ``tow_at`` at the latest).
-  damageVehicle(h, speed, at, cause, where = null) {
-    const d = vehicleDamage(this.R, h.condition, speed);
+  damageVehicle(h, speed, at, cause, where = null, worn = speed) {
+    const d = vehicleDamage(this.R, h.condition, worn);
     h.condition = d.condition; h.state = d.state;
-    h.damage = impactOn(h.damage, { zone: "front", ...(where || {}), speed });
+    h.damage = damaged(h.damage, where, { model: h.model, shade: h.shade, speed });
     delete h.shop;
     if (d.state === "broken" || d.state === "wrecked") this.standWrecked(h, at);
     this.note(h, `${cause}: ${d.loss}% damage, ${d.state} (${damageLevel(h.damage)})`);
@@ -1564,7 +1570,7 @@ export class CityWorld {
   //: (your car hit someone), "hit_vehicle" (your car and one of the city's). ``speed``: the
   //: impact in m/s; ``own`` and ``other``: the speeds of your car and the other, for who was at fault
   //: (two cars meeting head on close at both speeds: by the impact alone it was always you).
-  cmd_collision(pid, { kind, speed = 0, own = null, npc = null, vehicle = null, other = 0, at = {}, where = null }) {
+  cmd_collision(pid, { kind, speed = 0, own = null, npc = null, vehicle = null, other = 0, at = {}, where = null, drove = null, wear = null, second = null }) {
     const p = this.player(pid);
     speed = Math.max(0, Math.min(45, Number(speed) || 0));
     const place = { x: npc?.x ?? vehicle?.x ?? p.x, z: npc?.z ?? vehicle?.z ?? p.z, yaw: vehicle?.yaw ?? npc?.yaw ?? 0 };
@@ -1576,15 +1582,27 @@ export class CityWorld {
     // (``level``, ``glass``, ``wide``: what the two bodies' meeting worked out for it -- bodies.mjs
     // meet, crash-effects.mjs carMeets -- kept within what a car's end can be.)
     const zoneOf = (w) => (w && ["front", "rear", "left", "right"].includes(w.zone) ? { zone: w.zone, bias: Math.max(-1, Math.min(1, +w.bias || 0)), at: Math.max(-1, Math.min(1, +w.at || 0)),
-      ...(Number.isFinite(+w.level) && w.level !== null && w.level !== undefined ? { level: Math.max(0, Math.min(1, +w.level)), scratched: Boolean(w.scratched), wide: Math.max(0.08, Math.min(1, +w.wide || 1)),
+      ...(Array.isArray(w.marks) ? { marks: w.marks } : {}), ...(Number.isFinite(+w.level) && w.level !== null && w.level !== undefined ? { level: Math.max(0, Math.min(1, +w.level)), scratched: Boolean(w.scratched), wide: Math.max(0.08, Math.min(1, +w.wide || 1)),
         glass: (Array.isArray(w.glass) ? w.glass : []).filter((g) => ["windscreen", "rear", "left", "right"].includes(g)).slice(0, 4) } : {}) } : null);
+    // (One that is not yours keeps it too, with the city's: whoever it belongs to gets it back so.)
+    const taken = !mine && drove?.id ? this.harmed(String(drove.id), "vehicle", drove.plate || null) : null;
+    if (taken) { taken.model = drove.model || taken.model; taken.shade = drove.shade ?? taken.shade; }
     const damageMine = (v) => {
-      if (!mine) return null;
-      const d = vehicleDamage(this.R, mine.attrs.condition ?? 100, v);
-      mine.attrs.condition = d.condition; mine.attrs.state = d.state;
-      mine.attrs.damage = impactOn(mine.attrs.damage, { zone: "front", ...(zoneOf(where?.mine) || {}), speed: v });
-      return { ...d, damage: mine.attrs.damage };
+      const a = mine ? mine.attrs : taken;
+      if (!a) return null;
+      // (``wear``: each car's own change of speed in it, where that was worked out: a bus hardly feels what ends a hatchback.)
+      const d = vehicleDamage(this.R, a.condition ?? 100, Number.isFinite(wear?.mine) ? wear.mine * WEAR : v);
+      a.condition = d.condition; a.state = d.state;
+      a.damage = damaged(a.damage, zoneOf(where?.mine), { model: a.model, shade: a.shade, speed: v });
+      return { ...d, damage: a.damage };
     };
+    // (What you ran into is a car of yours as well: it keeps what that did to it, as the one you drive does.)
+    const both = second?.id && second.id !== mine?.id ? this.registry.get(String(second.id)) : null;
+    if (both?.kind === "vehicle" && both.holder === p.account) {
+      const a = both.attrs, d = vehicleDamage(this.R, a.condition ?? 100, Number.isFinite(wear?.other) ? wear.other * WEAR : speed);
+      a.condition = d.condition; a.state = d.state; a.damage = damaged(a.damage, zoneOf(where?.other), { model: a.model, shade: a.shade, speed }); out.second = { state: a.state, condition: a.condition };
+    }
+    const known = (h) => { if (vehicle?.model) { h.model = vehicle.model; h.shade = vehicle.shade ?? h.shade; } return h; };
     if (kind === "hit_by_car") {
       const injury = injuryFor(this.R, { speed, seed: `${pid}:${this.now}` });
       // Killed outright by the seeded draw against the pedestrian fatality curve (injury.mjs:
@@ -1595,7 +1613,7 @@ export class CityWorld {
       p.vitals = { ...p.vitals, health: Math.max(0, p.vitals.health - lost) };
       injury.health = Math.round(lost);
       p.injuries.push({ type: injury.type, severity: injury.severity, at: this.now, cause: `hit by a car at ${Math.round(speed * 2.237)} mph` });
-      if (vehicle?.id) { const h = this.harmed(vehicle.id, "vehicle", vehicle.plate || null); out.vehicle = this.damageVehicle(h, speed * 0.35, place, `hit ${p.name}`, { zone: "front" }); }
+      if (vehicle?.id) { const h = known(this.harmed(vehicle.id, "vehicle", vehicle.plate || null)); out.vehicle = this.damageVehicle(h, speed * 0.35, place, `hit ${p.name}`, { zone: "front" }); }
       out.injury = injury; out.paid_by = "the driver's insurer";
       // You keep going, hurt (injury.mjs: the injury holds your health down while it mends); at
       // nothing it is death, and the hospital revives you.
@@ -1612,8 +1630,8 @@ export class CityWorld {
       if (speed >= 4) out.offence = this.hitPerson(p, npc, { speed, injury, dead, vehicle: mine ? { id: mine.id, plate: mine.attrs?.plate, owner: mine.owner } : null });
     } else if (kind === "hit_vehicle") {
       if (!vehicle?.id) throw new CityError("no car hit");
-      const h = this.harmed(vehicle.id, "vehicle", vehicle.plate || null);
-      out.vehicle = this.damageVehicle(h, speed, place, `hit by ${p.name}'s car`, zoneOf(where?.other));
+      const h = known(this.harmed(vehicle.id, "vehicle", vehicle.plate || null));
+      out.vehicle = this.damageVehicle(h, speed, place, `hit by ${p.name}'s car`, zoneOf(where?.other), Number.isFinite(wear?.other) ? wear.other * WEAR : speed);
       // (Struck: it stands where it is until it is cleared, whatever its condition.)
       if (speed >= CRASH.dent_ms && !vehicle.parked) this.standWrecked(h, place);
       out.mine = damageMine(speed);
@@ -1644,9 +1662,33 @@ export class CityWorld {
     } else if (kind === "hit_object") {
       // Into a wall, a pole, a thing on the street: your own car's to bear.
       out.mine = damageMine(speed);
+      // (Told by Unreal, with what you went through; the page tells of that by itself: occupant_hurt.)
+      if (wear) { const harm = this.occupantHurt(p, Math.max(0, Math.min(45, +wear.mine || 0)), `a crash at ${Math.round(speed * 2.237)} mph`); if (harm.hurt) { out.hurt = harm.hurt; out.injury = harm.injury; } if (harm.died) out.died = harm.died; }
     } else throw new CityError("no such collision");
     this.log("collision", { player: pid, kind, speed });
     return { ...out, vitals: p.vitals, injuries: p.injuries.slice(-3) };
+  }
+  //: Shot at: the hole in it, its glass where that is what was hit, and a little the worse for it.
+  cmd_shot_car(pid, { vehicle = null, mark = null, pane = null }) {
+    this.player(pid); if (!vehicle?.id || !Array.isArray(mark)) throw new CityError("no car hit");
+    const own = this.registry.assets.get(vehicle.id), h = own ? null : this.harmed(vehicle.id, "vehicle", vehicle.plate || null), a = own ? own.attrs : h;
+    if (h && vehicle.model) { h.model = vehicle.model; h.shade = vehicle.shade ?? h.shade; }
+    a.damage = shotAt(a.damage, mark, pane, { model: a.model, shade: a.shade }); a.condition = Math.max(1, (a.condition ?? 100) - this.R.vehicles.repair.shot); a.state = vehicleState(this.R, a.condition);
+    if (h) this.note(h, "shot at");
+    return { condition: a.condition };
+  }
+  //: What a repair shop asks to make a car of yours brand new, and having it done: body, paint, glass and how it goes, there and then.
+  repairFor(p, place, vehicle) {
+    const a = this.registry.assets.get(vehicle); if (!a || a.kind !== "vehicle" || a.holder !== p.account) throw new CityError("not your car");
+    if (a.attrs.serviceBay || this.workOrders?.get(vehicle)?.active) throw new CityError("it is in the repair bay already");
+    return { a, quote: repairOf(this.R, { model: a.attrs.model, shade: a.attrs.shade, damage: a.attrs.damage, condition: a.attrs.condition ?? 100, fault: a.attrs.serviceFault || null }) };
+  }
+  cmd_repair_car(pid, { place, vehicle }) {
+    const p = this.player(pid), b = this.bizAt(place?.id); if (!place?.id || !isWorkshop(this.R, place, b)) throw new CityError("no repair shop here");
+    const { a, quote } = this.repairFor(p, place, vehicle); if (!quote) throw new CityError("nothing is wrong with it");
+    this.payFor(p, [[this.tillOf(place), quote.total]], { kind: "repair", memo: `Repair of ${a.attrs.plate || "your car"}: ${quote.lines.map(([w]) => w.toLowerCase()).join(", ")}` });
+    Object.assign(a.attrs, { damage: null, condition: 100, state: "fine", servicedCondition: 100, servicedAt: this.now }); delete a.attrs.serviceFault; delete a.attrs.serviceWork;
+    return { total: quote.total, lines: quote.lines };
   }
   //: The online store: anything a shop in the city sells, brought to you wherever you are, at
   //: twice the shop price (rules.json online_store).
@@ -2144,7 +2186,7 @@ const COMMANDS = new Set(["join", "status", "take_job", "quit_job", "clock_in", 
   "toll", "lane", "speed_camera", "pay_bill", "contest", "buy_building", "sell_building", "propose", "vote",
   "use", "drop", "settle_item", "pick_up", "give_item", "exert", "hurt", "rest", "board", "alight", "take_delivery", "deliver", "cancel_delivery",
   "hold", "stow", "strike", "task", "take_errand", "deliver_errand", "cancel_errand", "buy_home", "rent_home", "end_lease", "sell_home",
-  "strike_person", "strike_vehicle", "hit_back", "shove", "labour", "drop_nail", "move_item", "collision", "crash_cleared", "npc_treated", "world_change", "buy_online", "take_task", "cancel_task", "collect_delivery", "task_visit", "throw", "checkout", "take_ground", "book_service", "use_booking",
+  "strike_person", "strike_vehicle", "hit_back", "shove", "labour", "drop_nail", "move_item", "collision", "shot_car", "repair_car", "crash_cleared", "npc_treated", "world_change", "buy_online", "take_task", "cancel_task", "collect_delivery", "task_visit", "throw", "checkout", "take_ground", "book_service", "use_booking",
   ...HIRING_COMMANDS, ...WALLET_COMMANDS, ...ENTERPRISE_COMMANDS, ...MESSAGE_COMMANDS, ...COMMERCE_COMMANDS, ...HOME_INTERIOR_COMMANDS, ...CREDIT_COMMANDS, ...SOCIAL_COMMANDS, ...KITCHEN_COMMANDS, ...REFUSE_COMMANDS, ...WORKSHOP_COMMANDS, ...SHOPPING_COMMANDS, ...BREAK_IN_COMMANDS, ...GLASS_COMMANDS, ...ARMS_COMMANDS, ...ROBBERY_COMMANDS, ...CONTACT_COMMANDS, ...CLOTHES_COMMANDS, ...BAG_COMMANDS, ...FAVOUR_COMMANDS, ...CONFRONT_COMMANDS, ...HOME_COMMANDS, ...ANIMAL_COMMANDS, ...LAW_COMMANDS, ...HOSPITAL_COMMANDS, ...INJURY_COMMANDS, ...PHONE_COMMANDS, ...CAREER_COMMANDS, ...WORK_COMMANDS]);
 export const PLAYER_COMMANDS = [...COMMANDS];
 //: The Kerbcard and the cash on you: what you buy is paid by, what tips and sales pay into (wallet.mjs).
@@ -2216,3 +2258,5 @@ installCrime(CityWorld);
 //: What you have on, and the bag you shop with (clothes.mjs, bags.mjs): last, they read what every command left.
 installClothes(CityWorld, CityError);
 installBags(CityWorld, CityError);
+//: Attributes, skills and what they change (abilities.mjs): last, they read what every command came to.
+installAbilities(CityWorld);

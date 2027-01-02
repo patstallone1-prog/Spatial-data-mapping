@@ -64,8 +64,9 @@ SHINE_HLSL = "return lerp(0.30, 0.05, pow(1.0 - saturate(dot(N, V)), 2.0));"
 HIDE_HLSL = r"""
 // (Three of the four come in as a colour does, bent; the last one straight.)
 Under.rgb = Under.rgb <= 0.04045 ? Under.rgb / 12.92 : pow(max((Under.rgb + 0.055) / 1.055, 0.0001), 2.4);
-// (Added up: where a top's hem lies over a waistband each alone is near its edge, and both together cover.)
-float H = dot(Under, HideA) + More.y * HideB.g;
+// (The larger, not the sum: where a top's hem lies over a waistband each alone is near its edge, and together they cut the skin one looks at.)
+float4 By = Under * HideA;
+float H = max(max(max(By.r, By.g), max(By.b, By.a)), More.y * HideB.g);
 return H > HideAt ? 0.0 : 1.0;
 """
 #: Under a skirt or a dress it stays, for one sees up it when its owner sits; but it is cloth there, close shorts.
@@ -76,10 +77,20 @@ float On = Hung > 0.02 && Hung + dot(Under, HideA) > HideAt ? 1.0 : 0.0;
 RoughOut = lerp(Rough, 0.9, On);
 return lerp(Base, Worn, On);
 """
+#: And it lies so much deeper there (cm), or hips came through a skirt at every step; half a centimeter under all else, or it came through
+#: waistbands and close sleeves in patches. Nothing at a hem, more the further in. (player_fit.py counts with the same: DEEPER)
+DEEPER_HLSL = r"""
+Under.rgb = Under.rgb <= 0.04045 ? Under.rgb / 12.92 : pow(max((Under.rgb + 0.055) / 1.055, 0.0001), 2.4);
+float4 By = Under * HideA;
+float H = max(max(max(By.r, By.g), max(By.b, By.a)), More.y * HideB.g);
+return -N * max(2.5 * saturate(2.0 * max(More.x * HideB.r, Dress.x * HideB.b)), 0.5 * saturate(4.0 * H));
+"""
 PIECE_HLSL = r"""
 float3 Dye = Whose.r >= Whose.g ? Main : Under;
 float3 C = Base * 1.38;
-return lerp(C, C * Dye, saturate(Life.b * 1.02));
+C = lerp(C, C * Dye, saturate(Life.b * 1.02));
+// (Its inside: the same cloth, a little darker; the light does the rest. At less than half a fold under an arm read as a slit. Blue: a hood or a collar, turned over.)
+return Side < 0 && Whose.b < 0.5 ? C * 0.75 : C;
 """
 SHADE_HLSL = "return lerp(0.55, 1.0, saturate(Life.r));"
 HAIR_HLSL = r"""
@@ -149,7 +160,7 @@ def master(kind: str, sample: dict):
     import skins
     path = f"{LOOKS}/M_KerbsidePlayer_{kind}"
     pores_hlsl = people_setup.PORES_HLSL.replace(*PORES_EDGE)
-    code = {"skin": SKIN_HLSL + RELIEF_HLSL + HIDE_HLSL + SHORTS_HLSL + pores_hlsl + SHINE_HLSL, "piece": PIECE_HLSL + SHADE_HLSL, "hair": HAIR_HLSL, "fuzz": HAIR_HLSL + "2", "eyes": "4", "teeth": "1"}[kind] + VERSION
+    code = {"skin": SKIN_HLSL + RELIEF_HLSL + HIDE_HLSL + SHORTS_HLSL + DEEPER_HLSL + pores_hlsl + SHINE_HLSL, "piece": PIECE_HLSL + SHADE_HLSL, "hair": HAIR_HLSL, "fuzz": HAIR_HLSL + "2", "eyes": "4", "teeth": "1"}[kind] + VERSION
     mark, found = hashlib.sha256(code.encode()).hexdigest()[:16], _load(path)
     if found and _lib().get_metadata_tag(found, SOURCE_TAG) == mark:
         return found
@@ -221,11 +232,12 @@ def master(kind: str, sample: dict):
         give(shorts, "RoughOut", prop.MP_ROUGHNESS)
         give(life, "R", prop.MP_AMBIENT_OCCLUSION)
         give(shown, "", prop.MP_OPACITY_MASK)
+        give(custom(DEEPER_HLSL, {"N": (node(unreal.MaterialExpressionVertexNormalWS), ""), "Under": (whole, ""), "HideA": (hide_a, "RGBA"), "More": (more, ""), "Dress": (dress, ""), "HideB": (hide_b, "")}), "", prop.MP_WORLD_POSITION_OFFSET)
         give(custom(SHINE_HLSL, {"N": (node(unreal.MaterialExpressionVertexNormalWS), ""), "V": (node(unreal.MaterialExpressionCameraVectorWS), "")}, "1"), "", prop.MP_SPECULAR)
     elif kind == "piece":
         life = tex("Life", "life")
         give(custom(PIECE_HLSL, {"Base": (tex("Picture", "c"), "RGB"), "Life": (life, "RGB"), "Whose": (node(unreal.MaterialExpressionVertexColor), ""),
-                                 "Main": (colour("Main", .5, .5, .5, 1), ""), "Under": (colour("Under", .8, .8, .8, 1), "")}), "", prop.MP_BASE_COLOR)
+                                 "Main": (colour("Main", .5, .5, .5, 1), ""), "Under": (colour("Under", .8, .8, .8, 1), ""), "Side": (node(unreal.MaterialExpressionTwoSidedSign), "")}), "", prop.MP_BASE_COLOR)
         give(tex("Relief", "n"), "RGB", prop.MP_NORMAL)
         give(life, "G", prop.MP_ROUGHNESS)
         # (Never black: at the finer steps of picture quality it is all the light there is in the shade.)
@@ -256,6 +268,8 @@ def master(kind: str, sample: dict):
         constant(0.28, prop.MP_ROUGHNESS)
         constant(0.4, prop.MP_SPECULAR)
     material_flags.mark(mat, ("skeletal_mesh", "morph_targets"))
+    # (While its nodes are joined the engine compiles it half made and says it failed: only what it says after this line counts.)
+    unreal.log_warning(f"KERBSIDE LOOK {kind}: joined")
     mel.recompile_material(mat)
     _lib().set_metadata_tag(mat, SOURCE_TAG, mark)
     _lib().save_loaded_asset(mat, only_if_is_dirty=False)

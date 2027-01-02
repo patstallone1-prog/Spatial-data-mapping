@@ -1055,7 +1055,7 @@ export function installKitchen(CityWorld, CityError) {
     const real = Math.max(0, (this.clock.real(this.now) - this.clock.real(t.at)) / 1000);
     const scores = t.lines.map((l, i) => scorePlate(R, targetOf(R, l, k.menu), clean[i], { elapsed: real, patience: t.real_s, targetSeconds: t.target_s }));
     const analyses = clean.map(pl => tasteOf(R, pl, { kind: k.kind }));
-    const score = Math.round(scores.reduce((s, x) => s + x.score, 0) / scores.length);
+    const made = Math.round(scores.reduce((s, x) => s + x.score, 0) / scores.length), score = this.cookedBy?.(p, made) ?? made;   // (by whose hands: abilities.mjs)
     // The sale (a player customer paid at the counter), and the tip.
     const b = k.business ? this.biz.get(k.business) : null, d = this.kitchenBooks(k);
     const price = t.lines.reduce((s, l) => s + ((b ? this.priceAt(b.place, l.dish) : R.items[l.dish]?.price) || 0), 0);
@@ -1070,7 +1070,7 @@ export function installKitchen(CityWorld, CityError) {
       d.cogs += cost;
       if (compCost) { d.cogs += compCost; d.comps = (d.comps || 0) + compCost; }
     }
-    const tip = t.player ? 0 : tipFor(R, score, price, comps.length, t.generosity * waitTipShare(t, real));
+    const plain = t.player ? 0 : tipFor(R, score, price, comps.length, t.generosity * waitTipShare(t, real)), tip = this.tipFor?.(p, plain, t.id, real / Math.max(1, t.real_s || 1)) ?? plain;
     if (tip > 0) {
       const employer = role === "owner" ? b.account : this.ledger.open(p.job.employer, "business");
       this.ledger.mint(employer, tip, "npc_income", { at: this.now, memo: "tips" });
@@ -1094,7 +1094,7 @@ export function installKitchen(CityWorld, CityError) {
     if (p.job?.role) p.experience[p.job.role] = (p.experience[p.job.role] || 0) + 1;
     this.syncStock(k);
     const review = this.reviewStaff(k, pid);
-    return { score, scores, analyses, tip, price, comp_cost: compCost, rating: ratingOf(R, rec), review, kitchen: this.kitchenView(k, p, role) };
+    return { score, made, scores, analyses, tip, price, comp_cost: compCost, rating: ratingOf(R, rec), review, kitchen: this.kitchenView(k, p, role) };
   };
   //: An NPC cook covering the line (and you to the lab), or the line back.
   W.cmd_kitchen_cover = function (pid, { place, on = true }) {

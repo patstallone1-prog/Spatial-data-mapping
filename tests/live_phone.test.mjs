@@ -15,9 +15,9 @@ const O = () => ({ R: { fmt: (c) => `$${(c / 100).toFixed(2)}`, vitals: { stamin
 //: Everything on a page that can be pressed.
 const pressable = (p) => [...p.rows, ...p.chips, ...p.apps, ...p.buttons.filter((b) => !b.off), ...(p.map?.pins || []).map((q) => ({ id: `to|${q.id}` })), ...(p.map ? [{ id: "zoom|1" }, { id: "zoom|-1" }] : []), ...(p.search ? [{ id: "search" }] : []), ...(p.back ? [{ id: "back" }] : []), { id: "home" }].filter((r) => r.id).map((r) => r.id);
 
-test("the phone opens on its nine apps, and each press leads somewhere and back", () => {
+test("the phone opens on its ten apps, and each press leads somewhere and back", () => {
   const o = O(); let s = { app: "home" };
-  assert.deepEqual(phoneOf(s, o).apps.map((a) => a.name), ["Messages", "Maps", "Jobs", "Shop", "Home & things", "Money", "Legal", "To do", "Help & sound"]);
+  assert.deepEqual(phoneOf(s, o).apps.map((a) => a.name), ["Messages", "Maps", "Jobs", "Shop", "Home & things", "Money", "Legal", "To do", "Health", "Help & sound"]);
   s = press(s, "app|maps", o).s;
   const map = phoneOf(s, o); assert.ok(map.rows.some((r) => r.id === "to|home" && r.value === "50 m")); assert.ok(map.search);
   s = press(s, "to|home", o).s;

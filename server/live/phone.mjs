@@ -1,5 +1,5 @@
 // The player's phone in Unreal (docs/167-unreal-systems.md): the page's phone (docs/city/phone.mjs), its
-// home screen of nine apps, each read from the same streets and the same world, sent as what is on the
+// home screen of ten apps, each read from the same streets and the same world, sent as what is on the
 // screen for Unreal to draw (KerbsidePhone.cpp) and what can be pressed on it.
 //
 //   phoneOf(screen, world) -> {page, key, depth, colour, title, time, date, back, chat, thread, card, search, chips, rows, buttons, apps, map}
@@ -10,6 +10,7 @@
 //            link by itself; ``pick``: one of a few to choose; ``half``: two side by side
 //   chips    [{id, word, on, icon, tint}];  buttons [{id, word, primary, off}];  apps [{id, name, badge, icon, tint}]
 //   card     {small, big, sub, icon, tint}: what an app opens with
+//            ``figure``: {axes: [{id, name, value, on}], most} a figure of so many axes; ``bar``: 0 to 1 under its words (phone-health.mjs)
 //   search   {hint, text, on}: a line to type in; ``on`` while it is typed in
 //   map      {reach, lines: [[ax, az, bx, bz, main], ...], pins: [{id, x, z, name, icon, tint}], route: [[x, z], ...]}
 //
@@ -23,6 +24,7 @@ import { TINT, clip, link, money, linked, pic } from "./phone-parts.mjs";
 import { REACHES, mapsPage, spotAt, spotOf } from "./phone-maps.mjs";
 import { PAGES_MOST, listingOf, shopPage } from "./phone-shop.mjs";
 import { helpPage, homesOf, moneyPage, thingsPage } from "./phone-things.mjs";
+import { healthPage } from "./phone-health.mjs";
 import { jobsPage, legalPage, tiredPage, todoOf, todoPage } from "./phone-work.mjs";
 
 export { MAP_REACH_M, REACHES, routesTo, streetLines } from "./phone-maps.mjs";
@@ -30,9 +32,9 @@ export { numbers } from "./phone-parts.mjs";
 export { waresOf } from "./phone-shop.mjs";
 export { todoOf } from "./phone-work.mjs";
 
-export const APPS = [["messages", "Messages"], ["maps", "Maps"], ["jobs", "Jobs"], ["shop", "Shop"], ["things", "Home & things"], ["money", "Money"], ["legal", "Legal"], ["todo", "To do"], ["help", "Help & sound"]];
+export const APPS = [["messages", "Messages"], ["maps", "Maps"], ["jobs", "Jobs"], ["shop", "Shop"], ["things", "Home & things"], ["money", "Money"], ["legal", "Legal"], ["todo", "To do"], ["health", "Health"], ["help", "Help & sound"]];
 //: What the others' pop-ups may call a page by.
-const ALSO = { finances: "money", settings: "help", assets: "things", own: "things", store: "shop", map: "maps", job: "jobs", law: "legal", tasks: "todo" };
+const ALSO = { finances: "money", settings: "help", assets: "things", own: "things", store: "shop", map: "maps", job: "jobs", law: "legal", tasks: "todo", condition: "health", abilities: "health", skills: "health" };
 
 //: Your conversations: the one with something to answer first, then the newest. ``open``: the one being
 //: read (by its id), or null for the list of them.
@@ -78,7 +80,7 @@ const SCREENS = {
     const m = messagesOf(o, s.thread), also = m.thread ? { landlord: [link("things", { home: 1 }), "home", "Your home"], lawyer: [link("legal"), "legal", "Your cases"], trial: [link("legal"), "legal", "Your cases"], notices: [link("money", { part: "bills" }), "bill", "Your bills"], boss: [link("jobs"), "jobs", "Your job"] }[m.kind] : null;
     return { title: m.name || "Messages", thread: m.thread, chat: Boolean(m.thread), chips: also ? [{ id: also[0], word: also[2], ...pic(also[1]) }] : [], rows: m.rows.length ? m.rows : [{ text: "No messages yet", sub: "Whoever writes to you shows here." }], buttons: m.buttons };
   },
-  maps: mapsPage, jobs: jobsPage, shop: shopPage, things: thingsPage, money: moneyPage, legal: legalPage, todo: todoPage, tired: tiredPage, help: helpPage,
+  maps: mapsPage, jobs: jobsPage, shop: shopPage, things: thingsPage, money: moneyPage, legal: legalPage, todo: todoPage, tired: tiredPage, health: healthPage, help: helpPage,
   sure(s, o) {
     const q = sureOf(s.sure, o);
     return q ? { title: "Are you sure?", card: { small: q.small, big: q.big, sub: q.sub || "" }, rows: (q.lines || []).map((text) => ({ text })), buttons: [{ id: q.id, word: q.word, primary: true }, { id: "back", word: "No, go back" }] } : { title: "Are you sure?", rows: [{ text: "That is not on offer any more" }] };
@@ -91,7 +93,7 @@ function sureOf(key, o) {
   const [what, a, b] = String(key || "").split("|"), id = a === undefined ? "" : decodeURIComponent(a), F = (v) => money(o.R, v);
   if (what === "quit") return o.player?.job ? { small: "Leave your job", big: o.player.job.title, sub: "Your pay so far is yours. You can ask again another day.", word: "Yes, leave it", id: "do|quit" } : null;
   if (what === "loan" || what === "outright" || what === "rent") { const l = listingOf(o, id); return l ? { small: what === "rent" ? "Rent this home" : what === "loan" ? "Buy with a loan" : "Buy, all paid now", big: `${F(l.price)}${what === "rent" ? " a month" : ""}`, sub: l.neighbourhood, lines: ["You live there from now on, and your things come with you.", ...(o.player?.lease ? ["The home you rent now is given up."] : [])], word: "Yes, sign", id: `do|${what}|${a}` } : null; }
-  if (what === "car") { const m = o.R.vehicles.models[id]; return m ? { small: Number(b) ? `Used, ${b} years old` : "New", big: m.name, sub: "It will stand at the kerb near you.", word: "Yes, buy it", id: `do|car|${a}|${b}` } : null; }
+  if (what === "car") { const m = o.R.vehicles.cars[id]; return m ? { small: Number(b) ? `Used, ${b} years old` : "New", big: m.name, sub: "It will stand at the kerb near you.", word: "Yes, buy it", id: `do|car|${a}|${b}` } : null; }
   if (what === "repay") return { small: "Loan", big: "Pay it all off", sub: "From your Kerbcard", word: "Yes, pay it off", id: `repay|${id}` };
   if (what === "act") { const h = homesOf(o).find((q) => q.id === id), x = h?.acts.find((q) => q.cmd === b); return x ? { small: x.label, big: h.title, sub: "", lines: [x.confirm].filter(Boolean), word: `Yes, ${x.label.toLowerCase()}`, id: `act|${a}|${b}` } : null; }
   return null;
@@ -136,6 +138,7 @@ export function press(s, id, o) {
     }
     case "app": return APPS.some(([k]) => k === arg) ? to(s, arg) : null;
     case "go": { const { app, where } = linked(rest); return SCREENS[app] && app !== "sure" ? to(s, app, where) : null; }
+    case "turn": return stay({ axis: arg, n: undefined });   // (the axis beside it: phone-health.mjs)
     case "to": return spotOf(o, arg) ? to(s, "maps", { to: arg }) : no(s, arg === "home" ? "You have no home yet: see Homes in the Shop." : "That is not on the map any more.");
     case "way": return stay({ way: arg });
     case "guide": { const t = arg === "on" ? spotOf(o, s.to) : null; return arg === "off" ? { s, guide: null, said: "No longer showing the way." } : t ? { s: null, guide: t, said: `Follow the pin to ${t.name}.` } : no(s, "That is not on the map any more."); }

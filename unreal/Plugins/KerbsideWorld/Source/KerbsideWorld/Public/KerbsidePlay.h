@@ -4,8 +4,10 @@
 #include "Engine/StreamableManager.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/Pawn.h"
+#include "KerbsideCarDrive.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsideMapPicture.h"
+#include "KerbsidePolygon.h"
 #include "KerbsidePlay.generated.h"
 
 class AKerbsideWalker;
@@ -48,21 +50,42 @@ public:
 
     /** What holding forward, back, both or neither, or the hand brake, does to the pedals and the speed (cm/s) in ``Dt``. ``Side``:
      *  how hard it is going round a bend (cm/s2). Pure. */
-    static void Pedals(FKerbsidePedals& P, float& Speed, float Forward, float Back, bool bHandbrake, float Side, float Dt);
+    static void Pedals(FKerbsidePedals& P, float& Speed, float Forward, float Back, bool bHandbrake, float Side, float Dt, const FKerbsideCarDrive& D = FKerbsideCarDrive());
     /** The wheel (-1..1) a moment later, turned towards ``Steer`` by the hands, or back to the middle by itself. Pure. */
-    static float NextWheel(float Wheel, float Steer, float Speed, float Dt);
+    static float NextWheel(float Wheel, float Steer, float Speed, float Dt, const FKerbsideCarDrive& D = FKerbsideCarDrive());
     /** How fast it turns (rad/s) with the wheel over by ``Steer`` (-1..1) at a speed. Pure. */
-    static float TurnRate(float Speed, float Steer, float WheelbaseCm);
+    static float TurnRate(float Speed, float Steer, float WheelbaseCm, const FKerbsideCarDrive& D = FKerbsideCarDrive());
 
     /** What four wheels stand on, front, back, right, left: a wheel over nothing (a gap, a lawn's edge) has the height the street
      *  under the others goes on with, ``Rise`` and ``Tilt`` being what it rose and tilted by (cm from back to front, right to left)
      *  a moment ago. False when there is nothing under any of them. Pure. */
     static bool StandOn(const TOptional<float>& F, const TOptional<float>& B, const TOptional<float>& R, const TOptional<float>& L, float Rise, float Tilt, float (&Out)[4]);
 
-    /** 72 km/h (45 mph): over the 40 to 56 km/h the city's streets are signed for, and it still stops within a third of a
-     *  block (it was 112). Backwards 15. The tyres hold 0.56 g round a bend, as on the page. */
-    static constexpr float TopCm = 2000.f, ReverseCm = 420.f, GripCm = 550.f;
+    /** Backwards 15 km/h, all of them. What each does forward, in a bend and to a stand is its own (KerbsideCarDrive.h). */
+    static constexpr float ReverseCm = 420.f;
+    FKerbsideCarDrive Drive;
+    /** What it has been through (KerbsideCarMarks.h): how much of its speed is left, which way it pulls (-1 left .. 1 right), and its smoke. */
+    void Ail(int32 InDmg, float Pace, float Pull, float Smoke);
+    /** Run into by another car: how that leaves it. */
+    void Struck(const struct FKerbsideBody2D& After);
+    struct FKerbsideBody2D Lies() const;
 private:
+    /** It met something: both go off as their weights have it, and the city is told (server/live/car-crashes.mjs). */
+    void Met(const FHitResult& Hit, const FVector2D& Going);
+    /** The cars round it are driven into by their weights and never through (KerbsideCarContact.h): on to ``At``, facing ``Ahead``, as far as they let it. */
+    void AmongCars(FVector2D& At, FVector2D& Ahead, float Dt);
+    /** The city is told of a blow, where it is a new one. ``Which``: the car it was; empty: something that stands. */
+    void Say(const TCHAR* What, const FString& Which, const AKerbsideCar* Other, const FVector2D& Where, float High, const FVector2D& Into, double Closing, const FVector2D& Slip, const FVector2D& Going);
+    void Dress();
+    float Pace = 1.f, Pull = 0.f, Smoking = 0.f;
+    int32 Dmg = 0, Shown = 0, Blows = 0;
+    UPROPERTY() TArray<TObjectPtr<USceneComponent>> Puffs;
+    FTransform Bonnet;
+    /** Shoved sideways (cm/s) and turned (rad/s) by a blow, till its tires have hold of the street again. */
+    FVector2D Knocked = FVector2D::ZeroVector;
+    double Spinning = 0.0, MetAt = -1e9, ToldAt = -1e9;
+    TWeakObjectPtr<const UPrimitiveComponent> MetWhat;
+    FString MetCar;
     UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Parts;
     UPROPERTY() TArray<TObjectPtr<USceneComponent>> Letters;
     UPROPERTY() TArray<FKerbsideWheel> Wheels;
@@ -71,7 +94,7 @@ private:
     FKerbsidePedals Foot;
     float Rolled = 0.f;
     float HalfLong = 220.f, HalfWide = 90.f, Pitch = 0.f, Roll = 0.f, SinceLook = 0.f;
-    bool bStood = false;
+    bool bStood = false, bAfterCity = false;
 };
 
 /**
@@ -112,7 +135,7 @@ public:
     void Pressed(const FString& What, const FString& Id);
     /** T: the phone out, with the mouse to press it, or away. */
     void PutPhone(bool bOut);
-    /** Run out: you go at SlowShare of a walk and cannot sprint, till you have eaten or rested. */
+    /** Out of breath, or of the day's energy: no sprint, and with none of the second you go at SlowShare of a walk till you have eaten or slept. */
     bool IsSpent() const { return bSpent; }
     float SlowShare() const { return Slow; }
     /** The card of an arrest or a death is up. */
@@ -171,11 +194,11 @@ private:
     bool bLineMe = false;
     int32 MomentNumber = 0;
     double MomentAt = 0.0;
-    float Health = -1.f, Stamina = -1.f, Slow = 1.f;
-    bool bSpent = false;
+    float Health = -1.f, Stamina = -1.f, Energy = -1.f, Slow = 1.f;
+    bool bSpent = false, bLow = false;
 
     /** The phone (server/live/phone.mjs): what is on its screen, and what of it can be pressed (an Id). */
-    struct FPhoneRow { FString Id, Text, Sub, Value, Tone, Icon; FLinearColor Tint = FLinearColor::Gray; bool bStrong = false, bMe = false, bHead = false, bNote = false, bMore = false, bPick = false, bHalf = false; };
+    struct FPhoneRow { FString Id, Text, Sub, Value, Tone, Icon; FLinearColor Tint = FLinearColor::Gray; bool bStrong = false, bMe = false, bHead = false, bNote = false, bMore = false, bPick = false, bHalf = false; float Bar = -1.f, Most = 100.f; TArray<FKerbsideAxis> Axes; };
     /** A message just in: whose it is, their picture, and how it starts. */
     struct FMail { int32 Number = -1; FString Name, Icon, Text; bool bAnswer = false; double At = -100.0; };
     struct FPhoneButton { FString Id, Word, Icon; FLinearColor Tint = FLinearColor::Gray; bool bOn = false, bOff = false; };

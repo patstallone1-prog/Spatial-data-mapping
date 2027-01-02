@@ -35,8 +35,8 @@ struct KERBSIDEWORLD_API FKerbsideJump
     /** What somebody who jumped on the spot can still drift by (cm/s). */
     static constexpr float FloatCm = 120.f;
     static float BendFor(float Pace) { return Pace >= RunsFrom ? RunS : StandS; }
-    /** The pace ``T`` seconds into it, from ``Pace``. */
-    static float PaceAt(float Pace, float T);
+    /** The pace ``T`` seconds into it, from ``Pace``. ``Kept``: what is left at the push (more, practiced: KerbsideAble.h). */
+    static float PaceAt(float Pace, float T, float Kept = Keeps);
     /** Where in the captured move the body is: ``T`` s into the bend; in the air, rising at ``Rise`` of what it left with (-1 as it comes down where it left). */
     static float BendAt(const FKerbsideMove& Move, float T, float Takes);
     static float FlightAt(const FKerbsideMove& Move, float Rise);

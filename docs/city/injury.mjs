@@ -86,9 +86,9 @@ export function occupantInjury(dv_ms, seed = "", O = OCCUPANT) {
 //: Car weights by kind (rules.json harm.vehicle.kg) for the share of a crash's speed each takes.
 export function vehicleKg(R, model) {
   const kg = R.harm?.vehicle?.kg || { car: 1500 }, m = String(model || "car").toLowerCase();
-  if (kg[m]) return kg[m];
-  const spec = R.vehicles?.models?.[model];
+  const spec = R.vehicles?.cars?.[model] || R.vehicles?.models?.[model];   // (its own weight first: a bus of ours weighs what the table says)
   if (Number.isFinite(spec?.kg)) return spec.kg;
+  if (kg[m]) return kg[m];
   if (spec?.kind && kg[spec.kind]) return kg[spec.kind];
   if (/bus|coach|muni/.test(m)) return kg.bus || 13000;
   if (/truck|pickup|frontier|tow/.test(m)) return kg.truck || 2600;

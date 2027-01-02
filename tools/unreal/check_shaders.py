@@ -93,7 +93,7 @@ def shaders() -> dict[str, str]:
         "skin": whole(skins.SKIN_HLSL, look, {"NormalOut": 3, "RoughOut": ""}),
         "overhead_corner": whole(overhead.CORNER_HLSL, {"UV": 2, "P": 3}, {"Mid": 3}, uses_parameters=True),
         "overhead_share": whole(overhead.SHARE_HLSL, {"Mid": 3, "P": 3, "Weight": ""}, {}),
-        "home": whole(surfaces.HOME_HLSL, {"Boxes": "texture", "Count": "", "Origin": 4, "P": 3}, {}),
+        "home": whole(surfaces.HOME_HLSL, {"Boxes": "texture", "Count": "", "Origin": 4, "P": 3, "Sides": "texture", "Look": 4}, {"Gray": ""}),
         "wire": whole(surfaces.WIRE_HLSL, {"UV": 2, "W": 3, "Eye": 3, "Nrm": 3}, {}),
         "grass_tuft": whole(grass.GRASS_WPO, tuft, {"Face": 3, "Sheet": 3, "Look": 4}),
         "grass_colour": whole(grass.GRASS_COLOUR, {"Sheet": 3, "Look": 4, "Ink": "texture"}, {"Through": 3, "Seen": ""}, uses_parameters=True),

@@ -259,20 +259,60 @@ def night_input(material, x: int, y: int):
 
 #: The same masters for the rooms of your own home where it was changed: nothing is drawn inside the boxes its texture holds, two
 #: pixels a box, the first round all the rest (its middle and turn; its half sizes and its heights, all from HomeOrigin; UKerbsideHomeEditor::Show writes them).
+#: And while it is looked at in the editor (HomeLook: how many sides its rooms have, at what height walls end, 1 for what has walls in it or 2 for the house's shell, and which way one looks): what is in
+#: none of its rooms is not drawn, walls end low but for those behind the room in hand, and what is not of that room is plain gray. HomeSides, two pixels a side: its
+#: ends; whether it is of the room in hand, whether its wall is whole (1), low (0) or low with stairs beside it (-1), and which way is in (UKerbsideHomeEditor::Dress, IsWhole).
 HOME_FOLDER = "/Game/KerbsideRuntime/Home"
-HOME_MASTERS = {"M_KerbsideHome": (SOLID, False, False), "M_KerbsideHomeBoards": ("M_KerbsideBoards", False, True), "M_KerbsideHomeCut": (CUT, True, False)}
+HOME_MASTERS = {"M_KerbsideHome4": (SOLID, False, False), "M_KerbsideHomeBoards4": ("M_KerbsideBoards", False, True), "M_KerbsideHomeCut4": (CUT, True, False)}
 HOME_HLSL = """
-int n = (int)(Count + 0.5);
-if (n < 1) return 1.0;
+Gray = 0.0;
+int n = (int)(Count + 0.5), m = (int)(Look.x + 0.5);
 float3 p = P - Origin.xyz;
-for (int i = 0; i <= n; i++)
+for (int i = 0; n > 0 && i <= n; i++)
 {
     float4 a = Boxes.Load(int3(0, i, 0)), b = Boxes.Load(int3(1, i, 0));
     float2 d = p.xy - a.xy;
     bool inside = p.z > b.z && p.z < b.w && abs(d.x * a.z + d.y * a.w) < b.x && abs(d.y * a.z - d.x * a.w) < b.y;
-    if (i == 0 && !inside) return 1.0;
+    if (i == 0 && !inside) break;
     if (i > 0 && inside) return 0.0;
 }
+if (m < 1) return 1.0;
+bool home = false, own = false, mine = false, low = false, whole = false, past = false, ours = false, pastwhole = false, before = false;
+// (Where what is so high is seen against the floor: UKerbsideHomeEditor::Slant.)
+float2 seen = p.xy + float2(cos(Look.w), sin(Look.w)) * 0.81 * max(0.0, p.z - Look.y + 20.0);
+for (int k = 0; k < m; k++)
+{
+    float4 e = Sides.Load(int3(0, k, 0)), f = Sides.Load(int3(1, k, 0));
+    float2 w = e.zw - e.xy, q = p.xy - e.xy;
+    float l = max(length(w), 0.01), t = dot(q, w) / l, o = dot(q, f.zw);
+    if ((e.y > p.y) != (e.w > p.y) && p.x < w.x * q.y / w.y + e.x) { home = !home; if (f.x > 0.5) own = !own; }
+    if (f.x > 0.5 && (e.y > seen.y) != (e.w > seen.y) && seen.x < w.x * (seen.y - e.y) / w.y + e.x) before = !before;
+    if (t > -17.0 && t < l + 17.0 && o > -17.0 && o < 20.0)
+    {
+        past = true;
+        if (f.x > 0.5) ours = true;
+        if (f.y > 0.5 && t > -9.0 && t < l + 9.0) pastwhole = true;
+        if (t > -9.0 && t < l + 9.0 && o > -9.0)
+        {
+            if (f.x > 0.5) mine = true;
+            if (f.y > 0.5) whole = true;
+            if (f.y > -0.5 || o < 9.0) low = true;
+        }
+    }
+}
+// (Past the outermost rooms there is their outer wall, and then nothing of this home's.)
+if (!home)
+{
+    if (!past || p.z < Look.y - 26.0) return 0.0;
+    low = true;
+    whole = pastwhole;
+    mine = ours;
+}
+// (The shell is there for the outer walls' inner faces only; and nothing of another room stands before the one in hand.)
+else if (Look.z > 1.5 && !low) return 0.0;
+if (!own && !mine && before) return 0.0;
+if (low && !whole && Look.z > 0.5 && p.z > Look.y) return 0.0;
+Gray = own || mine ? 0.0 : 1.0;
 return 1.0;
 """
 
@@ -290,8 +330,16 @@ def _there(mat, world, flat):
     _set(count, "default_value", 0.0)
     origin = mel.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -900, 1900)
     _set(origin, "parameter_name", "HomeOrigin")
-    node = skins.custom(mat, HOME_HLSL, ["Boxes", "Count", "Origin", "P"], returns="1", at=(-400, 1700), description="Kerbside home: what was changed is left out")
-    for key, source, pin in (("Boxes", boxes, ""), ("Count", count, ""), ("Origin", origin, "RGBA"), ("P", world["W"], "")):
+    sides = mel.create_material_expression(mat, unreal.MaterialExpressionTextureObjectParameter, -900, 2000)
+    _set(sides, "parameter_name", "HomeSides")
+    if flat:
+        _set(sides, "texture", flat)
+    _set(sides, "sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+    look = mel.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -900, 2100)
+    _set(look, "parameter_name", "HomeLook")
+    _set(look, "default_value", unreal.LinearColor(0, 0, 0, 0))
+    node = skins.custom(mat, HOME_HLSL, ["Boxes", "Count", "Origin", "P", "Sides", "Look"], returns="1", outputs={"Gray": "1"}, at=(-400, 1700), description="Kerbside home: what was changed is left out")
+    for key, source, pin in (("Boxes", boxes, ""), ("Count", count, ""), ("Origin", origin, "RGBA"), ("P", world["W"], ""), ("Sides", sides, ""), ("Look", look, "RGBA")):
         if not mel.connect_material_expressions(source, pin, node, key):
             raise RuntimeError(f"home: {key} did not connect")
     return node
@@ -300,7 +348,34 @@ def _there(mat, world, flat):
 def home_masters(flat, weather) -> list[str]:
     for name, (_, cut, boards) in HOME_MASTERS.items():
         _master(name, cut, flat=flat, weather=weather, boards=boards, lifted=True)
-    return list(HOME_MASTERS)
+    return [*HOME_MASTERS, home_gray()]
+
+
+#: What is out of reach in the home editor: floors a little darker than what stands on them.
+HOME_GRAY = "M_KerbsideHomeGray"
+GRAYS = (0.17, 0.2)
+
+
+def home_gray() -> str:
+    """One plain colour (Colour), for the pieces that stand in the other rooms and the dark plate under the house."""
+    path = f"{HOME_FOLDER}/{HOME_GRAY}"
+    if _load(path):
+        return HOME_GRAY
+    mel = unreal.MaterialEditingLibrary
+    mat = _tools().create_asset(HOME_GRAY, HOME_FOLDER, unreal.Material, unreal.MaterialFactoryNew())
+    for key, value in (("two_sided", True), ("used_with_nanite", True), ("used_with_static_lighting", True)):
+        _set(mat, key, value)
+    colour = mel.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -400, 0)
+    _set(colour, "parameter_name", "Colour")
+    _set(colour, "default_value", unreal.LinearColor(GRAYS[1], GRAYS[1], GRAYS[1], 1))
+    for value, where, y in ((0.95, unreal.MaterialProperty.MP_ROUGHNESS, 200), (0.0, unreal.MaterialProperty.MP_SPECULAR, 300)):
+        flat = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -400, y)
+        _set(flat, "r", value)
+        mel.connect_material_property(flat, "", where)
+    mel.connect_material_property(colour, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat, only_if_is_dirty=False)
+    return HOME_GRAY
 
 
 def _master(name: str, cut: bool, two_sided: bool = True, flat=None, weather=None, white: float = 1.0, mip_bias: float = 0.0, boards: bool = False, lifted: bool = False):
@@ -414,13 +489,24 @@ def _master(name: str, cut: bool, two_sided: bool = True, flat=None, weather=Non
         mel.connect_material_expressions(vertex, "A", alpha, "A")
         mel.connect_material_expressions(picture, "A", alpha, "B")
     if lifted:
-        there = _there(mat, world, flat)
+        there = held = _there(mat, world, flat)
         if cut:
             both = X(unreal.MaterialExpressionMultiply, -400, 160)
             mel.connect_material_expressions(alpha, "", both, "A")
             mel.connect_material_expressions(there, "", both, "B")
             there = both
         mel.connect_material_property(there, "", unreal.MaterialProperty.MP_OPACITY_MASK)
+        # (Out of reach: its own colour gone, by lamplight too.)
+        plain = skins.custom(mat, "return lerp(Colour, abs(N.z) > 0.7 ? Grays.x : Grays.y, Gray);", ["Colour", "N", "Gray", "Grays"], returns="3", at=(100, 0), description="Kerbside home: gray where it is not the room in hand")
+        grays = mel.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -200, 200)
+        _set(grays, "parameter_name", "HomeGrays")
+        _set(grays, "default_value", unreal.LinearColor(*GRAYS, 0, 0))
+        for key, source, pin in (("Colour", skin, ""), ("N", world["N"], ""), ("Gray", held, "Gray"), ("Grays", grays, "")):
+            if not mel.connect_material_expressions(source, pin, plain, key):
+                raise RuntimeError(f"{name}: {key} did not connect")
+        mel.connect_material_property(plain, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        if not mel.connect_material_expressions(plain, "", lamp, "Colour"):
+            raise RuntimeError(f"{name}: the lamplight did not connect")
     elif cut:
         mel.connect_material_property(alpha, "", unreal.MaterialProperty.MP_OPACITY_MASK)
     mel.recompile_material(mat)

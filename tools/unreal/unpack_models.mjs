@@ -15,6 +15,8 @@
 // <its name>.json: {plates: [[x, y, z, 1 at the front], ...], wheels: {part: [hub x, y, z, radius]}},
 // where its number plates go and what its wheels turn about, metres.
 //
+// The rest of it is cut into triangles small enough to be bent by a crash (car_fine.mjs; KERBSIDE_UNCUT=1 leaves it as it came).
+//
 // A bicycle's six parts are put together (bike_parts.mjs): the page places each about its own pivot.
 //
 // Each is written to <out dir>/<its file name>, skipped when that is newer than its source and
@@ -34,6 +36,7 @@ import { bikeTogether, colourAll } from "./bike_parts.mjs";
 import { lensesOut } from "./car_lenses.mjs";
 import { wellsIn } from "./car_wells.mjs";
 import { lampsIn } from "./car_lamps.mjs";
+import { finer } from "./car_fine.mjs";
 
 const [out, ...files] = process.argv.slice(2);
 if (!out || !files.length) {
@@ -45,7 +48,7 @@ await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.decoder": MeshoptDecoder });
 const done = { written: 0, kept: 0 };
 const here = fileURLToPath(import.meta.url);
-const mine = Math.max(...[here, resolve(here, "../car_wheels.mjs"), resolve(here, "../car_lenses.mjs"), resolve(here, "../car_wells.mjs"), resolve(here, "../car_lamps.mjs"), resolve(here, "../bike_parts.mjs"), resolve(here, "../../../docs/city/vehicles.mjs")].map((f) => statSync(f).mtimeMs));
+const mine = Math.max(...[here, resolve(here, "../car_wheels.mjs"), resolve(here, "../car_lenses.mjs"), resolve(here, "../car_wells.mjs"), resolve(here, "../car_lamps.mjs"), resolve(here, "../car_fine.mjs"), resolve(here, "../../../docs/city/car-splits.mjs"), resolve(here, "../bike_parts.mjs"), resolve(here, "../../../docs/city/vehicles.mjs")].map((f) => statSync(f).mtimeMs));
 //: Which model each file is, and its size (live_models.json).
 const known = new Map(Object.entries(JSON.parse(readFileSync(resolve(here, "../live_models.json"), "utf8")).models).map(([id, m]) => [basename(m.file), { id, dims: m.dims }]));
 
@@ -125,6 +128,7 @@ for (const file of files) {
     const wheels = wheelsOut(doc, car);
     (done.wells ||= {})[model.id] = wellsIn(doc, Object.values(wheels.at));
     (done.wheels ||= {})[model.id] = wheels.triangles;
+    if (!process.env.KERBSIDE_UNCUT) (done.finer ||= {})[model.id] = finer(doc, Object.keys(wheels.at), Math.max(...model.dims));
     writeFileSync(target.replace(/\.glb$/, ".json"), JSON.stringify({ plates: car.plates, wheels: wheels.at }));
   }
   colourAll(doc);

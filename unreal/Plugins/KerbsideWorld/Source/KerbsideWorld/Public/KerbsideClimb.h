@@ -71,7 +71,7 @@ public:
     /** The same from anywhere: feet there, facing ``Ahead``. */
     static bool LookFrom(const AKerbsideWalker* Who, const FVector& Feet, const FVector2D& Ahead, float ReachCm, FKerbsideLedge& Out);
     /** What is done about it: None where it is too high, or there is nowhere to come down. Pure. */
-    static EKerbsideClimb Decide(const FKerbsideLedge& Ledge);
+    static EKerbsideClimb Decide(const FKerbsideLedge& Ledge, float MoreCm = 0.f);   // (``MoreCm``: higher than everybody, once you have learned to)
     /** Where you are ``Seconds`` into it. Pure. */
     static FKerbsideClimbPose At(const FKerbsideLedge& Ledge, EKerbsideClimb How, float Seconds);
     /** How high the hips were over the edge in that move just then (cm, somebody of 1.75 m), for the tests. */

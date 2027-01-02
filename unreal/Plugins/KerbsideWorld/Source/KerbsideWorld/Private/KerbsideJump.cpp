@@ -5,14 +5,15 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "KerbsideAble.h"
 #include "KerbsideClimb.h"
 #include "KerbsideGaitAnim.h"
 #include "KerbsideMoves.h"
 #include "KerbsideWorldActors.h"
 
-float FKerbsideJump::PaceAt(float Pace, float T)
+float FKerbsideJump::PaceAt(float Pace, float T, float Kept)
 {
-    return Pace * FMath::Lerp(1.f, Keeps, FMath::SmoothStep(0.f, 1.f, T / FMath::Max(.01f, BendFor(Pace))));
+    return Pace * FMath::Lerp(1.f, Kept, FMath::SmoothStep(0.f, 1.f, T / FMath::Max(.01f, BendFor(Pace))));
 }
 
 float FKerbsideJump::BendAt(const FKerbsideMove& Move, float T, float Takes) { return Move.JumpOff * FMath::Clamp(T / FMath::Max(.01f, Takes), 0.f, 1.f); }
@@ -75,7 +76,7 @@ bool FKerbsideJump::Step(AKerbsideWalker* Me, float Dt)
     {
         // (Off an edge with the knees bent: that is a fall.)
         if (!Body->IsMovingOnGround()) { Now = EStep::Flies; Left = static_cast<float>(Me->GetVelocity().Size2D()); Gait->Touch = FKerbsideTouch(); return false; }
-        const float Takes = BendFor(Pace), Goes = Pace > 20.f ? PaceAt(Pace, For) : 0.f;
+        const float Takes = BendFor(Pace), Goes = Pace > 20.f ? PaceAt(Pace, For, UKerbsideAble::Of(Me->GetWorld()).Keeps) : 0.f;
         At = BendAt(*Move, For, Takes);
         Gait->MoveTime = At;
         // Straight on, slower and slower; whether the key is still held or not.

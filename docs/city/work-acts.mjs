@@ -177,7 +177,7 @@ export function installWork(CityWorld, CityError) {
   };
   //: Paid by whoever's it is, out of what their business takes in.
   W.paidFor = function (p, units, memo, place = null, person = null) {
-    const pay = this.R.money(units), b = place !== null ? this.bizAt?.(place) : null, from = person ? this.ledger.open(person, "resident") : this.ledger.open(b ? b.account : `business:place:${place ?? "city"}`, "business");
+    const pay = this.R.money(Math.round(units * (this.fx?.(p).work_pay ?? 1))), b = place !== null ? this.bizAt?.(place) : null, from = person ? this.ledger.open(person, "resident") : this.ledger.open(b ? b.account : `business:place:${place ?? "city"}`, "business");
     if (!b) this.ledger.mint(from, pay, "npc_income", { at: this.now, memo });
     else if (this.ledger.balance(from) < pay) return 0;
     this.ledger.transfer(from, p.account, pay, { kind: "gig", memo, at: this.now });

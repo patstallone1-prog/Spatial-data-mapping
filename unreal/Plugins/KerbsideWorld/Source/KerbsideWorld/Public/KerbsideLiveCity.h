@@ -7,6 +7,8 @@
 #include "HAL/PlatformProcess.h"
 #include "Interfaces/IHttpRequest.h"
 #include "Interfaces/IHttpResponse.h"
+#include "KerbsideCarContact.h"
+#include "KerbsideCarDrive.h"
 #include "KerbsideGaitAnim.h"
 #include "KerbsideLiveCity.generated.h"
 
@@ -207,7 +209,10 @@ public:
         TArray<FKerbsideWheel> Wheels;
         FName Kind;
         FString Plate, Route, Bound;
+        /** What it does: its row of the city's table. */
+        FKerbsideCarDrive Drive;
         TArray<FVector> Plates;
+        int32 Dmg = 0;
     };
     /** Where a wheel's part goes for it to have rolled ``Roll`` (radians) and be steered ``Steer``
      *  (radians, clockwise from above): turned about its hub, in the model's frame. */
@@ -227,6 +232,19 @@ public:
     /** Left standing in the street: the city's to draw again. */
     void GiveBack(const FString& Id) { Taken.Remove(Id); }
     bool WhereIs(const FString& Id, FVector& At, FRotator& Facing, float& SpeedCm) const;
+    /** The city's vehicles within ``Cm`` of a place and on its level, as bodies to run into (KerbsideCarContact.h), but for ``Not``. */
+    void VehiclesNear(const FVector& At, double Cm, TArray<FString>& Ids, TArray<FKerbsideBody2D>& Bodies, const FString& Not = FString()) const;
+    /** It was pushed: it goes off so, and is Unreal's to place till the sidecar, which is told, has it there too. */
+    void Shove(const FString& Id, const FKerbsideBody2D& After);
+    /** It stands there now: your car had no room to stand clear of it. */
+    void Put(const FString& Id, const FVector2D& At);
+    static constexpr double NearCarsCm = 1400.0;
+#if !UE_BUILD_SHIPPING
+    /** A car of this model and paint, as one taken from the street would be (pictures only: Kerbside.Hurt). */
+    bool ExampleOf(FName Model, const FLinearColor& Paint, FTaken& Out) const;
+#endif
+    /** Where a bonnet is that smokes, in the model's frame (cm): over its front wheels. */
+    static FTransform BonnetOf(const FBox& Box);
     /** Those within ``WithinCm`` of a place, by id, and where their feet are. */
     TArray<TPair<FString, FVector>> PeopleNear(const FVector& From, float WithinCm) const;
     /** Whether somebody could walk aside if they were asked to: not one who sits, lies, is held or has both hands at something. */
@@ -352,9 +370,14 @@ private:
         bool bSiren = false;
         int32 Flash = 0;
         FLinearColor Paint = FLinearColor::Gray;
-        FString Plate, Route, Bound;
+        FString Plate, Route, Bound, Car;
         /** How far its wheels have rolled and are steered (radians). */
         float Roll = 0.f, Steer = 0.f;
+        /** What a crash or a shot has left on it, by the sidecar's number (KerbsideCarMarks.h), and how much it smokes. */
+        int32 Dmg = 0;
+        float Smoke = 0.f;
+        /** Pushed by you: where it is by Unreal's count. */
+        FKerbsideLoose Loose;
     };
     struct FCarSlot
     {
@@ -366,14 +389,22 @@ private:
         TArray<TObjectPtr<USceneComponent>> Letters;
         FString LettersOf;
         bool bLettersShown = false;
+        /** What is drawn on it of what it has been through (UKerbsideCarMarks::Show), and its smoke. */
+        int32 Hurt = 0;
+        TArray<TObjectPtr<USceneComponent>> Puffs;
     };
     TMap<FString, FAgent> People, Vehicles;
+    /** The cars of the city by what they are ("sedan.civic"), asked for once (docs/city/cars.mjs). */
+    TMap<FString, FKerbsideCarDrive> Cars;
+    double CarsAsked = -1e9;
+    void AskCars(double Now);
     TArray<FCarSlot> CarSlots;
     UPROPERTY(Transient) TArray<TObjectPtr<AKerbsideLiveNpc>> NpcPool;
     TArray<bool> NpcUsed;
     TMap<FName, TArray<TObjectPtr<UStaticMesh>>> MeshesOf;
     /** (What keeps the meshes and the cars' parts from being collected: the maps above are not seen by the GC.) */
     UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> LoadedMeshes;
+    bool bMarksReady = false;
     UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> CarParts;
     TMap<FName, float> YawOf;
     /** Of each of a model's meshes, the wheel it is; and where its plates go. */
@@ -452,4 +483,7 @@ private:
     int32 TakeNpc(const TSharedPtr<FJsonObject>& Look, const FString& Role);
     void FreeNpc(int32 Slot);
     void Draw(double Now);
+    FKerbsideBody2D AsBody(const FAgent& Agent) const;
+    /** A pushed car a moment on, through no wall and no other car; where it is goes into ``S``. */
+    void Slide(const FString& Id, FAgent& Agent, FSeen& S, double Now, double Dt);
 };

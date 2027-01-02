@@ -1,4 +1,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
+#include "KerbsideCarMarks.h"
+#include "KerbsideCarContact.h"
+#include "Misc/Base64.h"
 #include "Misc/AutomationTest.h"
 #include "HAL/IConsoleManager.h"
 #include "KerbsideSteady.h"
@@ -14,6 +17,7 @@
 #include "KerbsideMenu.h"
 #include "KerbsidePerson.h"
 #include "KerbsideWho.h"
+#include "KerbsideBoom.h"
 #include "KerbsideCelestialSky.h"
 #include "KerbsideDaylight.h"
 #include "KerbsideArms.h"
@@ -287,6 +291,21 @@ bool FKerbsideCollisionAcceptance::RunTest(const FString& Parameters)
     TestTrue(TEXT("A walker is stopped by a counter"), Stops(0.0, 0.0, 90.0, ECC_Pawn) && Stops(110.0, 64.0, 90.0, ECC_Pawn));
     TestFalse(TEXT("But not beside it"), Stops(110.0, -64.0, 90.0, ECC_Pawn));
     TestFalse(TEXT("Nor on the floor above"), Stops(0.0, 0.0, 400.0, ECC_Pawn));
+    TestTrue(TEXT("Who stands against furniture is indoors, as on the floor"), UKerbsideDoorways::IsOfRooms(Rooms) && !UKerbsideDoorways::IsOfRooms(nullptr) && !UKerbsideDoorways::IsOfRooms(High->GetOwner()));
+    // Put down on the soil beside your own table, to the knee in the floor: up through it, past the table's top; with no floor there, not on to the table.
+    float Up = -1.f;
+    Rooms->AddBuilding({ 9000.f, 0.f, 82.f, 120.f, 80.f, 74.f, 12000.f, 500.f, 50.f, 120.f, 80.f, 74.f }, 0.f);
+    TestTrue(TEXT("In the floor under a table: up on to the floor"), AKerbsideWalker::FloorThrough(World, nullptr, FVector(House, 7.0), true, Up) && FMath::IsNearlyEqual(Up, 45.f, 1.f));
+    // Your own home's furniture is the home editor's: the same boxes on a plain actor, in no list of the map's.
+    AActor* Own = World->SpawnActor<AActor>(); Own->SetRootComponent(NewObject<USceneComponent>(Own)); Own->GetRootComponent()->RegisterComponent();
+    for (const float Yaw : { 0.f, 30.f })
+    {
+        UKerbsideSolidsComponent* Table = NewObject<UKerbsideSolidsComponent>(Own);
+        Table->Boxes = { 9000.f, 0.f, 82.f, 130.f, 90.f, 74.f }; Table->Yaw = Yaw; Table->SetupAttachment(Own->GetRootComponent()); Table->RegisterComponent();
+    }
+    TestTrue(TEXT("And in the floor of a home you furnished"), AKerbsideWalker::FloorThrough(World, nullptr, FVector(House, 7.0), true, Up) && FMath::IsNearlyEqual(Up, 45.f, 1.f));
+    TestTrue(TEXT("Against that furniture you are indoors too"), UKerbsideDoorways::IsOfRooms(Own));
+    TestFalse(TEXT("A table alone is no floor"), AKerbsideWalker::FloorThrough(World, nullptr, FVector(12000.0, 500.0, -25.0), false, Up));
     TestFalse(TEXT("It is not seen or aimed at"), Stops(0.0, 0.0, 90.0, ECC_Visibility) || Stops(0.0, 0.0, 90.0, ECC_Camera));
     TestTrue(TEXT("The street at your chest is"), AKerbsideWalker::StreetOver(World, Feet, Z) && FMath::IsNearlyEqual(Z, 140.f, 1.f));
     // Off the end of a lawn onto the bare terrain under it: up again, as nowhere else. A wall of that height is a wall, and so is higher ground.
@@ -727,13 +746,14 @@ bool FKerbsideTakenCar::RunTest(const FString& Parameters)
     struct FDrive
     {
         float Speed = 0.f, Wheel = 0.f, Yaw = 0.f, Gone = 0.f; FKerbsidePedals P;
+        FKerbsideCarDrive D;
         void Hold(float W, float S, float Steer, bool bHand, float Seconds)
         {
             for (float T = 0.f; T < Seconds - .001f; T += .02f)
             {
-                Wheel = AKerbsideCar::NextWheel(Wheel, Steer, Speed, .02f);
-                const float Rate = AKerbsideCar::TurnRate(Speed, Wheel, 276.f);
-                AKerbsideCar::Pedals(P, Speed, W, S, bHand, Rate * Speed, .02f);
+                Wheel = AKerbsideCar::NextWheel(Wheel, Steer, Speed, .02f, D);
+                const float Rate = AKerbsideCar::TurnRate(Speed, Wheel, 276.f, D);
+                AKerbsideCar::Pedals(P, Speed, W, S, bHand, Rate * Speed, .02f, D);
                 Yaw += FMath::RadiansToDegrees(Rate) * .02f; Gone += Speed * .02f;
             }
         }
@@ -742,7 +762,7 @@ bool FKerbsideTakenCar::RunTest(const FString& Parameters)
     { FDrive C; C.Hold(0.f, 0.f, 0.f, false, 2.f); TestEqual(TEXT("Left alone it stands"), C.Speed, 0.f); }
     { FDrive C; C.Hold(1.f, 0.f, 0.f, false, 4.f); TestTrue(TEXT("Forward held: not at fifty km/h after four seconds"), C.Speed < Fifty);
       C.Hold(1.f, 0.f, 0.f, false, 2.f); TestTrue(TEXT("but after six"), C.Speed > Fifty);
-      C.Hold(1.f, 0.f, 0.f, false, 60.f); TestTrue(TEXT("and no further than its top, a street's"), C.Speed > 1900.f && C.Speed <= AKerbsideCar::TopCm); }
+      C.Hold(1.f, 0.f, 0.f, false, 60.f); TestTrue(TEXT("and no further than its top, a street's"), C.Speed > 1900.f && C.Speed <= FKerbsideCarDrive().TopCm); }
     { FDrive C; C.Speed = Fifty; C.Hold(0.f, 0.f, 0.f, false, 5.f); TestTrue(TEXT("Let go, it rolls on, slower and slower"), C.Speed > 900.f && C.Speed < 1200.f);
       C.Hold(0.f, 0.f, 0.f, false, 30.f); TestEqual(TEXT("to a stand"), C.Speed, 0.f); }
     { FDrive C; C.Speed = Fifty; C.Hold(0.f, 1.f, 0.f, false, 2.f); TestEqual(TEXT("Back brakes it from fifty to a stand"), C.Speed, 0.f);
@@ -753,12 +773,25 @@ bool FKerbsideTakenCar::RunTest(const FString& Parameters)
     { FDrive C; C.Speed = Fifty; C.Hold(1.f, 0.f, 0.f, true, 1.7f); TestEqual(TEXT("The hand brake holds it, whatever the pedal says"), C.Speed, 0.f); }
     TestEqual(TEXT("It does not turn where it stands"), AKerbsideCar::TurnRate(0.f, 1.f, 276.f), 0.f);
     TestTrue(TEXT("Backing, it turns the other way"), AKerbsideCar::TurnRate(300.f, 1.f, 276.f) > 0.f && AKerbsideCar::TurnRate(-300.f, 1.f, 276.f) < 0.f);
-    TestTrue(TEXT("At speed no more than its tyres hold"), AKerbsideCar::TurnRate(AKerbsideCar::TopCm, 1.f, 276.f) * AKerbsideCar::TopCm < 551.f);
+    TestTrue(TEXT("At speed no more than its tyres hold"), AKerbsideCar::TurnRate(FKerbsideCarDrive().TopCm, 1.f, 276.f) * FKerbsideCarDrive().TopCm < 551.f);
     // (Half the wheel was the whole of the bend already, from 30 km/h up: every tap was a swing.)
     TestTrue(TEXT("Half the wheel is half the bend at any speed"), FMath::IsNearlyEqual(AKerbsideCar::TurnRate(Fifty, .5f, 276.f) * 2.f, AKerbsideCar::TurnRate(Fifty, 1.f, 276.f), .001f));
     { FDrive C; C.Speed = Fifty; C.Hold(0.f, 0.f, 1.f, false, .1f); C.Hold(0.f, 0.f, 0.f, false, 1.5f); TestTrue(TEXT("A tap at fifty is a touch, not a swing"), C.Yaw > .1f && C.Yaw < 2.f); TestEqual(TEXT("and the wheel comes back to the middle"), C.Wheel, 0.f); }
     { FDrive C; C.Speed = 280.f; C.Hold(0.f, 0.f, 1.f, false, .4f); TestTrue(TEXT("At a crawl the wheel is quick"), C.Wheel > .9f); }
     { FDrive C; C.Hold(1.f, 0.f, 0.f, false, 1.f); C.Hold(1.f, 0.f, 1.f, false, 4.f); TestTrue(TEXT("Round a corner on the gas it keeps to a speed the bend can take"), C.Yaw > 90.f && C.Speed < 600.f); }
+    // Each car by its own figures (docs/220-cars.md): a little hatchback, a sports car and a truck do what the table says of them.
+    FKerbsideCarDrive Small, Fast, Truck;
+    Small.TopCm = 2414.f; Small.PushCm = 250.f; Small.PowerCm = 210000.f; Small.BrakeCm = 730.f; Small.GripCm = 490.f; Small.Lock = .635f; Small.Wheel = 1.12f;
+    Fast.TopCm = 3666.f; Fast.PushCm = 690.f; Fast.PowerCm = 990000.f; Fast.BrakeCm = 1040.f; Fast.GripCm = 870.f; Fast.Lock = .57f; Fast.Wheel = 1.38f;
+    Truck.TopCm = 2056.f; Truck.PushCm = 190.f; Truck.PowerCm = 150000.f; Truck.BrakeCm = 570.f; Truck.GripCm = 360.f; Truck.Lock = .47f; Truck.Wheel = .6f;
+    for (const FKerbsideCarDrive& D : { Small, Fast, Truck })
+    { FDrive C; C.D = D; C.Hold(1.f, 0.f, 0.f, false, 60.f); TestTrue(TEXT("It gets to its own top and no further"), C.Speed > D.TopCm - 30.f && C.Speed <= D.TopCm); }
+    { FDrive A, B, C; A.D = Small; B.D = Fast; C.D = Truck; for (FDrive* Of : { &A, &B, &C }) Of->Hold(1.f, 0.f, 0.f, false, 3.f);
+      TestTrue(TEXT("The sports car pulls away from the hatchback, and that from the truck"), B.Speed > A.Speed * 2.f && A.Speed > C.Speed * 1.15f);
+      for (FDrive* Of : { &A, &B, &C }) { Of->Speed = Fifty; Of->Gone = 0.f; Of->P = FKerbsidePedals(); Of->Hold(0.f, 1.f, 0.f, false, 1.4f); Of->Hold(0.f, 1.f, 0.f, false, 2.1f); }
+      TestTrue(TEXT("and stops in less road"), B.Gone < A.Gone && A.Gone < C.Gone);
+      TestTrue(TEXT("The truck turns widest at a crawl"), AKerbsideCar::TurnRate(250.f, 1.f, 426.f, Truck) < AKerbsideCar::TurnRate(250.f, 1.f, 218.f, Small) * .5f);
+      TestTrue(TEXT("The sports car takes a bend fastest"), AKerbsideCar::TurnRate(Fifty, 1.f, 271.f, Fast) > AKerbsideCar::TurnRate(Fifty, 1.f, 218.f, Small) * 1.5f); }
     // In the street (the owner, 31 December 2026): up and down the steepest hill at full speed, over a kerb, and with wheels over nothing.
     for (const float Slope : { .31f, -.31f })
         for (const float Dt : { .016f, .05f })
@@ -779,6 +812,64 @@ bool FKerbsideTakenCar::RunTest(const FString& Parameters)
     TestEqual(TEXT("Standing, it says so"), Car->GetVelocity(), FVector::ZeroVector);
     Car->Body->ComponentVelocity = FVector(1200.f, -300.f, 0.f);
     TestEqual(TEXT("Going, it says how fast"), Car->GetVelocity(), FVector(1200.f, -300.f, 0.f));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideCarBlows, "Kerbside.World.CarBlows",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideCarBlows::RunTest(const FString& Parameters)
+{
+    // Two cars by their weights (docs/220-cars.md): what one loses the other has, and nothing comes back faster than it went in.
+    const auto Of = [](double X, double Kg, double V) { FKerbsideBody2D B; B.At = FVector2D(X, 0.0); B.Kg = Kg; B.Velocity = FVector2D(V, 0.0); return B; };
+    double Closing = 0.0;
+    { FKerbsideBody2D A = Of(0.0, 1000.0, 1200.0), B = Of(460.0, 2000.0, 0.0);
+      TestTrue(TEXT("Into the back of one standing"), FKerbsideContact::Blow(A, B, FVector2D(230.0, 0.0), FVector2D(-1.0, 0.0), Closing));
+      TestTrue(TEXT("as fast as they came together"), FMath::IsNearlyEqual(Closing, 1200.0, .01));
+      TestTrue(TEXT("nothing is lost of what they had between them"), FMath::IsNearlyEqual(A.Velocity.X * 1000.0 + B.Velocity.X * 2000.0, 1200000.0, 1.0));
+      TestTrue(TEXT("the heavy one goes off slowly, the light one all but stops"), B.Velocity.X > 400.0 && B.Velocity.X < 480.0 && A.Velocity.X > 250.0 && A.Velocity.X < B.Velocity.X);
+      TestTrue(TEXT("dead straight: neither turns"), FMath::Abs(A.Spin) + FMath::Abs(B.Spin) < 1e-6);
+      TestFalse(TEXT("Parting, they are not struck again"), FKerbsideContact::Blow(A, B, FVector2D(230.0, 0.0), FVector2D(-1.0, 0.0), Closing)); }
+    { FKerbsideBody2D A = Of(0.0, 1500.0, 1400.0), W = Of(330.0, 1.0, 0.0); W.bFixed = true;
+      FKerbsideContact::Blow(A, W, FVector2D(230.0, 0.0), FVector2D(-1.0, 0.0), Closing);
+      TestTrue(TEXT("Off a wall it comes back at a walk"), A.Velocity.X < 0.0 && A.Velocity.X > -200.0); }
+    { FKerbsideBody2D A = Of(0.0, 1500.0, 1400.0), W = Of(330.0, 1.0, 0.0); W.bFixed = true;
+      FKerbsideContact::Blow(A, W, FVector2D(230.0, 70.0), FVector2D(-1.0, 0.0), Closing);
+      TestTrue(TEXT("A pole off its middle turns it round the pole"), A.Spin > .3 && A.Spin < 12.0 && A.Velocity.X > -200.0); }
+    // The cars themselves, foot down into one standing and then into a wall: never further in than bumpers touch, and the other one goes ahead of it.
+    for (const bool bWall : { false, true })
+    {
+        const UWorld::InitializationValues Init = UWorld::InitializationValues().AllowAudioPlayback(false).CreateNavigation(false).CreateAISystem(false).RequiresHitProxies(false).CreatePhysicsScene(true).ShouldSimulatePhysics(true);
+        UWorld* World = UWorld::CreateWorld(EWorldType::Game, false, NAME_None, nullptr, true, ERHIFeatureLevel::Num, &Init);
+        if (!TestNotNull(TEXT("A world"), World)) return false;
+        GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+        FActorSpawnParameters Params; Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+        AKerbsideCar* Mine = World->SpawnActor<AKerbsideCar>(AKerbsideCar::StaticClass(), FTransform(FVector(0.0, 0.0, 300.0)), Params);
+        AActor* Other = nullptr; double Reach = 440.0;
+        if (bWall)
+        {
+            Other = World->SpawnActor<AActor>(); UBoxComponent* Box = NewObject<UBoxComponent>(Other); Other->SetRootComponent(Box);
+            Box->SetBoxExtent(FVector(20.0, 800.0, 400.0)); Box->SetCollisionProfileName(TEXT("BlockAll")); Box->RegisterComponent(); Other->SetActorLocation(FVector(600.0, 0.0, 300.0)); Reach = 240.0;
+        }
+        else Other = World->SpawnActor<AKerbsideCar>(AKerbsideCar::StaticClass(), FTransform(FVector(600.0, 30.0, 300.0)), Params);
+        if (TestNotNull(TEXT("A car"), Mine) && TestNotNull(TEXT("and what it is driven into"), Other))
+        {
+            CastChecked<UBoxComponent>(Mine->GetRootComponent())->SetBoxExtent(FVector(220.0, 90.0, 50.0));
+            FKerbsideBody2D Going = Mine->Lies(); double Nearest = UE_BIG_NUMBER;
+            for (int32 I = 0; I < 90; ++I)
+            {
+                Going.Velocity = FVector2D(900.0, 0.0); Going.Ahead = Mine->Lies().Ahead; Going.Spin = 0.0; Mine->Struck(Going);   // (your foot down all the while)
+                Mine->Tick(1.f / 60.f); if (AKerbsideCar* Car = Cast<AKerbsideCar>(Other)) Car->Tick(1.f / 60.f);
+                Nearest = FMath::Min(Nearest, Other->GetActorLocation().X - Mine->GetActorLocation().X);
+            }
+            TestTrue(FString::Printf(TEXT("%s: never further in than bumpers touch (%.0f cm between their middles)"), bWall ? TEXT("A wall") : TEXT("A car"), Nearest), Nearest > Reach - FKerbsideContact::Let - 2.0 && Nearest < Reach + 60.0);
+            if (!bWall) TestTrue(TEXT("It is pushed on ahead"), Other->GetActorLocation().X > 700.0);
+        }
+        GEngine->DestroyWorldContext(World); World->DestroyWorld(false);
+    }
+    TArray<FFloat16> Row, Back;
+    Row.SetNumZeroed(UKerbsideCarMarks::Wide * UKerbsideCarMarks::High * 4); Row[5] = FFloat16(.25f);
+    TestTrue(TEXT("A car's line is read as it was sent"), UKerbsideCarMarks::ReadRow(FBase64::Encode(reinterpret_cast<const uint8*>(Row.GetData()), Row.Num() * sizeof(FFloat16)), Back) && Back.Num() == Row.Num() && Back[5].GetFloat() == .25f);
+    TestFalse(TEXT("and half a line is none"), UKerbsideCarMarks::ReadRow(TEXT("AAAA"), Back));
     return true;
 }
 
@@ -876,6 +967,59 @@ bool FKerbsideHomeFromAboveTest::RunTest(const FString&)
     TestEqual(TEXT("The rooms' own floor is taken"), UKerbsideHomeEditor::RoomFloor(992.5, 993.5, true), 993.5);
     TestEqual(TEXT("The ground under the house is not"), UKerbsideHomeEditor::RoomFloor(468.9, 440.2, false), 469.9);
     TestEqual(TEXT("Nor a table in the way"), UKerbsideHomeEditor::RoomFloor(468.9, 510.0, true), 469.9);
+    // Slantwise: what is asked of the floor under the pointer is what is drawn there, all over the picture and at any height.
+    {
+        using FHome = UKerbsideHomeEditor;
+        const FVector2D Up = FVector2D(.6, -.8), Right(-Up.Y, Up.X);
+        const TArray<FVector2D> Room = { Up * 0.0, Right * 600.0, Right * 600.0 + Up * 400.0, Up * 400.0 };
+        TArray<FVector> Points;
+        for (const FVector2D& P : Room) { Points.Emplace(P, 1000.0); Points.Emplace(P, 1270.0); }
+        const FBox2D Free(FVector2D(190.0, 118.0), FVector2D(1410.0, 562.0));
+        const FHome::FView S = FHome::Fit(Points, Up, Free, 2462.0, 1000.0);
+        FBox2D Got(ForceInit);
+        for (const FVector& P : Points) Got += FHome::ToScreen(S, P);
+        TestTrue(TEXT("The room is in the picture, and fills it"), Free.ExpandBy(1.0).IsInside(Got) && (Got.GetSize().X > Free.GetSize().X * .98 || Got.GetSize().Y > Free.GetSize().Y * .98));
+        const FVector Mid((Right * 300.0 + Up * 200.0).X, (Right * 300.0 + Up * 200.0).Y, 1000.0);
+        TestEqual(TEXT("From 51 degrees over the floor"), FMath::RadiansToDegrees(FMath::Atan2(S.Eye.Z - Mid.Z, FVector2D::Distance(FVector2D(S.Eye), FVector2D(Mid)))), 51.0, .1);
+        TestTrue(TEXT("What is further off is higher in the picture, and what is high leans that way"), FHome::ToScreen(S, FVector(Up * 400.0, 1000.0)).Y < FHome::ToScreen(S, FVector(Up * 0.0, 1000.0)).Y && FHome::ToScreen(S, Mid + FVector(0.0, 0.0, 200.0)).Y < FHome::ToScreen(S, Mid).Y);
+        // (The ray itself, from the eye through that point of the picture, and where it goes through the floor.)
+        for (double X = 200.0; X < 1400.0; X += 150.0) for (double Y = 120.0; Y < 560.0; Y += 70.0)
+        {
+            const FVector2D On((X - S.Middle.X) / S.Focal, (Y - S.Middle.Y) / S.Focal);
+            const FVector Ray(Right.X * On.X - Up.X * On.Y, Right.Y * On.X - Up.Y * On.Y, -1.0), Hit = S.Eye + Ray * (S.Eye.Z - 1000.0);
+            if (!FHome::ToWorld(S, FVector2D(X, Y), 1000.0).Equals(FVector2D(Hit), .01)) { AddError(FString::Printf(TEXT("the floor under %.0f, %.0f is missed"), X, Y)); break; }
+        }
+        const TArray<FVector2D> Box = { FVector2D(Mid) - Right * 30.0 - Up * 30.0, FVector2D(Mid) + Right * 30.0 - Up * 30.0, FVector2D(Mid) + Right * 30.0 + Up * 30.0, FVector2D(Mid) - Right * 30.0 + Up * 30.0 };
+        TestEqual(TEXT("Its top is met at its top"), FHome::Meets(S, FHome::ToScreen(S, Mid + FVector(0.0, 0.0, 180.0)), Box, 1000.0, 1180.0), 1180.0, .01);
+        TestEqual(TEXT("Its front half way up"), FHome::Meets(S, FHome::ToScreen(S, FVector(FVector2D(Mid) - Up * 30.0, 1090.0)), Box, 1000.0, 1180.0), 1090.0, .01);
+        TestTrue(TEXT("The floor before it is not it"), FHome::Meets(S, FHome::ToScreen(S, FVector(FVector2D(Mid) - Up * 45.0, 1000.0)), Box, 1000.0, 1180.0) < 1000.0);
+        // The wall behind the room in hand stands whole, with what hangs on it; every other ends low, those of the next room too.
+        TArray<FHome::FSide> Sides = FHome::Sides(Room, Up, true, true);
+        TArray<FVector2D> Next = Room;
+        for (FVector2D& P : Next) P += Up * 410.0;
+        Sides.Append(FHome::Sides(Next, Up, false, true));
+        TestTrue(TEXT("The eye stands on the near wall's side"), FVector2D::Distance(FVector2D(S.Eye), Right * 300.0) < FVector2D::Distance(FVector2D(S.Eye), Right * 300.0 + Up * 400.0));
+        for (const FHome::FSide& One : FHome::Sides(Room, Up, true, true)) TestTrue(TEXT("A side faces into its room"), FHome::InRing(Room, (One.A + One.B) * .5 + One.In * 5.0));
+        TestFalse(TEXT("The near wall ends low"), FHome::IsWhole(Sides, Right * 300.0 - Up * 5.0));
+        TestTrue(TEXT("The far wall is whole"), FHome::IsWhole(Sides, Right * 300.0 + Up * 405.0) && FHome::IsWhole(Sides, Right * 300.0 + Up * 396.0));
+        TestFalse(TEXT("A side wall ends low"), FHome::IsWhole(Sides, Right * 605.0 + Up * 200.0));
+        TestFalse(TEXT("The next room's far wall ends low"), FHome::IsWhole(Sides, Right * 300.0 + Up * 812.0));
+        TestFalse(TEXT("The whole floor: all of them end low"), FHome::IsWhole(FHome::Sides(Room, Up, true, false), Right * 300.0 + Up * 405.0));
+        for (const FHome::FSide& One : FHome::Sides(Room, Up, false, true, false, true)) TestEqual(TEXT("Stairs are left beside their walls"), One.Keep, -1);
+        // A toilet in the middle of an office: the wall of it that would hide the office behind ends low, yet what hangs there is shown; in
+        // the toilet itself its far wall is whole.
+        const TArray<FVector2D> Small = { Right * 200.0 + Up * 150.0, Right * 300.0 + Up * 150.0, Right * 300.0 + Up * 250.0, Right * 200.0 + Up * 250.0 };
+        TestTrue(TEXT("One room in another"), FHome::IsWithin(Small, Room) && !FHome::IsWithin(Room, Small) && !FHome::IsWithin(Next, Room));
+        TArray<FHome::FSide> Both = FHome::Sides(Room, Up, false, true);
+        Both.Append(FHome::Sides(Small, Up, false, true, true)); Both.Append(FHome::Sides(Small, Up, true, true));
+        TestTrue(TEXT("Its far wall is whole while it is in hand"), FHome::IsWhole(Both, Right * 250.0 + Up * 247.0));
+        const TArray<FVector2D> Bent = { Up * 0.0, Right * 600.0, Right * 600.0 + Up * 600.0, Up * 600.0, Up * 400.0, Right * 400.0 + Up * 400.0, Right * 400.0 + Up * 150.0, Up * 150.0 };
+        const TArray<FHome::FSide> Round = FHome::Sides(Bent, Up, true, true);
+        TestFalse(TEXT("A room that goes round a stairwell is not hidden by it"), FHome::IsWhole(Round, Right * 200.0 + Up * 150.0));
+        TestTrue(TEXT("What hangs there is to be got at"), FHome::IsWhole(Round, Right * 200.0 + Up * 150.0, true));
+        TestTrue(TEXT("Its outer wall is whole"), FHome::IsWhole(Round, Right * 200.0 + Up * 600.0));
+        TestEqual(TEXT("The outline round eight corners"), FHome::Round({ { 0, 0 }, { 4, 0 }, { 4, 4 }, { 0, 4 }, { 1, 1 }, { 2, 2 } }).Num(), 4);
+    }
     TestTrue(TEXT("In its foot"), UKerbsideHomeEditor::InRing(L, FVector2D(80.0, 20.0)));
     TestFalse(TEXT("Not in its corner"), UKerbsideHomeEditor::InRing(L, FVector2D(80.0, 80.0)));
     TArray<double, TInlineAllocator<16>> X;
@@ -1672,6 +1816,31 @@ bool FKerbsideTrimTest::RunTest(const FString&)
     TestEqual(TEXT("Not known what for: as asked"), KerbsideMetal::BlockFor(512 * MB, 0, 128), 512 * MB);
     TestEqual(TEXT("Never more than asked"), KerbsideMetal::BlockFor(512 * MB, 511 * MB + 1, 128), 512 * MB);
     TestEqual(TEXT("Turned off"), KerbsideMetal::BlockFor(512 * MB, 4096, 0), 512 * MB);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideBoomTest, "Kerbside.View.AsIn12", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideBoomTest::RunTest(const FString&)
+{
+    TestEqual(TEXT("As far as in 1.2"), GetDefault<AKerbsideWalker>()->Boom->TargetArmLength, 342.f);
+    TestTrue(TEXT("with an arm that looks back"), GetDefault<AKerbsideWalker>()->Boom->IsA<UKerbsideBoom>());
+    TestEqual(TEXT("Indoors never further"), UKerbsideBoom::Within(2400.f, true), 342.f);
+    TestEqual(TEXT("In the street a little"), UKerbsideBoom::Within(2400.f, false), 700.f);
+    TestEqual(TEXT("and as near as you like"), UKerbsideBoom::Within(200.f, true), 200.f);
+    // (A control rotation's pitch runs from 0 to 360.)
+    TestTrue(TEXT("Not up from the ground"), UKerbsideBoom::Pitched(60.f, false) == UKerbsideBoom::UpMost && 142.0 + 14.0 - UKerbsideBoom::OwnCm * FMath::Sin(FMath::DegreesToRadians(UKerbsideBoom::UpMost)) > 50.0);
+    TestTrue(TEXT("Down as before"), FMath::IsNearlyEqual(UKerbsideBoom::Pitched(330.f, false), -30.f, .01f));
+    TestTrue(TEXT("Through your own eyes up to the roofs"), UKerbsideBoom::Pitched(70.f, true) == 70.f);
+    // At home, under a ceiling nothing meets, 2.95 m up: from every steepness under it, along the same way; in the street as it was.
+    const FVector Shoulder(0.0, 0.0, 142.0);
+    for (const double Down : { 8.0, 35.0, 45.0, 60.0, 70.0, 80.0 })
+    {
+        const FVector Way = FRotator(-Down, 30.0, 0.0).Vector(), Far = Shoulder - Way * 342.0, At = UKerbsideBoom::Under(Shoulder, Far, UKerbsideBoom::RoomCm);
+        TestTrue(FString::Printf(TEXT("Under the ceiling, looking down %.0f"), Down), At.Z <= 277.01 && FVector::Dist(At, Shoulder) >= FMath::Min(342.0, 130.0));
+        TestTrue(TEXT("still looking at you"), FVector::Coincident((Shoulder - At).GetSafeNormal(), Way, .9999f));
+    }
+    const FVector High = Shoulder + FVector(-100.0, 0.0, 300.0);
+    TestTrue(TEXT("In the street as it was"), UKerbsideBoom::Under(Shoulder, High, TNumericLimits<double>::Max()) == High);
     return true;
 }
 

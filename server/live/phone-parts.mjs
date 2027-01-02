@@ -19,7 +19,8 @@ export const TINT = {
   messages: "#22b14c", maps: "#1f8fe5", jobs: "#5e5ce6", shop: "#f2711c", things: "#d6336c", money: "#0f9d76", legal: "#7a4fd0", todo: "#e8590c", help: "#5b6472",
   home: "#d6336c", car: "#3b6fb5", bag: "#8a5bc7", work: "#5e5ce6", law: "#7a4fd0", cab: "#c98a00", court: "#7a4fd0", place: "#f2711c", hiring: "#5e5ce6", search: "#5b6472",
   drinks: "#a0692e", groceries: "#2b9348", food: "#e8590c", health: "#e03131", tools: "#4d6276", building: "#a0692e", clothes: "#c2255c", everyday: "#1c7ed6", services: "#0b9aa8", cars: "#3b6fb5", homes: "#d6336c",
-  walk: "#1f8fe5", bike: "#2b9348", bus: "#e03131", drive: "#3b6fb5", taxi: "#c98a00", sound: "#5b6472", key: "#5b6472", person: "#5b6472", bill: "#c92a2a", loan: "#4d6276", rest: "#3b5bdb", hurt: "#e03131", task: "#2b9348", sight: "#c98a00", tick: "#2b9348", clock: "#5b6472",
+  walk: "#1f8fe5", bike: "#2b9348", bus: "#e03131", drive: "#3b6fb5", taxi: "#c98a00", sound: "#5b6472", key: "#5b6472", person: "#5b6472", bill: "#c92a2a", loan: "#4d6276", rest: "#3b5bdb", hurt: "#e03131", task: "#2b9348", sight: "#c98a00",
+  breath: "#1f8fe5", energy: "#d99000", sprint: "#1f8fe5", jump: "#1f8fe5", climb: "#1f8fe5", swim: "#1f8fe5", ball: "#1f8fe5", balance: "#0f9d76", strength: "#0f9d76", tick: "#2b9348", clock: "#5b6472",
 };
 //: A row's picture: {icon, tint}. (Two letters: somebody with no picture of their own.)
 export const pic = (icon) => ({ icon, tint: TINT[icon] || "#5b6472" });

@@ -73,13 +73,14 @@ export class LiveCrime {
       const owner = v.vehicle?.owner || null, model = kind === "cycle" ? "bicycle" : this.R.vehicles.models[v.model]?.name || "car";
       if (this.free(v.id, owner)) return this.let(what);
       Object.assign(what, { x: v.x, z: v.z, plate: v.plate || null, model: v.model, owner, ownerName: owner ? P.live.roster.people.get(owner)?.name || null : null, name: `a ${model.toLowerCase()}` });
-      if (kind === "cycle") value = CYCLE_LOCK; else what.value = value = carValue(this.R, v.model, v.plate || v.id);
+      if (kind === "cycle") value = CYCLE_LOCK; else what.value = value = carValue(this.R, v.model, v.plate || v.id, v.shade ?? null);
     }
     if (this.free(what.id)) return this.let(what);
     if (Number.isFinite(what.x) && Math.hypot(P.at.x - what.x, P.at.z - what.z) > B.reach_m + 3) return { ok: false, error: "too far" };
     // (One that nobody locked: taken as it stands, and as much a theft.)
     if (kind === "cycle" && !this.play.bikes.locked(what.id)) return this.settle("in", what);
-    this.bar = { what, value, tries: B.tries, state: "run", end: kind === "cycle" ? "The lock holds" : "The alarm goes off" };
+    const A = P.able?.able();   // (how good you are with a lock: abilities.mjs)
+    this.bar = { what, value, ease: A?.fx.pick_ease ?? 1, slow: A?.fx.pick_time ?? 1, had: B.tries + (A?.can.one_more ? 1 : 0), tries: B.tries + (A?.can.one_more ? 1 : 0), state: "run", end: kind === "cycle" ? "The lock holds" : "The alarm goes off" };
     this.next();
     return { ok: true, bar: this.bar.n };
   }
@@ -87,14 +88,14 @@ export class LiveCrime {
   next() {
     const b = this.bar, B = this.R.crime.break_in;
     Object.assign(b, barOf(this.R, `${b.what.id}:${P_SEED(this.play)}:${b.tries}`, b.value), { n: (this.n += 1), state: "run", marks: null, at: this.play.now() });
-    b.count = b.tries === B.tries ? COUNT_S : 0; b.lead_s = b.count || B.lead_s;
+    b.cross_s = Math.round(b.cross_s * b.slow * 100) / 100; b.count = b.tries === b.had ? COUNT_S : 0; b.lead_s = b.count || B.lead_s;
   }
   async tried(n, holds) {
     const b = this.bar, P = this.play;
     if (!b || b.n !== n || b.state !== "run") return { ok: false, error: "that bar has gone" };
     // (Sooner than the line can have crossed is no try at all.)
     if (P.now() - b.at < (b.count + b.cross_s) * 1000 * 0.8) return { ok: false, error: "the line is still crossing" };
-    const m = judge(this.R, b.stripes, holds);
+    const m = judge(this.R, b.stripes, holds, b.cross_s, b.ease);
     b.marks = { ok: m.ok, words: m.words, pieces: m.pieces.map((p) => [Math.round(p.from * 1e4) / 1e4, Math.round(p.to * 1e4) / 1e4, p.white ? 1 : 0, p.held ? 1 : 0]) };
     b.state = "done"; b.until = P.now() + READ_MS;
     if (m.ok) { b.won = true; P.sounds.hear(b.what.kind === "door" ? "door" : "keys", b.what); }

@@ -8,6 +8,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
+#include "KerbsideAble.h"
 #include "KerbsideChoices.h"
 #include "KerbsideDoors.h"
 #include "KerbsideGaitAnim.h"
@@ -309,6 +310,7 @@ void UKerbsideBike::Step(float DeltaTime)
 
     const APlayerController* PC = Cast<APlayerController>(Who->GetController());
     const AKerbsidePlay* Play = AKerbsidePlay::In(World);
+    const FKerbsideFactors& Able = UKerbsideAble::Of(World);
     const FVector2D Keys = Who->KeysHeld();
     float Turn = static_cast<float>(Keys.Y);
     if (PC && !UKerbsideChoices::TakesArrows(World) && !(Play && Play->IsPhoneOut())) Turn += (PC->IsInputKeyDown(EKeys::Right) ? 1.f : 0.f) - (PC->IsInputKeyDown(EKeys::Left) ? 1.f : 0.f);
@@ -323,10 +325,10 @@ void UKerbsideBike::Step(float DeltaTime)
     if (const TActorIterator<AKerbsideWorldEdge> Edge(World); Edge && Edge->Tiles.Num() && !Edge->Holds(FVector2D(At) + Ahead * Way * StopCm)) { bHeld = true; if (FMath::Abs(Speed) < 60.f && (Go > 0.f || Brake > 0.f)) Edge->Say(); }
     if (!bHeld && AKerbsideWalker::IsComingAhead(World, At, Ahead * Way, StopCm)) bHeld = true;
     if (bHeld) { Speed = FMath::Sign(Speed) * FMath::Max(0.f, FMath::Abs(Speed) - 600.f * Dt); }
-    else Speed = NextSpeed(Speed, Go, Brake, OnRoad(World, At) ? RoadCm : WalkCm, Dt);
+    else Speed = NextSpeed(Speed, Go, Brake * Able.BikeBrake, (OnRoad(World, At) ? RoadCm : WalkCm * Able.Rough) * Able.Bike, Dt);
 
     Steer = FMath::FInterpTo(Steer, FMath::Clamp(Turn, -1.f, 1.f), Dt, 7.f);
-    const float Rate = TurnRate(Speed) * Steer * (Speed < 0.f ? -1.f : 1.f);
+    const float Rate = TurnRate(Speed) * Able.BikeTurn * Steer * (Speed < 0.f ? -1.f : 1.f);
     const float NewYaw = Yaw + FMath::RadiansToDegrees(Rate) * Dt;
     const FVector2D NewAhead(FRotator(0.f, NewYaw, 0.f).Vector());
     const FVector2D To = FVector2D(At) + NewAhead * Speed * Dt;

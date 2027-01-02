@@ -4,6 +4,7 @@
 //
 // A place is named by a short word ("spot"), the same from every app: ``home``, ``car:<id>``, ``work``,
 // ``court:<case>``, ``shop:<place>``, ``sight:<id>`` (landmarks.mjs), ``at:<x>:<z>:<name>``, ``todo:<key>``.
+import { carName } from "../../docs/city/cars.mjs";
 import { guidePlan, guideStep, guideWords, namesFor } from "../../docs/city/phone/guide-plan.mjs";
 import { shortName } from "../../docs/city/phone/map-layers.mjs";
 import { minutesText, routeOptions, streetRoute } from "../../docs/city/phone/routes.mjs";
@@ -62,13 +63,13 @@ export const spotAt = (x, z, name) => `at:${Math.round(x * 10) / 10}:${Math.roun
 //: Your cars that stand somewhere: [{id, x, z, name, plate, a}].
 export function carsOf(o) {
   if (!o.player || !o.world?.registry?.held) return [];
-  return o.world.registry.held(o.player.account).filter((a) => a.kind === "vehicle").map((a) => ({ id: a.id, a, name: o.R.vehicles?.models?.[a.attrs?.model]?.name || "Your car", plate: a.attrs?.plate || "", x: a.attrs?.x, z: a.attrs?.z }));
+  return o.world.registry.held(o.player.account).filter((a) => a.kind === "vehicle").map((a) => ({ id: a.id, a, name: a.attrs?.model ? carName(o.R, a.attrs.model, a.attrs.shade ?? 0.35) : "Your car", plate: a.attrs?.plate || "", x: a.attrs?.x, z: a.attrs?.z }));
 }
 //: The place a spot names, or null when there is no such place now: {id, x, z, name, sub, kind, place}.
 export function spotOf(o, id) {
   const [what, ...rest] = String(id || "").split(":"), arg = rest.join(":");
   if (what === "home") return o.home ? { id, x: o.home.x, z: o.home.z, name: "Home", sub: address(o.address) || "Where you live", kind: "home" } : null;
-  if (what === "car") { const c = carsOf(o).find((q) => q.id === arg); return c && Number.isFinite(c.x) ? { id, x: c.x, z: c.z, name: `Your ${c.name.toLowerCase()}`, sub: c.plate, kind: "car" } : null; }
+  if (what === "car") { const c = carsOf(o).find((q) => q.id === arg); return c && Number.isFinite(c.x) ? { id, x: c.x, z: c.z, name: `Your ${c.name.replace(/^Your /, "")}`, sub: c.plate, kind: "car" } : null; }
   if (what === "work") { const j = o.job, p = j ? null : o.player?.job?.place; return j ? { id, x: j.x, z: j.z, name: j.place || "Work", sub: j.title || "", kind: "work" } : p ? { id, ...door(o, p), name: nameAt(o, p), sub: o.player.job.title, kind: "work" } : null; }
   if (what === "court") { const c = (o.cases || []).find((q) => String(q.id) === arg && Number.isFinite(q.court?.x)); return c ? { id, x: c.court.x, z: c.court.z, name: c.court.name || "The court", sub: c.what, kind: "court" } : null; }
   if (what === "shop") { const p = o.places?.get(arg) || o.places?.get(Number(arg)); return p ? { id, ...doorOf(p), name: placeLabel(o.R, p), sub: [kindOf(o.R, p), addressOf(p)].filter(Boolean).join(", "), kind: "place", place: p } : null; }

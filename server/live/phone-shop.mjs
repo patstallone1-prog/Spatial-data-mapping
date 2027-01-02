@@ -2,6 +2,7 @@
 // item's page says what it does, what it costs, where it goes when you have paid; homes and cars with where
 // they are. All of it is what the city's rules sell: docs/city/world.mjs buy_online, book_service, buy_home,
 // rent_home, buy_vehicle.
+import { figures, forSale, topMph } from "../../docs/city/cars.mjs";
 import { itemTax, salesTax, storesAt, vehicleFees } from "../../docs/city/core.mjs";
 import { mortgageTerms } from "../../docs/city/market.mjs";
 import { payPlan, purseOf } from "../../docs/city/wallet.mjs";
@@ -16,7 +17,6 @@ export const topicOf = (it) => (it.wear ? "clothes" : it.tool || it.strike ? "to
 //: So many to a page: the rest at a press ("Show more").
 export const PAGE = 24, PAGES_MOST = 6;
 //: Not sold to you though the rules would: a cab is a business's.
-const NOT_CARS = new Set(["bus", "patrol", "taxi"]);
 export const USED_YEARS = 5;
 
 //: What the city's shops sell, as it is sent to you: [{id, it, price, cat, from, kinds}] (view.mjs onlineWares).
@@ -37,7 +37,7 @@ export function waresOf(R) {
   WARES.set(R, list);
   return list;
 }
-export const useLine = (it) => Object.entries(it?.use || {}).filter(([k]) => ["health", "stamina", "strength"].includes(k)).map(([k, v]) => `${v > 0 ? "+" : ""}${v} ${k}`).join(", ");
+export const useLine = (it) => Object.entries(it?.use || {}).filter(([k]) => ["health", "stamina", "strength"].includes(k)).map(([k, v]) => `${v > 0 ? "+" : ""}${v} ${k === "stamina" ? "energy" : k}`).join(", ");
 export const itemsText = (R, list) => clip((list || []).map((i) => (R.items[i.item || i.id || i]?.name || "").toLowerCase()).filter(Boolean).join(", "), 60);
 const purse = (o) => (o.player && o.world?.ledger ? purseOf(o.world.ledger, o.player.account) : null);
 const planOf = (o, total) => { const u = purse(o); return u ? payPlan(o.R, u, total) : { enough: false, total, from: null, fee: 0 }; };
@@ -137,22 +137,22 @@ function homePage(s, o) {
 
 // ---- cars -------------------------------------------------------------------------------------------
 
-//: What a car costs: {price, tax, fees, total} (world.mjs cmd_buy_vehicle).
+//: What a car costs (``model``: one of the table, "sedan.civic"): {price, tax, fees, total} (world.mjs cmd_buy_vehicle).
 export function carCost(o, model, years = 0) {
-  const spec = o.R.vehicles.models[model]; if (!spec || NOT_CARS.has(model)) return null;
+  const spec = o.R.vehicles.cars[model]; if (!spec || spec.sold === false) return null;
   let share = 1; for (const [age, k] of o.R.vehicles.used_share_by_age) if (years >= age) share = k;
   const price = Math.round(spec.price * share), tax = salesTax(o.R, o.chain || ["city:san-francisco"], price, "taxable", o.world?.laws || {}), fees = vehicleFees(o.R, price).total;
   return { spec, price, tax, fees, total: price + tax + fees };
 }
 function carsPage(s, o) {
-  const used = s.kind === "used", years = used ? USED_YEARS : 0, list = Object.keys(o.R.vehicles.models).map((m) => ({ m, c: carCost(o, m, years) })).filter((q) => q.c).sort((a, b) => a.c.price - b.c.price);
+  const used = s.kind === "used", years = used ? USED_YEARS : 0, list = forSale(o.R).map((c) => ({ m: c.id, c: carCost(o, c.id, years) }));
   return { title: "Cars", chips: [{ id: "kind|new", word: "New", on: !used }, { id: "kind|used", word: "Used", on: used }],
-    rows: [{ note: true, text: used ? `${USED_YEARS} years old, and cheaper. It is brought to the kerb near you.` : "It is brought to the kerb near you." }, ...list.map(({ m, c }) => ({ id: link("shop", { car: m, kind: used ? "used" : "new" }), ...pic("cars"), text: c.spec.name, sub: `${plural(c.spec.seats, "seat")}, ${c.spec.fuel === "electric" ? "electric" : c.spec.fuel}`, value: money(o.R, c.price) }))] };
+    rows: [{ note: true, text: used ? `${USED_YEARS} years old, and cheaper. It is brought to the kerb near you.` : "It is brought to the kerb near you." }, ...list.map(({ m, c }) => ({ id: link("shop", { car: m, kind: used ? "used" : "new" }), ...pic("cars"), text: c.spec.name, sub: `${topMph(c.spec)} mph, ${c.spec.look}`, value: money(o.R, c.price) }))] };
 }
 function carPage(s, o) {
   const years = s.kind === "used" ? USED_YEARS : 0, c = carCost(o, s.car, years); if (!c) return null;
   const plan = planOf(o, c.total);
   return { title: "Cars", card: { small: `${c.spec.name}${years ? `, ${years} years old` : ", new"}`, big: money(o.R, c.price), sub: `${money(o.R, c.total)} with tax and plates`, tint: pic("cars").tint, icon: "cars" },
-    rows: [{ ...pic("person"), text: plural(c.spec.seats, "seat") }, { ...pic("cars"), text: c.spec.fuel === "electric" ? "Electric" : `Runs on ${c.spec.fuel}`, value: `Top ${Math.round((c.spec.top_kmh || 0) / 1.609)} mph` }, { ...pic("place"), text: "Stands at the kerb near you", sub: "Go to it and press Enter to drive. It shows on Maps as your car." }, payRow(o, plan)],
+    rows: [{ ...pic("person"), text: plural(c.spec.seats, "seat") }, { ...pic("cars"), text: c.spec.fuel === "electric" ? "Electric" : `Runs on ${c.spec.fuel}` }, ...figures(c.spec).map(([text, value]) => ({ text, value })), { ...pic("place"), text: "Stands at the kerb near you", sub: "Go to it and press Enter to drive. It shows on Maps as your car." }, payRow(o, plan)],
     buttons: [{ id: `sure|car|${s.car}|${years}`, word: buyWord(o, plan), primary: true, off: !plan.enough }] };
 }

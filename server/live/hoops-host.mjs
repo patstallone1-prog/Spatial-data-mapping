@@ -68,7 +68,7 @@ export class HoopsHost {
   }
   open(i) {
     const c = this.courts[i], C = makeCourt({ ...c, y: 0 }), site = { i, c, C, seed: hash(c.id), who: new Map(), check: 0, d: 0, events: [], day: null, list: null };
-    site.g = new Game(this.M, C, { seed: site.seed, on: (e) => { const k = KINDS.indexOf(e.kind); if (k >= 0 && site.events.length < 12) site.events.push([k, Math.min(255, Math.round((e.speed || 1) * 12)), e.at]); } });
+    site.g = new Game(this.M, C, { seed: site.seed, on: (e) => { const k = KINDS.indexOf(e.kind); this.counts(site, e); if (k >= 0 && site.events.length < 12) site.events.push([k, Math.min(255, Math.round((e.speed || 1) * 12)), e.at]); } });
     this.sites.set(i, site); this.fill(site, true); return site;
   }
   //: The court's people for this day and hour (street.mjs fill): on they come, and off they go.
@@ -100,9 +100,24 @@ export class HoopsHost {
   join(site, A) {
     if (this.on || !this.you || !site) return false; const g = site.g; if (g.players.length >= 10) return false;
     const [x, z] = site.C.toCourt(A.x, A.z), n = [0, 1].map((t) => g.players.filter((p) => p.team === t).length), k = A.k || 1;
-    const p = g.add({ id: "you", human: true, team: n[0] <= n[1] ? 0 : 1, ...this.you.shape(k), x, z, yaw: site.C.yawToCourt(facing(A.yaw)), hand: 1, skill: { shoot: 0.62, handle: 0.66, pass: 0.76, defend: 0.6, speed: 0.6, jump: 0.6 } });
-    p.host = { b: this.you, k, n: 0, way: 0, shoe: 0 }; g.score = [0, 0]; g.over = 0; this.on = site; this.out = 0; const h = g.hoopOf(p), a = site.C.yawToWorld(Math.atan2(h.x - x, h.z - z)); this.look = -a / D2R + 90; this.joins = (this.joins || 0) + 1; return true;
+    const p = g.add({ id: "you", human: true, team: n[0] <= n[1] ? 0 : 1, ...this.you.shape(k), x, z, yaw: site.C.yawToCourt(facing(A.yaw)), hand: 1, skill: this.skill() });
+    p.host = { b: this.you, k, n: 0, way: 0, shoe: 0 }; g.score = [0, 0]; g.over = 0; this.on = site; this.out = 0; this.level(site); const h = g.hoopOf(p), a = site.C.yawToWorld(Math.atan2(h.x - x, h.z - z)); this.look = -a / D2R + 90; this.joins = (this.joins || 0) + 1; return true;
   }
+  //: How well you play: as everybody begins, and what you have learned besides (able.mjs ball).
+  skill() { const A = this.able || {}, add = (v, k) => Math.max(0.05, Math.min(0.97, v + (Number(A[k]) || 0))); return { shoot: add(0.62, "shoot"), handle: add(0.66, "handle"), pass: add(0.76, "pass"), defend: add(0.6, "defend"), speed: add(0.6, "speed"), jump: add(0.6, "jump") }; }
+  //: A strong game: every other one you join, once you are good enough for it. Everybody there plays better, those against you most.
+  level(site) {
+    this.strong = Boolean(this.able?.strong) && (this.games = (this.games || 0) + 1) % 2 === 1; this.sum = { s: 0, made: 0, threes: 0, won: 0, strong: this.strong, began: true };
+    for (const p of site.g.players) if (!p.human) { p.skill0 ||= { ...p.skill }; const more = this.strong ? (p.team === site.g.me.team ? 0.1 : 0.2) : 0; p.skill = Object.fromEntries(Object.entries(p.skill0).map(([k, v]) => [k, more ? Math.min(0.95, v + more) : v])); }
+  }
+  //: What you do in it: your baskets and the games your side wins.
+  counts(site, e) {
+    const g = site.g, me = g?.me, S = this.sum; if (site !== this.on || !me || !S) return;
+    if (e.kind === "score" && e.by === me) { S.made += 1; if (e.speed > 1) S.threes += 1; }
+    if (e.kind === "win" && e.speed === me.team && !g.alone) S.won += 1;
+  }
+  //: So far since it was last asked, or null. (``on``: still in it; ``began``: just joined.)
+  done() { const S = this.sum, on = Boolean(this.on); if (!S) return null; this.sum = on ? { s: 0, made: 0, threes: 0, won: 0, strong: this.strong } : null; return { ...S, on }; }
   leave() { const site = this.on; if (!site) return; site.g.remove(site.g.me); this.on = null; this.cooled = this.t + 2.5; }
   asks(site, A) {
     // (The view's yaw in Unreal looks along x at 0 and along y, the page's +z, at 90.)
@@ -123,6 +138,7 @@ export class HoopsHost {
       if (this.on === site) {
         const I = this.asks(site, A); if (A.scene && A.scene !== this.was?.scene) this.scene(site, A.scene);
         if (this.jumpAt) { const S = this.jumpAt.act; if (g.ball.by !== this.jumpAt) this.jumpAt = null; else if (S?.kind === "shot" && (S.key - this.jumpAt.B.at) / 30 / S.rate < 0.42) { I.jump = true; this.jumpAt = null; } }
+        if (this.sum) this.sum.s += dt; g.me.skill = this.skill();
         g.step(dt, I); const b = g.env.box, B = g.me.B, at = (B.x < b.x0 + 0.42 && I.x < -0.4) || (B.x > b.x1 - 0.42 && I.x > 0.4) || (B.z < b.z0 + 0.42 && I.z < -0.4) || (B.z > b.z1 - 0.42 && I.z > 0.4);
         this.out = at && !g.me.act ? this.out + dt : 0; if (this.out > 0.55) this.leave();
       } else g.step(dt, null);

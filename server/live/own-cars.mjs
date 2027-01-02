@@ -17,9 +17,25 @@ export class OwnCars {
   //: Drawn with the street: not the one you are in, nor one Unreal has kept where you left it.
   street() { const P = this.play; return this.read().filter((v) => !P.taken?.has(v.id)); }
 
+  //: A kerb found by looking sixteen ways round (play.mjs kerbNear) runs one of those ways, up to eleven degrees off and, at a step
+  //: of the painted edge, far more: a car stood by it was askew and half on the sidewalk (1 January 2027). Here it runs from where
+  //: the edge is some meters back to where it is some meters on.
+  straight(k) {
+    const K = this.play.live?.city?.kerbside?.onRoad; if (!k || !K) return k;
+    let { x, z, nx, nz } = k;
+    // (The edge nearest (px, pz), across it: off the road behind, on it ahead.)
+    const edge = (px, pz) => { let best = null; for (let s = -3; s < 3; s += 0.1) if ((best === null || Math.abs(s) < Math.abs(best)) && !K(px + nx * s, pz + nz * s) && K(px + nx * (s + 0.1), pz + nz * (s + 0.1))) best = s + 0.05; return best === null ? null : { x: px + nx * best, z: pz + nz * best }; };
+    for (const far of [1.5, 3, 4.5]) {
+      const a = edge(x - nz * far, z + nx * far), b = edge(x + nz * far, z - nx * far), L = a && b && Math.hypot(a.x - b.x, a.z - b.z); if (!L) continue;
+      const ux = (a.x - b.x) / L, uz = (a.z - b.z) / L; if (uz * nx - ux * nz < 0.5) continue;
+      [nx, nz] = [uz, -ux]; const c = edge(x, z); if (c) ({ x, z } = c);
+    }
+    return { x, z, nx, nz, ux: -nz, uz: nx };
+  }
+
   //: How a car stands by the kerb nearest (x, z): the kerb at its right hand. {x, z, yaw}, or null.
   alongKerb(x, z, r = 30) {
-    const k = this.play.kerbNear(x, z, r); if (!k) return null;
+    const k = this.straight(this.play.kerbNear(x, z, r)); if (!k) return null;
     // (``n`` is out into the road. The right hand of a heading (dx, dz) is (-dz, dx).)
     let dx = k.ux, dz = k.uz; if (-dz * -k.nx + dx * -k.nz < 0) { dx = -dx; dz = -dz; }
     return { x: k.x + k.nx * OUT_M, z: k.z + k.nz * OUT_M, dx, dz, yaw: Math.atan2(-dx, -dz) };
@@ -40,7 +56,7 @@ export class OwnCars {
     const r = await P.send("buy_vehicle", { model, used_years: years }); if (!r.ok) return r;
     const q = this.spot(), d = await P.send("drive", { vehicle: r.vehicle }); if (d.ok) await P.send("park", { x: q.x, z: q.z });
     this.at = -Infinity;
-    return { ok: true, vehicle: r.vehicle, said: `Your ${P.R.vehicles.models[model].name.toLowerCase()} is at the kerb near you. Press Enter at it to drive.` };
+    return { ok: true, vehicle: r.vehicle, said: `Your ${P.R.vehicles.cars[P.R.vehicles.models[model]?.car ?? model].name} is at the kerb near you. Press Enter at it to drive.` };
   }
   //: Got into, and left where it now stands.
   drive(id) { this.at = -Infinity; return this.play.send("drive", { vehicle: id }); }

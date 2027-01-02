@@ -73,7 +73,15 @@ def load_rules(path: Path | str | None = None) -> dict[str, Any]:
         if key in rules:
             walk(rules[key])
     rules["damage"]["repair_cost"] = {k: money(v) for k, v in raw["damage"]["repair_cost"].items()}
-    walk(rules["vehicles"]["models"])
+    # (One table of cars, docs/city/cars.mjs readCars: a kind has the price of its first car.)
+    walk(rules["vehicles"].get("cars", {}))
+    for model in rules["vehicles"]["models"].values():
+        car = rules["vehicles"].get("cars", {}).get(model.get("car"))
+        if car:
+            model.update({k: car[k] for k in ("price", "top_kmh", "kg", "fuel", "seats") if k in car})
+    for key in ("hour", "glass", "paint", "works", "round"):
+        if "repair" in rules["vehicles"]:
+            rules["vehicles"]["repair"][key] = money(raw["vehicles"]["repair"][key])
     walk(rules["jobs"])
     for key in ("income", "payroll", "vehicle", "fuel"):
         walk(rules["taxes"][key])

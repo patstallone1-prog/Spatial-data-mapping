@@ -99,10 +99,10 @@ export function moneyPage(s, o) {
 export function helpPage(s, o) {
   // (The plugin's own list: keys.mjs.)
   if (s.keys) return { title: "Keys", rows: keyGroups().flatMap((g) => [{ head: true, text: g.when }, ...g.rows.map(({ key, does }) => ({ text: does, value: key }))]) };
-  const p = o.player, v = p?.vitals || {}, vol = o.volume ?? 8;
+  const p = o.player, vol = o.volume ?? 8;
   return { title: "Help & sound", chips: [{ id: "volume|-1", word: "Quieter", ...pic("sound") }, { id: "volume|1", word: "Louder", ...pic("sound") }],
     rows: [{ ...pic("sound"), text: "Volume", value: `${vol} of 10` }, { head: true, text: "How do I..." },
       { id: link("jobs"), ...pic("jobs"), text: "find work?" }, { id: link("shop", { cat: "food" }), ...pic("food"), text: "get food?" }, { id: "to|home", ...pic("home"), text: "find my home?" }, { id: link("shop", { cat: "cars" }), ...pic("car"), text: "get a car?" }, { id: link("legal"), ...pic("legal"), text: "deal with a fine?" }, { id: link("tired"), ...pic("rest"), text: "get my strength back?" },
       { id: link("help", { keys: 1 }), ...pic("key"), text: "know the keys?" },
-      { head: true, text: "You" }, { text: "Name", value: p?.name || "" }, ...["health", "stamina", "strength"].filter((k) => Number.isFinite(v[k])).map((k) => ({ text: cap(k), value: `${Math.round(v[k])} of 100` }))] };
+      { head: true, text: "You" }, { text: "Name", value: p?.name || "" }, { id: link("health"), ...pic("health"), text: "How you are", sub: "Health, stamina, energy and what you can do" }] };
 }

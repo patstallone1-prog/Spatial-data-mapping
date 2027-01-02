@@ -335,7 +335,8 @@ export function installCommerce(CityWorld, CityError) {
   W.cmd_collision = function (pid, args = {}) {
     const p = this.player(pid);
     const other = args.vehicle?.id || args.npc?.id || "none";
-    const key = `collision:${pid}:${args.kind}:${other}:${Math.floor(this.now / 15_000)}`;
+    // (``blow``: Unreal tells each blow once, by its number: two into the same wall are two.)
+    const key = `collision:${pid}:${args.kind}:${other}:${args.blow ?? Math.floor(this.now / 15_000)}`;
     return O(this).once(key, () => {
       const out = collision.call(this, pid, args);
       if (args.kind === "hit_by_car" && (Number(args.speed) || 0) > 2) {

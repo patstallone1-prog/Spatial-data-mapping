@@ -17,6 +17,7 @@
 // {act: "use", id}, {act: "sit_at", name, x, z} (a seat Unreal found by itself: a bench), {act: "stand", why?} (up again, or not sat down at all: why),
 // {act: "home_in", id, door}.
 import { addressOf } from "./phone-parts.mjs";
+import { carOf, topMph } from "../../docs/city/cars.mjs";
 import { splitOrder } from "../../docs/city/food.mjs";
 import { hasKitchen } from "../../docs/city/kitchen.mjs";
 import { storesAt } from "../../docs/city/core.mjs";
@@ -117,8 +118,8 @@ export class LiveAsks {
     const P = this.play, C = P.crime, v = P.live.vehicles.find((q) => q.id === id), B = this.R.crime.break_in; if (!v || !v.parked) return { ok: false, error: "that is on its way somewhere" };
     const open = () => C.act({ act: "break_in", kind: "car", id });
     if (C.free(v.id, v.vehicle?.owner || null)) return open();
-    const model = this.R.vehicles.models[v.model]?.name || "Car";
-    return this.ask({ id: "car", title: "This car is not yours", lines: [`${model}${v.plate ? `, ${v.plate}` : ""}. It is locked.`], at: { x: v.x, z: v.z }, leave: "Leave it",
+    const c = carOf(this.R, v.model, v.shade);
+    return this.ask({ id: "car", title: c ? `${c.name}: not yours` : "This car is not yours", lines: [`${v.plate ? `Plate ${v.plate}. ` : ""}It is locked.${c ? ` Top speed ${topMph(c)} mph.` : ""}`], at: { x: v.x, z: v.z }, leave: "Leave it",
       options: [{ id: "break", word: "Break in", sub: `A crime. ${B.tries} tries at the lock, then its alarm goes off`, run: open }] });
   }
 

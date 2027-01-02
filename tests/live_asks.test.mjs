@@ -63,7 +63,7 @@ test("a door with no way in says so; a shut shop has no bell; your own home and 
 });
 test("a locked car asks too", async () => {
   const c = await city(); let v = null; for (let i = 0; i < 20 && !v; i += 1) { await c.step(5); v = c.live.vehicles.find((q) => q.parked && !c.play.crime.free(q.id, q.vehicle?.owner || null)); }
-  assert.ok(v, "a parked car"); c.to(v.x + 1, v.z); await c.play.act({ act: "ask_car", id: v.id }); assert.equal(c.asked().title, "This car is not yours"); assert.deepEqual(c.words(), ["Break in"]);
+  assert.ok(v, "a parked car"); c.to(v.x + 1, v.z); await c.play.act({ act: "ask_car", id: v.id }); assert.match(c.asked().title, /^[A-Z]\w+ [A-Z][\w ]+: not yours$/); assert.deepEqual(c.words(), ["Break in"]);
   await c.play.act({ act: "choose", id: "break" }); assert.equal(c.play.choices.open, false);
 });
 test("somebody in the street: you choose what to say, and it is said", async () => {
@@ -99,4 +99,15 @@ test("a home's chairs are where its own file has them, and only what is sat on i
   const c = await city(); c.play.asks.homes = H; const [x, z] = c.live.F.fromLonLat(-122.4361, 37.8004), r = await c.play.act({ act: "home_in", id: "42", door: { x, y: 5, z } }); assert.equal(r.seats, 6, JSON.stringify(r));
   const one = c.play.asks.rooms.get("42").find((q) => q.name === "Chair"); c.to(one.x + 1, one.z, 5); await c.step(2); const u = c.play.asks.snapshot().uses.find((q) => q.id === one.id); assert.ok(u, "within reach"); assert.ok((await c.play.act({ act: "use", id: u.id })).ok); const sit = c.play.asks.snapshot().sit; assert.equal(sit.id, u.id); assert.ok(sit.kind && sit.front > 0); assert.ok(Math.abs(asksInUnreal(c.play.asks.snapshot()).sit.front - sit.front * 100) < 0.1);
   await c.play.act({ act: "stand", why: "thing" }); assert.equal(c.play.asks.snapshot().sit, null); assert.match(c.notes.at(-1), /Something is in the way/);
+});
+
+test("a shop's or a waiting room's seats can be sat on: a long one has a place for each, in front of its middle", async () => {
+  const { shopSeats } = await import("../server/live/seats.mjs");
+  const F = { nx: 0, nz: 1 }, outOf = (_F, x, z) => ({ x, z });
+  const plan = { fixtures: [{ role: "seat", piece: "bench", x: 2, z: 3, yaw: 0, len: 1.9, deep: 0.6, h: 0.45 }, { role: "seat", piece: "chair", x: 5, z: 3, yaw: Math.PI / 2, len: 0.5, deep: 0.5, h: 0.45 }, { role: "till", x: 0, z: 0, w: 1, d: 1 }] };
+  const seats = shopSeats({ F, plan, floor: 0.2 }, "shop:1", outOf);
+  assert.equal(seats.length, 4);                                                // three on the bench, one on the chair
+  assert.equal(new Set(seats.map((s) => s.id)).size, 4);
+  for (const s of seats) for (const k of ["x", "z", "floor", "yaw", "h"]) assert.ok(Number.isFinite(s[k]), `${s.id} ${k}: ${s[k]}`);
+  const [a, , c] = seats; assert.ok(Math.abs(Math.hypot(a.x - c.x, a.z - c.z) - 1.24) < 0.01);
 });

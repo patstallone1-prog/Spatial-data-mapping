@@ -8,6 +8,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
+#include "KerbsideAble.h"
 #include "KerbsideGaitAnim.h"
 #include "KerbsideGlass.h"
 #include "KerbsideMoves.h"
@@ -281,7 +282,7 @@ bool UKerbsideClimb::LookFrom(const AKerbsideWalker* Who, const FVector& Feet, c
         }
     }
     const FVector In(-Out.Out, 0.0);
-    const float Most = Highest(Out.bWire);
+    const float Most = Highest(Out.bWire) + (Out.bWire ? 0.f : UKerbsideAble::Of(World).ReachCm);
 
     // Its top: let down on to it from over the highest that can be climbed, just past the face.
     float Top = -UE_BIG_NUMBER; FVector2D On(Face.ImpactPoint);
@@ -397,9 +398,9 @@ bool UKerbsideClimb::LookFrom(const AKerbsideWalker* Who, const FVector& Feet, c
     return true;
 }
 
-EKerbsideClimb UKerbsideClimb::Decide(const FKerbsideLedge& L)
+EKerbsideClimb UKerbsideClimb::Decide(const FKerbsideLedge& L, float MoreCm)
 {
-    const float Most = Highest(L.bWire);
+    const float Most = Highest(L.bWire) + (L.bWire ? 0.f : MoreCm);
     if (L.Rise < LeastCm || L.Rise > Most) return EKerbsideClimb::None;
     if (L.bOnTop && L.Thick >= StandCm) return EKerbsideClimb::Up;
     // (Not down where it could not be climbed out of again: the same fence, from its other side.)
@@ -507,7 +508,7 @@ bool UKerbsideClimb::Jumped(AKerbsideWalker* By)
     const float Speed = By->GetVelocity().Size2D();
     if (Look(By, 78.f + Speed * .22f, Found))
     {
-        if (const EKerbsideClimb What = Decide(Found); What != EKerbsideClimb::None) { Begin(By, Found, What); return true; }
+        if (const EKerbsideClimb What = Decide(Found, UKerbsideAble::Of(GetWorld()).ReachCm); What != EKerbsideClimb::None) { Begin(By, Found, What); return true; }
         Found.Not = !Found.bBeyond && !Found.bOnTop ? TEXT("nowhere to come down") : TEXT("no way back from there");
     }
     // (Said, so that a fence that is not climbed tells why. Nothing in reach says nothing.)
@@ -617,7 +618,7 @@ void UKerbsideClimb::Tick(float Dt)
     if (!By->GetCharacterMovement()->IsFalling()) { if (WantFor < .7f) WantFor = 0.f; return; }
     FKerbsideLedge Found;
     if ((By->GetVelocity().Size2D() > 60.f || !By->KeysHeld().IsNearlyZero()) && Look(By, 52.f, Found))
-        if (const EKerbsideClimb What = Decide(Found); What != EKerbsideClimb::None) Begin(By, Found, What);
+        if (const EKerbsideClimb What = Decide(Found, UKerbsideAble::Of(GetWorld()).ReachCm); What != EKerbsideClimb::None) Begin(By, Found, What);
 }
 
 void UKerbsideClimb::Step(float Dt)
@@ -626,7 +627,7 @@ void UKerbsideClimb::Step(float Dt)
     AKerbsideWalker* Goes = Who.Get();
     // (Taken hold of, or put somewhere else: it is over.)
     if (!Goes || !Goes->IsCarried()) { End(false); return; }
-    For += FMath::Min(Dt, .1f);
+    For += FMath::Min(Dt, .1f) * UKerbsideAble::Of(GetWorld()).Climb;
 #if !UE_BUILD_SHIPPING
     if (ClimbHeldAt >= 0.f) For = FMath::Min(For, ClimbHeldAt);
 #endif
@@ -634,5 +635,6 @@ void UKerbsideClimb::Step(float Dt)
     Goes->CarryTo(Pose.Feet, Pose.Yaw);
     Show(Goes, Pose, FMath::Min(Dt, .1f));
     // (Down from a height, or on to something: into the knees. A low one was walked off, and that is in the move.)
+    if (Pose.bDone) UKerbsideAble::Climbed(GetWorld(), Ledge.Rise);
     if (Pose.bDone) End(How == EKerbsideClimb::Up || Ledge.Thick >= StandCm || (Pose.Phase == 3 && Pose.MoveAt < VaultEnds - .02f));
 }

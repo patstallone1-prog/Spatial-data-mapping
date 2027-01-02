@@ -28,7 +28,7 @@ export function todoOf(o) {
   for (const b of p.bookings || []) put(`booking-${b.id}`, `Have your ${(R.items[b.item]?.name || "booking").toLowerCase()}`, `Paid for, at ${nameAt(o, b.place)}`, b.place, "services");
   if (p.job) out.push({ key: "job", text: p.clocked ? `At work: ${p.job.title}` : `Work: ${p.job.title}`, sub: o.job?.task && p.clocked ? taskText(o.job.task) : `${nameAt(o, p.job.place)}, ${money(R, p.job.pay || 0)} an hour`, go: link("jobs"), icon: "jobs", x: p.job.place?.x, z: p.job.place?.z });
   else out.push({ key: "find-job", text: "Find a job", sub: "See who takes people on near you", go: link("jobs"), icon: "jobs" });
-  if ((p.vitals?.health ?? 100) < 40) out.push({ key: "hurt", text: "You are hurt", sub: "What makes you better", go: link("shop", { cat: "health" }), icon: "hurt" });
+  if ((p.vitals?.health ?? 100) < 40) out.push({ key: "hurt", text: "You are hurt", sub: "What makes you better", go: link("health"), icon: "hurt" });
   if ((p.vitals?.stamina ?? 100) < (R.vitals?.stamina?.low ?? 25)) out.push({ key: "tired", text: "You are tired", sub: resting ? "Lie down here, or eat and drink" : "Eat, drink, or rest at home", go: link("tired"), icon: "rest" });
   return out;
 }
@@ -45,9 +45,9 @@ export function tiredPage(s, o) {
   if (o.resting) rows.push({ id: "rest", ...pic("rest"), text: "Lie down", sub: "You are at home. Walk on to get up." });
   else if (o.home) rows.push({ id: "to|home", ...pic("home"), text: "Go home and rest", sub: "Lying down at home brings it back" });
   const food = Object.entries(p?.inventory || {}).filter(([id, n]) => n > 0 && (o.R.items[id]?.use?.stamina || 0) > 0).sort((a, b) => o.R.items[b[0]].use.stamina - o.R.items[a[0]].use.stamina).slice(0, 5);
-  if (food.length) rows.push({ head: true, text: "In your bag" }, ...food.map(([id, n]) => ({ id: `use|${id}`, ...pic("food"), text: `Have ${n > 1 ? "one of your " : "your "}${o.R.items[id].name.toLowerCase()}`, sub: `+${o.R.items[id].use.stamina} stamina` })));
+  if (food.length) rows.push({ head: true, text: "In your bag" }, ...food.map(([id, n]) => ({ id: `use|${id}`, ...pic("food"), text: `Have ${n > 1 ? "one of your " : "your "}${o.R.items[id].name.toLowerCase()}`, sub: `+${o.R.items[id].use.stamina} energy` })));
   rows.push({ head: true, text: "Get something" }, { id: link("shop", { cat: "food" }), ...pic("food"), text: "Food and drink", sub: "Brought to you from the Shop" }, { id: link("maps", { q: "café" }), ...pic("place"), text: "A café near you", sub: "Cheaper at the counter" });
-  return { title: "You are tired", card: { small: "Stamina", big: `${v} of 100`, sub: "Low stamina slows you down and stops you sprinting.", tint: pic("rest").tint }, rows };
+  return { title: p?.vitals?.stamina < o.R.vitals.stamina.low ? "You are tired" : "Energy", card: { small: "Energy", big: `${v} of 100`, sub: v < o.R.vitals.stamina.low ? "Too low: you are slow and cannot sprint." : "Food, drink and sleep give it back.", tint: pic("rest").tint }, rows };
 }
 
 // ---- jobs ------------------------------------------------------------------------------------------

@@ -123,6 +123,7 @@ RULES = [
     # The ground kept out of the houses with rooms, and the trees' line along the kerb.
     (["tools/unreal/house_ground.mjs", "tools/unreal/house_floors.py", "tools/unreal/house-floors.json", "tools/unreal/export_tiles.mjs"], ["tests/unreal_house_ground.test.mjs", "tests/test_unreal_house_floors.py"]),
     (["tools/unreal/courts_up.py"], ["tests/test_courts_up.py"]),
+    (["tests/car_contact/**", "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/*/KerbsideCarContact.*"], ["tests/test_unreal_car_contact.py"]),
     (["tools/unreal/kerbs_as_drawn.py"], ["tests/test_kerbs_as_drawn.py"]),
     # Nets on their bars, car parks' ways out, one pavement (docs/202).
     (["tools/unreal/ground_mend.mjs", "tools/unreal/check_mended.mjs", "tools/unreal/check_fences.mjs", "tools/unreal/check_layers.mjs", "tools/unreal/floors_over_line.mjs", "tools/unreal/recut_squares.mjs", "docs/fence-net.mjs"], ["tests/ground_mend.test.mjs", "tests/fence_net.test.mjs"]),

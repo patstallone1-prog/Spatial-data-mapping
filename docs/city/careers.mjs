@@ -47,7 +47,8 @@ export function ladderOf(R, role) {
 export const familyName = (R, family) => R.careers?.families?.[family] || String(family).replace(/_/g, " ");
 //: A player's career: the game time worked in each line and in all (ms), and the milestones paid.
 export const freshCareer = () => ({ v: 1, ms: {}, total: 0, paid: [], last: null });
-export const hoursIn = (career, family) => (career?.ms?.[family] || 0) / HOUR;
+//: (What a skill counts as besides the hours worked: abilities.mjs.)
+export const hoursIn = (career, family) => (career?.ms?.[family] || 0) / HOUR + (career?.skill?.[family] || 0);
 export const hoursAll = (career) => (career?.total || 0) / HOUR;
 //: Hours as they are read: "0", "3.5", "48" (never rounded up to a figure not yet reached).
 export function hoursText(h) { return h < 10 ? String(Math.floor(h * 10 + 1e-6) / 10) : String(Math.floor(h + 1e-6)); }

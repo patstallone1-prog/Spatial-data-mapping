@@ -1,4 +1,6 @@
 #include "KerbsideWorldActors.h"
+#include "KerbsideRoomSolids.h"
+#include "KerbsideAble.h"
 #include "KerbsideBike.h"
 #include "KerbsideSmall.h"
 #include "KerbsideChoices.h"
@@ -15,6 +17,8 @@
 #include "KerbsideHomeEditor.h"
 #include "KerbsideTutorial.h"
 #include "KerbsideWho.h"
+#include "KerbsideBoom.h"
+#include "KerbsideShopFloor.h"
 #include "KerbsideKitchen.h"
 #include "KerbsideMenu.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -139,12 +143,12 @@ AKerbsideWalker::AKerbsideWalker(const FObjectInitializer& ObjectInitializer)
     Camera->bUsePawnControlRotation = true;
     Camera->FieldOfView = 85.f;
     NearbyThings = CreateDefaultSubobject<UKerbsideNearbyComponent>(TEXT("NearbyThings"));
-    Boom = CreateDefaultSubobject<USpringArmComponent>(TEXT("Boom"));
+    Boom = CreateDefaultSubobject<UKerbsideBoom>(TEXT("Boom"));
     Boom->SetupAttachment(GetCapsuleComponent());
     // Spawn's third person, as the app's indoor camera has it (module 21 INDOOR_CAMERA): a pivot
     // 1.42 m up, 3.42 m back, a third of a metre over the shoulder, kept .18 m off any wall.
     Boom->SetRelativeLocation(FVector(0.f, 0.f, 54.5f));
-    Boom->TargetArmLength = 342.f;
+    Boom->TargetArmLength = UKerbsideBoom::OwnCm;
     Boom->SocketOffset = FVector(0.f, 32.f, 14.f);
     Boom->bUsePawnControlRotation = true;
     Boom->bDoCollisionTest = true;
@@ -393,6 +397,7 @@ void AKerbsideWalker::Tick(float DeltaSeconds)
         Boom->SocketOffset = bCourt ? FMath::VInterpTo(Boom->SocketOffset, Side, DeltaSeconds, 6.f) : Side;
         bCourtView = bCourt;
     }
+    LookFrom();
     // Backed against a wall the view comes in to your shoulder: your own head is not drawn over it.
     if (!IsFirstPerson() && ShoulderCamera)
         HideOwnBody(FVector::DistSquared(ShoulderCamera->GetComponentLocation(), GetActorLocation() + FVector(0.0, 0.0, 60.0)) < FMath::Square(GetMesh()->bOwnerNoSee ? 75.0 : 60.0));
@@ -656,6 +661,25 @@ void AKerbsideWalker::StandAtBall(const FVector& Feet, float BodyYaw, float Scal
     GetMesh()->SetWorldTransform(FTransform(FRotator(0.f, BodyYaw, 0.f), Feet, FVector(Scale)));
 }
 
+void AKerbsideWalker::LookFrom()
+{
+    const UKerbsideDoorways* Rooms = GetWorld()->GetSubsystem<UKerbsideDoorways>();
+    bRoofOver = Rooms && Rooms->IsIndoors();
+    // (On a tour too: what it sees is what you would.)
+    const UKerbsideShopFloor* Shop = UKerbsideShopFloor::In(GetWorld());
+    const AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
+    if (UKerbsideBoom* Arm = Cast<UKerbsideBoom>(Boom)) Arm->Top = bRoofOver && !bFlying && !bAtBall && !(Shop && Shop->GoodsShown() > 0) && !(Play && Play->IsInCourt())
+        ? GetActorLocation().Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + UKerbsideBoom::RoomCm : TNumericLimits<double>::Max();
+    // (A tour, a game of basketball, the flight and the water have views of their own.)
+    if (Tour.Num() || bAtBall || bFlying || !Controller || !Boom || GetCharacterMovement()->IsSwimming()) return;
+    if (const UKerbsideWho* Me = UKerbsideWho::In(GetWorld()); Me && Me->IsAsking()) return;
+    const bool bEyes = IsFirstPerson();
+    if (!bEyes) { const float Arm = UKerbsideBoom::Within(Boom->TargetArmLength, bRoofOver); if (Arm != Boom->TargetArmLength) Boom->TargetArmLength = Arm; }
+    FRotator View = Controller->GetControlRotation();
+    const float Pitch = UKerbsideBoom::Pitched(static_cast<float>(View.Pitch), bEyes);
+    if (FMath::Abs(FRotator::NormalizeAxis(Pitch - View.Pitch)) > .01) { View.Pitch = Pitch; Controller->SetControlRotation(View); }
+}
+
 float AKerbsideWalker::StandsAt(float Middle, float Left, float Right)
 {
     // Between the two feet on a street's fall; on the higher of them where one is over an edge (a kerb, a step, a stoop).
@@ -846,7 +870,16 @@ bool AKerbsideWalker::FloorThrough(const UWorld* World, const AActor* Who, const
     FCollisionQueryParams Params(SCENE_QUERY_STAT(KerbsideFloorThrough), false, Who);
     FHitResult Hit;
     // (What stops a body cannot be inside it, unless it was put there round it: whatever is met here came later.)
-    if (!World->LineTraceSingleByChannel(Hit, Feet + FVector(0.0, 0.0, 120.0), Feet + FVector(0.0, 0.0, 8.0), ECC_Pawn, Params) || Hit.bStartPenetrating || Hit.ImpactNormal.Z < .8f) return false;
+    bool bMet = false;
+    for (int32 Past = 0; Past < 8; ++Past)
+    {
+        bMet = World->LineTraceSingleByChannel(Hit, Feet + FVector(0.0, 0.0, 120.0), Feet + FVector(0.0, 0.0, 8.0), ECC_Pawn, Params);
+        // (A table stands on the floor one is stuck in: past it. Its top was taken for the end of the matter, and one stayed in the floor
+        // to the knee beside one's own table, "outside", with the view over the ceiling. 1 January 2027.)
+        if (!bMet || !Cast<UKerbsideSolidsComponent>(Hit.GetComponent())) break;
+        Params.AddIgnoredComponent(Hit.GetComponent()); bMet = false;
+    }
+    if (!bMet || Hit.bStartPenetrating || Hit.ImpactNormal.Z < .8f) return false;
     const AActor* On = Hit.GetActor();
     if (!On || !(On->ActorHasTag(Room) || (!bRoomsOnly && AKerbsideLiveCity::IsGround(On)))) return false;
     OutZ = static_cast<float>(Hit.ImpactPoint.Z);
@@ -1082,9 +1115,11 @@ void AKerbsideWalker::TakeTour(float DeltaSeconds)
     const float N = FMath::Max(1, TourFrames);
     const FPlatformMemoryStats Memory = FPlatformMemory::GetStats();
     const UKerbsideDoorways* Doorways = GetWorld()->GetSubsystem<UKerbsideDoorways>();
-    UE_LOG(LogTemp, Display, TEXT("Kerbside tour stop %s: %.1f fps, worst %.0f ms, %d of %d over 100 ms; game %.1f render %.1f gpu %.1f ms; %.0f MB used, %.0f MB free; at %s%s"),
+    UE_LOG(LogTemp, Display, TEXT("Kerbside tour stop %s: %.1f fps, worst %.0f ms, %d of %d over 100 ms; game %.1f render %.1f gpu %.1f ms; %.0f MB used, %.0f MB free; at %s%s; on %s, the camera %.0f cm over your feet and %.0f cm away"),
            *Stop.Name, N / FMath::Max(.001f, TourTime), TourWorst * 1000.f, TourSlow, TourFrames, TourGame / N, TourRender / N, TourGpu / N,
-           Memory.UsedPhysical / 1048576.0, Memory.AvailablePhysical / 1048576.0, *GetActorLocation().ToCompactString(), Doorways && Doorways->IsIndoors() ? TEXT(", indoors") : TEXT(""));
+           Memory.UsedPhysical / 1048576.0, Memory.AvailablePhysical / 1048576.0, *GetActorLocation().ToCompactString(), Doorways && Doorways->IsIndoors() ? TEXT(", indoors") : TEXT(""),
+           *GetNameSafe(GetCharacterMovement()->CurrentFloor.HitResult.GetActor()),
+           ShoulderCamera->GetComponentLocation().Z - GetActorLocation().Z + GetCapsuleComponent()->GetScaledCapsuleHalfHeight(), FVector::Dist(ShoulderCamera->GetComponentLocation(), Boom->GetComponentLocation()));
     if (!ShotsDir.IsEmpty()) FScreenshotRequest::RequestScreenshot(FPaths::Combine(ShotsDir, Stop.Name + TEXT(".png")), false, false);
     ++ShotsTaken;
     bShotsPlaced = false;
@@ -1183,6 +1218,7 @@ void AKerbsideWalker::Steer(float Dt)
     if (!Controller || !Move || Dt <= 0.f || bWaiting) { TurningNow = 0.f; return; }
     const float Was = Heading;
     const float Speed = GetVelocity().Size2D() / 100.f;      // m/s, the way on
+    const FKerbsideFactors& Able = UKerbsideAble::Of(GetWorld());   // (what you have learned, and how you are: docs/221-abilities.md)
     const UKerbsideDoorways* Rooms = GetWorld()->GetSubsystem<UKerbsideDoorways>();
     const float Pace = PaceFor(bSprint, Rooms && Rooms->IsIndoors());
     const bool Up = ForwardHeld > .1f, Down = ForwardHeld < -.1f;
@@ -1203,7 +1239,7 @@ void AKerbsideWalker::Steer(float Dt)
         TurnBackLeft = 0.f;
         if (const FVector2D To = Goal - FVector2D(GetActorLocation()); To.Size() > 30.0)
         {
-            const FVector2D Turn = TurnTo(FMath::FindDeltaAngleDegrees(Heading, static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(To.Y, To.X)))), Speed, Dt);
+            const FVector2D Turn = TurnTo(FMath::FindDeltaAngleDegrees(Heading, static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(To.Y, To.X)))), Speed, Dt * Able.Turn);
             Heading += Turn.X; Going = Heading; Share = Turn.Y;
         }
     }
@@ -1217,7 +1253,7 @@ void AKerbsideWalker::Steer(float Dt)
             if (IsFirstPerson()) { Heading = View; Going = Want; Share = Ahead < 0.f ? .6f : Ahead == 0.f ? .75f : 1.f; }
             else
             {
-                const FVector2D Turn = TurnTo(FMath::FindDeltaAngleDegrees(Heading, Want), Speed, Dt);
+                const FVector2D Turn = TurnTo(FMath::FindDeltaAngleDegrees(Heading, Want), Speed, Dt * Able.Turn);
                 Heading += Turn.X; Going = Heading; Share = Turn.Y;
             }
         }
@@ -1263,22 +1299,27 @@ void AKerbsideWalker::Steer(float Dt)
     TurningNow = FMath::FindDeltaAngleDegrees(Was, Heading) / Dt;
     Heading = FRotator::NormalizeAxis(Heading);
     SetActorRotation(FRotator(0.f, Heading, 0.f));
-    // Run out: no sprint, and slower (server/live/tiring.mjs). Only the pace you ask for yourself: whoever is carried, held,
+    // Run out: no sprint, and slower (server/live/able.mjs). Only the pace you ask for yourself: whoever is carried, held,
     // set down or walked in somewhere is moved by other hands, and a swim goes as it did.
     const AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
-    const float Fresh = Play && Play->IsSpent() ? WalkCmPerSecond * Play->SlowShare() : Pace;
+    const float Fresh = Play && Play->IsSpent() ? WalkCmPerSecond * Able.Run * Play->SlowShare() : Pace * (Pace > WalkCmPerSecond ? Able.Sprint : Able.Run);
     Move->MaxWalkSpeed = Fresh * FMath::Max(Share, .06f);
     if (const float Most = Jumping.PaceMost(); Most > 0.f) Move->MaxWalkSpeed = FMath::Min(Move->MaxWalkSpeed, Most);
-    Move->MaxSwimSpeed = Pace * .5f;
+    const bool bUnder = UKerbsideAble::IsUnder(this);
+    Move->MaxSwimSpeed = Pace * .5f * (bUnder ? Able.Dive : Able.Swim);
+    Move->MaxAcceleration = SprintCmPerSecond / .55f * Able.Start;
+    Move->JumpZVelocity = 315.f * FMath::Sqrt(Able.Jump);
     // Ground that is still being read is not walked on to: you stop short of it as if the key were let go, and go on when it is in.
     if (Share > 0.f && !bIndoorsBelow && Move->IsMovingOnGround()
         && IsComingAhead(GetWorld(), GetActorLocation(), FVector2D(FMath::Cos(FMath::DegreesToRadians(Going)), FMath::Sin(FMath::DegreesToRadians(Going))), LookAheadCm(GetVelocity().Size2D()))) Share = 0.f;
     if (Share > 0.f)
     {
         // Swimming, the way is where you look: down dives, up comes back to the surface.
-        const float Pitch = Move->IsSwimming() ? Controller->GetControlRotation().Pitch : 0.f;
+        const float Look = Move->IsSwimming() ? FRotator::NormalizeAxis(Controller->GetControlRotation().Pitch) : 0.f, Pitch = Able.bSink ? Look : FMath::Max(0.f, Look);
         AddMovementInput(FRotator(Pitch, Going, 0.f).Vector(), 1.f);
     }
+    // Nearly out of breath under water: up, by itself, whatever is held.
+    if (bUnder && !Able.bSink) AddMovementInput(FVector::UpVector, 1.f);
     // The view swings round behind a walker on the move, as the app's does (module 26
     // WALK_VIEW_FOLLOW): a share a second, at most a rate, closer and quicker through the eyes;
     // not while the mouse has just looked round.
@@ -1316,14 +1357,18 @@ void AKerbsideWalker::ZoomIn()
     if (UKerbsideChoices::Wheel(GetWorld(), -1)) return;      // (a pop-up's answers, while one is up)
     if (AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld()); Play && Play->ScrollPhone(-70.f)) return;
     if (bAtBall) return;      // (one view at a game)
-    Boom->TargetArmLength = FMath::Clamp(Boom->TargetArmLength * .85f, 140.f, 2400.f);
+    // (Two fingers on a trackpad while the click is held for the pointer are a wheel too: the view went off to 24 m.)
+    if (IsMouseFree()) return;
+    Boom->TargetArmLength = UKerbsideBoom::Within(Boom->TargetArmLength * .85f, bRoofOver);
 }
 void AKerbsideWalker::ZoomOut()
 {
     if (UKerbsideChoices::Wheel(GetWorld(), 1)) return;
     if (AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld()); Play && Play->ScrollPhone(70.f)) return;
     if (bAtBall) return;
-    Boom->TargetArmLength = FMath::Clamp(Boom->TargetArmLength / .85f, 140.f, 2400.f);
+    // (Two fingers on a trackpad while the click is held for the pointer are a wheel too: the view went off to 24 m.)
+    if (IsMouseFree()) return;
+    Boom->TargetArmLength = UKerbsideBoom::Within(Boom->TargetArmLength / .85f, bRoofOver);
 }
 
 void AKerbsideWalker::ToggleView()
@@ -1446,6 +1491,12 @@ void AKerbsideWalker::SetupPlayerInputComponent(UInputComponent* Input)
     // (Esc and the click: AKerbsideHUD::Tick, in a car as on foot.)
     Input->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &AKerbsideWalker::ZoomIn);
     Input->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &AKerbsideWalker::ZoomOut);
+}
+
+void AKerbsideWalker::OnJumped_Implementation()
+{
+    Super::OnJumped_Implementation();
+    UKerbsideAble::Jumped(GetWorld(), GetVelocity().Size2D() >= FKerbsideJump::RunsFrom);
 }
 
 void AKerbsideWalker::JumpUp()

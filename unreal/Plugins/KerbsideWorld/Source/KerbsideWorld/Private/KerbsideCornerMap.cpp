@@ -225,13 +225,13 @@ void FKerbsideCornerMap::Pull(AKerbsideHUD* Hud, float Largest)
 
 // ---- the picture -----------------------------------------------------------------------------------
 
-void FKerbsideCornerMap::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas, bool bMap, float Largest, float Health, float Stamina, bool bSpent)
+void FKerbsideCornerMap::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas, bool bMap, float Largest, float Health, float Stamina, float Energy, bool bSpent, bool bLow)
 {
     const UWorld* World = Play.GetWorld();
     const APlayerController* PC = World->GetFirstPlayerController();
     const APawn* Pawn = PC ? PC->GetPawn() : nullptr;
     const float U = FMath::Clamp(Canvas->ClipY / 900.f, .8f, 2.4f);
-    const bool bBars = Health >= 0.f || Stamina >= 0.f;
+    const int32 Bars = (Health >= 0.f) + (Stamina >= 0.f) + (Energy >= 0.f); const bool bBars = Bars > 0;
     bShown = bMap && bThere && Pawn;
     if (!bShown) bPulling = false;
     Reach = FVector2D::ZeroVector;
@@ -252,9 +252,9 @@ void FKerbsideCornerMap::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas, bool bMap, f
     P.Round(0.f, 0.f, Wide, High, 9.f, Hex(0x0b0e12, bShown ? .78f : .5f));
     if (bShown) DrawMap(Hud, Canvas, Pawn, FKerbsideCornerPlace{ P, FVector2D(Rim + MapWide * .5f, Rim + MapHigh * .5f), FVector2D(MapWide, MapHigh) * .5f });
 
-    // Your health and your stamina side by side under it: green, and red when it is low; yellow, and red once you are slowed.
+    // Three side by side under it, and never more: your health, green; your breath, blue; the day's energy, yellow. Each red when it is low.
     if (!bBars) return;
-    const float Y = High - Low * .5f, Each = (Wide - 2.f * Rim - 12.f - (Stamina >= 0.f && Health >= 0.f ? 12.f : 0.f)) / (Stamina >= 0.f && Health >= 0.f ? 2.f : 1.f);
+    const float Y = High - Low * .5f, Each = (Wide - 2.f * Rim - 12.f - 12.f * (Bars - 1)) / Bars;
     float X = Rim + 6.f;
     const auto Bar = [&](const TCHAR* Icon, float Share, const FLinearColor& Colour)
     {
@@ -266,7 +266,8 @@ void FKerbsideCornerMap::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas, bool bMap, f
     };
     const FLinearColor Red(.85f, .16f, .14f, .95f);
     if (Health >= 0.f) Bar(TEXT("health"), Health / 100.f, Health > 35.f ? FLinearColor(.27f, .72f, .36f, .95f) : Red);
-    if (Stamina >= 0.f) Bar(TEXT("walk"), Stamina / 100.f, bSpent ? Red : FLinearColor(.93f, .72f, .16f, .95f));
+    if (Stamina >= 0.f) Bar(TEXT("breath"), Stamina / 100.f, bSpent && !bLow ? Red : FLinearColor(.18f, .52f, .92f, .95f));
+    if (Energy >= 0.f) Bar(TEXT("energy"), Energy / 100.f, bLow ? Red : FLinearColor(.93f, .72f, .16f, .95f));
 }
 
 void FKerbsideCornerMap::DrawMap(AKerbsideHUD* Hud, UCanvas* Canvas, const APawn* Pawn, const FKerbsideCornerPlace& At)

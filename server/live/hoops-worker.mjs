@@ -18,7 +18,7 @@ socket.on("message", (buf, from) => {
 socket.on("error", (e) => parentPort.postMessage({ log: `kerbside basketball: ${e.message}`, port: null }));
 socket.bind(workerData.port || 0, "127.0.0.1", () => { try { socket.setSendBufferSize(1 << 19); socket.setRecvBufferSize(1 << 18); } catch { /* (its own sizes do) */ } parentPort.postMessage({ port: socket.address().port }); });
 parentPort.on("message", (m) => {
-  if (m.clock) { host.clock = m.clock; host.rain = m.rain || 0; }
+  if (m.clock) { host.clock = m.clock; host.rain = m.rain || 0; if (m.able) host.able = m.able; const ball = host.done(); if (ball) parentPort.postMessage({ ball }); }
   if (m.body) { let r; try { r = host.body(m.body); if (m.body.name === "you") host.k = m.body.k || 1; } catch (e) { r = { ok: false, error: e.message }; } parentPort.postMessage({ answer: m.n, r }); }
   if (m.state) parentPort.postMessage({ answer: m.n, r: host.state() });
 });

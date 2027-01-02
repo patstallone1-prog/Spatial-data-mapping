@@ -30,7 +30,7 @@ export const DATA = {
   "server/city/canon/marina.json": "load.mjs", "server/city/canon/interiors.json": "load.mjs", "docs/city/area-ways.json": "district.mjs",
   "server/live/ground/marina.json.gz": "ground.mjs", "tools/unreal/city-tiles.json": "squares.mjs", "server/live/panes/marina.json.gz": "panes.mjs", "server/live/shop-doors.json": "jobs.mjs, phone-parts.mjs",
   "docs/city/turn-rules.json": "sim.mjs", "docs/city/muni-routes.json": "sim.mjs: the buses", "docs/transit-stops.json": "sim.mjs: the buses", "docs/bike-racks.json": "sim.mjs: the bicycle racks",          // (sim.mjs does without them and says nothing)
-  "docs/city/sounds.json": "play.mjs", "docs/city/npc-voices.json": "play.mjs, seats.mjs", "docs/sf-corridor-furniture.json": "play.mjs: the street lamps", "docs/object-catalogue.json": "play-glass.mjs",
+  "docs/city/sounds.json": "play.mjs", "docs/city/npc-voices.json": "play.mjs, seats.mjs", "docs/sf-corridor-furniture.json": "play.mjs: the street lamps", "docs/object-catalogue.json": "play-glass.mjs, car-crashes.mjs: how stiff each kind of car is",
   "docs/city/objects.json": "shop-room.mjs", "tools/people/garments.json": "shop-room.mjs", "docs/litter-cans.json": "play-work.mjs", "docs/sf-corridor-parks.json": "hoops.mjs",
   "docs/vendor/polygon-clipping-0.15.7/LICENSE.md": "whoever wants to know",
   "docs/city/models/hoops/motion.json": "hoops-worker.mjs", "docs/city/models/hoops/motion.bin": "hoops-worker.mjs",
@@ -209,6 +209,27 @@ People's movement (fights, falls, climbing, sitting): Open Motion Project by ACC
 Basketball movement: CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), funded in part by NSF EIA-0196217; BallPlay-M,
   SkillMimic (github.com/wyhuai/SkillMimic), Apache-2.0, Copyright 2024 Yinhuai Wang; NVIDIA Kimodo (outputs).
 polygon-clipping 0.15.7: MIT, Copyright (c) 2018 Mike Fogel (docs/vendor).
+How crashed cars bend (docs/city/car-dents.mjs, and the game's own materials): after Open Road's Deformer
+  (github.com/daranjacquet/open-road), under the MIT License:
+  Copyright (c) 2026 Open Road contributors
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
 Node.js and its libraries: the other files here. SQLite is in the public domain.
 `;
 
