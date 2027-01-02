@@ -33,6 +33,23 @@ export function furtherIn(at, to, inside, most = 0.8) {
   return [at[0] + u[0] * good, at[1] + u[1] * good];
 }
 
+//: Where to stand for a picture of a room: a free spot that sees the most of it, nothing within 1.5 m right ahead. ``ring``: its
+//: outline, ``things``: [x, y, wide, deep, turn in degrees, high] of what stands in it. {at, to}, or null in a room too small for it.
+export function bestView(ring, things, { free = 0.32, near = 1.5, half = 42 } = {}) {
+  const inside = (x, y) => within(x, y, ring), xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]), box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  const local = things.map(([x, y, w, d, t, h]) => { const a = (t * Math.PI) / 180; return { x, y, w: w / 2, d: d / 2, c: Math.cos(a), s: Math.sin(a), h }; });
+  const hits = (x, y, more, tall) => local.some((o) => { if (tall && o.h < 1.25) return false; const dx = x - o.x, dy = y - o.y; return Math.abs(dx * o.c + dy * o.s) < o.w + more && Math.abs(-dx * o.s + dy * o.c) < o.d + more; });
+  const wall = (x, y) => Math.min(...ring.map((p, i) => { const q = ring[(i + 1) % ring.length], L = (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 || 1e-9, t = Math.max(0, Math.min(1, ((x - p[0]) * (q[0] - p[0]) + (y - p[1]) * (q[1] - p[1])) / L)); return Math.hypot(x - p[0] - t * (q[0] - p[0]), y - p[1] - t * (q[1] - p[1])); }));
+  const ray = (x, y, a) => { let d = 0.1; while (d < 7 && inside(x + Math.cos(a) * d, y + Math.sin(a) * d) && !hits(x + Math.cos(a) * d, y + Math.sin(a) * d, 0, true)) d += 0.1; return d; };
+  let best = null;
+  for (let x = box[0] + 0.1; x < box[2]; x += 0.25) for (let y = box[1] + 0.1; y < box[3]; y += 0.25) {
+    if (!inside(x, y) || wall(x, y) < free || hits(x, y, 0.28, false)) continue;
+    for (let k = 0; k < 24; k += 1) { const a = (k * Math.PI) / 12, rays = [-half, -half / 2, -8, 0, 8, half / 2, half].map((g) => ray(x, y, a + (g * Math.PI) / 180)); if (Math.min(...rays.slice(1, 6)) < near || Math.min(...rays) < 0.6) continue;
+      const sees = rays.reduce((t, d) => t + Math.min(d, 5) ** 1.5, 0); if (!best || sees > best.sees + 1e-9) best = { sees, at: [x, y], to: [x + Math.cos(a), y + Math.sin(a)] }; }
+  }
+  return best && { at: best.at, to: best.to };
+}
+
 //: Where a piece of the plan stands, from the home's origin: [x, y, z cm, yaw, mirrored].
 export function placeOf(o) {
   const [x, y, z] = o.position_m, yaw = -(o.rotation_deg || 0), read = READ.has(o.role), a = ((read ? yaw + 180 : yaw) % 360 + 540) % 360 - 180;
@@ -119,11 +136,11 @@ async function main() {
       for (let i = 0; i < has.materials; i += 1) shell.materials.push(await page.run(`${M}.then(m=>look.part(m,${i}))`)); for (const k of has.pictures) shell.pictures[k] = await page.run(`${M}.then(m=>look.part(m,${JSON.stringify(k)}))`);
       const solid = await page.run("import('/inferred-interiors/home-shell.mjs').then(m=>look.solid(m))");
       for (const m of [...shell.materials, solid]) { for (const k of ["pos", "nor", "uv", "col"]) if (m[k]) m[k] = numbers(m[k]); m.idx = numbers(m.idx, Uint32Array); }
-      for (const m of shell.materials) { m.name = lookName(m); if (m.picture && !fs.existsSync(path.join(out, "pictures", `${m.picture}.jpg`))) fs.writeFileSync(path.join(out, "pictures", `${m.picture}.jpg`), Buffer.from(shell.pictures[m.picture].split(",")[1], "base64")); looksMade[m.name] = { colour: m.colour, rough: m.rough, metal: m.metal, alpha: m.alpha ?? 1, picture: m.picture || null }; }
+      for (const m of shell.materials) { if ((m.alpha ?? 1) < 1) throw new Error(`${id}: a see-through part in the walls`); m.name = lookName(m); if (m.picture && !fs.existsSync(path.join(out, "pictures", `${m.picture}.jpg`))) fs.writeFileSync(path.join(out, "pictures", `${m.picture}.jpg`), Buffer.from(shell.pictures[m.picture].split(",")[1], "base64")); looksMade[m.name] = { colour: m.colour, rough: m.rough, metal: m.metal, alpha: m.alpha ?? 1, picture: m.picture || null }; }
       const h = homeOf(house, { origin: known[id].origin_lon_lat, floor, frame });
       h.triangles = await write(path.join(out, "shells", `${h.shell}.glb`), h.shell, colored(shell.materials.map((m) => ({ ...m, picture: null })))); h.solid = await write(path.join(out, "shells", `${h.hold}.glb`), h.hold, [{ name: "hold", colour: [1, 1, 1], rough: 1, metal: 0, ...solid }]);
       // For the pictures: standing in each room from its way in and from its far corner, and at the foot of each stair.
-      const turn = (dx, dy) => r1((Math.atan2(-dy, dx) * 180) / Math.PI), looks = []; for (const r of made.rooms.filter((q) => !["stair", "closet"].includes(q.kind))) { const v = await page.run(`look.views(${r.level},${JSON.stringify(r.id)})`); const ring = house.storeys.find((f) => f.level === r.level).rooms.find((q) => q.id === r.id).polygon.coordinates[0]; if (!v.stuck) for (const l of [v.corner || { ...v.looks[0], at: furtherIn(v.looks[0].at, v.looks[0].to, (x, y) => within(x, y, ring)) }]) { looks.push([`f${r.level}-${r.kind}-${r.id.split(":").pop()}`, h.at[0] + cm(l.at[0]), h.at[1] + cm(-l.at[1]), h.at[2] + cm(v.y), turn(l.to[0] - l.at[0], l.to[1] - l.at[1])]); } }
+      const turn = (dx, dy) => r1((Math.atan2(-dy, dx) * 180) / Math.PI), looks = []; for (const r of made.rooms.filter((q) => !["stair", "closet"].includes(q.kind))) { const v = await page.run(`look.views(${r.level},${JSON.stringify(r.id)})`); const ring = house.storeys.find((f) => f.level === r.level).rooms.find((q) => q.id === r.id).polygon.coordinates[0]; const things = house.storeys.find((f) => f.level === r.level).objects.filter((o) => o.size_m && !["rug", "bath_mat", "door_mat", "wall_art", "ceiling_lamp", "pendant", "curtain"].includes(o.role) && o.position_m[1] - house.storeys.find((f) => f.level === r.level).elevation_m < 1.3).map((o) => [o.position_m[0], o.position_m[2], o.size_m[0], o.size_m[2], o.rotation_deg || 0, o.position_m[1] - house.storeys.find((f) => f.level === r.level).elevation_m + o.size_m[1]]), seen = bestView(ring, things); if (seen || !v.stuck) for (const l of [seen || v.corner || { ...v.looks[0], at: furtherIn(v.looks[0].at, v.looks[0].to, (x, y) => within(x, y, ring)) }]) { looks.push([`f${r.level}-${r.kind}-${r.id.split(":").pop()}`, h.at[0] + cm(l.at[0]), h.at[1] + cm(-l.at[1]), h.at[2] + cm(v.y), turn(l.to[0] - l.at[0], l.to[1] - l.at[1])]); } }
       const climbs = house.stairs.filter((q) => q.flights?.length).map((q) => { const f = q.flights[0], L = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]), ux = (f.b[0] - f.a[0]) / L, uy = (f.b[1] - f.a[1]) / L; return [`stairs-${q.from_level}`, h.at[0] + cm(f.a[0] - ux * 0.5), h.at[1] + cm(-(f.a[1] - uy * 0.5)), h.at[2] + cm(house.storeys[q.from_level].elevation_m), turn(ux, uy), cm(f.to_m - f.from_m)]; });
       // (Seen from before the wall with the most windows that has the most room in front of it.)
       const d = known[id], around = near(d), walls = new Map(); for (const w of d.envelope.windows) walls.set(w.edge, [...(walls.get(w.edge) || []), w]);

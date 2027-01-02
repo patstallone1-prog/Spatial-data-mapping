@@ -75,6 +75,8 @@ def bring_in(file: Path, want: str, surfaces, *, shell=False, hold=False, looks=
     if not hold:
         for i, slot in enumerate(mesh.get_editor_property("static_materials")):
             own = slot.material_interface
+            if shell and own is not None and surfaces_setup.see_through(own, "interior"):
+                raise RuntimeError(f"{name}: {own.get_name()} is see-through: the whole home would be drawn from its thinned stand-in")
             if looks is not None:  # (a home's walls: the materials all homes share)
                 mesh.set_material(i, looks[own.get_name()])
                 continue

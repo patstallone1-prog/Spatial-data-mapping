@@ -26,6 +26,10 @@ const floorSet=m=>m.userData?.floorSet||null;
 const isFurniture=o=>{for(let n=o;n;n=n.parent)if(String(n.userData?.surface||'').startsWith('furnishing:'))return true;return false;};
 const marked=(o,test)=>{for(let n=o;n;n=n.parent)if(test(n.userData||{}))return true;return false;};
 
+//: Glass in the shell is frosted, never clear: with one see-through part Unreal draws the whole home from its thinned stand-in, and
+//: every stair and every strip of trim came out torn (docs/230-homes.md). The windows' own glass is the city's.
+export const solidLook=(colour,rough,alpha)=>alpha<1?{colour:colour.map(v=>v+(.78-v)*(1-alpha)),rough:Math.max(rough,.45),alpha:1}:{colour,rough,alpha:1};
+
 //: ``built`` of ``house`` (buildInferredHouse with its outside walls), as {materials:[{name,colour,rough,metal,picture,pos,nor,uv,col,idx}], pictures}.
 export async function shellOf(built,house,{thick=.28,lining=.085}={}){
   built.group.updateMatrixWorld(true);
@@ -48,7 +52,7 @@ export async function shellOf(built,house,{thick=.28,lining=.085}={}){
       if(set){picture=boards?`homefloor_${set}`:`hometiles_${set}`;if(!pictures[picture]){if(boards)pictures[picture]=jpegOf(await loadImage(new URL(`../interior-assets/floors/${set}/basecolor.jpg`,import.meta.url).href));else pictures[picture]=(await tiled(set)).jpeg;}if(!boards)metres=(await tiled(set)).metres;}
       else if(m.map?.image){if(!m.map.userData.kept){const url=jpegOf(m.map.image);let h=7;for(let i=0;i<url.length;i+=7)h=(Math.imul(h,31)+url.charCodeAt(i))>>>0;m.map.userData.kept=`homepic_${h.toString(16)}`;pictures[m.map.userData.kept]=url;}picture=m.map.userData.kept;}
       const tint=colour,key=[picture||'',tint,m.roughness.toFixed(2),m.metalness.toFixed(2),m.transparent?m.opacity.toFixed(2):''].join('|');
-      if(!by.has(key))by.set(key,{name:`home_${by.size}`,colour:new THREE.Color(`#${tint}`).toArray(),rough:m.roughness,metal:m.metalness,alpha:m.transparent?m.opacity:1,picture,pos:[],nor:[],uv:[],col:[],idx:[]});
+      if(!by.has(key))by.set(key,{name:`home_${by.size}`,metal:m.metalness,...solidLook(new THREE.Color(`#${tint}`).toArray(),m.roughness,m.transparent?m.opacity:1),picture,pos:[],nor:[],uv:[],col:[],idx:[]});
       const B=by.get(key),seen=new Map(),lo=q.start,hi=Math.min(count,q.start+q.count),rep=m.map&&!set?m.map.repeat:null;
       const put=i=>{if(seen.has(i))return seen.get(i);const k=B.pos.length/3;seen.set(i,k);
         v.fromBufferAttribute(P,i);if(outer&&Math.sign(v.z)!==keepSide)v.z=keepSide*lining;v.applyMatrix4(o.matrixWorld);B.pos.push(v.x,v.y,-v.z);

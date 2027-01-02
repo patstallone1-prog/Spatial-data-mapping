@@ -37,6 +37,12 @@ private:
     struct FLight { TWeakObjectPtr<UPointLightComponent> Component; int32 Home = INDEX_NONE, Index = 0; float Now = 0.f, Goal = 0.f; };
     TArray<FLight> All;
     TWeakObjectPtr<AActor> Keeper;
+    TWeakObjectPtr<class UPostProcessComponent> Room;
+    bool bInside = false;
+    float Within = 0.f;
+    AActor* Keep();
+    /** The eye in a home's rooms: brighter and warmer than the street's. */
+    void Eye(float Dt, bool bIn);
     TWeakObjectPtr<class AKerbsideStreetLights> Street;
     TWeakObjectPtr<class AKerbsideCelestialSky> Sky;
     float Until = 0.f;
