@@ -3149,7 +3149,7 @@ export class City {
     };
     let pave = this.legalize(pavementRoute(this.streets, route, { ...ends, side: hash32(p.id) % 2 ? 1 : -1, offset }));
     // (Over a street only where stripes are painted under it: server/live/block-walks.mjs, docs/226. The page has none given it.)
-    if (this.striped && pave) { const was = pave; pave = this.striped.mend(pave, { k: (k - LANE_SPREAD[0]) / (LANE_SPREAD[1] - LANE_SPREAD[0]) }); if (pave !== was) pave = City.prototype.joinDivided.call(this, pave); }
+    if (this.striped && pave) { const was = pave; pave = this.striped.mend(pave, { k: (k - LANE_SPREAD[0]) / (LANE_SPREAD[1] - LANE_SPREAD[0]), from: ends.from, to: ends.to }); if (pave !== was) pave = City.prototype.joinDivided.call(this, pave); }
     if (pave) pave.narrowShare = all > 0 ? narrow / all : 0;
     return pave;
   }

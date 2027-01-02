@@ -1,6 +1,10 @@
 """What stands or lies wrong in the finished map's streets, and by how much each corner of it has to move (docs/226).
 
-    python tools/unreal/street_mends.py <tiles/*.glb as they stand in the map> --out <mends.json.gz> [--walks <folder>] [--picture <folder>]
+    KERBSIDE_OODLE=<the engine's liboo2coremac64 dylib> python tools/unreal/street_mends.py <Content/.../Tiles/City_r1223d> --out <mends.json.gz>
+
+It reads the models that are in the map, out of their own files (map_pieces.py), not the exports they once came from: of 41 squares some
+have been laid in parts four times over. The folder holds copies of those the map names (its actors' files say which). Exported tiles
+(tile_x_z.glb) can be read as well, for a city not yet laid.
 
 Two things, both found by looking at what is drawn:
 
@@ -11,7 +15,6 @@ Two things, both found by looking at what is drawn:
             foot is on the sidewalk or an island. All that hangs on it goes along (arm, head, sign's face), and the wires' ends.
 
 Only corners move: no mesh is imported, no material or actor changes. ``mend_streets.py`` does it in Unreal.
-``--walks``: sidewalks laid after those files (tile.patch.gz: triangles as 9 floats each), in place of the files' own.
 """
 from __future__ import annotations
 
@@ -55,8 +58,34 @@ WIRE = re.compile(r"^furniture:\w*wire")
 LOOSE = re.compile(r"^furniture:(\w*wire|road_legend|tree_grate|shelter|bench|bike_rack|litter_bin|post_box|drinking|hydrant|billboard)")
 
 
-def surfaces(path: str | Path):
-    """(surface, corners, triangles' corner numbers) of each mesh of a tile."""
+def surface_of(model: str) -> str:
+    """The page's name of a surface by its model's file name in Unreal ("furniture_utility_pole_6dc9...", "walk_-9_-3_e565...")."""
+    name = re.sub(r"(_-?\d+|_[0-9a-f]{32})+$", "", model)
+    return re.sub(r"^tree_pit_hard_ground$", "tree_pit|hard_ground", re.sub(r"^(furniture|waterworks|inferred|park|fence|structure)_", r"\1:", name))
+
+
+def squares(paths: list[Path]) -> list[tuple[str, object]]:
+    """(square, what ``surfaces`` reads) of some exported tiles, or of a folder of the map's models."""
+    out: dict[str, object] = {}
+    for path in paths:
+        if path.suffix == ".glb":
+            out[re.search(r"tile_(-?\d+_-?\d+)\.glb$", path.name)[1]] = path
+            continue
+        for f in sorted(path.rglob("*.uasset")):
+            if m := re.search(r"/tile_(-?\d+_-?\d+)", str(f)):
+                out.setdefault(m[1], []).append(f)
+    return sorted(out.items())
+
+
+def surfaces(path):
+    """(surface, corners, triangles' corner numbers) of each mesh of a square."""
+    if isinstance(path, list):
+        from tools.unreal.map_pieces import faces
+        for f in path:
+            at = faces(f.read_bytes()).reshape(-1, 3).astype(np.float32)
+            if len(at):
+                yield surface_of(f.stem), at, np.arange(len(at))
+        return
     doc, raw = load(path)
     for node in doc["nodes"]:
         if "mesh" not in node:
@@ -266,18 +295,15 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("tiles", nargs="+", type=Path)
     p.add_argument("--out", type=Path, required=True)
-    p.add_argument("--walks", type=Path)
     a = p.parse_args()
     parts, firm, street, pits, raised = [], [], [], [], {}
     moves: dict[str, list] = {}
-    for path in a.tiles:
-        key = re.search(r"tile_(-?\d+_-?\d+)\.glb$", path.name)[1]
-        later = sorted(a.walks.glob(f"{key}.*.gz")) if a.walks else []
-        walk, sheets, overs = [np.frombuffer(gzip.decompress(f.read_bytes()), "<f4").reshape(-1, 3, 3) for f in later], [], []
+    for key, path in squares(a.tiles):
+        walk, sheets, overs = [], [], []
         for name, at, idx in surfaces(path):
-            if WALK.match(name) and not later:
+            if WALK.match(name):
                 walk.append(at[idx].reshape(-1, 3, 3))
-            elif FIRM.match(name) and not WALK.match(name):
+            elif FIRM.match(name):
                 firm.append(at[idx].reshape(-1, 3, 3))
             elif STREET.match(name):
                 street.append(at[idx].reshape(-1, 3, 3))

@@ -105,6 +105,13 @@ def test_corners_are_written_once_in_unreals_centimetres():
     assert mend_streets.points(got["by"])[0] == pytest.approx((10, 30, 20), abs=1e-3)
 
 
+def test_a_models_file_says_which_surface_it_is():
+    f = M.surface_of
+    assert f("furniture_utility_pole_6dc9270fd04106143232683265c5a687") == "furniture:utility_pole" and f("walk_-9_-3_e565eada98c8f8807698026e7ccc5dad") == "walk"
+    assert f("tree_pit_hard_ground") == "tree_pit|hard_ground" and f("tree_pit_soil_-10_-4") == "tree_pit_soil" and f("waterworks_gutter_-9_-3") == "waterworks:gutter"
+    assert M.SHEET.match(f("tree_pit_-9_-4")) and M.STREET.match(f("inferred_asphalt")) and M.WIRE.match(f("furniture_trolley_wire_-3_1"))
+
+
 # ---- leaves --------------------------------------------------------------------------------
 
 

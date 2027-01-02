@@ -54,6 +54,15 @@ test("the mouth of a driveway on the new way is looked into before it is walked 
   assert.ok(mouth && mouth.s1 - mouth.s0 > 4 && mouth.s1 - mouth.s0 < 7 && !mouth.signal, JSON.stringify(out.crossings));
 });
 
+test("a car parked over the street from the way's beginning: its driver goes round by the stripes too", () => {
+  const W = walks([TIE]), to = way([100, 112], [100, 118]), car = { x: 100, z: 101.2 };
+  assert.equal(W.mend(to), to);
+  const out = W.mend(to, { k: 0.5, from: car, to: { x: 100, z: 118 } });
+  assert.notEqual(out, to); assert.deepEqual(out.pts[0], [100, 101.2]); assert.ok(W.bare(out.pts) <= LOOK.bare_m && out.length > 200);
+  const near = way([100, 98], [90, 98]); assert.equal(W.mend(near, { from: car, to: null }), near, "one parked on this side walks off as ever");
+  const corner = way([100, 98]); assert.ok(W.mend(corner, { from: { x: 100, z: 98 }, to: { x: 100, z: 113 } }).length > 200, "the door just over the street");
+});
+
 test("no stripes lead there: they do not go", () => {
   const out = walks([]).mend(way([100, 90], [100, 98], [100, 112], [100, 120]));
   assert.equal(out.nowhere, true);
