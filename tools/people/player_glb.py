@@ -755,7 +755,8 @@ def main(sex: str, want: list[str]) -> None:
                     c = covered(slim, p + np.einsum("vk,vkc->vc", w, body.moves["Build"][i]), np.einsum("vk,vkc->vc", w, slim.n[i]), cloth)
                     # (Shared by several: only what every one of them covers.)
                     hide[mat, kind] = np.minimum(hide.get((mat, kind), 1), c)
-        # (And wherever a camera still saw into something empty, player_fit.py open wrote it down: there the skin stays.)
+        # (And wherever a camera still saw into something empty, player_fit.py open wrote it down: there the skin stays,
+        # but as deep under the cloth as elsewhere: a quarter is uncut and all the way in, DEEPER_HLSL.)
         seen = P / f"low/{sex}.open.npz"
         if seen.is_file():
             at, of = np.concatenate([skins[k][0] for k in ("human_skin", "human_body")]), np.load(seen)
@@ -764,7 +765,7 @@ def main(sex: str, want: list[str]) -> None:
                     tree = cKDTree(at[of[kind] > 0])
                     for mat in ("human_skin", "human_body"):
                         if (mat, kind) in hide:
-                            hide[mat, kind] = np.minimum(hide[mat, kind], np.clip(tree.query(skins[mat][0])[0] / 0.05, 0, 1))
+                            hide[mat, kind] = np.minimum(hide[mat, kind], np.clip(tree.query(skins[mat][0])[0] / 0.05, 0.25, 1))
         for mat in ("human_skin", "human_body"):
             p, n, uv, tri = skins[mat]
             i, w = body.nearest(p, n)
