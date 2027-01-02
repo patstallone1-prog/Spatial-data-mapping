@@ -197,6 +197,9 @@ RULES = [
     # The live city for Unreal (docs/146): the sidecar runs the page's city in Node, the plugin's C++
     # and the editor script that sets it up are read as text or with a stand-in for ``unreal``.
     (["server/live/**", "tools/unreal/live_models.json"], ["tests/live_city_sidecar.test.mjs", "tests/live_city_ground.test.mjs", "tests/test_unreal_live_city.py"]),
+    # The crossings' stripes as painted, and the sidewalks between them (docs/222): the tools, what they wrote, who reads it.
+    (["tools/unreal/stripes_as_drawn.py", "tools/unreal/block_walks.py", "tools/unreal/crossings_count.mjs", "server/live/stripes.*", "server/live/block-walks.*"],
+     ["tests/live_stripes.test.mjs", "tests/test_stripes_as_drawn.py"]),
     (["tools/unreal/live_city_setup.py", "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/*/KerbsideLiveCity.*",
       "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/KerbsideWorld.Build.cs"], ["tests/test_unreal_live_city.py"]),
 ]
