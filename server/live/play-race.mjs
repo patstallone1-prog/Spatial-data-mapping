@@ -28,7 +28,7 @@ const COMES = { near: [7, 34], pace: 2.1, gives_up_ms: 40_000, lost_m: 48, stops
 const QUIET_MS = 6000, DARK_MS = 1400, READY_MS = 30_000, MEET_M = 26, RESULT_MS = 12_000;
 //: Traffic about a race: seen no nearer than this it is kept off the course (m), so many in ten of it; cars by the course give way from
 //: so far before a racer to so far behind it, at this speed (m/s), and move over so far (m).
-export const EASE = { unseen_m: 100, off_in_10: 9, before_m: 110, behind_m: 14, pace: 4.5, over_m: 1.1, side_m: 42, wait: 0.5, stood_m: 2.5 };
+export const EASE = { unseen_m: 100, off_in_10: 9, before_m: 110, behind_m: 14, pace: 4.5, over_m: 1.1, side_m: 42, wait: 0.5, stood_m: 2.5, stands_m: 60 };
 
 const isOutside = (play, at) => !play.room && !play.live.city?.footprintAt?.(at.x, at.z);
 
@@ -262,7 +262,7 @@ export class LiveRace {
   hides(v) {
     if (v.peer && this.racing) return true; if (!v.parked || v.id === this.ride) return false; this.cleared ||= new Set();
     if (this.cleared.has(v.id)) { if (this.race || Math.hypot(v.x - this.play.focus().x, v.z - this.play.focus().z) < 90) return true; this.cleared.delete(v.id); return false; }
-    if (!this.race || !(this.phase === "cut" || Math.hypot(v.x - this.play.focus().x, v.z - this.play.focus().z) > EASE.unseen_m)) return false;
+    if (!this.race || !(this.phase === "cut" || Math.hypot(v.x - this.play.focus().x, v.z - this.play.focus().z) > EASE.stands_m)) return false;
     const q = this.by(v.x, v.z); if (!q || q.d > EASE.stood_m) return false; this.cleared.add(v.id); return true;
   }
 
