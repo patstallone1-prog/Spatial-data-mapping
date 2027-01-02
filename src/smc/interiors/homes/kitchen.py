@@ -288,8 +288,10 @@ def breakfast(s):
                 c = lost * 2 + window * 0.3
                 if best is None or c < best[0]:
                     best = (c, t)
+        before = s.kept()
         if best and s.try_put(best[1]):
             t = best[1]
+            sat = 0
             cd = _size(chair)[2]
             for turn in (0, 90, 180, 270):
                 r = math.radians(turn)
@@ -297,6 +299,10 @@ def breakfast(s):
                 it = Item(chair, "dining_chair", t.world(lx, lz), t.rot + turn + 180)
                 if s.floor.contains(it.poly) and not s.keep.intersects(it.poly) and not any(o is not t and o.poly.intersects(it.poly) for o in s.solid) and s.walks([it]):
                     s.put(it)
+                    sat += 1
+            if not sat:  # (a table nobody can sit at is in the way)
+                s.back(before)
+                continue
             set_on(s, t, small(s, "vase", "breakfast"), 0, 0)
             return t
     return None

@@ -513,6 +513,8 @@ def bed_in(s):
 def eats(s):
     """Whether a household has somewhere else to sit down and eat."""
     mine = [r for r in s.storey["rooms"] if r.get("unit") == s.room.get("unit") and r is not s.room]
+    if any(i.role in EATS for i in s.items) or (s.room.get("unit") is None and not s.room.get("also") and not any(r["kind"] == "kitchen" for r in mine)):
+        return True  # (on a floor without a kitchen one sits, and eats upstairs)
     return any(r["kind"] == "dining" or (r["kind"] == "kitchen" and r["poly"].area > 11.5) for r in mine)
 
 
@@ -839,9 +841,12 @@ def dress_bed(s, bed):
     cloth = s.choose("throw", s.look["fabric"] if s.rand("throwtone") < 0.5 else s.look["deep"], None, 0.5)[0].rsplit("_", 1)[0]
     # (the narrowest that goes round the bedding as wide as it is there, or the bed comes through its ends)
     span = PIECES[bed.key].get("span", top[1])
-    wide = min((k for k in BY_ROLE["throw"] if k.startswith(cloth + "_") and size(k)[0] - 0.075 >= span), key=lambda k: size(k)[0], default=None)
+    wide = min((k for k in BY_ROLE["throw"] if k.startswith(cloth + "_") and size(k)[0] - 0.055 >= span), key=lambda k: size(k)[0], default=None)
     if wide and size(wide)[0] - span < 0.24:
         s.put(Item(wide, "throw", bed.world(0, bed.size[2] / 2 - 0.62), bed.rot, PIECES[bed.key].get("foot", top[0]) - PIECES[wide]["drop"] + 0.002, bed, tags={"lie": True}))
+    if top[1] <= 1.3:
+        key = s.choose("cushion", s.look["fabric"], lambda p: p["size"][1] > 0.35 and p["size"][0] < 0.56, 0.5, "bed")[0]
+        s.put(Item(key, "cushion", bed.world(0, -bed.size[2] / 2 + 0.36), bed.rot, top[0] + 0.03, bed, tags={"lean": True}))
     if top[1] > 1.3:
         for n, side in enumerate((-1, 1)[: 1 + (s.rand("bedcushion") < 0.7)]):
             key = s.choose("cushion", s.look["fabric"], lambda p: p["size"][1] > 0.35, 0.5, "bed")[n % 2]

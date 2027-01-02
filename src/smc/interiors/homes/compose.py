@@ -98,7 +98,7 @@ def storeys(home):
         if plan["names"][level] == "flats" and level == 0:
             car_park(rooms, plan["windows"][level])
         sized(rooms, plan["windows"][level])
-        household.complete(rooms, plan["windows"][level], split, alone=(len(heights) == 1 or (not plan["parts"] and not level)) and plan["names"][level] != "flats")
+        household.complete(rooms, plan["windows"][level], split, alone=(len(heights) == 1 or (not plan["parts"] and not level)) and plan["names"][level] != "flats", open_=plan["names"][level] in ("public", "flat"))
         for r in rooms:
             if r["poly"].area < 3.2 and r["cls"] not in ("hall", "closed") and r["kind"] not in ("toilet", "full_bathroom", "closet"):
                 r["kind"] = "closet"
@@ -108,6 +108,10 @@ def storeys(home):
         ways(s, plan, home)
         while s["closed"] and join_closed(s):
             ways(s, plan, home)
+        for r in rooms:  # (what took in a shut neighbor may be far too large for what it is called)
+            if r["cls"] == "service" and r["poly"].area > 1.3 * LARGEST.get(r["kind"], math.inf):
+                r["kind"] = fitting(r, bool(P.within(plan["windows"][level], r["poly"])))
+                r["cls"] = "room"
         if s["name"] == "flats" and level == 0:
             cellars(s, plan["gate"])
         shut(s, len(heights) > 1 and stair is None and level > 0)

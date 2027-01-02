@@ -21,15 +21,16 @@ SLEEPS = {"bed", "single_bed", "bunk_bed", "daybed"}
 EATS = {"dining_table", "kitchen_island", "island", "bar_stool"}
 
 
-def complete(rooms, windows, split, alone=False):
-    """Gives each household on a storey what it lacks. ``alone``: the storey is the whole of a home without flats."""
+def complete(rooms, windows, split, alone=False, open_=False):
+    """Gives each household on a storey what it lacks. ``alone``: the storey is the whole of a home without flats; ``open_``: it is the one of
+    a home's storeys where one cooks and sits."""
     for unit in dict.fromkeys(r.get("unit") for r in rooms):
-        if unit is None and not alone:
+        if unit is None and not (alone or open_):
             continue
-        one(rooms, [r for r in rooms if r.get("unit") == unit and r["cls"] not in ("closed", "garage")], windows, split)
+        one(rooms, [r for r in rooms if r.get("unit") == unit and r["cls"] not in ("closed", "garage")], windows, split, unit is not None or alone)
 
 
-def one(rooms, mine, windows, split):
+def one(rooms, mine, windows, split, whole=True):
     hall = next((r for r in mine if r["cls"] == "hall"), None)
     has = lambda *kinds: [r for r in mine if r.get("kind") in kinds]  # noqa: E731
     lit = lambda r: F.light({"poly": r["poly"]}, P.within(windows, r["poly"])) > 0.5  # noqa: E731
@@ -56,7 +57,7 @@ def one(rooms, mine, windows, split):
 
     if not [r for r in mine if r["cls"] != "hall"]:
         return
-    if not has("full_bathroom"):
+    if whole and not has("full_bathroom"):
         fit = [r for r in has("closet", "utility", "dressing", "storage", "toilet") if 2.6 <= r["poly"].area <= 9.5 and F.narrowest(r["poly"]) >= 1.1]
         if fit:
             turn(min(fit, key=lambda r: (r["kind"] == "utility", abs(r["poly"].area - 5))), "full_bathroom")
@@ -76,7 +77,7 @@ def one(rooms, mine, windows, split):
             turn(min(near, key=lambda r: (r["kind"] != "dining", abs(r["poly"].area - 12))), "kitchen")
         elif living is not None and living["poly"].area > 25:
             part(living, "kitchen", max(0.3, min(0.45, 10.5 / living["poly"].area)), 8.0)
-    if not has(*BEDS):
+    if whole and not has(*BEDS):
         fit = [r for r in has(*SPARE) if r["poly"].area >= 8 and F.narrowest(r["poly"]) >= 2.5]
         if fit:
             turn(max(fit, key=lambda r: (lit(r), -abs(min(r["poly"].area, 22) - 15))), "primary_bedroom")
@@ -98,12 +99,14 @@ def one(rooms, mine, windows, split):
                 mine[:] = [x for x in mine if x is not gone]
                 break
     # one room for everything, where there is no other
-    if living is None and has("kitchen") and not has(*BEDS):
+    if whole and living is None and has("kitchen") and not has(*BEDS):
         living = turn(has("kitchen")[0], "living")
     if living is not None:
-        also = [w for w, yes in (("kitchen", not has("kitchen")), ("bed", not has(*BEDS))) if yes]
+        also = [w for w, yes in (("kitchen", not has("kitchen")), ("bed", whole and not has(*BEDS))) if yes]
         if also:
             living["also"] = also
+    if not whole:
+        return
     # not three baths for two people
     baths, most = has("full_bathroom"), max(1, len(has(*BEDS))) + (sum(r["poly"].area for r in mine) > 75)
     for r in sorted(baths, key=lambda r: (bool((r.get("extra") or {}).get("ensuite")), r["poly"].area))[: max(0, len(baths) - most)]:
