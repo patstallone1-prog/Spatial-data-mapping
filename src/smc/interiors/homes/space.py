@@ -114,11 +114,16 @@ class Wall:
         return out
 
 
+MOST = 0.6  # of a room's free floor is to be got to
+
+
 class Space:
     """One room, ``poly`` to the middle of its inner walls and the face of the outer ones."""
 
     def __init__(self, room, storey, house_id, look, vault=None):
         self.body = BODY if room["poly"].area > 9 else 0.34 if room["poly"].area > 5 else 0.29  # a bath or a closet is tighter
+        if room["kind"] in ("full_bathroom", "utility") and room["poly"].buffer(-0.84).is_empty:  # so narrow, it has things on one side and one passes by the other
+            self.body = min(self.body, 0.26)
         self.room, self.storey, self.look, self.id = room, storey, look, f"{house_id}:{room['id']}"
         poly = room["poly"]
         self.high = storey["height"] - 0.15
@@ -243,7 +248,7 @@ class Space:
         parts, _ = ndimage.label(self.open)
         d = (self.X - self.spots[0][0]) ** 2 + (self.Y - self.spots[0][1]) ** 2
         d[~self.open] = 1e9
-        return (parts == parts.flat[int(d.argmin())]).sum() > 0.6 * self.open.sum()
+        return (parts == parts.flat[int(d.argmin())]).sum() > (MOST - 0.05) * self.open.sum()
 
     def clear(self):
         """What was put in last goes again until one gets about in the better part of the room."""
@@ -292,17 +297,10 @@ class Space:
             if d.flat[k] > 0.5**2:
                 return False
             cells.append(k)
-        seen, todo, w = {cells[0]}, [cells[0]], free.shape[1]
-        flat = free.ravel()
-        goal = set(cells) - seen
-        while todo and goal:
-            k = todo.pop()
-            for j in (k - w, k + w, k - 1 if k % w else -1, k + 1 if (k + 1) % w else -1):
-                if 0 <= j < flat.size and flat[j] and j not in seen:
-                    seen.add(j)
-                    goal.discard(j)
-                    todo.append(j)
-        return not goal
+        parts, _ = ndimage.label(free)
+        mine = parts.flat[cells[0]]
+        # (and to the better part of the floor: a bed across a narrow room left half of it to nobody)
+        return all(parts.flat[k] == mine for k in cells) and (parts == mine).sum() > MOST * free.sum()
 
     def ok(self, it, pad=0.0, keep=True):
         """Whether a thing can stand there: on the floor, off the ways, in nothing else."""
