@@ -16,8 +16,11 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
+import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))      # (run by itself, its neighbours are not found otherwise)
 try:
     import unreal
 except ImportError:  # (tests read the plain parts)
@@ -494,12 +497,15 @@ def import_outfit(path: Path) -> dict | None:
     lib = unreal.EditorAssetLibrary
     made_from = hashlib.sha256(path.read_bytes()).hexdigest()[:16]
     held = lib.list_assets(folder, recursive=True) if lib.does_directory_exist(folder) else []
-    if held and not any(lib.get_metadata_tag(lib.load_asset(a), SOURCE_TAG) == made_from for a in held if "/SkeletalMeshes/" in a):
-        # Their outfit was built anew since: kept, a person would wear the old one for good. (One in
-        # use, the player's, cannot be deleted: it is imported over.)
-        lib.delete_directory(folder)
-        held = []
-    if not held:
+    own = f"{folder}/{path.stem}/SkeletalMeshes/{path.stem}"
+    body, bones = _load(own), _load(f"{own}_Skeleton")
+    if body and lib.get_metadata_tag(body, SOURCE_TAG) != made_from:
+        # Their outfit was built anew since. (The folder was thrown away here and brought in again, and with it the skeleton that the
+        # moves they were given later hang on, their garments and the ball players': crime_setup, work_setup, goods_setup, hoops_setup.)
+        raise RuntimeError(f"Kerbside people: an older {path.stem} is there; run `python3 people_setup.py <Content>` before the editor")
+    if bones and not body:
+        on_their_bones(path, folder, bones)
+    elif not held:
         task = unreal.AssetImportTask()
         task.filename = str(path)
         task.destination_path = folder
@@ -532,6 +538,50 @@ def import_outfit(path: Path) -> dict | None:
         lib.set_metadata_tag(mesh, SOURCE_TAG, made_from)
         lib.save_loaded_asset(mesh, only_if_is_dirty=False)
     return {"name": path.stem, "dressed": dressed, "levels": levels, "clip_seconds": seconds(clips), "sex": path.stem.split("_")[0], "mesh": mesh.get_path_name(), "clips": clips}
+
+
+def on_their_bones(path: Path, folder: str, skeleton) -> None:
+    """A body built anew, on the skeleton the person has: every move they have goes on moving it."""
+    lib = unreal.EditorAssetLibrary
+    assets = _engine("/Interchange/Pipelines/DefaultGLTFAssetsPipeline")
+    common, moves = assets.get_editor_property("common_skeletal_meshes_and_animations_properties"), assets.get_editor_property("animation_pipeline")
+    common.set_editor_property("skeleton", skeleton)
+    moves.set_editor_property("import_animations", False)
+    options = unreal.InterchangePipelineStackOverride()
+    options.add_pipeline(assets)
+    options.add_pipeline(_engine("/Interchange/Pipelines/DefaultGLTFPipeline"))
+    task = unreal.AssetImportTask()
+    for key, value in (("filename", str(path)), ("destination_path", folder), ("automated", True), ("replace_existing", True), ("save", True), ("options", options)):
+        task.set_editor_property(key, value)
+    try:
+        unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+    finally:
+        common.set_editor_property("skeleton", None)
+        moves.set_editor_property("import_animations", True)
+    body = _load(f"{folder}/{path.stem}/SkeletalMeshes/{path.stem}")
+    if body is None or body.get_editor_property("skeleton") != skeleton:
+        raise RuntimeError(f"Kerbside people: {path.stem} did not come in on their own skeleton")
+    for p in lib.list_assets(f"{folder}/{path.stem}", recursive=True):       # (should one have come in all the same)
+        if isinstance(lib.load_asset(p), unreal.AnimSequence):
+            lib.delete_asset(p.split(".")[0])
+
+
+def clear(content: Path, humans: Path = HUMANS) -> list[str]:
+    """Before the editor (KERBSIDE_HUMANS=... python3 people_setup.py <Content>): what is to come in anew is taken away, file by file; the
+    skeleton and the moves stay. From inside an old mesh cannot be taken away for good: it stays under its name."""
+    gone = []
+    for glb in sorted(humans.glob("*_[0-9][0-9]*.glb")):
+        look = re.fullmatch(r"(.+_\d\d)_\d", glb.stem)
+        folder = content / "KerbsideRuntime/People" / (f"{look[1]}/looks/{glb.stem}/{glb.stem}" if look else f"{glb.stem}/{glb.stem}")
+        body = folder / f"SkeletalMeshes/{glb.stem}.uasset"
+        # (Its mark stands in the file as it is written there.)
+        if not body.is_file() or hashlib.sha256(glb.read_bytes()).hexdigest()[:16].encode() in body.read_bytes():
+            continue
+        for file in sorted(folder.rglob("*.uasset")):
+            if not file.stem.endswith("_Skeleton"):
+                file.unlink()
+        gone.append(glb.stem)
+    return gone
 
 
 def import_look(path: Path, person: str, skeleton, folder: str | None = None, pictures_of: str | None = None) -> dict:
@@ -634,3 +684,5 @@ def people_looks(saved: Path) -> list[dict]:
 
 if __name__ == "__main__" and unreal is not None:
     import_people()
+elif __name__ == "__main__":
+    print("anew:", " ".join(clear(Path(sys.argv[1]))) or "nobody")
