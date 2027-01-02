@@ -110,3 +110,20 @@ over a new home whole, which also hides shops in them: right for the test, not f
 | People at home | the house file | the same; walk test with a body of 48 cm over every plan |
 
 Homes that were furnished by a player in 1.3 or 1.4 keep their old plan and their arrangement until each piece has a place in the new one.
+
+**What one home costs** (2 January, the M5 in the editor, `memreport -full` without the home, with it and inside it, one place, by class).
+262746395, 308 pieces of 188 models:
+
+| | from the street | standing in it |
+|---|---|---|
+| models | 9.4 MB | 11.0 MB |
+| collision | 7.7 MB | 9.0 MB |
+| pictures, as sharp as they are needed | 7.1 MB | 23.5 MB |
+| materials and the rest | 1.1 MB | 1.1 MB |
+| together | 25 MB | 45 MB |
+
+The models are shared, so a second home costs its walls (3 MB) and what furniture it does not share. The 620 MB of an earlier run were the
+city's: the editor's whole memory moves by 200 MB between two looks with no home up, and fell by 224 MB here while the home came.
+The home's own work was 7.7 ms at most in a frame. The pauses of 250 to 500 ms in that run are the picture's own tasks waiting
+(`View Visibility`) or an allocation (158 ms); they come about every twelve seconds with and without the home, with the editor holding
+16.7 GB on a machine of 16. So the worst frame of the game itself is known only in a packed one.
