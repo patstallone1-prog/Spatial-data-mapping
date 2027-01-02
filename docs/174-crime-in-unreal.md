@@ -39,10 +39,16 @@ Every number is in `docs/city/rules.json`, under `crime` and `law.chase`.
 | Robbing, tills, stolen goods, fences | `robbery.mjs` | `play-robbery.mjs` | `KerbsideArms` (what `R` does) |
 | The pistol and its register | `arms.mjs` | `play-robbery.mjs` | `KerbsideArms` |
 
-**The bar, from 2 January 2027.** The line of 1.3.0 a tenth slower (4.67 s for a cheap car, 1.78 s for the dearest), and a press or a letting go within 120 ms of
-a stripe's edge, early or late, was on it. Nothing else is forgiven: what 1.4.0 had added (wider stripes, a slower quick line, all of a try shifted,
-lower marks) is out. The bar fills 120 ms behind the line, each place in the color it keeps: by then the key has said all that can matter to it
-(`corrected`, `KerbsideBreakInBar.h`, one test over both). From one press more than there are stripes on, presses are not corrected: that is tapping.
+**The bar, from 2 January 2027.** The owner's marks for one try of an ordinary hand without the lock skill: about 60 in a hundred on a used car, about 35 on a
+dear new one, between them by the price. The stripes (4 to 7, random) and what it takes (75 % of the white, 80 % of the black) are 1.3.0's. The line is 1.3.0's a
+tenth slower at every price (4.67 s for a cheap car, 1.96 s at 122,000). A press or a letting go within the grace of a stripe's edge, early or late, was on it: 58 ms
+up to 5,000, 75 at 10,000, 90 at 20,000, 103 from 45,000 (`crime.break_in.grace`, `graceS`). What 1.4.0 had added is out. The hand measured by is 60 ms late and
+70 ms uneven; it got into a car of 20,000 one time in seven at 1.3.0. In a hundred tries, first hand / ordinary / practiced: 30/60/95 at 5,000, 26/56/96 at 20,000,
+23/53/96 at 40,000, 19/46/94 at 61,000, 15/37/89 at 122,000. They are simulated hands, not people.
+
+The bar fills as far behind the line as the grace, each place in the color it keeps: by then the key has said all that can matter to it
+(`corrected`, `KerbsideBreakInBar.h`, one test over both). Two thin bars under it show the white held and the black kept, with a mark where each has to end. From
+one press more than there are stripes on, presses are not corrected: that is tapping.
 
 **Glass.** `tools/unreal/panes.mjs` reads every pane of an export's tiles into `server/live/panes/`: run it again after
 an export that moves windows. Unreal cuts the eight nearest broken panes out of the tiles' one glass material

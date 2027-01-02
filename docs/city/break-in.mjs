@@ -4,7 +4,7 @@
 //   barOf(R, seed, value)     {stripes: [[from, to], ...] of 0..1, cross_s}: a dearer thing's line is quicker
 //   marksOf(stripes, holds)   how it went: the bar in pieces [{from, to, white, held}], and the shares
 //                             of the white held and of the black left alone
-//   judge(R, stripes, holds)  {white, black, ok, words, pieces}; with the crossing's seconds, a hand's 120 ms forgiven at each edge
+//   judge(R, stripes, holds)  {white, black, ok, words, pieces}; with the crossing's seconds and a grace (graceS), a hand is forgiven that much at each edge
 //
 // The world's side: ``break_in`` books what a try came to -- nothing for a quiet miss, an offence
 // for getting in or for the alarm. Who sees it, and what comes of it, is the law's (law.mjs, police.mjs).
@@ -47,18 +47,23 @@ export function marksOf(stripes, holds) {
   }
   return { white: sum.white ? sum.held / sum.white : 0, black: sum.black ? sum.left / sum.black : 1, pieces };
 }
-//: A press or a letting go within ``grace_s`` of a stripe's edge, early or late, was on it (the owner, 2 January 2027). Holds that no white is near are
-//: left as they were. So how a place of the bar counts is settled grace_s after the line has gone over it, by what the key had done till then, and
+//: A press or a letting go within the grace (graceS) of a stripe's edge, early or late, was on it (the owner, 2 January 2027). Holds that no white is near are
+//: left as they were. So how a place of the bar counts is settled that long after the line has gone over it, by what the key had done till then, and
 //: nothing after that changes it: the game fills the bar that far behind the line (KerbsideBreakInBar.h, the same law; tests/test_unreal_break_in.py).
 export function corrected(stripes, holds, grace) {
   const near = (x, side, after) => { let to = x, d = grace; for (const s of stripes) if (s[side] > after && Math.abs(s[side] - x) <= d) { d = Math.abs(s[side] - x); to = s[side]; } return to; };
   // (One press more than there are stripes: from then on it is tapping, and stays where it was.)
   return plainHolds(plainHolds(holds).map(([from, upto], i) => { if (i > stripes.length) return [from, upto]; const a = near(from, 0, -1); return [a, near(upto, 1, a)]; }));
 }
-//: A try's grace (s). ``ease``: how much more a practiced hand is forgiven (abilities.mjs pick_ease).
-export const graceS = (R, ease = 1) => Math.round(R.crime.break_in.grace_s * ease * 1000) / 1000;
-export function judge(R, stripes, holds, cross_s = 0, ease = 1) {
-  const B = R.crime.break_in, m = marksOf(stripes, cross_s > 0 ? corrected(stripes, holds, graceS(R, ease) / cross_s) : holds), white = Math.round(m.white * 100), black = Math.round(m.black * 100);
+//: A try's grace (s) at something worth ``value``: with the line's speed it is what makes a used car open to an ordinary hand's one try about 60 times in a
+//: hundred and a dear new one about 35 (the owner, 2 January 2027; tests/city_break_in.test.mjs has the hand). A quicker line needs more of it, not less: what it
+//: is of the whole crossing is what counts. ``ease``: how much more a practiced hand is forgiven (abilities.mjs pick_ease).
+export function graceS(R, value, ease = 1) {
+  const G = R.crime.break_in.grace, v = clamp(Number(value) || 0, G[0][0], G[G.length - 1][0]), i = Math.max(1, G.findIndex(([at]) => at >= v)), [a, b] = [G[i - 1], G[i]];
+  return Math.round((a[1] + ((b[1] - a[1]) * Math.log(v / a[0])) / Math.log(b[0] / a[0])) * ease * 1000) / 1000;
+}
+export function judge(R, stripes, holds, cross_s = 0, grace_s = 0) {
+  const B = R.crime.break_in, m = marksOf(stripes, cross_s > 0 && grace_s > 0 ? corrected(stripes, holds, grace_s / cross_s) : holds), white = Math.round(m.white * 100), black = Math.round(m.black * 100);
   return { white, black, ok: white >= B.white * 100 && black >= B.black * 100, words: `${white}% on white, ${black}% on black`, pieces: m.pieces };
 }
 //: What a car is worth now (dollars): the price of that very car (cars.mjs, by its number ``shade``; without one, its kind's) by its

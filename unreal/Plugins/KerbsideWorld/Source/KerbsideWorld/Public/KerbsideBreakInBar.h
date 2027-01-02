@@ -31,4 +31,17 @@ struct FKerbsideBreakInBar
         }
         return Out;
     }
+    /** How it goes, with the bar settled as far as ``Upto``: X, how much of all the white has been held; Y, how much of all the black is not red (1
+     *  till some is). With all of it settled: what the helper marks it by. */
+    static FVector2D Shares(const TArray<FVector2D>& Stripes, const TArray<FVector2D>& Corrected, double Upto)
+    {
+        double White = 0.0, Green = 0.0, Held = 0.0;
+        for (const FVector2D& S : Stripes)
+        {
+            White += S.Y - S.X;
+            for (const FVector2D& H : Corrected) Green += FMath::Max(0.0, FMath::Min(FMath::Min(S.Y, H.Y), Upto) - FMath::Max(S.X, H.X));
+        }
+        for (const FVector2D& H : Corrected) Held += FMath::Max(0.0, FMath::Min(H.Y, Upto) - H.X);
+        return FVector2D(White > 0.0 ? Green / White : 0.0, White < 1.0 ? 1.0 - (Held - Green) / (1.0 - White) : 1.0);
+    }
 };
