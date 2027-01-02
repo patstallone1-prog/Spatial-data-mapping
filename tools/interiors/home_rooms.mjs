@@ -181,6 +181,7 @@ async function main() {
     doc.createScene(name).addChild(doc.createNode(name).setMesh(mesh)); await io.write(file, doc); return triangles;
   };
   const looksFile = path.join(out, "looks.json"), looksMade = fs.existsSync(looksFile) ? JSON.parse(fs.readFileSync(looksFile)) : {};
+  for (const [k, l] of Object.entries(looksMade)) if ((l.alpha ?? 1) < 1) delete looksMade[k]; // (kept from a time when a home's one model still had glass in it)
   const page = await openPage("inferred-interiors/look.html"), homes = [], tours = [], wanted = new Map();
   try {
     for (const file of args) {
