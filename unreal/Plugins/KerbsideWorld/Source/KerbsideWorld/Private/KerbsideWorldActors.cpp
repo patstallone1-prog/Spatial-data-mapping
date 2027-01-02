@@ -711,7 +711,7 @@ void AKerbsideWalker::SetOnGround(float Dt)
     // the air, a hand's breadth on a steep street (the owner, 28 December 2026). The body is let down on to what is under it
     // here, after the walk of this frame, so it neither hangs nor trembles with the engine's own holding off.
     USkeletalMeshComponent* Own = GetMesh();
-    if (!Own || Dt <= 0.f || bAtBall) { bStood = false; if (bAtBall) SetDown = 0.f; return; }
+    if (!Own || Dt <= 0.f || bAtBall) { bStood = false; if (bAtBall) { SetDown = 0.f; if (Own) Stairs.Step(this, 0.f, 0.f, false, false, Dt); } return; }
     const UCharacterMovementComponent* Move = GetCharacterMovement();
     const FVector Here = GetActorLocation();
     const float Foot = static_cast<float>(Here.Z) - GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
@@ -748,6 +748,9 @@ void AKerbsideWalker::SetOnGround(float Dt)
         // (To a seat and on it, and over a fence: the soles are where the move has them, not where the engine would hold a walker.)
         bStood = false; StepLeft = 0.f; SetDown = FMath::FInterpTo(SetDown, (bSat && Seating.IsOn()) || (bCarried && UKerbsideClimb::IsUp(GetWorld())) ? -2.f : 0.f, Dt, 10.f);
     }
+    // On a flight of steps, along the line of its treads in the stair's own stride (KerbsideStairWalk.h).
+    SetDown = Stairs.Step(this, Foot, SetDown, bOn && !bHeldFast && !bSat && !bCarried && !Jumping.IsOn(), bSprint, Dt);
+    ON_SCOPE_EXIT { Stairs.Hold(this); };
     FVector Rel = Own->GetRelativeLocation();
     if (!FMath::IsNearlyEqual(Rel.Z, static_cast<double>(WornZ + SetDown), .005)) { Rel.Z = WornZ + SetDown; Own->SetRelativeLocation(Rel); }
 #if !UE_BUILD_SHIPPING
@@ -1304,7 +1307,7 @@ void AKerbsideWalker::Steer(float Dt)
     const AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
     const float Fresh = Play && Play->IsSpent() ? WalkCmPerSecond * Able.Run * Play->SlowShare() : Pace * (Pace > WalkCmPerSecond ? Able.Sprint : Able.Run);
     Move->MaxWalkSpeed = Fresh * FMath::Max(Share, .06f);
-    if (const float Most = Jumping.PaceMost(); Most > 0.f) Move->MaxWalkSpeed = FMath::Min(Move->MaxWalkSpeed, Most);
+    for (const float Most : { Jumping.PaceMost(), Stairs.PaceMost(bSprint) }) if (Most > 0.f) Move->MaxWalkSpeed = FMath::Min(Move->MaxWalkSpeed, Most);
     const bool bUnder = UKerbsideAble::IsUnder(this);
     Move->MaxSwimSpeed = Pace * .5f * (bUnder ? Able.Dive : Able.Swim);
     Move->MaxAcceleration = SprintCmPerSecond / .55f * Able.Start;

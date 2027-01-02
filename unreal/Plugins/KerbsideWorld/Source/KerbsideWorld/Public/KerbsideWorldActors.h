@@ -8,6 +8,7 @@
 #include "Kismet/BlueprintFunctionLibrary.h"
 #include "KerbsideJump.h"
 #include "KerbsideSeat.h"
+#include "KerbsideStairWalk.h"
 #include "KerbsideWorldActors.generated.h"
 
 /** One native atmosphere rig. Does not alter city geometry or surveyed elevations. */
@@ -302,6 +303,8 @@ private:
     float SatYaw = 0.f, SatFor = 0.f, EyesWere = 0.f;
     bool bSat = false, bKeysUp = false, bCarried = false;
     FKerbsideJump Jumping;
+    /** On a flight of steps. */
+    FKerbsideStairWalk Stairs;
     virtual void OnJumped_Implementation() override;
     FKerbsideSeating Seating;
     float BaseGroundFriction = 8.f;
