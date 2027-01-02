@@ -110,8 +110,9 @@ export class BlockWalks {
     }
     // (Out of a car by the curb one is in the street already: the sidewalk beside it.)
     const most = this.street(p[0], p[1]) === true ? LOOK.bare_m : 1;
-    for (const q of [...found.values()].sort((a, b) => a.m - b.m)) if (this.stripes.bare([p, q.at], (x, z) => this.street(x, z)) < most && this.through([p, q.at]) <= 2) return q;
-    return null;
+    let spare = null;                                                // (only through a house: a door in a court)
+    for (const q of [...found.values()].sort((a, b) => a.m - b.m)) if (this.stripes.bare([p, q.at], (x, z) => this.street(x, z)) < most) { if (this.through([p, q.at]) <= 2) return q; spare ??= q; }
+    return spare;
   }
 
   //: The shortest way from ``a`` to ``b`` (``on``'s): its legs [{ring, from, to, way} | {tie, way}], or null where no painted crossing leads there.
@@ -188,6 +189,8 @@ export class BlockWalks {
     for (let i = 1; i < pts.length; i += 1) { const L = dist(pts[i - 1], pts[i]), n = Math.ceil(L / 0.5); for (let j = 0; j < n; j += 1) { const q = lerp(pts[i - 1], pts[i], (j + 0.5) / n); if (this.inWall(q[0], q[1])) m += L / n; } }
     return m;
   }
+  took(pave, out) { this.stats.changed += 1; this.stats.longer_m += out.length - pave.length; return out; }
+
   //: Where along a way somebody is out of their own building, and where in at the other end: {from, to} (m). A door that lies in a court
   //: behind the house is gone to through the house: in at the front, and not seen walking through the rooms.
   outside(pave) {
@@ -246,16 +249,21 @@ export class BlockWalks {
     // kerb before the first street they may not cross so, and to the one after the last.
     const head = P.length > 2 && S[1] < bad[0].a ? S[1] : 0, tail = P.length > 2 && S[P.length - 2] > bad[bad.length - 1].b ? S[P.length - 2] : pave.length;
     const ends = [[[head, WALK.on_m]], [[tail, WALK.on_m]]], [first, final] = free ? ends : [[...ends[0], [Math.max(0, bad[0].a - 1), WALK.kerb_m]], [...ends[1], [Math.min(pave.length, bad[bad.length - 1].b + 1), WALK.kerb_m]]];
-    let walls = null;
+    let walls = null, spare = null;
     for (const [d0, r0] of first) {
       const a = this.on(at(d0), r0);
       if (!a) continue;
       for (const [d1, r1] of final) {
         const b = this.on(at(d1), r1), legs = b && this.legs(a, b, who);
-        if (legs) { const out = this.joined(pave, d0, d1, legs, k, at); if (this.bare(out.pts) <= LOOK.bare_m && this.through(out.pts) <= (walls ??= this.through(P)) + 1 && !(free && out.length > pave.length * (1 + WALK.taste))) { this.stats.changed += 1; this.stats.longer_m += out.length - pave.length; return out; } }
+        if (!legs) continue;
+        const out = this.joined(pave, d0, d1, legs, k, at);
+        if (this.bare(out.pts) > LOOK.bare_m || (free && out.length > pave.length * (1 + WALK.taste))) continue;
+        if (this.through(out.pts) > (walls ??= this.through(P)) + 1) { spare ??= out; continue; }
+        return this.took(pave, out);
       }
     }
     if (own <= LOOK.bare_m) { this.stats.kept += 1; return pave; }
+    if (spare) return this.took(pave, spare);
     this.stats.nowhere += 1;
     return { ...pave, nowhere: true };
   }
