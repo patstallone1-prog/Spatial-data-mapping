@@ -1991,7 +1991,7 @@ export class CityWorld {
     if (a.owner !== p.account || a.kind !== "home") throw new CityError("not your home");
     const other = this.registry.owned(p.account, "home").find((x) => x.id !== a.id && x.custody === "owner");
     const living = p.home?.room === a.id;
-    if (living && !other && !leave && Object.keys(p.stored || {}).length + this.putUp(p).length) throw new CityError("you live there and have no other home: only what fits your inventory would come with you");
+    if (living && !other && !leave && !eightOn(this.R) && Object.keys(p.stored || {}).length + this.putUp(p).length) throw new CityError("you live there and have no other home: only what fits your inventory would come with you");
     const hood = neighbourhoodAt(this.R, a.attrs.lon, a.attrs.lat, a.attrs.county);
     const price = this.R.money(homePrices(this.R, { id: a.id.slice(5), sqft: a.attrs.sqft, type: a.attrs.type }, hood).sale);
     const here = jurisdictionAt(this.R, a.attrs.lon, a.attrs.lat, a.attrs.county);

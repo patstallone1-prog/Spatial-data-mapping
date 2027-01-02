@@ -8,6 +8,7 @@ import { gunzipSync } from "node:zlib";
 
 import { PLACES, freeOf, isReal, placesOf, pocketsOf, turnOn } from "../docs/city/eight.mjs";
 import { yourHomes } from "../docs/city/homes.mjs";
+import { homeListings } from "../docs/city/market.mjs";
 import { CityWorld } from "../docs/city/world.mjs";
 import { loadCity } from "../server/city/load.mjs";
 import { asDrawn } from "../server/live/home-plan.mjs";
@@ -67,6 +68,12 @@ test("killed, you lose what is on you; the vault is whole. Evicted or moved out,
   const q = at_home(PAGE); q.p.stored = { lamp: 3 }; q.w.evict(q.p, "evicted"); assert.equal(q.p.evicted.lost.lamp, 3); assert.equal(q.p.places, undefined);
 });
 
+test("the home you own sold, your only one: what is in its vault is kept for the next", () => {
+  const places = Array.from({ length: 900 }, (_, i) => ({ id: `q${i}`, name: `${100 + i} Test Street`, use: "residential", tag: i % 2 ? "house" : "apartments", floors: i % 2 ? 2 : 5, area: i % 2 ? 110 : 500, lon: -122.44, lat: 37.8, x: i % 20, z: 0 }));
+  const c = at_home(), sale = homeListings(R, places, { week: Math.floor(c.w.time.day / 7) }).find((l) => l.kind === "sale"); c.w.ledger.mint(c.p.account, 900_000_000, "account_grant", { at: T0, key: "h" });
+  const b = c.do("buy_home", { listing: sale, mortgage: false }); assert.ok(b.ok, b.error); const own = c.w.registry.owned(c.p.account, "home")[0]; if (c.p.home?.room !== own.id) { const m = c.do("move_home", { home: own.id }); assert.ok(m.ok, m.error); } if (c.p.lease) c.do("end_lease", { leave: true });
+  assert.equal(c.p.home.room, own.id); c.p.stored = { lamp: 2, saw: 1 }; const r = c.do("sell_home", { home: own.id }); assert.ok(r.ok, r.error); assert.deepEqual(c.p.stored, { lamp: 2, saw: 1 });
+});
 test("with no home what there is no place for stays on you", () => {
   const c = at_home(); c.w.evict(c.p, "evicted"); for (const i of [...EIGHT, "drill", "axe"]) c.p.inventory[i] = (c.p.inventory[i] || 0) + 1; c.do("status"); assert.equal(c.p.places.filter(Boolean).length, PLACES); assert.equal(count(c.p.inventory), 10); assert.equal(count(pocketsOf(R, c.p)), 2);
 });
