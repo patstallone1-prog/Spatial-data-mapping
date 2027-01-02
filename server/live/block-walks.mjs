@@ -7,14 +7,16 @@ import { gunzipSync } from "node:zlib";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { hash32 } from "../../docs/city/people.mjs";
 import { LOOK } from "./stripes.mjs";
 
 export const WALKS_SCHEMA = "kerbside.live_block_walks/1";
 export const DEFAULT_WALKS = resolve(dirname(fileURLToPath(import.meta.url)), "block-walks.json.gz");
 //: ``on_m``: how far a walk's end may be from a sidewalk's line; ``kerb_m``: the same for a point at the kerb; ``wait_m``: what a crossing
 //: costs besides its length, so that nobody goes over and back to save a step; ``over_m``: how much of a crossing's line is sidewalk, at
-//: either end; ``lane_m``: a driveway's mouth is waited at from so far back; ``side_m``: how far apart two go over one crossing.
-export const WALK = Object.freeze({ on_m: 9, kerb_m: 12, wait_m: 12, over_m: 0.7, lane_m: 0.9, side_m: 0.8, cell_m: 16 });
+//: either end; ``taste``: people do not all know the one shortest way: to each of them a block, or a side of a street, may be so much longer
+//: than it is; ``free_m``: a way this long is anybody's own, however it was planned; ``lane_m``: a driveway's mouth is waited at from so far back; ``side_m``: how far apart two go over one crossing.
+export const WALK = Object.freeze({ on_m: 9, kerb_m: 12, wait_m: 12, over_m: 0.7, lane_m: 0.9, side_m: 0.8, cell_m: 16, taste: 0.35, free_m: 120 });
 
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
@@ -57,12 +59,13 @@ export class BlockWalks {
       const t = this.ties.length, m = pts.slice(1).reduce((d, q, i) => d + dist(q, pts[i]), 0);
       this.ties.push({ pts, over, m }); this.nodes[a].to.push({ node: b, tie: t, way: 1, cost: m + (over ? WALK.wait_m : 0) }); this.nodes[b].to.push({ node: a, tie: t, way: -1, cost: m + (over ? WALK.wait_m : 0) });
     };
-    const ends = new Map(), key = (q) => `${Math.round(q[0] * 100)},${Math.round(q[1] * 100)}`;
-    for (const t of doc.ties) {
-      const pts = pairs(t.xz), at = [t.from, t.to].map((on, e) => { const q = on ? node(on) : free(); if (!on) ends.set(key(e ? pts[1] : pts[0]), q); return q; });
+    const ends = doc.ties.map((t) => {
+      const pts = pairs(t.xz), at = [t.from, t.to].map((on) => (on ? node(on) : free()));
       join(at[0], at[1], pts, t.over || null);
-    }
-    for (const [a, b] of doc.islands || []) { const [p, q] = [ends.get(key(a)), ends.get(key(b))]; if (p !== undefined && q !== undefined) join(p, q, [a, b], null); }
+      return [[at[0], pts[0]], [at[1], pts[pts.length - 1]]];
+    });
+    // (Over an island from one crossing's end to another's: both told as [crossing, end].)
+    for (const [[t, e], [t2, e2]] of doc.islands || []) { const [a, p] = ends[t][e], [b, q] = ends[t2][e2]; join(a, b, [p, q], null); }
     for (const [a, b] of doc.steps || []) join(node(a), node(b), [this.rings[a[0]].p[a[1]], this.rings[b[0]].p[b[1]]], null);
     for (const ring of this.rings) {
       ring.nodes.sort((a, b) => this.nodes[a].s - this.nodes[b].s);
@@ -111,7 +114,10 @@ export class BlockWalks {
   }
 
   //: The shortest way from ``a`` to ``b`` (``on``'s): its legs [{ring, from, to, way} | {tie, way}], or null where no painted crossing leads there.
-  legs(a, b) {
+  legs(a, b, who = null) {
+    // (Hundreds of ways between the same few shops were one line along one curb, 28 people on 50 m. docs/226.)
+    const dear = who === null ? () => 1 : (kind, id) => 1 + WALK.taste * ((hash32(who, kind, id) % 1000) / 999);
+    const ringDear = new Map(), of = (ring) => { let v = ringDear.get(ring); if (v === undefined) ringDear.set(ring, v = dear("ring", ring)); return v; };
     const round = (ring, s, t, way) => { const m = (t - s) * way; return m >= -1e-9 ? m : this.rings[ring].closed ? m + this.rings[ring].length : Infinity; };
     const best = new Map(), from = new Map(), open = [];      // (a small heap: [cost, node])
     const push = (c, k) => { let i = open.push([c, k]) - 1; while (i > 0) { const up = (i - 1) >> 1; if (open[up][0] <= open[i][0]) break; [open[up], open[i]] = [open[i], open[up]]; i = up; } };
@@ -120,16 +126,16 @@ export class BlockWalks {
     //: The next place the line is left at, either way from ``q``.
     const beside = (q) => { const out = []; for (const way of [1, -1]) { let k = null, m = Infinity; for (const n of this.rings[q.ring].nodes) { const d = round(q.ring, q.s, this.nodes[n].s, way); if (d < m) { m = d; k = n; } } if (k !== null) out.push({ node: k, way, m }); } return out; };
     let end = null, most = Infinity;
-    if (a.ring === b.ring) for (const way of [1, -1]) { const m = round(a.ring, a.s, b.s, way); if (m < most) { most = m; end = { legs: [{ ring: a.ring, from: a.s, to: b.s, way }] }; } }
-    for (const q of beside(a)) reach(q.node, q.m, { leg: { ring: a.ring, from: a.s, to: this.nodes[q.node].s, way: q.way } });
-    const last = new Map(beside(b).map((q) => [q.node, { ring: b.ring, from: this.nodes[q.node].s, to: b.s, way: -q.way, m: q.m }]));
+    if (a.ring === b.ring) for (const way of [1, -1]) { const m = round(a.ring, a.s, b.s, way); if (m * of(a.ring) < most) { most = m * of(a.ring); end = { legs: [{ ring: a.ring, from: a.s, to: b.s, way }] }; } }
+    for (const q of beside(a)) reach(q.node, q.m * of(a.ring), { leg: { ring: a.ring, from: a.s, to: this.nodes[q.node].s, way: q.way } });
+    const last = new Map(beside(b).map((q) => [q.node, { ring: b.ring, from: this.nodes[q.node].s, to: b.s, way: -q.way, m: q.m * of(b.ring) }]));
     while (open.length) {
       const [c, k] = pop();
       if (c >= most) break;
       if (c > best.get(k)) continue;
       const fin = last.get(k);
       if (fin && c + fin.m < most) { most = c + fin.m; end = { at: k, fin }; }
-      for (const e of this.nodes[k].to) reach(e.node, c + e.cost, { was: k, leg: e.tie === undefined ? { ring: this.nodes[k].ring, from: this.nodes[k].s, to: this.nodes[e.node].s, way: e.way } : { tie: e.tie, way: e.way } });
+      for (const e of this.nodes[k].to) reach(e.node, c + e.cost * (e.tie === undefined ? of(this.nodes[k].ring) : 1), { was: k, leg: e.tie === undefined ? { ring: this.nodes[k].ring, from: this.nodes[k].s, to: this.nodes[e.node].s, way: e.way } : { tie: e.tie, way: e.way } });
     }
     if (!end) return null;
     if (end.legs) return end.legs;
@@ -180,10 +186,10 @@ export class BlockWalks {
   //: ``pave`` (fleet.mjs paveFor: {pts, s, length, crossings}) as it may be walked: itself where there are stripes under it wherever it
   //: crosses a street; else worked out again by the painted crossings; else {...pave, nowhere: true}. ``k``: whereabouts on the sidewalk they keep (0..1).
   //: ``from``, ``to``: where the way is drawn in from and to (fleet.mjs walkEnds: a parked car, a stop's pole), which may lie across a street from it.
-  mend(pave, { k = 0.5, from = null, to = null } = {}) {
+  mend(pave, { k = 0.5, from = null, to = null, who = null } = {}) {
     const whole = this.withEnds(pave, from, to);
-    if (whole === pave) return this.mended(pave, k);
-    const out = this.mended(whole, k);
+    if (whole === pave) return this.mended(pave, k, who);
+    const out = this.mended(whole, k, who);
     return out === whole ? pave : out;
   }
   withEnds(pave, from, to) {
@@ -196,13 +202,13 @@ export class BlockWalks {
     const on = A ? s[1] : 0;
     return { ...pave, pts, s, length: s[s.length - 1], halves: pts.map(() => 0), classes: pts.map(() => null), crossings: (pave.crossings || []).map((c) => ({ ...c, s0: c.s0 + on, s1: c.s1 + on })) };
   }
-  mended(pave, k) {
+  mended(pave, k, who = null) {
     if (!pave?.pts || pave.pts.length < 2 || !(pave.length > 1)) return pave;
     this.stats.looked += 1;
     const street = (x, z) => this.street(x, z), P = pave.pts, S = pave.s;
     // (Planned closer than it is held to: they step aside for each other on it.)
     const own = this.stripes.bare(P, street);
-    if (own <= LOOK.plan_m) { this.stats.kept += 1; return pave; }
+    if (own <= LOOK.plan_m && !(who !== null && pave.length > WALK.free_m)) { this.stats.kept += 1; return pave; }
     const at = (d) => { let i = 0; while (i + 2 < P.length && S[i + 1] < d) i += 1; return lerp(P[i], P[i + 1], Math.max(0, Math.min(1, (d - S[i]) / (S[i + 1] - S[i] || 1)))); };
     // Every stretch of street on it, and whether there are stripes all the way.
     const runs = [], step = LOOK.step_m, n = Math.ceil(pave.length / step);
@@ -213,17 +219,18 @@ export class BlockWalks {
       run.b = d; run.bare = this.stripes.near(q[0], q[1]) === false ? run.bare + step : 0; run.worst = Math.max(run.worst, run.bare);
     }
     const bad = runs.filter((r) => r.worst > LOOK.plan_m);
-    if (!bad.length) { this.stats.kept += 1; return pave; }
+    const free = !bad.length;                                          // (nothing wrong with it: only their own way instead)
+    if (free) bad.push({ a: Infinity, b: -Infinity });
     // From the sidewalk by the door to the one they are going to; where an end is off any sidewalk's line (a park, a pier), from the
     // kerb before the first street they may not cross so, and to the one after the last.
     const head = P.length > 2 && S[1] < bad[0].a ? S[1] : 0, tail = P.length > 2 && S[P.length - 2] > bad[bad.length - 1].b ? S[P.length - 2] : pave.length;
-    const first = [[head, WALK.on_m], [Math.max(0, bad[0].a - 1), WALK.kerb_m]], final = [[tail, WALK.on_m], [Math.min(pave.length, bad[bad.length - 1].b + 1), WALK.kerb_m]];
+    const ends = [[[head, WALK.on_m]], [[tail, WALK.on_m]]], [first, final] = free ? ends : [[...ends[0], [Math.max(0, bad[0].a - 1), WALK.kerb_m]], [...ends[1], [Math.min(pave.length, bad[bad.length - 1].b + 1), WALK.kerb_m]]];
     for (const [d0, r0] of first) {
       const a = this.on(at(d0), r0);
       if (!a) continue;
       for (const [d1, r1] of final) {
-        const b = this.on(at(d1), r1), legs = b && this.legs(a, b);
-        if (legs) { const out = this.joined(pave, d0, d1, legs, k, at); if (this.bare(out.pts) <= LOOK.bare_m) { this.stats.changed += 1; this.stats.longer_m += out.length - pave.length; return out; } }
+        const b = this.on(at(d1), r1), legs = b && this.legs(a, b, who);
+        if (legs) { const out = this.joined(pave, d0, d1, legs, k, at); if (this.bare(out.pts) <= LOOK.bare_m && !(free && out.length > pave.length * (1 + WALK.taste))) { this.stats.changed += 1; this.stats.longer_m += out.length - pave.length; return out; } }
       }
     }
     if (own <= LOOK.bare_m) { this.stats.kept += 1; return pave; }

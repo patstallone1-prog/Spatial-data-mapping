@@ -1,13 +1,15 @@
 // Nobody crosses a street where no stripes are painted (docs/226): the paint as it is in Unreal's map,
 // the ways worked out by it, and the living city walking them.
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { gunzipSync } from "node:zlib";
 
 import { loadCity } from "../server/city/http.mjs";
 import { BlockWalks, readWalks } from "../server/live/block-walks.mjs";
+import { CROWD, SidewalkCrowd } from "../server/live/crowd.mjs";
 import { frameOf, loadDistrict } from "../server/live/district.mjs";
 import { GROUND_DIR, readGround } from "../server/live/ground.mjs";
 import { LiveCity } from "../server/live/sim.mjs";
@@ -100,4 +102,21 @@ test("the living city: everybody's way on foot round Chestnut and Fillmore is ov
   const W = city.city.striped, ways = [...new Set(city.people.map(({ pos }) => pos.walk?.pave).filter(Boolean))];
   assert.ok(ways.length > 20, `${ways.length} ways`); assert.ok(W.stats.changed > 10, JSON.stringify(W.stats));
   for (const pave of ways) assert.ok(W.bare(pave.pts) <= LOOK.bare_m, `${W.bare(pave.pts)} m from ${pave.pts[0]} to ${pave.pts.at(-1)}`);
+});
+
+test("the built city's blocks hang together: islands and corners join their crossings, and the shop across the street is no walk round the town", () => {
+  const W = readWalks(undefined, { stripes: readStripes(), onRoad: () => false });
+  const tie = W.ties.length, doc = JSON.parse(gunzipSync(readFileSync(new URL("../server/live/block-walks.json.gz", import.meta.url))).toString());
+  assert.ok(doc.islands.length > 20 && tie >= doc.ties.length + doc.islands.length, `${tie} ways over, ${doc.ties.length} crossings and ${doc.islands.length} islands`);
+  const a = W.on([-1486, -328], 9), b = W.on([-1512, -341], 9), m = W.path(W.legs(a, b), 0.5).pts.reduce((d, q, i, P) => d + (i ? Math.hypot(q[0] - P[i - 1][0], q[1] - P[i - 1][1]) : 0), 0);
+  assert.ok(m < 130, `${m.toFixed(0)} m from 2027 Chestnut to the other side`);
+});
+
+test("a sidewalk takes so many: a walk that would begin in a full piece is not begun, one on the other side is", () => {
+  const W = walks([TIE]), C = new SidewalkCrowd(W), here = (n, z) => Array.from({ length: n }, (_, i) => ({ pos: { x: 100 + i * 0.1, z } }));
+  C.count(here(CROWD.most, 98), 5000);
+  assert.equal(C.full(way([101, 98], [60, 98]), 0), true);
+  assert.equal(C.full(way([101, 112], [60, 112]), 0), false, "the other side has room");
+  C.count(here(CROWD.most - 1, 98), 9000);
+  assert.equal(C.full(way([101, 98], [110, 98]), 0), false); assert.equal(C.full(way([101, 98], [110, 98]), 0), true, "the last place was taken by the one before");
 });

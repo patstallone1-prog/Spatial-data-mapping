@@ -36,6 +36,7 @@ import { readStripes } from "./stripes.mjs";
 import { readWalks } from "./block-walks.mjs";
 import { courtSeat } from "./play-court.mjs";
 import { bagCarried } from "./street-bags.mjs";
+import { SidewalkCrowd } from "./crowd.mjs";
 import { Walkers } from "./walkers.mjs";
 
 //: Cars nearer the player than this are driven by the rules (view.mjs SIM_M).
@@ -157,6 +158,11 @@ export class LiveCity {
     // Nobody goes over a street where no stripes are painted (docs/226): the paint as it is in Unreal's map, and the ways by it.
     const stripes = ground ? readStripes() : null;
     city.striped = stripes && readWalks(undefined, { stripes, onRoad: ground.onRoad, streets });
+    // (Unreal's sitting is on a seat; there is none on a lawn: events.mjs.)
+    city.lawnSeats = false;
+    // (A sidewalk takes so many: crowd.mjs. Whoever is in sight already stays.)
+    this.crowd = city.striped && new SidewalkCrowd(city.striped);
+    if (this.crowd) city.tooFull = (id, pave, d) => !this.walkers?.drawn.has(id) && this.crowd.full(pave, d);
     if (ground) { city.setKerbside(ground); city.setLots(ground.stalls); }
     if (ground) { const racks = racksOf(this, ground, optionalJson("docs/bike-racks.json")?.racks || []); const { racks: free, standing } = stood(racks); this.standing = standing; city.setRacks(free); log(`live city: ${racks.length} bicycle racks as drawn, ${standing.length} bicycles at them`); }
     const n = streets.closeThroughBuildings?.((x, z) => Boolean(city.footprintAt(x, z))) || 0;
@@ -256,6 +262,7 @@ export class LiveCity {
     }
     if (this.planMs) c.budgetPlans(this.planMs);
     this.people = this.framePeople(tt, tsec, dt, focus);
+    this.crowd?.count(this.people, tt.ms);
     if (this.planMs) c.budgetPlans(this.planMs);
     this.vehicles = this.frameVehicles(tt, tsec, dt, focus);
     //: What becomes of the player, and of whoever they meet (play.mjs), over the street as it is.
