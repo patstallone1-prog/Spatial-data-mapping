@@ -116,34 +116,63 @@ def on_wall(a, b, out, seen) -> list[list[float]]:
 
 
 def storeys(windows: list[dict], top: float, count: int) -> list[float]:
-    """How high each storey is: ``count`` alike where the windows agree, else from row to row of windows, each a sill's height over its floor."""
+    """How high each storey is: ``count`` alike where the windows agree, else the floors that run through the least glass.
+
+    Every height a floor can be at is weighed: what glass it would cut, how far it makes its storey from the others, how high the sills
+    stand over it. One storey more or less is allowed, at a price.
+    """
     even = [top / count] * count
     if not windows or not crossed(windows, even):
         return even
-    rows: list[list[float]] = []
-    for low, high in sorted((w["v"], w["v"] + w["h"]) for w in windows):
-        if rows and low < rows[-1][1] - 0.1:
-            rows[-1][1] = max(rows[-1][1], high)
-        else:
-            rows.append([low, high])
-    floors = [0.0]
-    for (_, head), (sill, _) in pairwise(rows):
-        here = min(max(head + 0.3, sill - 0.8), sill - 0.05)
-        if here - floors[-1] >= LOW:
-            floors.append(here)
-    end = max(top, rows[-1][1] + 0.3, floors[-1] + LOW)
-    spare = round((end - floors[-1]) / 3.0) if end - floors[-1] > 5.0 else 1
-    last = (end - floors[-1]) / spare
-    fitted = [b - a for a, b in pairwise(floors)] + [last] * spare
-    return fitted if len(crossed(windows, fitted)) < len(crossed(windows, even)) or min(even) < LOW else even
+    step, high = 0.05, max(top, max(w["v"] + w["h"] for w in windows) + 0.25)
+    n = round(high / step)
+    cut, sill = [0.0] * (n + 1), [0.0] * (n + 1)
+    for k in range(n + 1):
+        y = k * step
+        for w in windows:
+            low, head = w["v"], w["v"] + w["h"]
+            if low - 0.03 < y < head + 0.03:
+                cut[k] += w["w"]
+            elif 0 < low - y < 0.45 and w["h"] > 1.0:
+                sill[k] += w["w"] * (0.45 - low + y) / 0.45  # glass to the floor: seldom meant
+    wide = sum(w["w"] for w in windows) or 1
+
+    def glass(heights):
+        return sum(w["w"] for w in crossed(windows, heights))
+
+    best = None
+    for storeys_ in range(max(1, count - 1), count + 2):
+        mean = high / storeys_
+        if mean < LOW:
+            continue
+        cost, back = [[math.inf] * (n + 1) for _ in range(storeys_ + 1)], [[0] * (n + 1) for _ in range(storeys_ + 1)]
+        cost[0][0] = 0.0
+        for s in range(1, storeys_ + 1):
+            for k in range(n + 1):
+                if s == storeys_ and k != n:
+                    continue
+                for h in range(round(LOW / step), min(k, round(6.0 / step)) + 1):
+                    c = cost[s - 1][k - h] + (h * step - mean) ** 2 * 0.25
+                    if c < cost[s][k]:
+                        cost[s][k], back[s][k] = c, h
+                if k != n:
+                    cost[s][k] += (cut[k] * 30 + sill[k] * 3) / wide
+        total = cost[storeys_][n] + abs(storeys_ - count) * 0.6
+        if total < math.inf and (best is None or total < best[0]):
+            k, made = n, []
+            for s in range(storeys_, 0, -1):
+                made.append(back[s][k] * step)
+                k -= back[s][k]
+            best = (total, made[::-1])
+    return best[1] if best and (glass(best[1]) < glass(even) or min(even) < LOW) else even
 
 
 def crossed(windows: list[dict], heights: list[float]) -> list[dict]:
-    """The windows a floor or a ceiling would run through."""
+    """The windows a floor or a ceiling would run through (not the cellar's, whose middle lies under the home's own floor)."""
     floors = [0.0]
     for h in heights:
         floors.append(floors[-1] + h)
-    return [w for w in windows if not any(a - 0.02 < w["v"] and w["v"] + w["h"] < b - 0.02 for a, b in pairwise(floors))]
+    return [w for w in windows if w["v"] + w["h"] / 2 > 0 and not any(a - 0.02 < w["v"] and w["v"] + w["h"] < b - 0.02 for a, b in pairwise(floors))]
 
 
 def drawn(home: dict, e: dict, floor: float, seen: dict) -> dict:
@@ -200,6 +229,8 @@ def main() -> None:
             a[:, 3:5] -= (-a[:, 1] * x + a[:, 0] * z)[:, None]
             near[k] = a
         out[i] = drawn(home, e, floors[i], near)
+        if not out[i]["envelope"]["windows"]:  # nobody lives without a window: its door stays shut
+            out[i] = {**out[i], "envelope": None, "refused": "no window"}
     Path(sys.argv[3]).write_text(json.dumps(out))
     print(f"{len(out)} homes, {sum(len(h['envelope']['windows']) for h in out.values() if h.get('envelope'))} windows; as they were: {without}")
 

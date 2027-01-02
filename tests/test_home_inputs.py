@@ -38,12 +38,33 @@ def test_panes_with_a_bar_between_are_one_window_and_two_windows_stay_two():
 
 
 def test_no_floor_runs_through_a_row_of_windows():
-    rows = [{"v": v, "h": 1.65} for v in (0.8, 3.6, 6.4)]
+    rows = [{"v": v, "h": 1.65, "w": 1.4} for v in (0.8, 3.6, 6.4)]
     assert storeys(rows, 9.0, 3) == [3.0, 3.0, 3.0]
-    low = [{"v": v, "h": 1.65} for v in (0.8, 3.6, 6.4)]
+    low = [{"v": v, "h": 1.65, "w": 1.4} for v in (0.8, 3.6, 6.4)]
     assert crossed(low, [4.5, 4.5])
     fitted = storeys(low, 9.0, 2)
     assert not crossed(low, fitted) and min(fitted) >= 2.35 and abs(sum(fitted) - 9.0) < 0.01
+
+
+def row(v, n=5, h=1.65, w=1.4):
+    return [{"v": v, "h": h, "w": w}] * n
+
+
+def test_floors_go_where_the_rows_of_windows_leave_room():
+    tall = [w for v in (4.5, 8.2, 11.9, 15.6, 19.3, 23.0, 26.7) for w in row(v)]  # eight storeys; the old guess made a ground floor of 7.4 m
+    got = storeys(tall, 31.2, 8)
+    assert not crossed(tall, got) and max(got) < 5.2 and len(got) == 8
+    one = row(4.8)
+    assert not crossed(one, storeys(one, 9.5, 3))
+
+
+def test_what_cannot_be_cleared_costs_the_smaller_glass():
+    both = [{"v": 2.3, "h": 0.5, "w": 1.0}, {"v": 2.85, "h": 2.7, "w": 3.8}]
+    assert [w["w"] for w in crossed(both, storeys(both, 7.3, 2))] in ([], [1.0])
+
+
+def test_the_cellars_windows_are_not_the_homes():
+    assert crossed([{"v": -1.2, "h": 1.3, "w": 1}], [3.0]) == []
 
 
 def test_the_importers_quarter_turn_is_found_or_refused():
