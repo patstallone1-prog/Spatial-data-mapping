@@ -318,12 +318,12 @@ def ironed(p: np.ndarray, tri: np.ndarray, limbs: np.ndarray, times: int, wide: 
     return p + (evened(p, one, near, times) - p) * sharp
 
 
-def over(skin: Skin, p: np.ndarray, limbs: np.ndarray, under: list[np.ndarray], low: float, high: float, clear: float, behind: float = 0.7) -> np.ndarray:
+def over(skin: Skin, p: np.ndarray, limbs: np.ndarray, under: list[np.ndarray], low: float, high: float, clear: float, behind: float = 0.7, more: np.ndarray | float = 0.0) -> np.ndarray:
     """``p`` pushed out to lie ``clear`` m outside other garments between two heights, all its layers alike: told by how far off the skin each is."""
     at, out, far = skin.hips(p)
     together = Together(p, limbs, 0.02)
     inner = far - 0.002 < np.sort(far[together.k[:, :16]], 1)[:, 1]                         # (its innermost layer)
-    clear = clear * (1 + behind * smooth(-out[:, 2] / 0.6))                                   # (more behind: there it is drawn tight when one bends down)
+    clear = clear * (1 + behind * smooth(-out[:, 2] / 0.6)) + more                              # (more behind: there it is drawn tight when one bends down)
     push = np.zeros(len(p))
     for cloth in under:
         cloth = cloth[(cloth[:, 1] > low - 0.05) & (cloth[:, 1] < high + 0.05)]
@@ -347,6 +347,42 @@ def rim(cloths: list[np.ndarray], p: np.ndarray, band: float) -> np.ndarray:
     return np.interp(way(p), turn, high)
 
 
+#: Where something still came through cloth on somebody who only stands or walks: (either side, m), how much more room it gets there (cm), how far round (m).
+#: The chest in front of the arm, a pocket's edge, the skirt's band over a shirt; "over": a top where it lies on a skirt or on the belt loops of trousers.
+CHEST = ((0.125, 1.25, 0.10), 0.7, 0.04)
+SPOTS = {"female Tee": (CHEST,), "female LongSleeve": (CHEST,), "female Sweater": (CHEST,), "female Hoodie": (CHEST,),
+         "male Jeans": (((0.12, 0.93, 0.12), 0.35, 0.03),), "male Shorts": (((0.12, 0.93, 0.12), 0.35, 0.03),), "female Skirt": (((0.10, 0.97, 0.115), 0.25, 0.035),),
+         "female Sweater over": (((0.05, 1.015, 0.14), 0.8, 0.05), ((0.11, 1.02, 0.115), 0.4, 0.04)), "female Hoodie over": (((0.11, 0.98, 0.11), 0.5, 0.045),),
+         "male Tee over": (((0.055, 1.01, 0.14), 0.45, 0.035),), "male Hoodie over": (((0.115, 1.035, 0.105), 0.4, 0.04),), "male Sweater over": (((0.115, 1.035, 0.105), 0.4, 0.04),)}
+
+
+def room(p: np.ndarray, name: str) -> np.ndarray:
+    """More room at the spots of this garment, if it has any (cm)."""
+    far = lambda at: np.linalg.norm(np.c_[np.abs(p[:, 0]), p[:, 1:]] - at, axis=1)  # noqa: E731
+    return np.max([np.zeros(len(p)), *(more * np.exp(-((far(at) / wide) ** 2)) for at, more, wide in SPOTS.get(name, ()))], axis=0)
+
+
+def flat(skin: Skin, p: np.ndarray, tri: np.ndarray, band: float) -> np.ndarray:
+    """Belt loops lie close on the waistband they are sewn to: as thick as they were made, one came through the hem of a T-shirt over it."""
+    one, near = welded(p, tri)
+    of = connected_components(near, directed=False)[1][one]
+    many = np.bincount(of)
+    top = np.zeros(len(many))
+    np.maximum.at(top, of, p[:, 1])
+    main, loop = of == many.argmax(), (many[of] < 120) & (top[of] > band - 0.12) & (p[:, 1] > band - 0.20)
+    at, out, far = skin.hips(p)
+    lies = far[main][cKDTree(at[main]).query(at[loop], 6)[1]].max(1)
+    want = lies + 0.001 + 0.2 * np.maximum(far[loop] - lies, 0)
+    p = p.copy()
+    p[loop] += out[loop] * np.minimum(want - far[loop], 0)[:, None]
+    return p
+
+
+def trimmed(p: np.ndarray, tri: np.ndarray, rim: np.ndarray, mine: np.ndarray, deep: float) -> np.ndarray:
+    """The faces left of what is tucked in, as deep below the band's own edge all round: it dips in front, and cut at one height the shirt ended there."""
+    return tri[~(((p[:, 1] - rim)[tri].max(1) < -deep) & mine[tri].all(1))]
+
+
 def inside(skin: Skin, p: np.ndarray, over_: list[np.ndarray], band: np.ndarray) -> np.ndarray:
     """What is tucked in lies a good millimetre inside the trousers it goes into, and no deeper than the skin lies there."""
     _, out, far = skin.hips(p)
@@ -367,6 +403,17 @@ def turned(p: np.ndarray, q: np.ndarray, n: np.ndarray, tri: np.ndarray, normals
     one = np.unique(np.round(p / 0.0002).astype(int), axis=0, return_inverse=True)[1].ravel()
     unit = lambda v: v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9)  # noqa: E731
     return unit(n + normals(q, tri, one) - normals(p, tri, one))
+
+
+def mixed(a, b, by: np.ndarray, many: int):
+    """(joints, shares) between two such pairs: ``a`` where ``by`` is 0, ``b`` where it is 1."""
+    full = np.zeros((len(by), many))
+    for (i, w), of in ((a, 1 - by), (b, by)):
+        for k in range(i.shape[1]):
+            np.add.at(full, (np.arange(len(by)), i[:, k]), w[:, k] * of)
+    best = np.argsort(-full, axis=1)[:, :4]
+    w = np.take_along_axis(full, best, 1)
+    return best, w / np.maximum(w.sum(1, keepdims=True), 1e-9)
 
 
 def as_the_skin(body, names: list[str], order: list[str], p: np.ndarray, tri: np.ndarray, ids: np.ndarray, weights: np.ndarray, keep: np.ndarray, times: int = 3):

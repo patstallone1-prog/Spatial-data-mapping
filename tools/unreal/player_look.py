@@ -105,8 +105,8 @@ class Stage:
         if idle is None:
             unreal.log_warning(f"KERBSIDE LOOK no move {p['clip']}: standing")
             idle, moment = _load(f"{folder}/Idle"), 0.4
-        hide_a = unreal.LinearColor(top == "Tee", top in LONG, bottom == "Jeans", bottom == "Shorts")
-        hide_b = unreal.LinearColor(bottom == "Skirt", shoes != "None", dress, 0)
+        hide_a = unreal.LinearColor(*map(float, (top == "Tee", top in LONG, bottom == "Jeans", bottom == "Shorts")))   # (it takes no yes or no)
+        hide_b = unreal.LinearColor(*map(float, (bottom == "Skirt", shoes != "None", dress, 0)))
         for name, colour in [("Body", None), *pieces]:
             mesh = _load(f"{folder}/{name if name == 'Body' else 'P_' + name}") if name != "None" else None
             if mesh is None:

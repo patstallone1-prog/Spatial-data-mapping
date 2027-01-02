@@ -444,7 +444,7 @@ def garment(sex: str, name: str, body: Body, order: tuple[str, ...]) -> list[dic
         i, w = body.first.round(p, ids, w0, theirs)
         p = p + np.einsum("vk,vkc->vc", w, body.moves["Build"][i])
         if name == "LongSleeve":
-            p = longer(body, p, 0.085 if sex == "male" else 0.06)
+            p = longer(body, p, 0.085 if sex == "male" else 0.11)
         elif name == "Jacket":
             p = np.where(vest[:, None], longer(body, p, 0.10), p)
         elif name == "Tee":                 # (it ended at the waistband, and opened at every step)
@@ -480,23 +480,27 @@ def garment(sex: str, name: str, body: Body, order: tuple[str, ...]) -> list[dic
                 one, near = tailor.welded(p, tri)
                 arm = np.minimum(limbs[:, 1:3].max(1), tailor.smooth((cKDTree(body.p[body.hand]).query(p)[0] - 0.05) / 0.06))
                 p = p + (tailor.evened(p, one, near, 40) - p) * tailor.evened(arm[:, None], one, near, 4)
+            least, most = (v + tailor.room(p, f"{sex} {name}") * cm for v in (least, most))
             before, after, wide = tailor.IRONED.get(f"{sex} {name}", tailor.IRONED.get(name, (0, 0, 0)))
             p = tailor.ironed(p, tri, limbs, before, 12)
             p = tailor.laid(skin, p, limbs, least, most, by, layers)
             p = tailor.ironed(p, tri, limbs, after, wide)
+            if name in ("Jeans", "Shorts"):
+                p = tailor.flat(skin, p, tri, band)
             if name in ("Tee", "Sweater", "Hoodie", "Jacket"):
                 under = [q["p"] for b in ("Jeans", "Shorts", "Skirt") for q in garment(sex, b, body, order)]
-                q = tailor.over(skin, p, limbs, under, p[:, 1].min(), band + 0.04, tailor.OVER * cm, 3.0 if name == "Sweater" else 1.0)
+                q = tailor.over(skin, p, limbs, under, p[:, 1].min(), band + 0.04, tailor.OVER * cm, 3.0 if name == "Sweater" else 1.0, tailor.room(p, f"{sex} {name} over") * cm)
                 p = np.where(vest[:, None], p, q)
             if name == "LongSleeve" or vest.any():
                 q = tailor.inside(skin, p, [q["p"] for b in ("Jeans", "Shorts") for q in garment(sex, b, body, order)], rim)
                 mine = vest if vest.any() else limbs[:, 1] + limbs[:, 2] < 0.5
                 p = np.where(mine[:, None], q, p)
                 # (What is deep in the trousers nobody sees, and it came through them when one bent down.)
-                tri = tri[~((p[tri][:, :, 1].max(1) < band - tailor.DEEP * cm) & mine[tri].all(1))]
+                tri = tailor.trimmed(p, tri, rim, mine, tailor.DEEP * cm)
         elif name in HANGS:                         # (close round the hips, or every top stood off as far as its pleats)
             at = tailor.smooth((p[:, 1] - (band - 0.20)) / 0.08) * (1 if name == "Skirt" else 0)
             more = 0.4 * tailor.smooth((p[:, 1] - (band - 0.075)) / 0.02)      # (its band reaches higher in front than trousers do, and a shirt is not all the way in there)
+            more = more + tailor.room(p, f"{sex} {name}")
             p = tailor.laid(skin, p, limbs, (tailor.BAND[0] + more) * cm, (tailor.BAND[1] + more) * cm, at)
         n = tailor.turned(was, p, n, tri, smooth_normals)
         if name in tailor.LIES:
@@ -505,6 +509,9 @@ def garment(sex: str, name: str, body: Body, order: tuple[str, ...]) -> list[dic
             bones = on_order(theirs, list(order))[ids], w0
             if name in HANGS:
                 bones = eased(body, name, list(order), p, tri, *bones)
+                if name == "Skirt":                     # (its waist goes with the skin, as what is tucked in and what hangs over it does; with the hips alone it came through both)
+                    at = tailor.smooth((p[:, 1] - (band - 0.10)) / 0.06)
+                    bones = tailor.mixed(bones, tailor.as_the_skin(body, theirs, list(order), p, tri, ids, w0, np.zeros(len(p))), at, len(order))
         c = c.copy()
         c[:, 2] = 0
         if name in tailor.LIES:
