@@ -273,6 +273,7 @@ export class LiveAsks {
 
   // ---- what a click does ---------------------------------------------------------------------------
   use(id) {
+    if (id === "vault") return this.play.vault.openVault();
     if (id === "clerk" || id === "till") return this.counter();
     if (id === "drawer") return this.play.crime.act({ act: "r" });
     if (id === "meal") { const m = this.meal(); return m ? this.play.crime.act({ act: "r" }) : { ok: false, error: "it is gone" }; }
@@ -285,6 +286,7 @@ export class LiveAsks {
     const d = P.crime.robbery.drawer; if (d && P.crime.robbery.prompt()?.id === "take") out.push({ id: "drawer", kind: "drawer", name: "Open till", does: "Take the money", x: d.x, z: d.z, y: floor, up: 1, r: 0.45 });
     const H = d || P.crime.robbery.armed() ? null : this.here(), b = H && this.basket();
     if (H && (H.c || b?.n || H.free)) out.push({ id: H.c ? "clerk" : "till", kind: "clerk", name: H.c ? first(H.c.person.name) : "Till", does: b?.n ? `Pay ${b.total}` : H.c ? "Order or ask" : "See what they have", x: H.t.x, z: H.t.z, y: floor, up: 1.25, r: 0.5, ...(H.c ? { who: H.c.person.id } : {}) });
+    const V = this.play.vault?.use(); if (V && !this.seat) out.push(V);
     if (this.seat) { const m = this.meal(); if (m) { const f = forward(this.seat.yaw); out.push({ id: "meal", kind: "meal", name: this.R.items[m.item].name, does: "Eat it", x: this.seat.x + f.x * 0.5, z: this.seat.z + f.z * 0.5, y: this.seat.floor, up: 0.8, r: 0.3 }); } return out; }
     const sitters = this.sitters();
     for (const s of this.near(SEAT_M).filter((q) => !sitters.some((p) => Math.hypot(p.x - q.x, p.z - q.z) < 0.5)).sort((a, b2) => Math.hypot(a.x - P.at.x, a.z - P.at.z) - Math.hypot(b2.x - P.at.x, b2.z - P.at.z)).slice(0, SEATS_MOST)) out.push({ id: s.id, kind: "seat", name: s.name, does: s.bed ? "Sit down and rest" : "Sit down", x: s.x, z: s.z, y: s.floor, up: s.h, r: 0.34, yaw: s.yaw, h: s.h });

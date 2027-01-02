@@ -6,7 +6,7 @@
 //   {act: "bag_open"} | {act: "vault_open"} | {act: "things_close"} | {act: "things_list"}
 //   {act: "things_move", from, to} | {act: "things_hold", at} | {act: "things_put", at | item, n} | {act: "things_take", item, at, n}
 //   {act: "things_pics", ids}            the pictures on the tiles (JPEG, base64), each asked for once
-//   {act: "vault_door", building, door: {x, z, nx, nz} | null}      where Unreal hung it, or that it found no wall for it
+//   {act: "vault_door", building, door: {x, y, z, nx, nz} | null}      where Unreal hung it, or that it found no wall for it
 //
 // Snapshots: ``play.things`` {n, vault} while the pop-up is up; ``play.vault`` {building, v, spots, open}, in Unreal's cm.
 import { openSync, readFileSync, readSync } from "node:fs";
@@ -14,7 +14,7 @@ import { openSync, readFileSync, readSync } from "node:fs";
 import { PLACES, eightOn, isReal, placesOf, pocketsOf } from "../../docs/city/eight.mjs";
 import { bindingOf, itemScale } from "../../docs/city/objects.mjs";
 import { pic } from "./phone-parts.mjs";
-import { vaultSpots } from "./vault-spot.mjs";
+import { inFront, vaultSpots } from "./vault-spot.mjs";
 
 //: So far from the vault's door it can be opened; so far from where you opened it the pop-up goes away (m).
 export const DOOR_M = 2.4, AWAY_M = 2.6;
@@ -52,7 +52,7 @@ export class LiveVault {
     const h = this.homeAt(), key = h && String(h.building); if (!key) { this.found = null; return []; }
     if (this.found?.key !== key) {
       const f = (this.found = { key, spots: [], ready: false }); this.v += 1;
-      Promise.resolve(this.plan(h.building)).catch(() => null).then((p) => { f.spots = p ? vaultSpots(p.base || p.house).map((s) => ({ ...s, x: p.origin.x + s.x, z: p.origin.z - s.z, nz: -s.nz })) : []; f.ready = true; this.v += 1; });
+      Promise.resolve(this.plan(h.building)).catch(() => null).then((p) => { f.spots = p ? vaultSpots({ ...p.house, vault: p.base?.vault || p.house.vault }).map((s) => ({ ...s, plan: s, x: p.origin.x + s.x, z: p.origin.z - s.z, nz: -s.nz })) : []; f.ready = true; this.v += 1; });
     }
     return this.found.spots;
   }
@@ -60,18 +60,25 @@ export class LiveVault {
   stood() { const h = this.homeAt(); return h ? this.save?.all.vaults?.[String(h.building)] : undefined; }
   nearDoor(m = DOOR_M) { const d = this.stood(), at = this.play.at; return Boolean(d) && Math.hypot(d.x - at.x, d.z - at.z) < m; }
   atHome() { const h = this.homeAt(), P = this.play, w = P.world(), p = P.self(); return Boolean(h && p && (String(P.room ?? "") === String(h.building) || w?.atHome?.(p))); }
+  //: Whether what is put down in your home would stand before the vault's door (home-editor.mjs).
+  blocks(house, id) { const d = this.stood(), s = d && this.found?.spots.find((q) => Math.hypot(q.x - d.x, q.z - d.z) < 0.6)?.plan; return Boolean(s) && inFront(house.storeys.find((q) => q.level === s.storey)?.objects.find((o) => o.id === id), s); }
   //: R puts stolen things away by the door of a home that has no vault in it, as it did before there was one (play-robbery.mjs).
   has() { return Boolean(this.stood()); }
   told() {
     const h = this.homeAt(), s = this.spots(); if (!h || !this.found?.ready) return null; const d = this.stood();
-    return { building: String(h.building), v: this.v, open: Boolean(this.up?.vault), spots: (d ? [d] : s).map((q) => [r1(q.x), r1(q.z), q.nx, q.nz, r1(q.rise || 0), r1(q.wide || 1)]), ...(d ? { kept: true } : {}) };
+    // (Where it hung last comes first, if the plan still has a spot there: rooms are made again from one version to the next.)
+    const at = d ? s.findIndex((q) => Math.hypot(q.x - d.x, q.z - d.z) < 0.6) : -1, list = at > 0 ? [s[at], ...s.filter((_, i) => i !== at)] : s;
+    return { building: String(h.building), v: this.v, open: Boolean(this.up?.vault), spots: list.map((q) => [r1(q.x), r1(q.z), q.nx, q.nz, r1(q.rise || 0), r1(q.wide || 1)]) };
   }
   hung(building, d) {
     const h = this.homeAt(); if (!h || String(building) !== String(h.building) || !this.save) return { ok: false, error: "which home?" };
     if (d && ![d.x, d.z, d.nx, d.nz].every(Number.isFinite)) return { ok: false, error: "where?" };
-    const all = (this.save.all.vaults ||= {}), key = String(building), was = all[key]; all[key] = d ? { x: d.x, z: d.z, nx: d.nx, nz: d.nz, rise: Number(d.rise) || 0, wide: Number(d.wide) || 1 } : null;
+    const all = (this.save.all.vaults ||= {}), key = String(building), was = all[key]; all[key] = d ? { x: d.x, y: Number(d.y) || 0, z: d.z, nx: d.nx, nz: d.nz } : null;
     if (JSON.stringify(was) !== JSON.stringify(all[key])) this.save.keep(); return { ok: true };
   }
+
+  //: The door as a click has it (asks.mjs uses), for whoever stands by it.
+  use() { const d = this.stood(); return d && !this.up && !this.busy() && this.nearDoor() ? { id: "vault", kind: "door", name: "Your vault", does: "Open it", x: d.x + d.nx * 0.05, y: d.y, z: d.z + d.nz * 0.05, up: 1.1, r: 0.5 } : null; }
 
   // ---- the pop-up --------------------------------------------------------------------------------------
   busy() { const P = this.play; return Boolean(P.hold || P.moment || P.car.active || P.riding || P.courtroom.active || P.kitchen?.open); }

@@ -241,6 +241,7 @@ private:
     friend class FKerbsideCornerMap;
     friend class UKerbsideWho;      // (its panel is drawn with the same pictures)
     friend class UKerbsideMenu;     // (and this one's)
+    friend class UKerbsideVault;
     friend class UKerbsideTutorial;
     friend class UKerbsideHomeEditor;
     friend class UKerbsideKitchen;

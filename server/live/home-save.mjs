@@ -1,5 +1,5 @@
 // What is kept of your home and of how you were shown it, beside the city's own save (<state>/home.json):
-//   {v: 1, tutorial: {stage}, homes: {<building>: {t, set: [piece...], gone: [id...]}}, doors: {<building>: {x, z, nx, nz}}, vaults: {<building>: {x, z, nx, nz, rise, wide} | null}}
+//   {v: 1, tutorial: {stage}, homes: {<building>: {t, set: [piece...], gone: [id...]}}, doors: {<building>: {x, z, nx, nz}}, vaults: {<building>: {x, y, z, nx, nz} | null}}
 // A save from before there was one has no file: nobody who has played already is shown round (tutorial.mjs).
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";

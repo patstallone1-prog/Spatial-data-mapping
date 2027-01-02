@@ -3,6 +3,7 @@
 #include "KerbsideAble.h"
 #include "KerbsideKitchen.h"
 #include "KerbsideMenu.h"
+#include "KerbsideVault.h"
 #include "KerbsideMoves.h"
 #include "Camera/CameraComponent.h"
 #include "Components/AudioComponent.h"
@@ -579,6 +580,7 @@ void AKerbsidePlay::Read(const TSharedPtr<FJsonObject>& Play)
     }
     if (UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld())) Choices->Read(Obj(Play, TEXT("choice")), Obj(Play, TEXT("asks")));
     if (UKerbsideMenu* Menu = UKerbsideMenu::In(GetWorld())) Menu->Read(Obj(Play, TEXT("menu")));
+    if (UKerbsideVault* Vault = UKerbsideVault::In(GetWorld())) Vault->Read(Obj(Play, TEXT("things")), Obj(Play, TEXT("vault")));
     if (UKerbsideTutorial* First = UKerbsideTutorial::In(GetWorld())) First->Read(Obj(Play, TEXT("tutorial")));
     if (UKerbsideHomeEditor* Home = UKerbsideHomeEditor::In(GetWorld())) Home->Read(Obj(Play, TEXT("rooms")));
     ReadPhone(Obj(Play, TEXT("phone")), false, Obj(Play, TEXT("choice")).IsValid());
@@ -1092,6 +1094,7 @@ void AKerbsidePlay::Keys()
     // (A pop-up has the keys to itself: UKerbsideChoices.)
     if (const UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld()); Choices && Choices->IsOpen()) return;
     if (const UKerbsideMenu* Menu = UKerbsideMenu::In(GetWorld()); Menu && Menu->IsOpen()) return;
+    if (const UKerbsideVault* Vault = UKerbsideVault::In(GetWorld()); Vault && Vault->IsOpen()) return;
     if (const UKerbsideKitchen* Kitchen = UKerbsideKitchen::In(GetWorld()); Kitchen && Kitchen->IsOpen()) return;
     // A pick, while there is one to make: its number (the words are on the screen).
     static const FKey Numbers[HintsMost] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six };
@@ -1214,8 +1217,9 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
     if (const AKerbsideWalker* Who = Cast<AKerbsideWalker>(Hud->GetOwningPawn()); !(Who && Who->bShowControls))
     {
         const UKerbsideCrime* Lock = GetWorld()->GetSubsystem<UKerbsideCrime>();
+        const UKerbsideVault* Vault = UKerbsideVault::In(GetWorld());
         const UKerbsideMenu* Menu = UKerbsideMenu::In(GetWorld());   // (that has the middle of the screen, and part of the map's place)
-        const bool bMap = !IsPhoneOut() && MomentKind.IsEmpty() && !IsInCourt() && !(City && City->Hoops && City->Hoops->IsPlaying()) && !(Menu && Menu->IsOpen());
+        const bool bMap = !IsPhoneOut() && MomentKind.IsEmpty() && !IsInCourt() && !(City && City->Hoops && City->Hoops->IsPlaying()) && !(Menu && Menu->IsOpen()) && !(Vault && Vault->IsOpen());
         Corner->DrawOn(Hud, Canvas, bMap, Lock && Lock->IsBusy() ? 1.f : FKerbsideCornerMap::Grows, Health, Stamina, Energy, bSpent, bLow);
     }
     FootTop = H - static_cast<float>(Corner->Reaches().Y) - 6.f;

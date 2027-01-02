@@ -12,7 +12,7 @@ import { CityWorld } from "../docs/city/world.mjs";
 import { loadCity } from "../server/city/load.mjs";
 import { asDrawn } from "../server/live/home-plan.mjs";
 import { phoneOf, press } from "../server/live/phone.mjs";
-import { isFree, vaultSpots } from "../server/live/vault-spot.mjs";
+import { isFree, stairsOn, vaultSpots } from "../server/live/vault-spot.mjs";
 import { LiveVault, inHand } from "../server/live/vault.mjs";
 import { ringOf } from "../server/live/home-plan.mjs";
 
@@ -114,6 +114,6 @@ test("the vault's door stands where the plan says; in an old plan on a metre of 
   assert.deepEqual(vaultSpots(made), [{ x: 2.5, z: 0, nx: 0, nz: 1, rise: 3, wide: 1, storey: 1, room: "r", named: true }]);
   const V = live({ plan: { base: made, house: made, origin: { x: 100, z: 200 } } }).V; V.spots(); await new Promise((r) => setImmediate(r)); assert.deepEqual(V.told().spots, [[10250, 20000, 0, -1, 300, 100]], "in Unreal's own measure, the city's z south");
   const dir = new URL("../server/live/homes/", import.meta.url); let n = 0;
-  for (const f of readdirSync(dir).filter((q) => /^\d+\.json\.gz$/.test(q))) { const h = asDrawn(JSON.parse(gunzipSync(readFileSync(new URL(f, dir))))), s = vaultSpots(h); n += 1; assert.ok(s.length, f); for (const q of s) { const st = h.storeys.find((k) => k.level === q.storey); assert.ok(isFree(st, q, ringOf(st.rooms.find((r) => r.id === q.room).polygon)), f); } }
+  for (const f of readdirSync(dir).filter((q) => /^\d+\.json\.gz$/.test(q))) { const h = asDrawn(JSON.parse(gunzipSync(readFileSync(new URL(f, dir))))), s = vaultSpots(h); n += 1; assert.ok(s.length, f); for (const q of s) { const st = h.storeys.find((k) => k.level === q.storey); assert.ok(isFree(st, q, ringOf(st.rooms.find((r) => r.id === q.room).polygon), stairsOn(h, st)), f); } }
   assert.ok(n >= 2);
 });
