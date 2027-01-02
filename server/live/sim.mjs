@@ -161,6 +161,8 @@ export class LiveCity {
     // (Unreal's sitting is on a seat; there is none on a lawn: events.mjs.)
     city.lawnSeats = false;
     // (A sidewalk takes so many: crowd.mjs. Whoever is in sight already stays.)
+    // (Nobody parks on a crossing as it is painted: 8 of 343 did, 2 January 2027, for the kerb's rules know only the map's.)
+    if (stripes) city.onStripes = (x, z, ax, az, halfLen, width) => stripes.under(x, z, ax, az, halfLen, width);
     this.crowd = city.striped && new SidewalkCrowd(city.striped);
     if (this.crowd) city.tooFull = (id, pave, d) => !this.walkers?.drawn.has(id) && this.crowd.full(pave, d);
     if (ground) { city.setKerbside(ground); city.setLots(ground.stalls); }

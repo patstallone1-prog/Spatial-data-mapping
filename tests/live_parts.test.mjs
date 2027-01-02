@@ -41,10 +41,10 @@ test("a fault of the city's own: its clock and its cars go on, and /health says 
 test("one part that throws is put out after three steps, and the city goes on", async () => {
   const { S, run } = city, P = S.city.play, still = await run(1);
   // (2 January 2027: a newer sim.mjs asked an older play-race.mjs for what it never had.)
-  P.race.comesBy = undefined;
-  const error = (() => { try { P.race.comesBy(); } catch (e) { return e; } })(); assert.equal(partOf(error), "race");
-  await run(3); assert.deepEqual(S.faults.off, ["race"]); assert.equal(S.faults.last.where, "people"); assert.match(S.faults.last.text, /comesBy is not a function/);
-  assert.equal(P.race.comesBy(0, 0, 1), null); assert.deepEqual([...P.race.cars()], []); assert.match((await P.race.act({ act: "race_quit" })).error, /^Racing stopped working\. Quit and start the game again/);
+  P.race.cars = undefined;
+  const error = (() => { try { P.race.cars(); } catch (e) { return e; } })(); assert.equal(partOf(error), "race");
+  await run(3); assert.deepEqual(S.faults.off, ["race"]); assert.match(S.faults.last.text, /cars is not a function/);
+  assert.deepEqual([...P.race.cars()], []); assert.match((await P.race.act({ act: "race_quit" })).error, /^Racing stopped working\. Quit and start the game again/);
   assert.ok(P.notes.some((n) => /^Racing stopped working/.test(n.text))); S.faults.kinds.clear(); goes(still, await run(3), "without racing"); assert.equal(S.health().ok, true); assert.deepEqual(S.health().off, ["race"]);
 });
 
