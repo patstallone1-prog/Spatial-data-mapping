@@ -7,6 +7,7 @@
 
 #if WITH_EDITOR
 #include "MeshDescription.h"
+#include "PhysicsEngine/BodySetup.h"
 #include "StaticMeshAttributes.h"
 #include "StaticMeshCompiler.h"
 #endif
@@ -59,6 +60,8 @@ namespace
         Mesh->PostEditChange();
         TArray<UStaticMesh*> Pending = {Mesh};
         FStaticMeshCompilingManager::Get().FinishCompilation(Pending);
+        // (What is walked into is made of these same triangles: made anew, or one would bump into the pole where it stood.)
+        if (UBodySetup* Body = Mesh->GetBodySetup()) { Body->InvalidatePhysicsData(); Body->CreatePhysicsMeshes(); }
         Mesh->MarkPackageDirty();
     }
 }
